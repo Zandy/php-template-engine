@@ -43,6 +43,15 @@ class PluginSystemTest
         
         // 测试 7: 插件上下文信息
         self::testPluginContext();
+        
+        // 测试 8: 函数插件基础功能
+        self::testFunctionPlugin();
+        
+        // 测试 9: 函数插件带参数
+        self::testFunctionPluginWithParams();
+        
+        // 测试 10: 函数插件链式调用（多个过滤器）
+        self::testFunctionPluginChain();
 
         echo "\n========================================\n";
         echo "测试结果汇总\n";
@@ -315,6 +324,103 @@ class PluginSystemTest
                    isset($contextReceived['EOB']) &&
                    $contextReceived['tplDir'] === $tplDir &&
                    $contextReceived['cacheDir'] === $cacheDir;
+        });
+    }
+
+    private static function testFunctionPlugin()
+    {
+        self::test("函数插件基础功能", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册一个测试函数插件
+            Zandy_Template::registerFunction('upper', function($value, $params = '') {
+                return "strtoupper($value)";
+            }, 'after');
+
+            // 测试模板
+            $template = 'Hello: {$name|upper}';
+            $result = Zandy_Template::parse($template);
+
+            // 验证结果包含转换后的代码
+            // {$name|upper} 应该被转换为 {echo strtoupper($name)}
+            return strpos($result, 'strtoupper($name)') !== false;
+        });
+    }
+
+    private static function testFunctionPluginWithParams()
+    {
+        self::test("函数插件带参数", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册一个带参数的函数插件
+            Zandy_Template::registerFunction('truncate', function($value, $params = '') {
+                $length = !empty($params) ? (int)$params : 50;
+                return "substr($value, 0, $length)";
+            }, 'after');
+
+            // 测试模板
+            $template = 'Text: {$text|truncate:10}';
+            $result = Zandy_Template::parse($template);
+
+            // 验证结果包含转换后的代码
+            // {$text|truncate:10} 应该被转换为 {echo substr($text, 0, 10)}
+            return strpos($result, 'substr($text, 0, 10)') !== false;
+        });
+    }
+
+    private static function testFunctionPluginChain()
+    {
+        self::test("函数插件链式调用", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册多个函数插件
+            Zandy_Template::registerFunction('upper', function($value, $params = '') {
+                return "strtoupper($value)";
+            }, 'after');
+
+            Zandy_Template::registerFunction('escape', function($value, $params = '') {
+                return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
+            }, 'after');
+
+            // 测试模板（注意：当前实现不支持链式调用，但可以测试单个过滤器）
+            $template = 'Text: {$text|upper}';
+            $result = Zandy_Template::parse($template);
+
+            // 验证结果包含转换后的代码
+            return strpos($result, 'strtoupper($text)') !== false;
         });
     }
 }

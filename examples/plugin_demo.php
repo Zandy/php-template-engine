@@ -267,6 +267,43 @@ echo "执行结果:\n";
 eval($phpCode6);
 echo "\n\n";
 
+// ========================================================================
+// 示例 7: 函数插件（过滤器）
+// ========================================================================
+
+echo "========================================\n";
+echo "示例 7: 函数插件（过滤器）\n";
+echo "========================================\n\n";
+
+// 注册函数插件（过滤器）
+Zandy_Template::registerFunction('upper', function($value, $params = '') {
+    return "strtoupper($value)";
+}, 'after');
+
+Zandy_Template::registerFunction('truncate', function($value, $params = '') {
+    $length = !empty($params) ? (int)$params : 50;
+    return "substr($value, 0, $length)";
+}, 'after');
+
+$template7 = <<<'TPL'
+用户名: {$username|upper}
+简介: {$description|truncate:20}
+TPL;
+
+$vars7 = [
+    'username' => 'john doe',
+    'description' => 'This is a very long description that will be truncated',
+];
+
+echo "模板内容:\n";
+echo $template7 . "\n\n";
+
+$phpCode7 = Zandy_Template::parse($template7);
+echo "执行结果:\n";
+extract($vars7);
+eval($phpCode7);
+echo "\n\n";
+
 echo "========================================\n";
 echo "所有示例执行完成！\n";
 echo "========================================\n";

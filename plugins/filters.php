@@ -1,0 +1,65 @@
+<?php
+/**
+ * 常用过滤器插件集合
+ * 
+ * 提供常用的变量过滤器，如 upper、lower、escape、truncate 等。
+ * 
+ * 使用方式：
+ *   require_once 'plugins/filters.php';
+ * 
+ * 或者通过 builtin.php 加载：
+ *   require_once 'plugins/builtin.php';
+ * 
+ * @author Zandy
+ * @date 2026-01
+ */
+
+if (!class_exists('Zandy_Template')) {
+    require_once __DIR__ . '/../Template.php';
+}
+
+// 注册 upper 过滤器：转换为大写
+Zandy_Template::registerFunction('upper', function($value, $params = '') {
+    return "strtoupper($value)";
+}, 'after');
+
+// 注册 lower 过滤器：转换为小写
+Zandy_Template::registerFunction('lower', function($value, $params = '') {
+    return "strtolower($value)";
+}, 'after');
+
+// 注册 escape 过滤器：HTML 转义
+Zandy_Template::registerFunction('escape', function($value, $params = '') {
+    return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
+}, 'after');
+
+// 注册 truncate 过滤器：截断字符串
+Zandy_Template::registerFunction('truncate', function($value, $params = '') {
+    $length = !empty($params) ? (int)$params : 50;
+    return "substr($value, 0, $length)";
+}, 'after');
+
+// 注册 default 过滤器：默认值
+Zandy_Template::registerFunction('default', function($value, $params = '') {
+    $default = !empty($params) ? $params : "''";
+    // 如果参数是字符串，需要加引号
+    if (!preg_match('/^[\'"]/', $default)) {
+        $default = "'" . addslashes($default) . "'";
+    }
+    return "empty($value) ? $default : $value";
+}, 'after');
+
+// 注册 nl2br 过滤器：换行符转换为 <br>
+Zandy_Template::registerFunction('nl2br', function($value, $params = '') {
+    return "nl2br($value)";
+}, 'after');
+
+// 注册 date 过滤器：日期格式化
+Zandy_Template::registerFunction('date', function($value, $params = '') {
+    $format = !empty($params) ? $params : "'Y-m-d H:i:s'";
+    // 如果参数不是字符串格式，需要加引号
+    if (!preg_match('/^[\'"]/', $format)) {
+        $format = "'" . addslashes($format) . "'";
+    }
+    return "date($format, is_numeric($value) ? $value : strtotime($value))";
+}, 'after');
