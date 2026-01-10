@@ -108,6 +108,29 @@ class Zandy_Template
         $this->__construct();
     }
 
+    // {{{ 插件系统
+    /**
+     * 插件注册表
+     * 
+     * 存储用户注册的自定义指令和函数插件。
+     * 插件分为两类：
+     * - directives_before: 在核心功能之前执行的指令插件
+     * - directives_after: 在核心功能之后执行的指令插件
+     * - functions_before: 在核心功能之前执行的函数插件
+     * - functions_after: 在核心功能之后执行的函数插件
+     * 
+     * @var array
+     * @access private
+     * @static
+     */
+    private static $plugins = [
+        'directives_before' => [],  // 在核心功能之前执行的指令插件
+        'directives_after' => [],   // 在核心功能之后执行的指令插件
+        'functions_before' => [],   // 在核心功能之前执行的函数插件
+        'functions_after' => [],     // 在核心功能之后执行的函数插件
+    ];
+    // }}}
+
     /**
      * 错误处理函数：输出错误信息并终止脚本执行
      *
@@ -1203,9 +1226,21 @@ class Zandy_Template
         // {{{ 阶段 1: 初始化解析上下文
         // 生成唯一的 EOB (End Of Block) 标识符，用于 heredoc 语法
         // 注意：使用 EOB 而非 EOF 是为了避免与 PHP 内置的 EOF 冲突
+        // 注意：EOB 需要在阶段 0 之前初始化，以便插件可以使用
         $uniqueReplaceString = md5(serialize(microtime())) . "_TPL___________Zandy_20060218_Zandy__________TPL_" . time() . mt_rand(0, 999999);
         $EOB = "TPL___________Zandy_20060218_Zandy__________TPL_" . $uniqueReplaceString;
         $EOB = 'Z_' . md5($EOB) . '_Y';
+        
+        // {{{ 阶段 0: 处理"之前"插件（可选，仅在注册了插件时执行）
+        // 说明：在核心功能之前执行用户注册的插件
+        // 适用于：预处理、模板转换、语法扩展等
+        if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
+            $s = self::parsePlugins($s, [
+                'directives' => self::$plugins['directives_before'],
+                'functions' => self::$plugins['functions_before']
+            ], $tplDir, $cacheDir, $EOB);
+        }
+        // }}}
         
         // 生成唯一的循环计数器栈变量名，避免变量污染，支持嵌套循环
         // 注意：uniqid('', true) 会生成包含小数点的字符串，需要替换为下划线才能作为变量名
@@ -1577,6 +1612,17 @@ class Zandy_Template
         */
         // }}}
         
+        // {{{ 阶段 12: 处理"之后"插件（可选，仅在注册了插件时执行）
+        // 说明：在核心功能之后执行用户注册的插件
+        // 适用于：后处理、自定义指令、过滤器等
+        if (!empty(self::$plugins['directives_after']) || !empty(self::$plugins['functions_after'])) {
+            $s = self::parsePlugins($s, [
+                'directives' => self::$plugins['directives_after'],
+                'functions' => self::$plugins['functions_after']
+            ], $tplDir, $cacheDir, $EOB);
+        }
+        // }}}
+        
         return $s;
     }
 
@@ -1866,6 +1912,201 @@ class Zandy_Template
         return "";
     }
 
+    // {{{ 插件系统方法
+    
+    /**
+     * 注册自定义指令解析器
+     * 
+     * 允许用户注册自定义指令，用于扩展模板语法。
+     * 指令可以是块级语法（如 <!--{custom-loop $items}-->...<!--{/custom-loop}-->）
+     * 或单行语法（如 <!--{custom-command $param}-->）。
+     * 
+     * @param string $name 指令名称（如 'custom-loop'），不能与内置指令冲突
+     * @param callable $handler 解析器函数，接收以下参数：
+     *   - $content: 指令内容（对于块级语法，这是开始和结束标签之间的内容）
+     *   - $params: 指令参数（开始标签中的参数部分）
+     *   - $context: 上下文信息数组，包含 'tplDir'、'cacheDir' 和 'EOB'
+     * @param string $position 执行位置：'before'（核心功能之前）或 'after'（核心功能之后），默认为 'after'
+     * @return void
+     * 
+     * @example
+     * // 注册一个自定义循环指令（在核心功能之后执行）
+     * Zandy_Template::registerDirective('custom-loop', function($content, $params, $context) {
+     *     // $params 是 "<!--{custom-loop $items}-->" 中的 "$items"
+     *     // $content 是开始和结束标签之间的内容
+     *     $EOB = $context['EOB'];
+     *     return "\r\n$EOB;\r\nforeach($params as \$item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} echo <<<$EOB\r\n";
+     * });
+     * 
+     * // 注册一个预处理指令（在核心功能之前执行）
+     * Zandy_Template::registerDirective('pre-process', function($content, $params, $context) {
+     *     return "<?php pre_process($params); ?>";
+     * }, 'before');
+     */
+    public static function registerDirective($name, callable $handler, $position = 'after')
+    {
+        if (!is_string($name) || empty($name)) {
+            trigger_error('Plugin directive name must be a non-empty string', E_USER_WARNING);
+            return;
+        }
+        
+        if (!in_array($position, ['before', 'after'])) {
+            trigger_error('Plugin position must be "before" or "after"', E_USER_WARNING);
+            $position = 'after'; // 默认值
+        }
+        
+        $key = $position === 'before' ? 'directives_before' : 'directives_after';
+        
+        // 防重复注册：如果插件已注册，则跳过
+        if (isset(self::$plugins[$key][$name])) {
+            return; // 插件已注册，跳过
+        }
+        
+        self::$plugins[$key][$name] = $handler;
+    }
+    
+    /**
+     * 注册自定义函数（用于 { } 语法）
+     * 
+     * 允许用户注册自定义函数，用于扩展变量输出语法。
+     * 注意：由于已有 {echo} 语法，此功能为可选。
+     * 如果实现，可以将 {$var|upper} 转换为 {echo strtoupper($var)}。
+     * 
+     * @param string $name 函数名称（如 'upper'），不能与内置函数冲突
+     * @param callable $handler 处理函数，接收以下参数：
+     *   - $value: 变量值表达式（如 '$var'）
+     *   - $params: 函数参数（如果有）
+     * @param string $position 执行位置：'before'（核心功能之前）或 'after'（核心功能之后），默认为 'after'
+     * @return void
+     * 
+     * @example
+     * // 注册一个 upper 过滤器（在核心功能之后执行）
+     * Zandy_Template::registerFunction('upper', function($value, $params = '') {
+     *     return "strtoupper($value)";
+     * });
+     * // 使用：{$var|upper} 会被解析为 {echo strtoupper($var)}
+     * 
+     * @note 此功能尚未完全实现，当前版本建议使用 {echo} 语法
+     */
+    public static function registerFunction($name, callable $handler, $position = 'after')
+    {
+        if (!is_string($name) || empty($name)) {
+            trigger_error('Plugin function name must be a non-empty string', E_USER_WARNING);
+            return;
+        }
+        
+        if (!in_array($position, ['before', 'after'])) {
+            trigger_error('Plugin position must be "before" or "after"', E_USER_WARNING);
+            $position = 'after'; // 默认值
+        }
+        
+        $key = $position === 'before' ? 'functions_before' : 'functions_after';
+        
+        // 防重复注册：如果插件已注册，则跳过
+        if (isset(self::$plugins[$key][$name])) {
+            return; // 插件已注册，跳过
+        }
+        
+        self::$plugins[$key][$name] = $handler;
+    }
+    
+    /**
+     * 处理用户自定义插件
+     * 
+     * 内部方法，用于处理注册的插件。
+     * 在 parse() 方法中调用，分别在阶段 0（之前插件）和阶段 12（之后插件）执行。
+     * 
+     * @param string $s 模板内容
+     * @param array $plugins 插件列表 ['directives' => [...], 'functions' => [...]]
+     * @param string $tplDir 模板目录
+     * @param string $cacheDir 缓存目录
+     * @param string $EOB End Of Block 标识符（用于 heredoc 语法）
+     * @return string 处理后的模板内容
+     * @access private
+     * @static
+     */
+    private static function parsePlugins($s, $plugins, $tplDir, $cacheDir, $EOB)
+    {
+        $context = [
+            'tplDir' => $tplDir,
+            'cacheDir' => $cacheDir,
+            'EOB' => $EOB,
+        ];
+        
+        // 处理自定义指令
+        if (!empty($plugins['directives'])) {
+            foreach ($plugins['directives'] as $name => $handler) {
+                // 匹配块级语法：<!--{name params}-->content<!--{/name}-->
+                $pattern = "/" . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . 
+                           preg_quote($name, '/') . 
+                           "\\s+(.*?)" . 
+                           preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . 
+                           "(.*?)" . 
+                           preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . 
+                           "\\/" . preg_quote($name, '/') . 
+                           preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . "/si";
+                
+                $s = preg_replace_callback($pattern, function($m) use ($handler, $context) {
+                    $params = isset($m[1]) ? trim($m[1]) : '';
+                    $content = isset($m[2]) ? $m[2] : '';
+                    return $handler($content, $params, $context);
+                }, $s);
+                
+                // 匹配单行语法：<!--{name params}--> 或 <!--{name}-->
+                // 注意：参数部分是可选的，使用 \s* 而不是 \s+
+                $pattern = "/" . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . 
+                           preg_quote($name, '/') . 
+                           "(?:\\s+(.*?))?" . 
+                           preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . 
+                           "(?!" . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . "\\/" . preg_quote($name, '/') . ")/si";
+                
+                $s = preg_replace_callback($pattern, function($m) use ($handler, $context) {
+                    $params = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : '';
+                    return $handler('', $params, $context);
+                }, $s);
+            }
+        }
+        
+        // 处理自定义函数（过滤器）
+        // 注意：由于已有 {echo} 语法，此功能可选
+        // 如果实现，可以将 {$var|upper} 转换为 {echo strtoupper($var)}
+        // TODO: 实现函数插件处理逻辑
+        
+        return $s;
+    }
+    // }}}
+    
+    // {{{ 内置插件加载方法
+    
+    /**
+     * 加载内置插件
+     * 
+     * 自动加载 plugins/builtin.php 文件中的所有内置插件。
+     * 这是一个便捷方法，用户也可以直接 require 插件文件。
+     * 
+     * @return bool 是否成功加载
+     * 
+     * @example
+     * // 方式 1：使用自动加载方法
+     * Zandy_Template::loadBuiltinPlugins();
+     * 
+     * // 方式 2：直接 require 插件文件
+     * require_once __DIR__ . '/plugins/builtin.php';
+     * 
+     * // 方式 3：选择性加载插件
+     * require_once __DIR__ . '/plugins/custom-loop.php';
+     */
+    public static function loadBuiltinPlugins()
+    {
+        $pluginFile = __DIR__ . '/plugins/builtin.php';
+        if (file_exists($pluginFile)) {
+            require_once $pluginFile;
+            return true;
+        }
+        return false;
+    }
+    // }}}
+    
 } // End class
 
 
