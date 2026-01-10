@@ -55,11 +55,19 @@ Zandy_Template::loadBuiltinPlugins();  // 自动加载内置插件
 5. **filters** - 常用过滤器集合，包含：
    - `upper` - 转换为大写：`{$var|upper}`
    - `lower` - 转换为小写：`{$var|lower}`
-   - `escape` - HTML 转义：`{$var|escape}`
+   - `escape` - HTML 转义：`{$var|escape}`（**推荐用于用户输入，防止 XSS 攻击**）
    - `truncate` - 截断字符串：`{$var|truncate:50}`
    - `default` - 默认值：`{$var|default:'N/A'}`
    - `nl2br` - 换行符转换为 `<br>`：`{$var|nl2br}`
    - `date` - 日期格式化：`{$timestamp|date:'Y-m-d'}`
+
+**转义策略说明**：
+- **默认行为**：不转义（保持向后兼容）
+- **转义方式**：需要转义时手动添加 `|escape` 修饰符
+- **使用场景**：
+  - ✅ **用户输入必须转义**：`{$userInput|escape}`
+  - ✅ **系统内容可不转义**：`{$systemContent}`
+- 📖 更多安全建议请参考 [安全指南](../docs/security.md#html-转义和-xss-防护)
 
 ## 开发自定义插件
 
@@ -119,12 +127,22 @@ Zandy_Template::registerFunction('upper', function($value, $params = '') {
 使用：
 ```html
 <!-- 模板中 -->
-{$name|upper}
-{$text|truncate:50}
+{$name|upper}                    <!-- 单个过滤器 -->
+{$text|truncate:50}             <!-- 带参数的过滤器 -->
+{$var|upper|escape}             <!-- 过滤器链（两个过滤器） -->
+{$var|truncate:10|upper|escape} <!-- 过滤器链（带参数） -->
 ```
 
 会被转换为：
 ```php
-{echo strtoupper($name)}
-{echo substr($text, 0, 50)}
+echo strtoupper($name);
+echo substr($text, 0, 50);
+echo htmlspecialchars(strtoupper($var), ENT_QUOTES, 'UTF-8');
+echo htmlspecialchars(strtoupper(substr($var, 0, 10)), ENT_QUOTES, 'UTF-8');
 ```
+
+**过滤器链说明**：
+- 支持多个过滤器串联：`{$var|filter1|filter2|filter3}`
+- 过滤器从左到右依次执行
+- 每个过滤器的输出作为下一个过滤器的输入
+- 支持带参数的过滤器：`{$var|truncate:50|escape}`
