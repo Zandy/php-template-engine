@@ -129,8 +129,10 @@ Zandy_Template::registerFunction('upper', function($value, $params = '') {
 <!-- 模板中 -->
 {$name|upper}                    <!-- 单个过滤器 -->
 {$text|truncate:50}             <!-- 带参数的过滤器 -->
-{$var|upper|escape}             <!-- 过滤器链（两个过滤器） -->
-{$var|truncate:10|upper|escape} <!-- 过滤器链（带参数） -->
+{$var|upper|escape}                <!-- 过滤器链（两个过滤器） -->
+{$var|truncate:10|upper|escape}    <!-- 过滤器链（带参数） -->
+{$var|truncate:"10|20"|escape}     <!-- 过滤器链（引号参数，参数包含 |） -->
+{$var|truncate:'10|20'|escape}     <!-- 过滤器链（单引号参数） -->
 ```
 
 会被转换为：
@@ -146,3 +148,15 @@ echo htmlspecialchars(strtoupper(substr($var, 0, 10)), ENT_QUOTES, 'UTF-8');
 - 过滤器从左到右依次执行
 - 每个过滤器的输出作为下一个过滤器的输入
 - 支持带参数的过滤器：`{$var|truncate:50|escape}`
+- 支持引号参数（参数中包含 `|` 字符时使用）：
+  ```html
+  {$var|truncate:"10|20"|escape}    <!-- 双引号：参数为 "10|20" -->
+  {$var|truncate:'10|20'|escape}    <!-- 单引号：参数为 '10|20' -->
+  {$var|truncate:10|escape}         <!-- 无引号：参数为 10（向后兼容） -->
+  ```
+  
+  **说明**：
+  - 当过滤器参数中包含 `|` 字符时，必须使用引号包裹参数
+  - 支持单引号和双引号
+  - 引号会自动移除，参数值传递给过滤器处理器
+  - 支持转义的引号：`{$var|filter:"param\"value"|escape}`

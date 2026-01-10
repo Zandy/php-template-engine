@@ -25,6 +25,7 @@
 - 条件判断
 - Switch 语句
 - 模板包含
+- 过滤器链（支持引号参数）
 - 其他语法特性
 
 ### 4. [安全指南](security.md)
@@ -51,3 +52,4 @@
 - **API 文档**: 查看 [api.md](api.md)
 - **语法参考**: 查看 [syntax.md](syntax.md)
 - **安全指南**: 查看 [security.md](security.md)
+- **性能优化**: 查看 [performance.md](performance.md)

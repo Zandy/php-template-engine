@@ -7,6 +7,7 @@
 - [变量访问安全](#变量访问安全)
 - [代码执行安全](#代码执行安全)
 - [路径安全](#路径安全)
+- [HTML 转义和 XSS 防护](#html-转义和-xss-防护)
 - [最佳实践](#最佳实践)
 
 ## 变量访问安全
@@ -132,6 +133,162 @@ if (!$cacheDir2 || !$tplCacheBaseDir || false === stripos(realpath($cacheDir2), 
    - 引擎已自动验证路径，无需额外处理
    - 确保配置的路径正确
 
+## HTML 转义和 XSS 防护
+
+### 转义策略
+
+Zandy_Template 采用**手动转义**策略：
+
+- **默认行为**：不转义（保持向后兼容）
+- **转义方式**：需要转义时手动添加 `|escape` 修饰符
+- **语法**：
+  - 转义：`{$var|escape}` → `htmlspecialchars($var, ENT_QUOTES, 'UTF-8')`
+  - 不转义：`{$var}` → `$var`
+
+### 使用场景
+
+#### 场景 1：用户输入（必须转义）
+
+```html
+<!-- 用户输入必须转义，防止 XSS 攻击 -->
+用户名：{$username|escape}
+评论内容：{$comment|escape}
+搜索关键词：{$keyword|escape}
+```
+
+**为什么必须转义**：
+- 用户输入可能包含恶意脚本（如 `<script>alert('XSS')</script>`）
+- 不转义会导致 XSS 攻击
+- 转义后：`&lt;script&gt;alert(&#039;XSS&#039;)&lt;/script&gt;`（安全）
+
+#### 场景 2：可信内容（可不转义）
+
+```html
+<!-- 系统生成的内容，来源可信，可不转义 -->
+标题：{$title}
+描述：{$description}
+```
+
+**什么时候可以不转义**：
+- 内容由系统生成，不来自用户输入
+- 内容已经过验证和清理
+- 内容来源完全可信
+
+#### 场景 3：HTML 内容（需要特殊处理）
+
+```html
+<!-- 如果变量包含 HTML 内容，需要根据情况处理 -->
+<!-- 情况1：HTML 来自用户输入，必须转义 -->
+用户提交的 HTML：{$userHtml|escape}
+
+<!-- 情况2：HTML 来自系统生成，且需要渲染 -->
+系统生成的 HTML：{$systemHtml}
+<!-- 注意：确保 $systemHtml 的内容是安全的 -->
+```
+
+**最佳实践**：
+- 如果 HTML 来自用户输入，**必须转义**（显示为纯文本）
+- 如果 HTML 来自系统生成，且需要渲染，**可以不转义**（但需确保内容安全）
+- 如果允许用户输入 HTML，应使用 HTML 清理库（如 HTMLPurifier）处理后再输出
+
+### 转义实现
+
+转义功能通过 `filters` 插件提供：
+
+```php
+// 加载 filters 插件
+require_once 'plugins/filters.php';
+
+// 或通过 builtin 插件加载
+require_once 'plugins/builtin.php';
+```
+
+**转义实现方式**：
+```php
+// 内部实现
+htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
+```
+
+
+
+### 安全建议
+
+1. **用户输入必须转义**：
+   ```html
+   <!-- ✅ 正确：转义用户输入 -->
+   {$userInput|escape}
+   
+   <!-- ❌ 错误：不转义用户输入 -->
+   {$userInput}
+   ```
+
+2. **系统内容可不转义**：
+   ```html
+   <!-- ✅ 可以：系统生成的内容 -->
+   {$systemTitle}
+   {$systemDescription}
+   ```
+
+3. **HTML 内容谨慎处理**：
+   ```html
+   <!-- ✅ 推荐：用户 HTML 转义为纯文本 -->
+   {$userHtml|escape}
+   
+   <!-- ⚠️ 谨慎：系统 HTML 不转义（需确保安全） -->
+   {$systemHtml}
+   ```
+
+4. **使用过滤器链**：
+   ```html
+   <!-- 可以组合多个过滤器 -->
+   {$username|upper|escape}  <!-- 先转大写，再转义 -->
+   {$description|truncate:50|escape}  <!-- 先截断，再转义 -->
+   ```
+
+### 常见错误
+
+#### ❌ 错误示例 1：忘记转义用户输入
+
+```html
+<!-- 危险：用户输入未转义 -->
+用户名：{$username}
+评论：{$comment}
+```
+
+**风险**：如果用户输入 `<script>alert('XSS')</script>`，会导致 XSS 攻击。
+
+#### ✅ 正确示例 1：转义用户输入
+
+```html
+<!-- 安全：用户输入已转义 -->
+用户名：{$username|escape}
+评论：{$comment|escape}
+```
+
+#### ❌ 错误示例 2：过度转义系统内容
+
+```html
+<!-- 不必要：系统内容不需要转义 -->
+标题：{$systemTitle|escape}
+```
+
+**说明**：虽然不会造成安全问题，但会显示 HTML 实体（如 `&lt;`），影响显示效果。
+
+#### ✅ 正确示例 2：系统内容不转义
+
+```html
+<!-- 正确：系统内容不转义 -->
+标题：{$systemTitle}
+```
+
+### 安全检查清单
+
+- [ ] 所有用户输入是否都使用了 `|escape` 转义？
+- [ ] 表单提交的数据是否都转义了？
+- [ ] URL 参数、Cookie 数据是否都转义了？
+- [ ] 数据库存储的用户数据输出时是否转义了？
+- [ ] HTML 内容是否根据来源正确处理了（用户输入转义，系统生成可不转义）？
+
 ## 最佳实践
 
 ### 开发环境
@@ -192,6 +349,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 ## 更多信息
 
-- [使用指南](USAGE.md) - 详细的使用说明
-- [API 参考](API.md) - 完整的 API 文档
-- [语法参考](SYNTAX.md) - 完整的模板语法
+- [使用指南](usage.md) - 详细的使用说明
+- [API 参考](api.md) - 完整的 API 文档
+- [语法参考](syntax.md) - 完整的模板语法
+- [性能优化指南](performance.md) - 性能优化建议和最佳实践

@@ -56,10 +56,13 @@ class PluginSystemTest
         // 测试 11: 函数插件链式调用（带参数）
         self::testFunctionPluginChainWithParams();
         
-        // 测试 11: when 指令结构验证
+        // 测试 12: 函数插件链式调用（引号参数）
+        self::testFunctionPluginChainWithQuotedParams();
+        
+        // 测试 13: when 指令结构验证
         self::testWhenDirectiveValidation();
         
-        // 测试 12: custom-loop 指令结构验证
+        // 测试 14: custom-loop 指令结构验证
         self::testCustomLoopDirectiveValidation();
 
         echo "\n========================================\n";
@@ -493,6 +496,59 @@ class PluginSystemTest
                 return false;
             }
 
+            return true;
+        });
+    }
+    
+    private static function testFunctionPluginChainWithQuotedParams()
+    {
+        self::test("函数插件链式调用（引号参数）", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册测试过滤器（参数中包含 | 字符）
+            Zandy_Template::registerFunction('truncate', function($value, $params = '') {
+                // 参数可能是 "10|20" 这样的格式，需要解析
+                if (strpos($params, '|') !== false) {
+                    $parts = explode('|', $params);
+                    $length = intval($parts[0]);
+                } else {
+                    $length = intval($params);
+                }
+                return "substr($value, 0, $length)";
+            }, 'after');
+            
+            Zandy_Template::registerFunction('escape', function($value, $params = '') {
+                return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
+            }, 'after');
+            
+            // 测试1：双引号参数
+            $template1 = '{$var|truncate:"10|20"|escape}';
+            $result1 = Zandy_Template::parse($template1);
+            // 应该生成：htmlspecialchars(substr($var, 0, 10), ENT_QUOTES, 'UTF-8')
+            // 参数应该是 "10|20"（完整字符串），但实际使用时会解析为 10
+            if (strpos($result1, 'htmlspecialchars(substr($var, 0, 10)') === false) {
+                return false;
+            }
+            
+            // 测试2：单引号参数
+            $template2 = '{$var|truncate:\'10|20\'|escape}';
+            $result2 = Zandy_Template::parse($template2);
+            // 应该生成：htmlspecialchars(substr($var, 0, 10), ENT_QUOTES, 'UTF-8')
+            if (strpos($result2, 'htmlspecialchars(substr($var, 0, 10)') === false) {
+                return false;
+            }
+            
             return true;
         });
     }
