@@ -1,0 +1,323 @@
+<?php
+/**
+ * 插件系统单元测试
+ * 
+ * 测试插件系统的核心功能：
+ * - registerDirective() 方法
+ * - registerFunction() 方法
+ * - 插件执行顺序（before/after）
+ * - 插件解析功能
+ */
+
+require_once __DIR__ . '/../Template.php';
+
+class PluginSystemTest
+{
+    private static $testCount = 0;
+    private static $passCount = 0;
+    private static $failCount = 0;
+
+    public static function run()
+    {
+        echo "========================================\n";
+        echo "Zandy_Template 插件系统单元测试\n";
+        echo "========================================\n\n";
+
+        // 测试 1: 注册指令插件（after）
+        self::testRegisterDirectiveAfter();
+        
+        // 测试 2: 注册指令插件（before）
+        self::testRegisterDirectiveBefore();
+        
+        // 测试 3: 注册函数插件
+        self::testRegisterFunction();
+        
+        // 测试 4: 插件解析功能（块级语法）
+        self::testPluginBlockSyntax();
+        
+        // 测试 5: 插件解析功能（单行语法）
+        self::testPluginInlineSyntax();
+        
+        // 测试 6: 插件执行顺序
+        self::testPluginExecutionOrder();
+        
+        // 测试 7: 插件上下文信息
+        self::testPluginContext();
+
+        echo "\n========================================\n";
+        echo "测试结果汇总\n";
+        echo "========================================\n";
+        echo "通过: " . self::$passCount . "\n";
+        echo "失败: " . self::$failCount . "\n";
+        echo "总计: " . self::$testCount . "\n\n";
+
+        if (self::$failCount > 0) {
+            echo "✗ 有测试失败\n";
+            exit(1);
+        } else {
+            echo "✓ 所有测试通过\n";
+            exit(0);
+        }
+    }
+
+    private static function test($name, $callback)
+    {
+        self::$testCount++;
+        try {
+            $result = $callback();
+            if ($result) {
+                echo "✓ PASS: $name\n";
+                self::$passCount++;
+            } else {
+                echo "✗ FAIL: $name\n";
+                self::$failCount++;
+            }
+        } catch (Exception $e) {
+            echo "✗ FAIL: $name - " . $e->getMessage() . "\n";
+            self::$failCount++;
+        }
+    }
+
+    private static function testRegisterDirectiveAfter()
+    {
+        self::test("注册指令插件（after）", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册一个测试插件
+            Zandy_Template::registerDirective('test-directive', function($content, $params, $context) {
+                return "TEST: $params - $content";
+            }, 'after');
+
+            // 验证插件已注册
+            $plugins = $property->getValue(null);
+            return isset($plugins['directives_after']['test-directive']);
+        });
+    }
+
+    private static function testRegisterDirectiveBefore()
+    {
+        self::test("注册指令插件（before）", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册一个测试插件
+            Zandy_Template::registerDirective('test-before', function($content, $params, $context) {
+                return "BEFORE: $params";
+            }, 'before');
+
+            // 验证插件已注册
+            $plugins = $property->getValue(null);
+            return isset($plugins['directives_before']['test-before']);
+        });
+    }
+
+    private static function testRegisterFunction()
+    {
+        self::test("注册函数插件", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册一个测试函数插件
+            Zandy_Template::registerFunction('test-func', function($value, $params = '') {
+                return "FUNC: $value";
+            }, 'after');
+
+            // 验证插件已注册
+            $plugins = $property->getValue(null);
+            return isset($plugins['functions_after']['test-func']);
+        });
+    }
+
+    private static function testPluginBlockSyntax()
+    {
+        self::test("插件解析功能（块级语法）", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册一个测试插件
+            Zandy_Template::registerDirective('custom-loop', function($content, $params, $context) {
+                $EOB = $context['EOB'];
+                return "\r\n$EOB;\r\nforeach($params as \$item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} echo <<<$EOB\r\n";
+            }, 'after');
+
+            // 测试模板
+            $template = '<!--{custom-loop $items}-->Item: {$item}<!--{/custom-loop}-->';
+            $result = Zandy_Template::parse($template);
+
+            // 验证结果包含 foreach 循环
+            return strpos($result, 'foreach') !== false && strpos($result, '$items') !== false;
+        });
+    }
+
+    private static function testPluginInlineSyntax()
+    {
+        self::test("插件解析功能（单行语法）", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册一个测试插件
+            Zandy_Template::registerDirective('custom-command', function($content, $params, $context) {
+                return "CUSTOM: $params";
+            }, 'after');
+
+            // 测试模板
+            $template = '<!--{custom-command $param}-->';
+            $result = Zandy_Template::parse($template);
+
+            // 验证结果包含自定义内容
+            return strpos($result, 'CUSTOM:') !== false;
+        });
+    }
+
+    private static function testPluginExecutionOrder()
+    {
+        self::test("插件执行顺序", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册 before 插件
+            Zandy_Template::registerDirective('before-plugin', function($content, $params, $context) {
+                return "BEFORE_PLUGIN";
+            }, 'before');
+
+            // 注册 after 插件
+            Zandy_Template::registerDirective('after-plugin', function($content, $params, $context) {
+                return "AFTER_PLUGIN";
+            }, 'after');
+
+            // 测试模板
+            $template = '<!--{before-plugin}--><!--{after-plugin}-->';
+            $result = Zandy_Template::parse($template);
+
+            // 验证 before 插件和 after 插件都能正确执行，且执行顺序正确
+            // 注意：
+            // - before 插件在阶段 0 执行（在阶段 2 heredoc 包装之前），结果会被包装到 heredoc 内容中
+            // - after 插件在阶段 12 执行（在所有核心功能之后），结果也会在 heredoc 内容中
+            // - 虽然都在 heredoc 中，但执行顺序是正确的：before (阶段0) -> 核心功能 (阶段3-11) -> after (阶段12)
+            // - 在输出结果中，before 应该在 after 之前（因为 before 先执行）
+            $beforePos = strpos($result, 'BEFORE_PLUGIN');
+            $afterPos = strpos($result, 'AFTER_PLUGIN');
+            $firstEchoPos = strpos($result, 'echo <<<'); // 第一个 heredoc 开始
+
+            // 验证两个插件都被执行了，且都在 heredoc 内容中
+            if ($beforePos === false || $afterPos === false || $firstEchoPos === false) {
+                return false;
+            }
+            
+            // 验证执行顺序：before 插件的结果应该在 after 插件之前
+            // 这反映了执行顺序：阶段 0 (before) -> 阶段 3-11 (核心) -> 阶段 12 (after)
+            return $beforePos < $afterPos;
+        });
+    }
+
+    private static function testPluginContext()
+    {
+        self::test("插件上下文信息", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            $contextReceived = null;
+
+            // 注册一个测试插件，捕获上下文
+            Zandy_Template::registerDirective('context-test', function($content, $params, $context) use (&$contextReceived) {
+                $contextReceived = $context;
+                return "CONTEXT_TEST";
+            }, 'after');
+
+            // 测试模板
+            $template = '<!--{context-test}-->';
+            $tplDir = '/test/templates';
+            $cacheDir = '/test/cache';
+            Zandy_Template::parse($template, $tplDir, $cacheDir);
+
+            // 验证上下文信息
+            return $contextReceived !== null &&
+                   isset($contextReceived['tplDir']) &&
+                   isset($contextReceived['cacheDir']) &&
+                   isset($contextReceived['EOB']) &&
+                   $contextReceived['tplDir'] === $tplDir &&
+                   $contextReceived['cacheDir'] === $cacheDir;
+        });
+    }
+}
+
+// 运行测试
+PluginSystemTest::run();
