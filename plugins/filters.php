@@ -4,6 +4,13 @@
  * 
  * 提供常用的变量过滤器，如 upper、lower、escape、truncate 等。
  * 
+ * 本插件支持过滤器链功能，可以串联多个过滤器：
+ *   {$var|upper|escape}              <!-- 两个过滤器 -->
+ *   {$var|truncate:50|upper|escape}  <!-- 带参数的过滤器链 -->
+ *   {$var|lower|truncate:15|escape}  <!-- 多个过滤器 -->
+ * 
+ * 过滤器链执行顺序：从左到右依次执行，每个过滤器的输出作为下一个过滤器的输入。
+ * 
  * 使用方式：
  *   require_once 'plugins/filters.php';
  * 

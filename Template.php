@@ -445,8 +445,19 @@ class Zandy_Template
         //global $siteConf;
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         // need tplBaseDir tplCacheBaseDir, need tplDir if $tplDir is empty.
-        $tplBaseDir = realpath(preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $siteConf['tplBaseDir'])) . DIRECTORY_SEPARATOR;
-        $tplCacheBaseDir = realpath(preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $siteConf['tplCacheBaseDir'])) . DIRECTORY_SEPARATOR;
+        // 修复 realpath 返回 false 的处理：检查路径是否存在
+        $tplBaseDirPath = realpath(preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $siteConf['tplBaseDir']));
+        if ($tplBaseDirPath === false) {
+            self::halt('tplBaseDir is not a valid path: ' . (isset($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : 'not set'), true);
+        }
+        $tplBaseDir = $tplBaseDirPath . DIRECTORY_SEPARATOR;
+        
+        $tplCacheBaseDirPath = realpath(preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $siteConf['tplCacheBaseDir']));
+        if ($tplCacheBaseDirPath === false) {
+            self::halt('tplCacheBaseDir is not a valid path: ' . (isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : 'not set'), true);
+        }
+        $tplCacheBaseDir = $tplCacheBaseDirPath . DIRECTORY_SEPARATOR;
+        
         $tplBaseDir = preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $tplBaseDir);
         $tplCacheBaseDir = preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $tplCacheBaseDir);
         $tplDir2 = '' != $tplDir ? $tplDir : $siteConf['tplDir'];
@@ -2324,33 +2335,70 @@ class Zandy_Template
         }
         
         // 处理自定义函数（过滤器）
-        // 语法：{$var|function} 或 {$var|function:param}
-        // 功能：将 {$var|upper} 直接转换为最终的 PHP 代码
+        // 语法：{$var|function} 或 {$var|function:param} 或 {$var|filter1|filter2|filter3}
+        // 功能：将 {$var|upper} 或 {$var|upper|escape} 直接转换为最终的 PHP 代码
         // 说明：函数插件在变量输出阶段之前处理，直接生成 echo 语句，无需经过 {echo} 中间步骤
         if (!empty($plugins['functions'])) {
-            foreach ($plugins['functions'] as $name => $handler) {
-                // 匹配过滤器语法：{$var|function} 或 {$var|function:param}
-                // 注意：需要匹配完整的变量表达式，包括数组访问、对象访问等
-                // 例如：{$var|upper}, {$arr['key']|escape}, {$obj->prop|truncate:50}
-                $pattern = "/" . 
-                           preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/') . 
-                           "([^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)" . 
-                           "\\|" . preg_quote($name, '/') . 
-                           "(?::([^" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+))?" . 
-                           preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . 
-                           "/i";
+            // 获取所有已注册的函数插件名称（用于匹配过滤器链）
+            $functionNames = array_keys($plugins['functions']);
+            $functionNamesPattern = implode('|', array_map('preg_quote', $functionNames));
+            
+            // 匹配过滤器链语法：{$var|filter1|filter2:param|filter3}
+            // 支持单个过滤器：{$var|upper}
+            // 支持过滤器链：{$var|upper|escape} 或 {$var|truncate:50|escape}
+            // 注意：需要匹配完整的变量表达式，包括数组访问、对象访问等
+            $pattern = "/" . 
+                       preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/') . 
+                       "([^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)" . 
+                       "\\|" . 
+                       "((?:$functionNamesPattern)(?::[^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)?(?:" . 
+                       "\\|(?:$functionNamesPattern)(?::[^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)?)*)" . 
+                       preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . 
+                       "/i";
+            
+            $s = preg_replace_callback($pattern, function($m) use ($plugins, $EOB) {
+                $varExpr = trim($m[1]); // 变量表达式，如 $var 或 $arr['key']
+                $filterChain = $m[2]; // 过滤器链，如 "upper|escape" 或 "truncate:50|escape"
                 
-                $s = preg_replace_callback($pattern, function($m) use ($handler, $name, $EOB) {
-                    $varExpr = trim($m[1]); // 变量表达式，如 $var 或 $arr['key']
-                    $params = isset($m[2]) ? trim($m[2]) : ''; // 函数参数，如 50
+                // 解析过滤器链：按 | 分割，每个过滤器可能包含参数（用 : 分隔）
+                $filters = explode('|', $filterChain);
+                $result = $varExpr; // 从变量表达式开始
+                
+                // 按顺序应用所有过滤器（从左到右）
+                foreach ($filters as $filter) {
+                    $filter = trim($filter);
+                    if (empty($filter)) {
+                        continue;
+                    }
                     
-                    // 调用函数插件处理
-                    $result = $handler($varExpr, $params);
-                    
-                    // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
-                    return "\r\n$EOB;\r\necho $result;echo <<<$EOB\r\n";
-                }, $s);
-            }
+                    // 解析过滤器名称和参数
+                    // 格式：filterName 或 filterName:param
+                    if (preg_match('/^([^:]+)(?::(.+))?$/', $filter, $filterMatch)) {
+                        $filterName = trim($filterMatch[1]);
+                        $filterParams = isset($filterMatch[2]) ? trim($filterMatch[2]) : '';
+                        
+                        // 查找对应的函数插件处理器
+                        if (isset($plugins['functions'][$filterName])) {
+                            $handler = $plugins['functions'][$filterName];
+                            // 防御性编程：检查 handler 是否为 callable
+                            if (!is_callable($handler)) {
+                                trigger_error("Filter handler for '$filterName' is not callable", E_USER_WARNING);
+                                continue;
+                            }
+                            // 调用函数插件处理，传入当前结果和参数
+                            $result = $handler($result, $filterParams);
+                        } else {
+                            // 如果找不到对应的过滤器，保持原样（可能是未注册的过滤器）
+                            // 这种情况不应该发生，因为正则已经匹配了已注册的过滤器
+                            // 但为了安全，我们跳过这个过滤器
+                            continue;
+                        }
+                    }
+                }
+                
+                // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
+                return "\r\n$EOB;\r\necho $result;echo <<<$EOB\r\n";
+            }, $s);
         }
         
         return $s;

@@ -16,6 +16,7 @@
  * 2. when/else-when/end-when - 自定义条件指令
  * 3. date-format - 日期格式化指令
  * 4. debug-info - 调试信息指令
+ * 5. filters - 常用过滤器集合（支持过滤器链功能）
  * 
  * 注意：本文件通过 require_once 加载各个独立的插件文件，避免代码重复。
  * 如果需要单独使用某个插件，可以直接 require 对应的插件文件。

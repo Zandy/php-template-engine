@@ -53,6 +53,9 @@ class PluginSystemTest
         // 测试 10: 函数插件链式调用（多个过滤器）
         self::testFunctionPluginChain();
         
+        // 测试 11: 函数插件链式调用（带参数）
+        self::testFunctionPluginChainWithParams();
+        
         // 测试 11: when 指令结构验证
         self::testWhenDirectiveValidation();
         
@@ -421,12 +424,76 @@ class PluginSystemTest
                 return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
             }, 'after');
 
-            // 测试模板（注意：当前实现不支持链式调用，但可以测试单个过滤器）
-            $template = 'Text: {$text|upper}';
-            $result = Zandy_Template::parse($template);
+            Zandy_Template::registerFunction('lower', function($value, $params = '') {
+                return "strtolower($value)";
+            }, 'after');
 
-            // 验证结果包含转换后的代码
-            return strpos($result, 'strtoupper($text)') !== false;
+            // 测试 1: 单个过滤器（向后兼容）
+            $template1 = '{$var|upper}';
+            $result1 = Zandy_Template::parse($template1);
+            if (strpos($result1, 'strtoupper($var)') === false) {
+                return false;
+            }
+
+            // 测试 2: 过滤器链（两个过滤器）
+            $template2 = '{$var|upper|escape}';
+            $result2 = Zandy_Template::parse($template2);
+            // 应该生成：htmlspecialchars(strtoupper($var), ENT_QUOTES, 'UTF-8')
+            if (strpos($result2, 'htmlspecialchars(strtoupper($var)') === false) {
+                return false;
+            }
+
+            // 测试 3: 过滤器链（三个过滤器）
+            $template3 = '{$var|lower|upper|escape}';
+            $result3 = Zandy_Template::parse($template3);
+            // 应该生成：htmlspecialchars(strtoupper(strtolower($var)), ENT_QUOTES, 'UTF-8')
+            if (strpos($result3, 'htmlspecialchars(strtoupper(strtolower($var)') === false) {
+                return false;
+            }
+
+            return true;
+        });
+    }
+
+    private static function testFunctionPluginChainWithParams()
+    {
+        self::test("函数插件链式调用（带参数）", function() {
+            // 清空插件注册表
+            $reflection = new ReflectionClass('Zandy_Template');
+            $property = $reflection->getProperty('plugins');
+            if (PHP_VERSION_ID < 80100) {
+                $property->setAccessible(true);
+            }
+            $property->setValue(null, [
+                'directives_before' => [],
+                'directives_after' => [],
+                'functions_before' => [],
+                'functions_after' => [],
+            ]);
+
+            // 注册测试过滤器
+            Zandy_Template::registerFunction('truncate', function($value, $params = '') {
+                $length = !empty($params) ? (int)$params : 50;
+                return "substr($value, 0, $length)";
+            }, 'after');
+
+            Zandy_Template::registerFunction('upper', function($value, $params = '') {
+                return "strtoupper($value)";
+            }, 'after');
+
+            Zandy_Template::registerFunction('escape', function($value, $params = '') {
+                return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
+            }, 'after');
+
+            // 测试：过滤器链（带参数）
+            $template = '{$var|truncate:10|upper|escape}';
+            $result = Zandy_Template::parse($template);
+            // 应该生成：htmlspecialchars(strtoupper(substr($var, 0, 10)), ENT_QUOTES, 'UTF-8')
+            if (strpos($result, 'htmlspecialchars(strtoupper(substr($var, 0, 10)') === false) {
+                return false;
+            }
+
+            return true;
         });
     }
 
