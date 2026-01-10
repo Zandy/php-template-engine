@@ -128,7 +128,18 @@ class Zandy_Template
         'directives_after' => [],   // 在核心功能之后执行的指令插件
         'functions_before' => [],   // 在核心功能之前执行的函数插件
         'functions_after' => [],     // 在核心功能之后执行的函数插件
+        'validators' => [],          // 插件验证回调（在插件处理之前执行）
     ];
+    
+    /**
+     * 是否启用指令结构验证
+     * 
+     * 默认启用验证，可以在生产环境中关闭以提高性能。
+     * 建议在开发环境中启用，在生产环境中关闭（如果模板已经稳定）。
+     * 
+     * @var bool
+     */
+    private static $enableValidation = true;
     // }}}
 
     /**
@@ -1256,6 +1267,20 @@ class Zandy_Template
         $cacheDir = Zandy_Template::normalizePath($cacheDir);
         // }}}
         
+        // {{{ 阶段 2.5: 验证内置指令结构完整性（可选）
+        // 在预处理之前验证内置指令的结构完整性，提供友好的错误提示
+        // 验证规则：
+        // 1. if 和 /if 必须配对
+        // 2. elseif/else 必须在 if 之后、/if 之前
+        // 3. loop/for/foreach 和对应的结束标签必须配对
+        // 4. switch 和 /switch 必须配对
+        // 5. case/default 必须在 switch 之后、/switch 之前
+        // 注意：可以通过 setValidationEnabled(false) 关闭验证以提高性能
+        if (self::$enableValidation) {
+            self::validateBuiltinDirectives($s);
+        }
+        // }}}
+        
         // {{{ 阶段 3: 预处理模板内容
         // 移除模板注释：<!--{*这是注释内容*}-->
         // 模板注释在编译时会被移除，不会出现在最终输出中
@@ -2014,6 +2039,226 @@ class Zandy_Template
     }
     
     /**
+     * 设置是否启用指令结构验证
+     * 
+     * 默认启用验证，可以在生产环境中关闭以提高性能。
+     * 建议在开发环境中启用，在生产环境中关闭（如果模板已经稳定）。
+     * 
+     * @param bool $enable 是否启用验证，true 启用，false 禁用
+     * @return void
+     * 
+     * @example
+     * // 禁用验证（生产环境）
+     * Zandy_Template::setValidationEnabled(false);
+     * 
+     * // 启用验证（开发环境）
+     * Zandy_Template::setValidationEnabled(true);
+     */
+    public static function setValidationEnabled($enable)
+    {
+        self::$enableValidation = (bool)$enable;
+    }
+    
+    /**
+     * 获取是否启用指令结构验证
+     * 
+     * @return bool 是否启用验证
+     */
+    public static function isValidationEnabled()
+    {
+        return self::$enableValidation;
+    }
+    
+    /**
+     * 注册插件验证回调
+     * 
+     * 允许插件注册验证逻辑，在插件处理之前执行。
+     * 验证回调接收模板内容作为参数，如果验证失败，应调用 halt() 终止执行。
+     * 
+     * @param callable $validator 验证回调函数，接收模板内容作为参数
+     * @return void
+     * 
+     * @example
+     * // 注册验证回调
+     * Zandy_Template::registerValidator(function($template) {
+     *     // 验证逻辑，如果验证失败，调用 halt() 终止执行
+     *     if (strpos($template, 'invalid') !== false) {
+     *         Zandy_Template::halt("验证失败", true);
+     *     }
+     * });
+     */
+    public static function registerValidator(callable $validator)
+    {
+        // 确保 validators 数组存在
+        if (!isset(self::$plugins['validators'])) {
+            self::$plugins['validators'] = [];
+        }
+        
+        // 防重复注册（简单检查，基于函数对象比较）
+        foreach (self::$plugins['validators'] as $existing) {
+            if ($existing === $validator) {
+                return; // 已注册，跳过
+            }
+        }
+        self::$plugins['validators'][] = $validator;
+    }
+    
+    /**
+     * 验证内置指令的结构完整性
+     * 
+     * 验证规则：
+     * 1. if 和 /if 必须配对
+     * 2. elseif/else 必须在 if 之后、/if 之前
+     * 3. loop/for/foreach 和对应的结束标签必须配对
+     * 4. switch 和 /switch 必须配对
+     * 5. case/default 必须在 switch 之后、/switch 之前
+     * 
+     * @param string $s 模板内容
+     * @return void
+     * @throws void 如果结构不完整，调用 halt() 终止执行
+     */
+    private static function validateBuiltinDirectives($s)
+    {
+        $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+        $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        
+        // 验证 if/elseif/else/end-if 结构
+        // 注意：需要匹配完整的指令标签，包括参数部分（如 if $condition）
+        $ifPattern = "/$delimiterLeft(if|elseif|else)(?:\\s+.*?)?$delimiterRight|$delimiterLeft\\/(if)$delimiterRight/si";
+        preg_match_all($ifPattern, $s, $ifMatches, PREG_OFFSET_CAPTURE);
+        
+        if (!empty($ifMatches[0])) {
+            $ifStack = [];
+            $ifCount = 0;
+            $endIfCount = 0;
+            
+            foreach ($ifMatches[0] as $index => $match) {
+                // 确定是开始标签还是结束标签
+                $isEndTag = !empty($ifMatches[2][$index][0]);
+                $directive = $isEndTag ? '/if' : trim($ifMatches[1][$index][0]);
+                $position = $match[1];
+                $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
+                
+                if ($directive === 'if') {
+                    $ifCount++;
+                    $ifStack[] = ['type' => 'if', 'line' => $lineNumber];
+                } elseif ($directive === 'elseif' || $directive === 'else') {
+                    if (empty($ifStack) || $ifStack[count($ifStack) - 1]['type'] !== 'if') {
+                        self::halt("模板语法错误：'$directive' 指令必须在 'if' 指令之后（第 $lineNumber 行）", true);
+                    }
+                } elseif ($directive === '/if') {
+                    $endIfCount++;
+                    if (empty($ifStack)) {
+                        self::halt("模板语法错误：多余的 '/if' 指令（第 $lineNumber 行），没有对应的 'if' 指令", true);
+                    }
+                    array_pop($ifStack);
+                }
+            }
+            
+            if ($ifCount !== $endIfCount) {
+                $unclosedLines = array_map(function($item) {
+                    return $item['line'];
+                }, $ifStack);
+                $linesStr = implode(', ', $unclosedLines);
+                self::halt("模板语法错误：'if' 和 '/if' 不配对（if: $ifCount 个，/if: $endIfCount 个）。未闭合的 'if' 在第 $linesStr 行", true);
+            }
+        }
+        
+        // 验证 loop/for/foreach 和对应的结束标签
+        // 注意：需要匹配完整的指令标签，包括参数部分（如 loop $arr as $item）
+        $loopPattern = "/$delimiterLeft(loop|for|foreach)(?:\\s+.*?)?$delimiterRight|$delimiterLeft\\/(loop|for|foreach)$delimiterRight/si";
+        preg_match_all($loopPattern, $s, $loopMatches, PREG_OFFSET_CAPTURE);
+        
+        if (!empty($loopMatches[0])) {
+            $loopStack = [];
+            $loopCounts = ['loop' => 0, 'for' => 0, 'foreach' => 0];
+            $endLoopCounts = ['loop' => 0, 'for' => 0, 'foreach' => 0];
+            
+            foreach ($loopMatches[0] as $index => $match) {
+                // 确定是开始标签还是结束标签
+                $isEndTag = !empty($loopMatches[2][$index][0]);
+                $directive = $isEndTag ? '/' . trim($loopMatches[2][$index][0]) : trim($loopMatches[1][$index][0]);
+                $position = $match[1];
+                $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
+                
+                if (in_array($directive, ['loop', 'for', 'foreach'])) {
+                    $loopCounts[$directive]++;
+                    $loopStack[] = ['type' => $directive, 'line' => $lineNumber];
+                } elseif (in_array($directive, ['/loop', '/for', '/foreach'])) {
+                    $type = substr($directive, 1); // 移除前导 /
+                    $endLoopCounts[$type]++;
+                    if (empty($loopStack)) {
+                        self::halt("模板语法错误：多余的 '$directive' 指令（第 $lineNumber 行），没有对应的 '$type' 指令", true);
+                    }
+                    $last = array_pop($loopStack);
+                    if ($last['type'] !== $type) {
+                        self::halt("模板语法错误：'$directive' 指令（第 $lineNumber 行）与 '$type' 指令（第 {$last['line']} 行）不匹配", true);
+                    }
+                }
+            }
+            
+            foreach (['loop', 'for', 'foreach'] as $type) {
+                if ($loopCounts[$type] !== $endLoopCounts[$type]) {
+                    $unclosed = array_filter($loopStack, function($item) use ($type) {
+                        return $item['type'] === $type;
+                    });
+                    $unclosedLines = array_map(function($item) {
+                        return $item['line'];
+                    }, $unclosed);
+                    $linesStr = implode(', ', $unclosedLines);
+                    self::halt("模板语法错误：'$type' 和 '/$type' 不配对（$type: {$loopCounts[$type]} 个，/$type: {$endLoopCounts[$type]} 个）。未闭合的 '$type' 在第 $linesStr 行", true);
+                }
+            }
+        }
+        
+        // 验证 switch/case/default/end-switch 结构
+        // 注意：需要匹配完整的指令标签，包括参数部分（如 switch $value, case $value）
+        // 注意：排除 break-case, break-default 等特殊指令（它们以 break- 开头）
+        $switchPattern = "/$delimiterLeft(switch|case|default)(?:\\s+(?!break)[^}]*?)?$delimiterRight|$delimiterLeft\\/(switch)$delimiterRight/si";
+        preg_match_all($switchPattern, $s, $switchMatches, PREG_OFFSET_CAPTURE);
+        
+        if (!empty($switchMatches[0])) {
+            $switchStack = [];
+            $switchCount = 0;
+            $endSwitchCount = 0;
+            $inSwitch = false;
+            
+            foreach ($switchMatches[0] as $index => $match) {
+                // 确定是开始标签还是结束标签
+                $isEndTag = !empty($switchMatches[2][$index][0]);
+                $directive = $isEndTag ? '/switch' : trim($switchMatches[1][$index][0]);
+                $position = $match[1];
+                $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
+                
+                if ($directive === 'switch') {
+                    $switchCount++;
+                    $switchStack[] = ['type' => 'switch', 'line' => $lineNumber];
+                    $inSwitch = true;
+                } elseif ($directive === 'case' || $directive === 'default') {
+                    if (!$inSwitch) {
+                        self::halt("模板语法错误：'$directive' 指令必须在 'switch' 指令之后（第 $lineNumber 行）", true);
+                    }
+                } elseif ($directive === '/switch') {
+                    $endSwitchCount++;
+                    if (empty($switchStack)) {
+                        self::halt("模板语法错误：多余的 '/switch' 指令（第 $lineNumber 行），没有对应的 'switch' 指令", true);
+                    }
+                    array_pop($switchStack);
+                    $inSwitch = !empty($switchStack);
+                }
+            }
+            
+            if ($switchCount !== $endSwitchCount) {
+                $unclosedLines = array_map(function($item) {
+                    return $item['line'];
+                }, $switchStack);
+                $linesStr = implode(', ', $unclosedLines);
+                self::halt("模板语法错误：'switch' 和 '/switch' 不配对（switch: $switchCount 个，/switch: $endSwitchCount 个）。未闭合的 'switch' 在第 $linesStr 行", true);
+            }
+        }
+    }
+    
+    /**
      * 处理用户自定义插件
      * 
      * 内部方法，用于处理注册的插件。
@@ -2035,6 +2280,14 @@ class Zandy_Template
             'cacheDir' => $cacheDir,
             'EOB' => $EOB,
         ];
+        
+        // 执行插件注册的验证回调（在插件处理之前）
+        // 注意：验证开关也影响插件验证回调的执行
+        if (self::$enableValidation && !empty(self::$plugins['validators'])) {
+            foreach (self::$plugins['validators'] as $validator) {
+                $validator($s);
+            }
+        }
         
         // 处理自定义指令
         if (!empty($plugins['directives'])) {
