@@ -33,3 +33,4 @@ require_once __DIR__ . '/custom-loop.php';
 require_once __DIR__ . '/when-directive.php';
 require_once __DIR__ . '/date-format.php';
 require_once __DIR__ . '/debug-info.php';
+require_once __DIR__ . '/filters.php';

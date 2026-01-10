@@ -1223,17 +1223,19 @@ class Zandy_Template
      */
     public static function parse($s, $tplDir = '', $cacheDir = '')
     {
-        // {{{ 阶段 1: 初始化解析上下文
+        // {{{ 阶段 0: 初始化 EOB（插件需要）
         // 生成唯一的 EOB (End Of Block) 标识符，用于 heredoc 语法
         // 注意：使用 EOB 而非 EOF 是为了避免与 PHP 内置的 EOF 冲突
-        // 注意：EOB 需要在阶段 0 之前初始化，以便插件可以使用
+        // 注意：EOB 需要在插件处理之前初始化，以便插件可以使用
         $uniqueReplaceString = md5(serialize(microtime())) . "_TPL___________Zandy_20060218_Zandy__________TPL_" . time() . mt_rand(0, 999999);
         $EOB = "TPL___________Zandy_20060218_Zandy__________TPL_" . $uniqueReplaceString;
         $EOB = 'Z_' . md5($EOB) . '_Y';
+        // }}}
         
-        // {{{ 阶段 0: 处理"之前"插件（可选，仅在注册了插件时执行）
+        // {{{ 阶段 1: 处理"之前"插件（可选，仅在注册了插件时执行）
         // 说明：在核心功能之前执行用户注册的插件
         // 适用于：预处理、模板转换、语法扩展等
+        // 注意：函数插件（过滤器）在阶段 12 处理，直接生成最终 PHP 代码
         if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
             $s = self::parsePlugins($s, [
                 'directives' => self::$plugins['directives_before'],
@@ -1242,6 +1244,7 @@ class Zandy_Template
         }
         // }}}
         
+        // {{{ 阶段 2: 初始化解析上下文
         // 生成唯一的循环计数器栈变量名，避免变量污染，支持嵌套循环
         // 注意：uniqid('', true) 会生成包含小数点的字符串，需要替换为下划线才能作为变量名
         $loopStackVar = '__zte_loop_stack_' . str_replace('.', '_', uniqid('', true)) . '__';
@@ -1253,7 +1256,7 @@ class Zandy_Template
         $cacheDir = Zandy_Template::normalizePath($cacheDir);
         // }}}
         
-        // {{{ 阶段 2: 预处理模板内容
+        // {{{ 阶段 3: 预处理模板内容
         // 移除模板注释：<!--{*这是注释内容*}-->
         // 模板注释在编译时会被移除，不会出现在最终输出中
         $s = preg_replace("/\\<\\!\\-\\-\\{\\*.*\\*\\}\\-\\-\\>/isU", '', $s);
@@ -1263,7 +1266,7 @@ class Zandy_Template
         $s = "echo <<<$EOB\r\n" . $s . "\r\n$EOB;\r\n";
         // }}}
         
-        // {{{ 阶段 3: 处理模板包含
+        // {{{ 阶段 4: 处理模板包含
         // 语法：<!--{template header.htm}-->
         // 功能：包含其他模板文件，支持相对路径
         // 注意：逻辑控制语句统一使用 <!--{ }--> 分隔符，浏览器预览时不会破坏 HTML 结构
@@ -1613,7 +1616,7 @@ class Zandy_Template
         // }}}
         
         // {{{ 阶段 12: 处理"之后"插件（可选，仅在注册了插件时执行）
-        // 说明：在核心功能之后执行用户注册的插件
+        // 说明：在核心功能之后执行用户注册的插件（指令插件和函数插件）
         // 适用于：后处理、自定义指令、过滤器等
         if (!empty(self::$plugins['directives_after']) || !empty(self::$plugins['functions_after'])) {
             $s = self::parsePlugins($s, [
@@ -2068,9 +2071,34 @@ class Zandy_Template
         }
         
         // 处理自定义函数（过滤器）
-        // 注意：由于已有 {echo} 语法，此功能可选
-        // 如果实现，可以将 {$var|upper} 转换为 {echo strtoupper($var)}
-        // TODO: 实现函数插件处理逻辑
+        // 语法：{$var|function} 或 {$var|function:param}
+        // 功能：将 {$var|upper} 直接转换为最终的 PHP 代码
+        // 说明：函数插件在变量输出阶段之前处理，直接生成 echo 语句，无需经过 {echo} 中间步骤
+        if (!empty($plugins['functions'])) {
+            foreach ($plugins['functions'] as $name => $handler) {
+                // 匹配过滤器语法：{$var|function} 或 {$var|function:param}
+                // 注意：需要匹配完整的变量表达式，包括数组访问、对象访问等
+                // 例如：{$var|upper}, {$arr['key']|escape}, {$obj->prop|truncate:50}
+                $pattern = "/" . 
+                           preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/') . 
+                           "([^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)" . 
+                           "\\|" . preg_quote($name, '/') . 
+                           "(?::([^" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+))?" . 
+                           preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . 
+                           "/i";
+                
+                $s = preg_replace_callback($pattern, function($m) use ($handler, $name, $EOB) {
+                    $varExpr = trim($m[1]); // 变量表达式，如 $var 或 $arr['key']
+                    $params = isset($m[2]) ? trim($m[2]) : ''; // 函数参数，如 50
+                    
+                    // 调用函数插件处理
+                    $result = $handler($varExpr, $params);
+                    
+                    // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
+                    return "\r\n$EOB;\r\necho $result;echo <<<$EOB\r\n";
+                }, $s);
+            }
+        }
         
         return $s;
     }
