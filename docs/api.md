@@ -11,6 +11,14 @@
 - [out()](#out)
 - [outHTML()](#outhtml)
 - [outEval()](#outeval)
+- [check_syntax()](#check_syntax)
+- [插件系统](#插件系统)
+  - [registerDirective()](#registerdirective)
+  - [registerFunction()](#registerfunction)
+  - [registerValidator()](#registervalidator)
+  - [setValidationEnabled()](#setvalidationenabled)
+  - [isValidationEnabled()](#isvalidationenabled)
+  - [loadBuiltinPlugins()](#loadbuiltinplugins)
 - [缓存模式常量](#缓存模式常量)
 
 ## outString()
@@ -337,8 +345,201 @@ $html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEM
 echo $html;
 ```
 
+## 插件系统
+
+### registerDirective()
+
+注册自定义指令插件
+
+#### 语法
+
+```php
+public static function registerDirective(
+    string $name, 
+    callable $handler, 
+    string $position = 'after'
+): void
+```
+
+#### 参数
+
+- `$name` (string) - 指令名称（如 `when`, `custom-loop`）
+- `$handler` (callable) - 处理函数，接收参数：`($matches, $tplDir, $cacheDir, $EOB)`
+- `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 注册自定义指令
+Zandy_Template::registerDirective('when', function($matches, $tplDir, $cacheDir, $EOB) {
+    $condition = $matches[1];
+    return "\r\n$EOB;\r\nif ($condition) {echo <<<$EOB\r\n";
+}, 'after');
+
+// 使用自定义指令
+// 模板：<!--{when $user->isAdmin()}-->
+```
+
+### registerFunction()
+
+注册自定义函数插件（过滤器）
+
+#### 语法
+
+```php
+public static function registerFunction(
+    string $name, 
+    callable $handler, 
+    string $position = 'after'
+): void
+```
+
+#### 参数
+
+- `$name` (string) - 函数名称（如 `upper`, `escape`, `truncate`）
+- `$handler` (callable) - 处理函数，接收参数：`($value, $params = '')`，返回 PHP 代码字符串
+- `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 注册自定义过滤器
+Zandy_Template::registerFunction('upper', function($value, $params = '') {
+    return "strtoupper($value)";
+}, 'after');
+
+// 使用自定义过滤器
+// 模板：{$var|upper}
+```
+
+### registerValidator()
+
+注册插件验证回调（用于验证指令结构完整性）
+
+#### 语法
+
+```php
+public static function registerValidator(callable $validator): void
+```
+
+#### 参数
+
+- `$validator` (callable) - 验证函数，接收参数：`($template)`，如果验证失败应调用 `Zandy_Template::halt()`
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 注册验证回调
+Zandy_Template::registerValidator(function($template) {
+    // 检查 when/else-when/end-when 结构
+    $whenCount = preg_match_all('/<!--\{when\s+/i', $template);
+    $endWhenCount = preg_match_all('/<!--\{\/when\s*\}/i', $template);
+    if ($whenCount !== $endWhenCount) {
+        Zandy_Template::halt('when 指令结构不完整：when 和 /when 数量不匹配', true);
+    }
+});
+```
+
+### setValidationEnabled()
+
+设置是否启用指令结构验证
+
+#### 语法
+
+```php
+public static function setValidationEnabled(bool $enable): void
+```
+
+#### 参数
+
+- `$enable` (bool) - 是否启用验证（true 启用，false 禁用）
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 启用验证（默认）
+Zandy_Template::setValidationEnabled(true);
+
+// 禁用验证（生产环境可关闭以提高性能）
+Zandy_Template::setValidationEnabled(false);
+```
+
+### isValidationEnabled()
+
+获取当前验证状态
+
+#### 语法
+
+```php
+public static function isValidationEnabled(): bool
+```
+
+#### 返回值
+
+返回当前验证是否启用（true 启用，false 禁用）。
+
+#### 使用示例
+
+```php
+$isEnabled = Zandy_Template::isValidationEnabled();
+if ($isEnabled) {
+    echo "验证已启用";
+}
+```
+
+### loadBuiltinPlugins()
+
+加载内置插件
+
+#### 语法
+
+```php
+public static function loadBuiltinPlugins(): void
+```
+
+#### 参数
+
+无参数。
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 加载所有内置插件
+require_once 'plugins/builtin.php';
+// 或
+Zandy_Template::loadBuiltinPlugins();
+```
+
+**内置插件包括**：
+- `custom-loop` - 自定义循环指令
+- `when/else-when/end-when` - 条件指令
+- `date-format` - 日期格式化过滤器
+- `debug-info` - 调试信息过滤器
+- `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
+
 ## 更多信息
 
-- [使用指南](USAGE.md) - 详细的使用说明和最佳实践
-- [语法参考](SYNTAX.md) - 完整的模板语法
-- [安全指南](SECURITY.md) - 安全使用指南
+- [使用指南](usage.md) - 详细的使用说明和最佳实践
+- [语法参考](syntax.md) - 完整的模板语法
+- [安全指南](security.md) - 安全使用指南
+- [插件开发指南](../plugins/README.md) - 插件开发详细说明

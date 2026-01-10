@@ -266,16 +266,54 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 ]);
 ```
 
-### 4. 模板来源不可信
+### 4. HTML 转义和 XSS 防护
+
+**转义策略**：
+- **默认行为**：不转义（保持向后兼容）
+- **转义方式**：需要转义时手动添加 `|escape` 修饰符
+
+**使用场景**：
+
+1. **用户输入（必须转义）**：
+   ```html
+   <!-- ✅ 正确：转义用户输入，防止 XSS 攻击 -->
+   用户名：{$username|escape}
+   评论：{$comment|escape}
+   搜索关键词：{$keyword|escape}
+   ```
+
+2. **系统内容（可不转义）**：
+   ```html
+   <!-- ✅ 可以：系统生成的内容 -->
+   标题：{$title}
+   描述：{$description}
+   ```
+
+3. **过滤器链**：
+   ```html
+   <!-- 可以组合多个过滤器 -->
+   {$username|upper|escape}              <!-- 先转大写，再转义 -->
+   {$description|truncate:50|escape}    <!-- 先截断，再转义 -->
+   ```
+
+**安全提示**：
+- ⚠️ **用户输入必须转义**，防止 XSS 攻击
+- ✅ **系统内容可不转义**，但需确保内容安全
+- 📖 更多安全建议请参考 [安全指南](security.md#html-转义和-xss-防护)
+
+### 5. 模板来源不可信
 
 如果模板来源不可信，必须：
 1. 使用显式传递模式
 2. 禁用 PHP 代码块（如果可能）
 3. 严格验证模板路径
+4. **所有用户输入必须转义**（使用 `|escape`）
 
 ## 更多信息
 
-- [API 参考](API.md) - 完整的 API 文档
-- [语法参考](SYNTAX.md) - 完整的模板语法
-- [安全指南](SECURITY.md) - 安全使用指南
+- [API 参考](api.md) - 完整的 API 文档
+- [语法参考](syntax.md) - 完整的模板语法
+- [安全指南](security.md) - 安全使用指南
+- [性能优化指南](performance.md) - 性能优化建议和最佳实践
+- [插件开发指南](../plugins/README.md) - 插件开发详细说明
 - [示例代码](../examples/README.md) - 使用示例

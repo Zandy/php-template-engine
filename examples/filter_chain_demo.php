@@ -140,6 +140,32 @@ extract($vars5);
 eval($phpCode5);
 echo "\n\n";
 
+// ========================================================================
+// 示例 6: 引号参数（参数中包含 | 字符）
+// ========================================================================
+
+echo "示例 6: 引号参数（参数中包含 | 字符）\n";
+echo "----------------------------------------\n";
+
+$template6 = <<<'TPL'
+双引号参数：{$name|truncate:"10|20"|upper|escape}
+单引号参数：{$name|truncate:'10|20'|upper|escape}
+TPL;
+
+$vars6 = ['name' => 'hello world'];
+
+echo "模板内容:\n";
+echo $template6 . "\n\n";
+
+$phpCode6 = Zandy_Template::parse($template6);
+echo "解析后的 PHP 代码:\n";
+echo $phpCode6 . "\n\n";
+
+echo "执行结果:\n";
+extract($vars6);
+eval($phpCode6);
+echo "\n\n";
+
 echo "========================================\n";
 echo "演示完成！\n";
 echo "========================================\n";

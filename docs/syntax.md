@@ -72,6 +72,74 @@
 <p>年龄: {$user['profile']['age']}</p>
 ```
 
+### HTML 转义（防止 XSS 攻击）
+
+**转义策略**：
+- **默认行为**：不转义（保持向后兼容）
+- **转义方式**：需要转义时手动添加 `|escape` 修饰符
+
+**语法**：
+```html
+<!-- 转义：防止 XSS 攻击 -->
+{$userInput|escape}
+
+<!-- 不转义：系统生成的内容 -->
+{$systemContent}
+```
+
+**使用场景**：
+
+1. **用户输入（必须转义）**：
+   ```html
+   <!-- ✅ 正确：转义用户输入 -->
+   用户名：{$username|escape}
+   评论：{$comment|escape}
+   搜索关键词：{$keyword|escape}
+   ```
+
+2. **系统内容（可不转义）**：
+   ```html
+   <!-- ✅ 可以：系统生成的内容 -->
+   标题：{$title}
+   描述：{$description}
+   ```
+
+3. **过滤器链**（支持多个过滤器串联）：
+   ```html
+   <!-- 可以组合多个过滤器，从左到右依次执行 -->
+   {$username|upper|escape}              <!-- 先转大写，再转义 -->
+   {$description|truncate:50|escape}    <!-- 先截断，再转义 -->
+   {$text|lower|truncate:15|escape}     <!-- 先转小写，再截断，最后转义 -->
+   ```
+   
+   **过滤器链执行顺序**：
+   - 过滤器从左到右依次执行
+   - 每个过滤器的输出作为下一个过滤器的输入
+   - 例如：`{$var|upper|escape}` 会生成 `htmlspecialchars(strtoupper($var), ENT_QUOTES, 'UTF-8')`
+   
+   **引号参数支持**（参数中包含 `|` 字符时使用）：
+   ```html
+   {$var|truncate:"10|20"|escape}    <!-- 双引号：参数为 "10|20" -->
+   {$var|truncate:'10|20'|escape}    <!-- 单引号：参数为 '10|20' -->
+   {$var|truncate:10|escape}         <!-- 无引号：参数为 10（向后兼容） -->
+   ```
+   
+   **说明**：
+   - 当过滤器参数中包含 `|` 字符时，必须使用引号包裹参数
+   - 支持单引号和双引号
+   - 引号会自动移除，参数值传递给过滤器处理器
+   - 支持转义的引号：`{$var|filter:"param\"value"|escape}`
+
+**转义实现**：
+- 通过 `filters` 插件提供
+- 实现方式：`htmlspecialchars($var, ENT_QUOTES, 'UTF-8')`
+
+
+**安全提示**：
+- ⚠️ **用户输入必须转义**，防止 XSS 攻击
+- ✅ **系统内容可不转义**，但需确保内容安全
+- 📖 更多安全建议请参考 [安全指南](security.md)
+
 ## 循环
 
 ### 基本循环语法
@@ -401,8 +469,32 @@ index/
 <!--{*这是注释内容*}-->
 ```
 
+## 插件系统
+
+Zandy_Template 支持插件系统，允许用户扩展模板功能。
+
+### 内置插件
+
+通过 `plugins/builtin.php` 加载内置插件：
+
+```php
+require_once 'plugins/builtin.php';
+```
+
+**内置插件包括**：
+- `custom-loop` - 自定义循环指令
+- `when/else-when/end-when` - 条件指令
+- `date-format` - 日期格式化过滤器
+- `debug-info` - 调试信息过滤器
+- `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
+
+### 自定义插件
+
+可以注册自定义指令和函数插件，详见 [插件开发指南](../plugins/README.md) 和 [API 参考](api.md#插件系统)。
+
 ## 更多信息
 
-- [使用指南](USAGE.md) - 详细的使用说明和最佳实践
-- [API 参考](API.md) - 完整的 API 文档
-- [安全指南](SECURITY.md) - 安全使用指南
+- [使用指南](usage.md) - 详细的使用说明和最佳实践
+- [API 参考](api.md) - 完整的 API 文档
+- [安全指南](security.md) - 安全使用指南
+- [性能优化指南](performance.md) - 性能优化建议和最佳实践

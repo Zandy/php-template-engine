@@ -1619,8 +1619,10 @@ class Zandy_Template
         // 语法：<!--{include file.php}-->, <!--{include_once file.php}-->
         // 功能：包含 PHP 文件
         // 说明：包含php文件时也会对其内容进行处理（20060301 发现未必应该有这样的担忧）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", "'\r\n$EOB;\r\ninclude \"\\1\";echo <<<$EOB\r\n'", $s);
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include_once\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", "'\r\n$EOB;\r\ninclude_once \"\\1\";echo <<<$EOB\r\n'", $s);
+        // 注意：使用绝对路径或相对于模板目录的路径，确保 eval() 时能正确找到文件
+        $includePath = !empty($tplDir) ? $tplDir : '';
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", "\r\n$EOB;\r\ninclude \"" . addslashes($includePath) . "\\1\";echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include_once\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", "\r\n$EOB;\r\ninclude_once \"" . addslashes($includePath) . "\\1\";echo <<<$EOB\r\n", $s);
         // }}}
         
         // {{{ 阶段 11: 返回解析结果
@@ -2346,22 +2348,66 @@ class Zandy_Template
             // 匹配过滤器链语法：{$var|filter1|filter2:param|filter3}
             // 支持单个过滤器：{$var|upper}
             // 支持过滤器链：{$var|upper|escape} 或 {$var|truncate:50|escape}
+            // 支持引号参数：{$var|truncate:"10|20"|escape} 或 {$var|truncate:'10|20'|escape}
             // 注意：需要匹配完整的变量表达式，包括数组访问、对象访问等
+            // 注意：正则表达式需要匹配到 } 之前的所有内容（包括引号），然后在回调中处理引号
             $pattern = "/" . 
                        preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/') . 
                        "([^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)" . 
                        "\\|" . 
-                       "((?:$functionNamesPattern)(?::[^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)?(?:" . 
-                       "\\|(?:$functionNamesPattern)(?::[^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)?)*)" . 
+                       "((?:$functionNamesPattern)(?::(?:[^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]|\"[^\"]*\"|'[^']*')+)?(?:" . 
+                       "\\|(?:$functionNamesPattern)(?::(?:[^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]|\"[^\"]*\"|'[^']*')+)?)*)" . 
                        preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . 
                        "/i";
             
             $s = preg_replace_callback($pattern, function($m) use ($plugins, $EOB) {
                 $varExpr = trim($m[1]); // 变量表达式，如 $var 或 $arr['key']
-                $filterChain = $m[2]; // 过滤器链，如 "upper|escape" 或 "truncate:50|escape"
+                $filterChain = $m[2]; // 过滤器链，如 "upper|escape" 或 "truncate:50|escape" 或 "truncate:\"10|20\"|escape"
                 
-                // 解析过滤器链：按 | 分割，每个过滤器可能包含参数（用 : 分隔）
-                $filters = explode('|', $filterChain);
+                // 解析过滤器链：按 | 分割，但需要支持引号包裹的参数（引号内的 | 不应分割）
+                // 支持单引号和双引号：filterName:"param|value" 或 filterName:'param|value'
+                $filters = [];
+                $currentFilter = '';
+                $inQuotes = false;
+                $quoteChar = '';
+                $len = strlen($filterChain);
+                
+                for ($i = 0; $i < $len; $i++) {
+                    $char = $filterChain[$i];
+                    
+                    if (!$inQuotes && ($char === '"' || $char === "'")) {
+                        // 进入引号
+                        $inQuotes = true;
+                        $quoteChar = $char;
+                        $currentFilter .= $char;
+                    } elseif ($inQuotes && $char === $quoteChar) {
+                        // 退出引号（检查是否是转义的引号）
+                        if ($i > 0 && $filterChain[$i - 1] === '\\') {
+                            // 转义的引号，保留转义符
+                            $currentFilter .= $char;
+                        } else {
+                            // 真正的结束引号
+                            $inQuotes = false;
+                            $quoteChar = '';
+                            $currentFilter .= $char;
+                        }
+                    } elseif (!$inQuotes && $char === '|') {
+                        // 不在引号内，遇到 | 分隔符
+                        if (!empty(trim($currentFilter))) {
+                            $filters[] = trim($currentFilter);
+                        }
+                        $currentFilter = '';
+                    } else {
+                        // 普通字符
+                        $currentFilter .= $char;
+                    }
+                }
+                
+                // 添加最后一个过滤器
+                if (!empty(trim($currentFilter))) {
+                    $filters[] = trim($currentFilter);
+                }
+                
                 $result = $varExpr; // 从变量表达式开始
                 
                 // 按顺序应用所有过滤器（从左到右）
@@ -2372,10 +2418,20 @@ class Zandy_Template
                     }
                     
                     // 解析过滤器名称和参数
-                    // 格式：filterName 或 filterName:param
+                    // 格式：filterName 或 filterName:param 或 filterName:"param|value" 或 filterName:'param|value'
                     if (preg_match('/^([^:]+)(?::(.+))?$/', $filter, $filterMatch)) {
                         $filterName = trim($filterMatch[1]);
                         $filterParams = isset($filterMatch[2]) ? trim($filterMatch[2]) : '';
+                        
+                        // 移除参数两端的引号（如果存在）
+                        if (!empty($filterParams)) {
+                            if (($filterParams[0] === '"' && substr($filterParams, -1) === '"') ||
+                                ($filterParams[0] === "'" && substr($filterParams, -1) === "'")) {
+                                $filterParams = substr($filterParams, 1, -1);
+                                // 处理转义的引号
+                                $filterParams = str_replace(['\\"', "\\'"], ['"', "'"], $filterParams);
+                            }
+                        }
                         
                         // 查找对应的函数插件处理器
                         if (isset($plugins['functions'][$filterName])) {
