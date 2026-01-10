@@ -52,6 +52,12 @@ class PluginSystemTest
         
         // 测试 10: 函数插件链式调用（多个过滤器）
         self::testFunctionPluginChain();
+        
+        // 测试 11: when 指令结构验证
+        self::testWhenDirectiveValidation();
+        
+        // 测试 12: custom-loop 指令结构验证
+        self::testCustomLoopDirectiveValidation();
 
         echo "\n========================================\n";
         echo "测试结果汇总\n";
@@ -421,6 +427,151 @@ class PluginSystemTest
 
             // 验证结果包含转换后的代码
             return strpos($result, 'strtoupper($text)') !== false;
+        });
+    }
+
+    /**
+     * 在子进程中运行测试，避免 halt() 的 die() 导致主测试进程终止
+     */
+    private static function runInSubprocess($template, $expectedError = null, $pluginFile = null)
+    {
+        $baseDir = dirname(__DIR__);
+        $pluginRequire = $pluginFile ? "require_once '$baseDir/$pluginFile';" : "require_once '$baseDir/plugins/when-directive.php';";
+        $testCode = <<<PHP
+<?php
+chdir('$baseDir');
+require_once '$baseDir/Template.php';
+$pluginRequire
+\$template = %s;
+\$expectedError = %s;
+ob_start();
+try {
+    Zandy_Template::parse(\$template);
+    \$output = ob_get_clean();
+    if (\$expectedError === null) {
+        // 应该成功，没有错误输出
+        echo "SUCCESS";
+    } else {
+        // 应该失败，但没有输出错误
+        echo "FAIL: Expected error but got success";
+    }
+} catch (Exception \$e) {
+    \$output = ob_get_clean();
+    echo "FAIL: Exception: " . \$e->getMessage();
+}
+PHP;
+        
+        $testCode = sprintf($testCode, var_export($template, true), var_export($expectedError, true));
+        $testFile = sys_get_temp_dir() . '/zandy_test_' . uniqid() . '.php';
+        file_put_contents($testFile, $testCode);
+        
+        $output = [];
+        $returnCode = 0;
+        exec("php " . escapeshellarg($testFile) . " 2>&1", $output, $returnCode);
+        @unlink($testFile);
+        
+        $outputStr = implode("\n", $output);
+        
+        if ($expectedError === null) {
+            // 应该成功
+            return $returnCode === 0 && strpos($outputStr, "SUCCESS") !== false;
+        } else {
+            // 应该失败，检查错误信息（halt() 会输出错误信息然后 die()）
+            // 由于 die()，returnCode 可能不是 0，但输出中应该包含错误信息
+            return strpos($outputStr, $expectedError) !== false || strpos($outputStr, "模板语法错误") !== false;
+        }
+    }
+    
+    private static function testWhenDirectiveValidation()
+    {
+        self::test("when 指令结构验证", function() {
+            require_once __DIR__ . '/../plugins/when-directive.php';
+            
+            // 测试 1: 正常情况应该通过（不抛出异常）
+            $template1 = '<!--{when $a}-->A<!--{else-when $b}-->B<!--{end-when}-->';
+            $test1 = false;
+            try {
+                $result1 = Zandy_Template::parse($template1);
+                $test1 = true; // 应该成功，不抛出异常
+            } catch (Exception $e) {
+                $test1 = false;
+            }
+            
+            // 测试 2: 缺少 end-when 应该失败（使用子进程测试）
+            $test2 = self::runInSubprocess('<!--{when $a}-->A', '不配对');
+            
+            // 测试 3: else-when 在 when 之前应该失败（使用子进程测试）
+            $test3 = self::runInSubprocess('<!--{else-when $b}-->B<!--{when $a}-->A<!--{end-when}-->', 'else-when');
+            
+            // 测试 4: 多余的 end-when 应该失败（使用子进程测试）
+            $test4 = self::runInSubprocess('<!--{when $a}-->A<!--{end-when}--><!--{end-when}-->', '多余的');
+            
+            // 测试 5: 嵌套结构应该通过
+            $template5 = '<!--{when $a}-->A<!--{when $b}-->B<!--{end-when}--><!--{end-when}-->';
+            $test5 = false;
+            try {
+                $result5 = Zandy_Template::parse($template5);
+                $test5 = true; // 应该成功
+            } catch (Exception $e) {
+                $test5 = false;
+            }
+            
+            // 测试 6: 多个独立的 when 块应该通过
+            $template6 = '<!--{when $a}-->A<!--{end-when}--><!--{when $b}-->B<!--{end-when}-->';
+            $test6 = false;
+            try {
+                $result6 = Zandy_Template::parse($template6);
+                $test6 = true; // 应该成功
+            } catch (Exception $e) {
+                $test6 = false;
+            }
+            
+            return $test1 && $test2 && $test3 && $test4 && $test5 && $test6;
+        });
+    }
+    
+    private static function testCustomLoopDirectiveValidation()
+    {
+        self::test("custom-loop 指令结构验证", function() {
+            require_once __DIR__ . '/../plugins/custom-loop.php';
+            
+            // 测试 1: 正常情况应该通过（不抛出异常）
+            $template1 = '<!--{custom-loop $items as $item}--><div>Item: {$item}</div><!--{/custom-loop}-->';
+            $test1 = false;
+            try {
+                $result1 = Zandy_Template::parse($template1);
+                $test1 = true; // 应该成功，不抛出异常
+            } catch (Exception $e) {
+                $test1 = false;
+            }
+            
+            // 测试 2: 缺少 /custom-loop 应该失败（使用子进程测试）
+            $test2 = self::runInSubprocess('<!--{custom-loop $items as $item}--><div>Item: {$item}</div>', '不配对', 'plugins/custom-loop.php');
+            
+            // 测试 3: 多余的 /custom-loop 应该失败（使用子进程测试）
+            $test3 = self::runInSubprocess('<!--{/custom-loop}-->', '多余的', 'plugins/custom-loop.php');
+            
+            // 测试 4: 嵌套结构应该通过
+            $template4 = '<!--{custom-loop $items as $item}--><div>Item: {$item}<!--{custom-loop $subitems as $subitem}--><span>{$subitem}</span><!--{/custom-loop}--></div><!--{/custom-loop}-->';
+            $test4 = false;
+            try {
+                $result4 = Zandy_Template::parse($template4);
+                $test4 = true; // 应该成功
+            } catch (Exception $e) {
+                $test4 = false;
+            }
+            
+            // 测试 5: 多个独立的 custom-loop 块应该通过
+            $template5 = '<!--{custom-loop $items as $item}--><div>Item: {$item}</div><!--{/custom-loop}--><!--{custom-loop $users as $user}--><div>User: {$user}</div><!--{/custom-loop}-->';
+            $test5 = false;
+            try {
+                $result5 = Zandy_Template::parse($template5);
+                $test5 = true; // 应该成功
+            } catch (Exception $e) {
+                $test5 = false;
+            }
+            
+            return $test1 && $test2 && $test3 && $test4 && $test5;
         });
     }
 }

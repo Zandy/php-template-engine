@@ -9,6 +9,11 @@
  *       <div>Item: {$item}</div>
  *   <!--{/custom-loop}-->
  * 
+ * 验证规则：
+ * - custom-loop 和 /custom-loop 必须配对
+ * - 支持嵌套结构
+ * - 如果结构不完整，会在编译时提供友好的错误提示
+ * 
  * 使用方式：
  *   require_once 'plugins/custom-loop.php';
  * 
@@ -19,6 +24,53 @@
 if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
+
+// 注册验证回调（在插件处理之前执行）
+Zandy_Template::registerValidator(function($s) {
+    $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+    $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+    
+    // 匹配所有 custom-loop 和 /custom-loop 指令及其位置
+    $pattern = "/$delimiterLeft(custom-loop|\\/custom-loop)(?:\\s+(.*?))?$delimiterRight/si";
+    preg_match_all($pattern, $s, $matches, PREG_OFFSET_CAPTURE);
+    
+    if (empty($matches[0])) {
+        return; // 没有 custom-loop 相关指令，无需验证
+    }
+    
+    $stack = []; // 用于跟踪嵌套的 custom-loop 块
+    $openCount = 0;
+    $closeCount = 0;
+    
+    foreach ($matches[0] as $index => $match) {
+        $directive = trim($matches[1][$index][0]);
+        $position = $match[1]; // 指令在模板中的位置
+        
+        // 计算行号（用于错误提示）
+        $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
+        
+        if ($directive === 'custom-loop') {
+            $openCount++;
+            $stack[] = ['type' => 'custom-loop', 'line' => $lineNumber];
+        } elseif ($directive === '/custom-loop') {
+            $closeCount++;
+            if (empty($stack)) {
+                // 多余的 /custom-loop
+                Zandy_Template::halt("模板语法错误：多余的 '/custom-loop' 指令（第 $lineNumber 行），没有对应的 'custom-loop' 指令", true);
+            }
+            array_pop($stack);
+        }
+    }
+    
+    // 检查 custom-loop 和 /custom-loop 是否配对
+    if ($openCount !== $closeCount) {
+        $unclosedLines = array_map(function($item) {
+            return $item['line'];
+        }, $stack);
+        $linesStr = implode(', ', $unclosedLines);
+        Zandy_Template::halt("模板语法错误：'custom-loop' 和 '/custom-loop' 不配对（custom-loop: $openCount 个，/custom-loop: $closeCount 个）。未闭合的 'custom-loop' 在第 $linesStr 行", true);
+    }
+});
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
 Zandy_Template::registerDirective('custom-loop', function($content, $params, $context) {
