@@ -298,6 +298,118 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 <!--{/if}-->
 ```
 
+### 模板测试（Tests）语法
+
+提供便捷的变量测试语法，提高代码可读性：
+
+#### 基本语法
+
+```html
+<!--{if $var is empty}-->        <!-- 检查变量是否为空 -->
+<!--{if $var is not empty}-->   <!-- 检查变量是否不为空 -->
+<!--{if $var is null}-->        <!-- 检查变量是否为 null -->
+<!--{if $var is not null}-->    <!-- 检查变量是否不为 null -->
+<!--{if $var is array}-->       <!-- 检查变量是否为数组 -->
+<!--{if $var is not array}-->   <!-- 检查变量是否不为数组 -->
+<!--{if $var is object}-->      <!-- 检查变量是否为对象 -->
+<!--{if $var is not object}-->  <!-- 检查变量是否不为对象 -->
+```
+
+#### 支持的测试类型
+
+| 语法 | PHP 转换 | 说明 |
+|------|---------|------|
+| `$var is empty` | `empty($var)` | 检查变量是否为空 |
+| `$var is not empty` | `!empty($var)` | 检查变量是否不为空 |
+| `$var is null` | `$var === null` | 检查变量是否为 null |
+| `$var is not null` | `$var !== null` | 检查变量是否不为 null |
+| `$var is array` | `is_array($var)` | 检查变量是否为数组 |
+| `$var is not array` | `!is_array($var)` | 检查变量是否不为数组 |
+| `$var is object` | `is_object($var)` | 检查变量是否为对象 |
+| `$var is not object` | `!is_object($var)` | 检查变量是否不为对象 |
+
+#### 链式语法
+
+支持使用 `and`/`&&` 或 `or`/`||` 连接多个测试：
+
+```html
+<!-- 使用 and 连接符 -->
+<!--{if $var is array and is not empty}-->
+    <p>数组且不为空</p>
+<!--{/if}-->
+
+<!-- 使用 && 连接符（等同于 and） -->
+<!--{if $var is array && is not empty}-->
+    <p>数组且不为空</p>
+<!--{/if}-->
+
+<!-- 使用 or 连接符 -->
+<!--{if $var is null or is empty}-->
+    <p>为 null 或为空</p>
+<!--{/if}-->
+
+<!-- 使用 || 连接符（等同于 or） -->
+<!--{if $var is null || is empty}-->
+    <p>为 null 或为空</p>
+<!--{/if}-->
+```
+
+**链式语法说明：**
+- `and` 等同于 `&&`，`or` 等同于 `||`
+- 第二个测试可以省略变量，自动使用第一个测试的变量
+- 支持 `is not` 否定形式
+
+#### 使用示例
+
+```html
+<!-- 检查用户是否存在 -->
+<!--{if $user is not null}-->
+    <h1>欢迎，{$user['name']}！</h1>
+<!--{else}-->
+    <p>请先登录</p>
+<!--{/if}-->
+
+<!-- 检查数组是否存在且不为空 -->
+<!--{if $items is array and is not empty}-->
+    <ul>
+        <!--{loop $items as $item}-->
+            <li>{$item}</li>
+        <!--{/loop}-->
+    </ul>
+<!--{else}-->
+    <p>暂无数据</p>
+<!--{/if}-->
+
+<!-- 检查变量类型 -->
+<!--{if $data is array}-->
+    <p>数据是数组</p>
+<!--{elseif $data is object}-->
+    <p>数据是对象</p>
+<!--{else}-->
+    <p>数据是其他类型</p>
+<!--{/if}-->
+```
+
+#### 注意事项
+
+1. **不支持混合写法**：不能在 `is` 测试语法中直接使用 PHP 函数调用
+   ```html
+   <!-- ❌ 错误：不支持 -->
+   <!--{if $var is array && !empty($var)}-->
+   
+   <!-- ✅ 正确：使用链式语法 -->
+   <!--{if $var is array and is not empty}-->
+   ```
+
+2. **编译时转换**：`is` 测试语法会在编译时转换为标准的 PHP 表达式，运行时零开销
+
+3. **与标准表达式兼容**：可以与标准 PHP 表达式混合使用
+   ```html
+   <!--{if $var is array && count($var) > 0}-->
+       <p>数组且长度大于 0</p>
+   <!--{/if}-->
+   ```
+
 ## Switch 语句
 
 ### 基本语法

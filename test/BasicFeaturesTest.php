@@ -31,8 +31,9 @@ class BasicFeaturesTest {
     private $failed = 0;
     
     public function __construct() {
-        $this->tplDir = __DIR__ . '/../examples/templates/';
-        $this->cacheDir = __DIR__ . '/../examples/cacheztec/';
+        // 使用 realpath 规范化路径，避免相对路径问题
+        $this->tplDir = realpath(__DIR__ . '/../examples/templates/') . '/';
+        $this->cacheDir = realpath(__DIR__ . '/../examples/cacheztec/') . '/';
         
         // 设置必要的配置
         $tplBaseDir = dirname($this->tplDir);
@@ -115,6 +116,21 @@ class BasicFeaturesTest {
      * 测试 loop 循环
      */
     public function testLoop() {
+        // 确保 siteConf 已设置（可能被之前的测试清理了）
+        // 检查 siteConf 是否存在且包含正确的 tplBaseDir
+        $needReset = !isset($GLOBALS['siteConf']) || 
+                     empty($GLOBALS['siteConf']) || 
+                     !isset($GLOBALS['siteConf']['tplBaseDir']) ||
+                     $GLOBALS['siteConf']['tplBaseDir'] !== dirname($this->tplDir);
+        if ($needReset) {
+            $tplBaseDir = dirname($this->tplDir);
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => $tplBaseDir,
+                'tplCacheBaseDir' => $this->cacheDir,
+                'tplDir' => $this->tplDir,
+            );
+        }
+        
         // loops.htm 模板需要 $users 变量
         $GLOBALS['users'] = array(
             array('name' => '张三', 'age' => 25),
@@ -145,6 +161,20 @@ class BasicFeaturesTest {
      * 测试 foreach 循环
      */
     public function testForeachLoop() {
+        // 确保 siteConf 已设置（可能被之前的测试清理了）
+        $needReset = !isset($GLOBALS['siteConf']) || 
+                     empty($GLOBALS['siteConf']) || 
+                     !isset($GLOBALS['siteConf']['tplBaseDir']) ||
+                     $GLOBALS['siteConf']['tplBaseDir'] !== dirname($this->tplDir);
+        if ($needReset) {
+            $tplBaseDir = dirname($this->tplDir);
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => $tplBaseDir,
+                'tplCacheBaseDir' => $this->cacheDir,
+                'tplDir' => $this->tplDir,
+            );
+        }
+        
         $GLOBALS['items'] = array('x', 'y', 'z');
         $html = Zandy_Template::outString('foreach_demo.htm', $this->tplDir, $this->cacheDir);
         
@@ -156,6 +186,7 @@ class BasicFeaturesTest {
      * 测试条件判断
      */
     public function testIfCondition() {
+        // parseTemplate 会设置和清理 siteConf，不影响后续测试
         $GLOBALS['condition'] = true;
         $template = '<!--{if $condition}-->true<!--{else}-->false<!--{/if}-->';
         $result = $this->parseTemplate($template);
@@ -168,6 +199,20 @@ class BasicFeaturesTest {
      * 测试 Switch 语句
      */
     public function testSwitch() {
+        // 确保 siteConf 已设置（可能被之前的测试清理了）
+        $needReset = !isset($GLOBALS['siteConf']) || 
+                     empty($GLOBALS['siteConf']) || 
+                     !isset($GLOBALS['siteConf']['tplBaseDir']) ||
+                     $GLOBALS['siteConf']['tplBaseDir'] !== dirname($this->tplDir);
+        if ($needReset) {
+            $tplBaseDir = dirname($this->tplDir);
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => $tplBaseDir,
+                'tplCacheBaseDir' => $this->cacheDir,
+                'tplDir' => $this->tplDir,
+            );
+        }
+        
         $GLOBALS['status'] = 1;
         $html = Zandy_Template::outString('switch_demo.htm', $this->tplDir, $this->cacheDir);
         
@@ -298,6 +343,16 @@ class BasicFeaturesTest {
      * 测试语言包（lang_demo.htm）
      */
     public function testLangDemo() {
+        // 确保 siteConf 已设置（可能被之前的测试清理了）
+        if (!isset($GLOBALS['siteConf']) || empty($GLOBALS['siteConf'])) {
+            $tplBaseDir = dirname($this->tplDir);
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => $tplBaseDir,
+                'tplCacheBaseDir' => $this->cacheDir,
+                'tplDir' => $this->tplDir,
+            );
+        }
+        
         $GLOBALS['_LANG'] = array(
             'welcome' => '欢迎使用 Zandy_Template',
             'hello' => '你好',
@@ -548,9 +603,13 @@ class BasicFeaturesTest {
         $tempFile = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
         file_put_contents($tempFile, $template);
         
-        $tplDir = dirname($tempFile) . '/';
-        $cacheDir = sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/';
+        // 使用 realpath 规范化路径，避免相对路径问题
+        $tplDir = realpath(dirname($tempFile)) . '/';
+        $cacheDir = realpath(sys_get_temp_dir()) . '/zte_cache_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
+        
+        // 保存原有的 siteConf（如果存在）
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
         
         // 设置必要的配置
         // tplBaseDir 应该是包含 tplDir 的父目录
@@ -573,10 +632,102 @@ class BasicFeaturesTest {
             $this->rmdir($cacheDir);
         }
         
-        // 清理配置
-        unset($GLOBALS['siteConf']);
+        // 恢复原有的 siteConf（如果存在），否则清理
+        if ($originalSiteConf !== null) {
+            $GLOBALS['siteConf'] = $originalSiteConf;
+        } else {
+            unset($GLOBALS['siteConf']);
+        }
         
         return $result;
+    }
+    
+    /**
+     * 测试模板测试（Tests）功能
+     */
+    public function testTemplateTests() {
+        // 准备测试数据
+        $GLOBALS['emptyVar'] = '';
+        $GLOBALS['nullVar'] = null;
+        $GLOBALS['arrayVar'] = array(1, 2, 3);
+        $GLOBALS['nonEmptyVar'] = 'hello';
+        $GLOBALS['nonNullVar'] = 'world';
+        $GLOBALS['nonArrayVar'] = 'string';
+        $GLOBALS['emptyArray'] = array();
+        $GLOBALS['objectVar'] = new stdClass();
+        $GLOBALS['stringVar'] = 'hello';
+        
+        // 测试 is empty
+        $template = '<!--{if $emptyVar is empty}-->EMPTY<!--{/if}--><!--{if $nonEmptyVar is empty}-->WRONG<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'EMPTY') !== false && strpos($result, 'WRONG') === false, 'is empty 测试');
+        
+        // 测试 is not empty
+        $template = '<!--{if $nonEmptyVar is not empty}-->NOT_EMPTY<!--{/if}--><!--{if $emptyVar is not empty}-->WRONG<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'NOT_EMPTY') !== false && strpos($result, 'WRONG') === false, 'is not empty 测试');
+        
+        // 测试 is null
+        $template = '<!--{if $nullVar is null}-->NULL<!--{/if}--><!--{if $nonNullVar is null}-->WRONG<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'NULL') !== false && strpos($result, 'WRONG') === false, 'is null 测试');
+        
+        // 测试 is not null
+        $template = '<!--{if $nonNullVar is not null}-->NOT_NULL<!--{/if}--><!--{if $nullVar is not null}-->WRONG<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'NOT_NULL') !== false && strpos($result, 'WRONG') === false, 'is not null 测试');
+        
+        // 测试 is array
+        $template = '<!--{if $arrayVar is array}-->ARRAY<!--{/if}--><!--{if $nonArrayVar is array}-->WRONG<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'ARRAY') !== false && strpos($result, 'WRONG') === false, 'is array 测试');
+        
+        // 测试 is not array
+        $template = '<!--{if $nonArrayVar is not array}-->NOT_ARRAY<!--{/if}--><!--{if $arrayVar is not array}-->WRONG<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'NOT_ARRAY') !== false && strpos($result, 'WRONG') === false, 'is not array 测试');
+        
+        // 测试 is object
+        $template = '<!--{if $objectVar is object}-->OBJECT<!--{/if}--><!--{if $arrayVar is object}-->WRONG<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'OBJECT') !== false && strpos($result, 'WRONG') === false, 'is object 测试');
+        
+        // 测试 is not object
+        $template = '<!--{if $stringVar is not object}-->NOT_OBJECT<!--{/if}--><!--{if $objectVar is not object}-->WRONG<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'NOT_OBJECT') !== false && strpos($result, 'WRONG') === false, 'is not object 测试');
+        
+        // 测试链式语法：and
+        $template = '<!--{if $arrayVar is array and is not empty}-->CHAIN_AND<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'CHAIN_AND') !== false, '链式语法 and 测试');
+        
+        // 测试链式语法：&&
+        $template = '<!--{if $arrayVar is array && is not empty}-->CHAIN_AND2<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'CHAIN_AND2') !== false, '链式语法 && 测试');
+        
+        // 测试链式语法：or
+        $template = '<!--{if $emptyArray is array or is empty}-->CHAIN_OR<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'CHAIN_OR') !== false, '链式语法 or 测试');
+        
+        // 测试链式语法：||
+        $template = '<!--{if $emptyArray is array || is empty}-->CHAIN_OR2<!--{/if}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert(strpos($result, 'CHAIN_OR2') !== false, '链式语法 || 测试');
+        
+        // 测试混合写法不支持（应该不处理 is 测试）
+        // 注意：这种写法会导致 PHP 语法错误，但这是预期的，因为我们明确不支持
+        $template = '<!--{if $arrayVar is array && !empty($arrayVar)}-->MIXED<!--{/if}-->';
+        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        // 应该包含未处理的 "is array"，导致语法错误
+        $this->assert(strpos($code, '$arrayVar is array') !== false, '混合写法不支持测试（不处理 is 测试）');
+        
+        // 清理
+        foreach (array('emptyVar', 'nullVar', 'arrayVar', 'nonEmptyVar', 'nonNullVar', 'nonArrayVar', 'emptyArray', 'objectVar', 'stringVar') as $key) {
+            unset($GLOBALS[$key]);
+        }
     }
     
     /**
@@ -630,6 +781,14 @@ class BasicFeaturesTest {
         echo "Zandy_Template 基本功能单元测试\n";
         echo "========================================\n\n";
         
+        // 确保 siteConf 已设置（可能被之前的测试清理了）
+        $tplBaseDir = dirname($this->tplDir);
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $tplBaseDir,
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $this->tplDir,
+        );
+        
         $this->testVariableOutput();
         $this->testTimeFunctions();
         $this->testConstants();
@@ -659,6 +818,7 @@ class BasicFeaturesTest {
         $this->testSwitchDefaultOnly();
         $this->testContinueInLoop();
         $this->testFilterChain();
+        $this->testTemplateTests();
         
         echo "\n========================================\n";
         echo "测试结果汇总\n";

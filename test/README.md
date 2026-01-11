@@ -9,6 +9,7 @@
 3. **CheckSyntaxTest.php** - 语法检查方法测试
 4. **ApiMethodsTest.php** - API 方法测试（outString、outCache、includeTemplate 等）
 5. **VariableAccessControlTest.php** - 变量访问控制测试（open/whitelist/explicit 模式）
+6. **BasicFeaturesTest.php** - 包含模板测试（Tests）功能测试（is empty, is null, is array, is object, 链式语法等）
 6. **EdgeCasesTest.php** - 边界情况测试（空数组、null 值、大文件等）
 7. **PerformanceTest.php** - 性能测试（编译性能、运行时性能、内存使用）
 
@@ -23,12 +24,14 @@
 - 循环（loop, for, foreach）
 - 循环 else 分支（loop-else, foreach-else, for-else）
 - 条件判断（if, elseif, else）
+- **模板测试（Tests）语法**（is empty, is null, is array, is object, 链式语法等）
 - Switch 语句（switch, case, default, break-case, break-default, break, continue）
 - 模板包含（template）
 - 文件包含（include, include_once）
 - PHP 代码块（<!--{php}-->...<!--{/php}-->）
 - set 变量（<!--{set ...}-->）
 - 模板注释（<!--{*...*}-->）
+- 过滤器链（filter chain）
 
 **运行方法：**
 ```bash
