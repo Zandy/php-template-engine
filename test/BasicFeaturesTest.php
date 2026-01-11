@@ -731,6 +731,56 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试宏定义功能
+     * 需要加载 macros 插件
+     */
+    public function testMacros() {
+        // 加载宏定义插件
+        require_once __DIR__ . '/../plugins/macros.php';
+        
+        // 测试场景1：基本宏定义和调用（字符串参数）
+        $template = '<!--{macro name="formatDate" date="" format="Y-m-d"}-->{echo date($format, strtotime($date))}<!--{/macro}--><!--{call name="formatDate" date="2026-01-15" format="Y-m-d H:i:s"}-->';
+        $result = $this->parseTemplate($template);
+        // 应该包含格式化后的日期（date() 函数已执行）
+        $this->assert(strpos($result, '2026-01-15') !== false, '宏定义：基本调用（字符串参数）');
+        
+        // 测试场景2：变量参数
+        $GLOBALS['postDate'] = '2026-01-15';
+        $template = '<!--{macro name="formatDate2" date="" format="Y-m-d"}-->{echo date($format, strtotime($date))}<!--{/macro}--><!--{call name="formatDate2" date="$postDate" format="Y-m-d H:i:s"}-->';
+        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        // 应该包含变量引用（在 PHP 代码中）
+        $this->assert(strpos($code, '$postDate') !== false, '宏定义：变量参数');
+        unset($GLOBALS['postDate']);
+        
+        // 测试场景3：多个参数
+        $template = '<!--{macro name="userCard" user="" showEmail="true"}--><div class="user-card"><h3>{$user[\'name\']}</h3><!--{if $showEmail == "true"}--><p>{$user[\'email\']}</p><!--{/if}--></div><!--{/macro}--><!--{call name="userCard" user="$currentUser" showEmail="false"}-->';
+        $GLOBALS['currentUser'] = array('name' => 'Test User', 'email' => 'test@example.com');
+        $result = $this->parseTemplate($template);
+        // 应该包含用户卡片代码
+        $this->assert(strpos($result, 'user-card') !== false, '宏定义：多个参数');
+        unset($GLOBALS['currentUser']);
+        
+        // 测试场景4：使用默认参数
+        $template = '<!--{macro name="greet" name="Guest"}-->Hello, {$name}!<!--{/macro}--><!--{call name="greet"}-->';
+        $result = $this->parseTemplate($template);
+        // 应该包含默认参数值
+        $this->assert(strpos($result, 'Guest') !== false, '宏定义：使用默认参数');
+        
+        // 测试场景5：覆盖默认参数
+        $template = '<!--{macro name="greet2" name="Guest"}-->Hello, {$name}!<!--{/macro}--><!--{call name="greet2" name="World"}-->';
+        $result = $this->parseTemplate($template);
+        // 应该包含覆盖的参数值
+        $this->assert(strpos($result, 'World') !== false && strpos($result, 'Guest') === false, '宏定义：覆盖默认参数');
+        
+        // 测试场景6：宏定义被移除（不输出到最终模板）
+        $template = 'BEFORE<!--{macro name="test" param="value"}-->MACRO_CONTENT<!--{/macro}-->AFTER';
+        $result = $this->parseTemplate($template);
+        // 宏定义应该被移除
+        $this->assert(strpos($result, 'MACRO_CONTENT') === false, '宏定义：宏定义被移除');
+        $this->assert(strpos($result, 'BEFORE') !== false && strpos($result, 'AFTER') !== false, '宏定义：宏定义移除后保留其他内容');
+    }
+    
+    /**
      * 辅助方法：提取测试用的模板变量
      */
     private function extractTemplateVarsForTest() {
@@ -819,6 +869,7 @@ class BasicFeaturesTest {
         $this->testContinueInLoop();
         $this->testFilterChain();
         $this->testTemplateTests();
+        $this->testMacros();
         
         echo "\n========================================\n";
         echo "测试结果汇总\n";
