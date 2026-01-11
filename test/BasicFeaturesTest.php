@@ -781,6 +781,144 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试模板片段缓存功能
+     * 需要加载 fragment-cache 插件
+     */
+    public function testFragmentCache() {
+        // 加载片段缓存插件
+        require_once __DIR__ . '/../plugins/fragment-cache.php';
+        
+        // 测试场景1：基本缓存功能（字符串 key）
+        // 使用固定的缓存目录，确保两次调用使用同一个目录
+        $testCacheDir = realpath(sys_get_temp_dir()) . '/zte_fragment_cache_test_' . uniqid() . '/';
+        mkdir($testCacheDir, 0777, true);
+        $fragmentCacheDir = $testCacheDir . 'fragments/';
+        
+        // 设置固定的缓存目录
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $testCacheDir,
+            'tplDir' => $this->tplDir,
+        );
+        
+        $template = '<!--{cache key="test1" time="60"}--><p>Cache Content: {$testVar}</p><!--{/cache}-->';
+        
+        // 第一次执行，应该生成缓存并输出内容
+        $tempFile = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
+        file_put_contents($tempFile, $template);
+        $tplDir = realpath(dirname($tempFile)) . '/';
+        $GLOBALS['testVar'] = 'Value1';
+        $code1 = Zandy_Template::parse($template, $tplDir, $testCacheDir);
+        ob_start();
+        extract($this->extractTemplateVarsForTest());
+        eval($code1);
+        $result1 = ob_get_clean();
+        unlink($tempFile);
+        $this->assert(strpos($result1, 'Cache Content: Value1') !== false, '片段缓存：基本功能（第一次执行）');
+        
+        // 第二次执行，应该从缓存读取
+        $tempFile2 = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
+        file_put_contents($tempFile2, $template);
+        $tplDir2 = realpath(dirname($tempFile2)) . '/';
+        $GLOBALS['testVar'] = 'Value2';
+        $code2 = Zandy_Template::parse($template, $tplDir2, $testCacheDir);
+        ob_start();
+        extract($this->extractTemplateVarsForTest());
+        eval($code2);
+        $result2 = ob_get_clean();
+        unlink($tempFile2);
+        // 应该还是 Value1（从缓存读取）
+        $this->assert(strpos($result2, 'Cache Content: Value1') !== false, '片段缓存：从缓存读取');
+        $this->assert(strpos($result2, 'Value2') === false, '片段缓存：缓存生效，不执行新内容');
+        
+        // 清理缓存
+        if (is_dir($fragmentCacheDir)) {
+            $this->rmdir($fragmentCacheDir);
+        }
+        if (is_dir($testCacheDir)) {
+            $this->rmdir($testCacheDir);
+        }
+        unset($GLOBALS['testVar']);
+        
+        // 恢复原有的 siteConf
+        if ($originalSiteConf !== null) {
+            $GLOBALS['siteConf'] = $originalSiteConf;
+        } else {
+            unset($GLOBALS['siteConf']);
+        }
+        
+        // 测试场景2：变量 key
+        $GLOBALS['cacheKey'] = 'dynamic_key';
+        $GLOBALS['testVar'] = 'Value3';
+        $template = '<!--{cache key="$cacheKey" time="60"}--><p>Dynamic Key: {$testVar}</p><!--{/cache}-->';
+        $result = $this->parseTemplate($template);
+        // 应该包含内容
+        $this->assert(strpos($result, 'Dynamic Key: Value3') !== false, '片段缓存：变量 key');
+        unset($GLOBALS['cacheKey'], $GLOBALS['testVar']);
+        
+        // 测试场景3：变量 time
+        $GLOBALS['cacheTime'] = 120;
+        $GLOBALS['testVar'] = 'Value4';
+        $template = '<!--{cache key="test3" time="$cacheTime"}--><p>Variable Time: {$testVar}</p><!--{/cache}-->';
+        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        // 应该包含变量 time
+        $this->assert(strpos($code, '$cacheTime') !== false, '片段缓存：变量 time');
+        unset($GLOBALS['cacheTime'], $GLOBALS['testVar']);
+        
+        // 测试场景4：默认 time（3600秒）
+        $template = '<!--{cache key="test4"}--><p>Default Time</p><!--{/cache}-->';
+        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        // 应该包含默认时间 3600
+        $this->assert(strpos($code, '3600') !== false, '片段缓存：默认 time');
+        
+        // 测试场景5：缓存目录自动创建
+        $testCacheDir5 = realpath(sys_get_temp_dir()) . '/zte_fragment_cache_test5_' . uniqid() . '/';
+        // 确保目录不存在
+        if (is_dir($testCacheDir5)) {
+            $this->rmdir($testCacheDir5);
+        }
+        $fragmentCacheDir5 = $testCacheDir5 . 'fragments/';
+        
+        // 设置缓存目录
+        $originalSiteConf5 = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $testCacheDir5,
+            'tplDir' => $this->tplDir,
+        );
+        
+        $template = '<!--{cache key="test5" time="60"}--><p>Auto Create Dir</p><!--{/cache}-->';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
+        file_put_contents($tempFile, $template);
+        $tplDir = realpath(dirname($tempFile)) . '/';
+        $code = Zandy_Template::parse($template, $tplDir, $testCacheDir5);
+        ob_start();
+        extract($this->extractTemplateVarsForTest());
+        eval($code);
+        ob_get_clean();
+        unlink($tempFile);
+        
+        // 缓存目录应该被创建
+        $this->assert(is_dir($fragmentCacheDir5), '片段缓存：自动创建缓存目录');
+        
+        // 清理
+        if (is_dir($fragmentCacheDir5)) {
+            $this->rmdir($fragmentCacheDir5);
+        }
+        if (is_dir($testCacheDir5)) {
+            $this->rmdir($testCacheDir5);
+        }
+        
+        // 恢复原有的 siteConf
+        if ($originalSiteConf5 !== null) {
+            $GLOBALS['siteConf'] = $originalSiteConf5;
+        } else {
+            unset($GLOBALS['siteConf']);
+        }
+    }
+    
+    /**
      * 辅助方法：提取测试用的模板变量
      */
     private function extractTemplateVarsForTest() {
@@ -870,6 +1008,7 @@ class BasicFeaturesTest {
         $this->testFilterChain();
         $this->testTemplateTests();
         $this->testMacros();
+        $this->testFragmentCache();
         
         echo "\n========================================\n";
         echo "测试结果汇总\n";

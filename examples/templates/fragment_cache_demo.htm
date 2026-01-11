@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>模板片段缓存演示</title>
+</head>
+<body>
+    <h1>模板片段缓存功能演示</h1>
+    
+    <!-- 示例1：基本缓存 -->
+    <section>
+        <h2>1. 基本缓存</h2>
+        <!--{cache key="basic" time="60"}-->
+            <p>这是基本缓存内容，缓存时间 60 秒。</p>
+            <p>当前时间：{echo date('Y-m-d H:i:s')}</p>
+        <!--{/cache}-->
+    </section>
+    
+    <!-- 示例2：条件缓存 -->
+    <section>
+        <h2>2. 条件缓存</h2>
+        <!--{cache key="conditional" time="3600" if="$isLoggedIn"}-->
+            <p>只有登录用户才缓存此内容。</p>
+            <p>用户名：{$userName}</p>
+            <p>邮箱：{$userEmail}</p>
+        <!--{/cache}-->
+    </section>
+    
+    <!-- 示例3：缓存依赖 -->
+    <section>
+        <h2>3. 缓存依赖</h2>
+        <!--{cache key="user_data" time="3600" depends="$userVersion"}-->
+            <p>用户数据缓存，依赖版本号：{$userVersion}</p>
+            <p>当版本号变化时，缓存自动失效。</p>
+        <!--{/cache}-->
+    </section>
+    
+    <!-- 示例4：缓存标签 -->
+    <section>
+        <h2>4. 缓存标签</h2>
+        <!--{cache key="user_profile" time="3600" tags="user,profile"}-->
+            <p>用户资料缓存，标签：user, profile</p>
+            <p>可以通过标签批量清除缓存。</p>
+        <!--{/cache}-->
+    </section>
+    
+    <!-- 示例5：嵌套缓存 -->
+    <section>
+        <h2>5. 嵌套缓存</h2>
+        <!--{cache key="outer" time="3600"}-->
+            <p>外层缓存内容</p>
+            <!--{cache key="inner" time="1800"}-->
+                <p>内层缓存内容（独立缓存）</p>
+            <!--{/cache}-->
+        <!--{/cache}-->
+    </section>
+    
+    <!-- 示例6：动态缓存键和时间 -->
+    <section>
+        <h2>6. 动态缓存键和时间</h2>
+        <!--{set $dynamicKey = "dynamic_" . $userName}-->
+        <!--{set $cacheTime = 7200}-->
+        <!--{cache key="$dynamicKey" time="$cacheTime"}-->
+            <p>使用动态缓存键和时间。</p>
+            <p>缓存键：{$dynamicKey}</p>
+            <p>缓存时间：{$cacheTime} 秒</p>
+        <!--{/cache}-->
+    </section>
+    
+    <!-- 示例7：产品列表缓存 -->
+    <section>
+        <h2>7. 产品列表缓存（带标签）</h2>
+        <!--{cache key="product_list" time="3600" tags="product,catalog"}-->
+            <h3>产品列表</h3>
+            <!--{loop $productList as $product}-->
+                <div>
+                    <strong>{$product['name']}</strong> - 价格：{$product['price']} 元
+                </div>
+            <!--{/loop}-->
+        <!--{/cache}-->
+    </section>
+    
+</body>
+</html>
