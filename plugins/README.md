@@ -48,6 +48,12 @@ Zandy_Template::loadBuiltinPlugins();  // 自动加载内置插件
 1. **custom-loop** - 自定义循环指令（示例）
 2. **when/else-when/end-when** - 自定义条件指令（示例）
 3. **date-format** - 日期格式化指令（示例）
+4. **template-inheritance** - 模板继承功能 ⭐ 新增
+   - `extends` - 声明继承关系
+   - `block` - 定义可覆盖的内容块
+   - `parent` - 调用父模板的块内容
+   - 支持 `append` 和 `prepend` 模式
+   - 支持多层继承和嵌套 block
 4. **debug-info** - 调试信息指令（示例）
 
 ### 函数插件（过滤器）

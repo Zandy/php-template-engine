@@ -1254,7 +1254,21 @@ class Zandy_Template
         $EOB = 'Z_' . md5($EOB) . '_Y';
         // }}}
         
-        // {{{ 阶段 1: 处理"之前"插件（可选，仅在注册了插件时执行）
+        // {{{ 阶段 1: 处理模板继承（如果存在 extends 指令）
+        // 说明：模板继承需要在其他处理之前完成，因为它需要读取父模板并合并
+        // 注意：extends 指令必须在模板第一行
+        $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+        $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
+        if (preg_match($extendsPattern, $s)) {
+            // 检测是否有模板继承插件
+            if (function_exists('zte_preprocess_inheritance')) {
+                $s = zte_preprocess_inheritance($s, $tplDir, $cacheDir);
+            }
+        }
+        // }}}
+        
+        // {{{ 阶段 1.5: 处理"之前"插件（可选，仅在注册了插件时执行）
         // 说明：在核心功能之前执行用户注册的插件
         // 适用于：预处理、模板转换、语法扩展等
         // 注意：函数插件（过滤器）在阶段 12 处理，直接生成最终 PHP 代码
