@@ -209,8 +209,6 @@ require_once 'plugins/builtin.php';
 htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
 ```
 
-
-
 ### 安全建议
 
 1. **用户输入必须转义**：

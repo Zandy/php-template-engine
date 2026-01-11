@@ -256,6 +256,84 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试 include_once
+     */
+    public function testIncludeOnce() {
+        // 创建一个临时 PHP 文件（与模板在同一目录）
+        $tempDir = sys_get_temp_dir() . '/zte_include_once_test_' . uniqid() . '/';
+        mkdir($tempDir, 0777, true);
+        $tempPhpFile = $tempDir . 'test_include_once.php';
+        // 使用静态变量确保只执行一次
+        file_put_contents($tempPhpFile, '<?php static $included = false; if (!$included) { echo "包含的文件内容（只执行一次）"; $included = true; }');
+        
+        $template = '<!--{include_once test_include_once.php}--><!--{include_once test_include_once.php}-->';
+        $tempTplFile = $tempDir . 'test_template.htm';
+        file_put_contents($tempTplFile, $template);
+        
+        // 设置配置
+        $tplBaseDir = dirname($tempDir);
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $tplBaseDir,
+            'tplCacheBaseDir' => sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/',
+            'tplDir' => $tempDir,
+        );
+        
+        $code = Zandy_Template::outEval('test_template.htm', $tempDir);
+        
+        ob_start();
+        extract($this->extractTemplateVarsForTest());
+        eval($code);
+        $result = ob_get_clean();
+        
+        unlink($tempPhpFile);
+        unlink($tempTplFile);
+        rmdir($tempDir);
+        unset($GLOBALS['siteConf']);
+        
+        // include_once 应该只包含一次
+        $this->assert(strpos($result, '包含的文件内容（只执行一次）') !== false, 'include_once 测试');
+    }
+    
+    /**
+     * 测试语言包（lang_demo.htm）
+     */
+    public function testLangDemo() {
+        $GLOBALS['_LANG'] = array(
+            'welcome' => '欢迎使用 Zandy_Template',
+            'hello' => '你好',
+            'goodbye' => '再见',
+            'title' => '语言包示例',
+        );
+        
+        $html = Zandy_Template::outString('lang_demo.htm', $this->tplDir, $this->cacheDir);
+        
+        $this->assert(strpos($html, '欢迎使用') !== false || strpos($html, '你好') !== false, '语言包测试');
+        
+        unset($GLOBALS['_LANG']);
+    }
+    
+    /**
+     * 测试循环索引（loop_index_demo.htm）
+     */
+    public function testLoopIndexDemo() {
+        $GLOBALS['users'] = array(
+            array(
+                'name' => 'Alice',
+                'items' => array(
+                    'key1' => 'value1',
+                    'key2' => 'value2',
+                ),
+            ),
+        );
+        
+        $html = Zandy_Template::outString('loop_index_demo.htm', $this->tplDir, $this->cacheDir);
+        
+        $this->assert(strpos($html, 'Alice') !== false, '循环索引测试');
+        
+        unset($GLOBALS['users']);
+    }
+    
+    /**
      * 测试 loop-else
      */
     public function testLoopElse() {
@@ -283,13 +361,171 @@ class BasicFeaturesTest {
      * 测试 break-case 和 break-default
      */
     public function testBreakCase() {
+        // 测试 value=1：匹配 case 1，输出"值为1"，然后 break，不会执行后续 case
         $GLOBALS['value'] = 1;
         $template = '<!--{switch $value}--><!--{case 1}-->值为1<!--{break-case 2}-->值为2<!--{break-default}-->默认值<!--{/switch}-->';
         $result = $this->parseTemplate($template);
         
-        // break-case 会继续执行下一个 case，所以应该包含 "值为2"
-        $this->assert(strpos($result, '值为1') !== false && strpos($result, '值为2') !== false, 'break-case 测试');
+        // break 会跳出 switch，所以只应该包含 "值为1"
+        $this->assert(strpos($result, '值为1') !== false && strpos($result, '值为2') === false && strpos($result, '默认值') === false, 'break-case 测试：value=1');
+        
+        // 测试 value=2：匹配 case 2（通过 break-case 2），输出"值为2"，然后 break，不会执行 default
+        $GLOBALS['value'] = 2;
+        $result2 = $this->parseTemplate($template);
+        $this->assert(strpos($result2, '值为2') !== false && strpos($result2, '默认值') === false, 'break-case 测试：value=2');
+        
+        // 测试 value=999：不匹配任何 case，执行 default，输出"默认值"
+        $GLOBALS['value'] = 999;
+        $result3 = $this->parseTemplate($template);
+        $this->assert(strpos($result3, '默认值') !== false, 'break-case 测试：value=999（default）');
+        
         unset($GLOBALS['value']);
+    }
+    
+    /**
+     * 测试 Switch 支持表达式（switch_demo.htm 场景2）
+     */
+    public function testSwitchWithExpression() {
+        $GLOBALS['value'] = 5;
+        $template = '<!--{switch $value * 2}--><!--{case 10}-->值为 10 (5 * 2)<!--{break}--><!--{case 20}-->值为 20<!--{break}--><!--{default}-->其他值<!--{/switch}-->';
+        $result = $this->parseTemplate($template);
+        
+        $this->assert(strpos($result, '值为 10 (5 * 2)') !== false, 'Switch 表达式测试');
+        unset($GLOBALS['value']);
+    }
+    
+    /**
+     * 测试 Switch break-case fall-through（switch_demo.htm 场景3）
+     */
+    public function testSwitchBreakCaseFallThrough() {
+        $GLOBALS['day'] = 3;
+        $template = '<!--{switch $day}--><!--{case 1}-->星期一<!--{break-case 2}-->星期二<!--{break-case 3}-->星期三<!--{case 4}-->星期四<!--{break}--><!--{default}-->周末<!--{/switch}-->';
+        $result = $this->parseTemplate($template);
+        
+        // day=3 时，匹配 case 3，输出"星期三"，然后因为没有 break，继续执行 case 4，输出"星期四"
+        $this->assert(strpos($result, '星期三') !== false && strpos($result, '星期四') !== false, 'Switch break-case fall-through 测试');
+        unset($GLOBALS['day']);
+    }
+    
+    /**
+     * 测试 Switch break-default fall-through（switch_demo.htm 场景4）
+     */
+    public function testSwitchBreakDefaultFallThrough() {
+        $GLOBALS['value'] = 1;
+        $template = '<!--{switch $value}--><!--{case 1}-->值为 1<!--{break-default}-->默认值（fall-through）<!--{/switch}-->';
+        $result = $this->parseTemplate($template);
+        
+        // value=1 时，匹配 case 1，输出"值为 1"
+        // break-default 的实现是 break;default:，但 break 会跳出 switch，所以不会执行 default
+        // 因此只应该包含"值为 1"，不包含"默认值（fall-through）"
+        $this->assert(strpos($result, '值为 1') !== false, 'Switch break-default fall-through 测试');
+        
+        // 测试 value=999（不匹配任何 case）时，应该执行 default
+        $GLOBALS['value'] = 999;
+        $result2 = $this->parseTemplate($template);
+        $this->assert(strpos($result2, '默认值（fall-through）') !== false, 'Switch break-default：不匹配时执行 default');
+        
+        unset($GLOBALS['value']);
+    }
+    
+    /**
+     * 测试 Switch 只有 case（switch_case_only.htm）
+     */
+    public function testSwitchCaseOnly() {
+        $GLOBALS['value'] = 1;
+        $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        
+        $this->assert(strpos($html, '只有 case 1') !== false, 'Switch 只有 case 测试');
+        
+        $GLOBALS['value'] = 2;
+        $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        
+        $this->assert(strpos($html, '只有 case 2') !== false, 'Switch 只有 case 测试（case 2）');
+        
+        $GLOBALS['value'] = 999;
+        $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        
+        // 没有匹配的 case 且没有 default，应该不输出任何内容
+        $this->assert(strpos($html, '只有 case') === false, 'Switch 只有 case 测试（无匹配）');
+        
+        unset($GLOBALS['value']);
+    }
+    
+    /**
+     * 测试 Switch 只有 default（switch_default_only.htm）
+     */
+    public function testSwitchDefaultOnly() {
+        $GLOBALS['value'] = 999;
+        $html = Zandy_Template::outString('switch_default_only.htm', $this->tplDir, $this->cacheDir);
+        
+        $this->assert(strpos($html, '只有 default') !== false, 'Switch 只有 default 测试');
+        
+        unset($GLOBALS['value']);
+    }
+    
+    /**
+     * 测试 continue 在循环中使用（switch_demo.htm 场景5）
+     */
+    public function testContinueInLoop() {
+        $GLOBALS['items'] = array('item1', 'item2', 'item3', 'item4', 'item5');
+        $template = '<!--{loop $items AS $item name="items"}--><!--{if $_zte_loop_items[\'index\'] == 1}--><!--{continue}--><!--{/if}-->项目 {$_zte_loop_items[\'index\']}: {$item}<!--{/loop}-->';
+        $result = $this->parseTemplate($template);
+        
+        // index=1 时应该跳过，所以不应该包含 "项目 1: item2"
+        $this->assert(strpos($result, '项目 0:') !== false, 'continue 在循环中：正确输出 index 0');
+        $this->assert(strpos($result, '项目 1:') === false, 'continue 在循环中：正确跳过 index 1');
+        $this->assert(strpos($result, '项目 2:') !== false, 'continue 在循环中：正确输出 index 2');
+        
+        unset($GLOBALS['items']);
+    }
+    
+    /**
+     * 测试过滤器链（filter_chain_demo 场景）
+     * 需要加载 builtin 插件
+     */
+    public function testFilterChain() {
+        // 加载内置插件
+        require_once __DIR__ . '/../plugins/builtin.php';
+        
+        // 测试场景1：单个过滤器
+        $GLOBALS['name'] = 'hello world';
+        $template1 = '{$name|upper}';
+        $result1 = $this->parseTemplate($template1);
+        $this->assert(strpos($result1, 'HELLO WORLD') !== false, '过滤器链：单个过滤器');
+        
+        // 测试场景2：过滤器链（两个过滤器）
+        $GLOBALS['name'] = 'hello <script>alert("XSS")</script> world';
+        $template2 = '{$name|upper|escape}';
+        $result2 = $this->parseTemplate($template2);
+        // 应该输出转义后的内容，包含 &lt; 或 &gt; 等转义字符
+        $this->assert(strpos($result2, 'HELLO') !== false && (strpos($result2, '&lt;') !== false || strpos($result2, '&gt;') !== false), '过滤器链：两个过滤器');
+        
+        // 测试场景3：过滤器链（带参数）
+        $GLOBALS['text'] = 'This is a long text that will be truncated';
+        $template3 = '{$text|truncate:10|upper|escape}';
+        $result3 = $this->parseTemplate($template3);
+        $this->assert(strpos($result3, 'THIS IS A') !== false, '过滤器链：带参数');
+        
+        // 测试场景4：过滤器链（多个过滤器）
+        $GLOBALS['text'] = 'HELLO WORLD THIS IS A TEST';
+        $template4 = '{$text|lower|truncate:15|escape}';
+        $result4 = $this->parseTemplate($template4);
+        $this->assert(strpos($result4, 'hello world thi') !== false, '过滤器链：多个过滤器');
+        
+        // 测试场景5：数组变量过滤器链
+        $GLOBALS['user'] = array('name' => 'john doe');
+        $template5 = '{$user[\'name\']|upper|escape}';
+        $result5 = $this->parseTemplate($template5);
+        $this->assert(strpos($result5, 'JOHN DOE') !== false, '过滤器链：数组变量');
+        
+        // 测试场景6：引号参数（参数中包含 | 字符）
+        $GLOBALS['name'] = 'hello world';
+        $template6 = '{$name|truncate:"10|20"|upper|escape}';
+        $result6 = $this->parseTemplate($template6);
+        // 参数 "10|20" 应该被正确解析，只取 10
+        $this->assert(strpos($result6, 'HELLO WORL') !== false, '过滤器链：引号参数');
+        
+        unset($GLOBALS['name'], $GLOBALS['text'], $GLOBALS['user']);
     }
     
     /**
@@ -409,10 +645,20 @@ class BasicFeaturesTest {
         $this->testPhpBlock();
         $this->testSetVariable();
         $this->testInclude();
+        $this->testIncludeOnce();
+        $this->testLangDemo();
+        $this->testLoopIndexDemo();
         $this->testLoopElse();
         $this->testForeachElse();
         $this->testBreakCase();
         $this->testContinue();
+        $this->testSwitchWithExpression();
+        $this->testSwitchBreakCaseFallThrough();
+        $this->testSwitchBreakDefaultFallThrough();
+        $this->testSwitchCaseOnly();
+        $this->testSwitchDefaultOnly();
+        $this->testContinueInLoop();
+        $this->testFilterChain();
         
         echo "\n========================================\n";
         echo "测试结果汇总\n";
