@@ -24,6 +24,8 @@ examples/
 ├── time_and_constants_demo.php  # 时间函数和 PHP 常量示例
 ├── template_comment_demo.php    # 模板注释示例
 ├── api_methods_demo.php         # API 方法示例
+├── macros_demo.php              # 宏定义功能示例
+├── fragment_cache_demo.php      # 模板片段缓存功能示例
 ├── templates/                   # 模板文件目录
 │   ├── basic.htm
 │   ├── loops.htm
@@ -217,6 +219,47 @@ php examples/function_class_usage_demo.php
 - 类方法内部使用模板引擎
 - 面向过程 vs 函数内部使用的对比
 - 最佳实践建议
+
+### 16. 宏定义功能示例
+
+```bash
+php examples/macros_demo.php
+```
+
+展示：
+- 使用 `<!--{macro}-->` 定义可重复使用的代码块
+- 使用 `<!--{call}-->` 调用宏定义
+- 宏定义参数传递和默认值
+- 宏定义在编译时处理，运行时零开销
+
+### 17. 模板片段缓存功能示例
+
+```bash
+php examples/fragment_cache_demo.php
+```
+
+展示：
+- 基本缓存功能（key, time）
+- 条件缓存（if 属性）
+- 缓存依赖（depends 属性）
+- 缓存标签（tags 属性）
+- 嵌套缓存支持
+- 动态缓存键和时间
+- 缓存管理 API（清除缓存、统计信息）
+
+### 18. 模板测试（Tests）功能示例
+
+```bash
+php examples/template_tests_demo.php
+```
+
+展示：
+- 使用 `is empty` / `is not empty` 检查变量是否为空
+- 使用 `is null` / `is not null` 检查变量是否为 null
+- 使用 `is array` / `is not array` 检查变量是否为数组
+- 使用 `is object` / `is not object` 检查变量是否为对象
+- 链式语法（`and`/`&&`, `or`/`||`）连接多个测试
+- 与标准 PHP 表达式混合使用
 
 ## 主要 API
 

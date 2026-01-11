@@ -581,6 +581,136 @@ require_once 'plugins/template-inheritance.php';
 - 示例代码：`examples/template_inheritance_demo.php`
 - 单元测试：`test/TemplateInheritanceTest.php`
 
+## 模板片段缓存
+
+### 基本语法
+
+```html
+<!--{cache key="缓存键" time="缓存时间（秒）"}-->
+    要缓存的内容
+<!--{/cache}-->
+```
+
+### 完整语法（支持所有属性）
+
+```html
+<!--{cache key="缓存键" time="缓存时间（秒）" if="条件表达式" tags="标签1,标签2" depends="依赖版本"}-->
+    要缓存的内容
+<!--{/cache}-->
+```
+
+**参数说明**：
+- `key`：缓存键（必填），可以是字符串字面量或变量（如 `$cacheKey`）
+- `time`：缓存时间（可选），单位：秒，默认 3600 秒（1小时），可以是数字或变量（如 `$cacheTime`）
+- `if`：条件表达式（可选），只有条件为真时才缓存，否则直接执行内容
+- `tags`：缓存标签（可选），逗号分隔，用于批量清除缓存（如 `"user,profile"`）
+- `depends`：缓存依赖（可选），当依赖值变化时，缓存自动失效（如 `$userVersion`）
+
+### 使用示例
+
+**基本用法**：
+```html
+<!--{cache key="user_list" time="3600"}-->
+    <div>用户列表内容</div>
+<!--{/cache}-->
+```
+
+**动态缓存键和时间**：
+```html
+<!--{cache key="$dynamicKey" time="$cacheTime"}-->
+    <div>动态缓存键和时间</div>
+<!--{/cache}-->
+```
+
+**条件缓存**：
+```html
+<!--{cache key="user_profile" time="7200" if="$isLoggedIn"}-->
+    <div>只有登录用户才缓存</div>
+<!--{/cache}-->
+```
+
+**缓存标签（批量清除）**：
+```html
+<!--{cache key="product_list" time="3600" tags="product,catalog"}-->
+    <div>产品列表（可批量清除）</div>
+<!--{/cache}-->
+```
+
+**缓存依赖（自动失效）**：
+```html
+<!--{cache key="user_data" time="3600" depends="$userVersion"}-->
+    <div>用户数据（依赖版本号，版本变化时自动失效）</div>
+<!--{/cache}-->
+```
+
+**嵌套缓存**：
+```html
+<!--{cache key="outer" time="3600"}-->
+    <div>外层缓存
+        <!--{cache key="inner" time="1800"}-->
+            <div>内层缓存</div>
+        <!--{/cache}-->
+    </div>
+<!--{/cache}-->
+```
+
+### 高级配置
+
+**启用缓存压缩**（可选，默认关闭）：
+```php
+// 在 PHP 代码中定义
+define('ZTE_FRAGMENT_CACHE_COMPRESS', true);
+define('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD', 10240); // 只压缩大于 10KB 的内容
+```
+
+**启用辅助函数模式**（可选，默认关闭）：
+```php
+// 在 PHP 代码中定义
+define('ZTE_FRAGMENT_CACHE_USE_HELPER', true);
+```
+
+**启用调试模式**（可选，默认关闭）：
+```php
+// 在 PHP 代码中定义
+define('ZTE_FRAGMENT_CACHE_DEBUG', true);
+```
+
+### 缓存管理 API
+
+**按标签清除缓存**：
+```php
+require_once 'plugins/fragment-cache.php';
+zte_clear_cache_by_tag('product'); // 清除所有带 'product' 标签的缓存
+```
+
+**清除所有片段缓存**：
+```php
+zte_clear_all_fragment_cache();
+```
+
+**获取缓存统计**（需要启用调试模式）：
+```php
+$stats = zte_get_fragment_cache_stats();
+// 返回：['hit' => 10, 'miss' => 5, 'skip' => 2, 'keys' => [...], 'hit_rate' => 58.82]
+```
+
+**重置统计**：
+```php
+zte_reset_fragment_cache_stats();
+```
+
+### 注意事项
+
+1. **缓存目录**：缓存文件存储在 `{cacheDir}/fragments/` 目录下
+2. **缓存键唯一性**：确保不同模板使用不同的缓存键，避免冲突
+3. **依赖变化**：`depends` 属性值变化时，缓存会自动失效
+4. **条件缓存**：`if` 条件为假时，内容会执行但不缓存
+5. **嵌套缓存**：支持多层嵌套，内层缓存独立于外层缓存
+6. **性能优化**：缓存键计算已优化，固定部分在编译时计算
+
+**更多信息**：
+- 详细设计文档：[片段缓存设计分析](https:///zandy/php-template-engine-research/blob/main/fragment_cache_design_analysis.md)
+
 ## 模板包含
 
 ### 基本语法

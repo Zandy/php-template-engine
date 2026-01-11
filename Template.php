@@ -1278,6 +1278,12 @@ class Zandy_Template
             $s = zte_preprocess_macros($s, $tplDir, $cacheDir);
         }
         
+        // 处理模板片段缓存（如果片段缓存插件已加载）
+        // 注意：片段缓存在模板解析之前处理，将 <!--{cache}-->...<!--{/cache}--> 转换为 PHP 代码结构
+        if (function_exists('zte_preprocess_fragment_cache')) {
+            $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
+        }
+        
         if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
             $s = self::parsePlugins($s, [
                 'directives' => self::$plugins['directives_before'],
@@ -1902,6 +1908,16 @@ class Zandy_Template
                 'directives' => self::$plugins['directives_after'],
                 'functions' => self::$plugins['functions_after']
             ], $tplDir, $cacheDir, $EOB);
+        }
+        // }}}
+        
+        // {{{ 阶段 13: 处理模板片段缓存（如果片段缓存插件已加载）
+        // 说明：模板片段缓存在预处理阶段用标记包裹块内容，需要在模板解析完成后替换标记为运行时缓存检查代码
+        // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
+        // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
+        if (function_exists('zte_postprocess_fragment_cache') && 
+            (!isset($GLOBALS['__zte_skip_postprocess_fragment_cache']) || !$GLOBALS['__zte_skip_postprocess_fragment_cache'])) {
+            $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
         // }}}
         
