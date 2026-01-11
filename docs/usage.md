@@ -252,6 +252,51 @@ function renderPage() {
 - 使用链式语法 `and` 或 `&&` 连接多个测试
 - 提高代码可读性，减少错误
 
+### 场景6：使用宏定义（Macros）
+
+```html
+<!-- 定义宏：格式化日期 -->
+<!--{macro name="formatDate" date="" format="Y-m-d"}-->
+    <span class="date">{echo date($format, strtotime($date))}</span>
+<!--{/macro}-->
+
+<!-- 定义宏：显示用户信息卡片 -->
+<!--{macro name="userCard" user="" showEmail="true"}-->
+    <div class="user-card">
+        <h3>{$user['name']}</h3>
+        <!--{if $showEmail == "true"}-->
+            <p>{$user['email']}</p>
+        <!--{/if}-->
+    </div>
+<!--{/macro}-->
+
+<!-- 调用宏：使用字符串参数 -->
+<p>发布日期：<!--{call name="formatDate" date="2026-01-15" format="Y-m-d H:i:s"}--></p>
+
+<!-- 调用宏：使用变量参数 -->
+<p>发布日期：<!--{call name="formatDate" date="$postDate" format="Y-m-d"}--></p>
+
+<!-- 调用宏：多个参数 -->
+<!--{call name="userCard" user="$currentUser" showEmail="false"}-->
+
+<!-- 在循环中使用宏 -->
+<!--{loop $users as $user}-->
+    <!--{call name="userCard" user="$user" showEmail="true"}-->
+<!--{/loop}-->
+```
+
+**使用前需要加载插件**：
+```php
+require_once 'plugins/macros.php';
+```
+
+**说明**：
+- 宏定义允许定义可重复使用的代码块，类似函数
+- 支持参数传递，参数可以是字符串字面量或变量
+- 支持默认参数值，调用时可以覆盖
+- 宏定义在编译时处理，运行时零开销
+- 适合用于重复的 UI 组件（如用户卡片、日期格式化等）
+
 ## 最佳实践
 
 ### 1. 变量传递
@@ -297,6 +342,35 @@ function renderPage() {
 **不推荐**：
 - 在 `is` 测试语法中直接使用 PHP 函数调用（如 `&& !empty($var)`）
 - 应该使用链式语法 `and is not empty` 代替
+
+### 4. 宏定义（Macros）
+
+**推荐**：
+- 使用宏定义封装重复的 UI 组件（如用户卡片、日期格式化等）
+- 为宏参数设置合理的默认值，提高易用性
+- 在循环中使用宏，减少重复代码
+
+**示例**：
+```html
+<!-- ✅ 推荐：定义可复用的宏 -->
+<!--{macro name="userCard" user="" showEmail="true"}-->
+    <div class="user-card">
+        <h3>{$user['name']}</h3>
+        <!--{if $showEmail == "true"}-->
+            <p>{$user['email']}</p>
+        <!--{/if}-->
+    </div>
+<!--{/macro}-->
+
+<!-- 在循环中使用宏 -->
+<!--{loop $users as $user}-->
+    <!--{call name="userCard" user="$user"}-->
+<!--{/loop}-->
+```
+
+**不推荐**：
+- 在宏定义中硬编码值（应该使用参数）
+- 定义过于复杂的宏（应该拆分为多个简单的宏）
 
 ### 4. 安全配置
 

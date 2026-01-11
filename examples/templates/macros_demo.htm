@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>宏定义功能示例</title>
+    <style>
+        .user-card {
+            border: 1px solid #ccc;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .user-card h3 {
+            margin-top: 0;
+        }
+        .date-display {
+            color: #666;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <h1>宏定义功能示例</h1>
+    
+    <!-- 定义宏：格式化日期 -->
+    <!--{macro name="formatDate" date="" format="Y-m-d"}-->
+        <span class="date-display">{echo date($format, strtotime($date))}</span>
+    <!--{/macro}-->
+    
+    <!-- 定义宏：显示用户信息卡片 -->
+    <!--{macro name="userCard" user="" showEmail="true"}-->
+        <div class="user-card">
+            <h3>{$user['name']}</h3>
+            <!--{if $showEmail == "true"}-->
+                <p>邮箱：{$user['email']}</p>
+            <!--{/if}-->
+        </div>
+    <!--{/macro}-->
+    
+    <!-- 定义宏：问候语 -->
+    <!--{macro name="greet" name="Guest"}-->
+        <p>Hello, {$name}!</p>
+    <!--{/macro}-->
+    
+    <h2>1. 基本宏调用（字符串参数）</h2>
+    <p>发布日期：<!--{call name="formatDate" date="2026-01-15" format="Y-m-d H:i:s"}--></p>
+    
+    <h2>2. 宏调用（变量参数）</h2>
+    <p>发布日期：<!--{call name="formatDate" date="$postDate" format="Y-m-d"}--></p>
+    
+    <h2>3. 用户信息卡片（显示邮箱）</h2>
+    <!--{call name="userCard" user="$currentUser" showEmail="true"}-->
+    
+    <h2>4. 用户信息卡片（不显示邮箱）</h2>
+    <!--{call name="userCard" user="$currentUser" showEmail="false"}-->
+    
+    <h2>5. 使用默认参数</h2>
+    <!--{call name="greet"}-->
+    
+    <h2>6. 覆盖默认参数</h2>
+    <!--{call name="greet" name="World"}-->
+    
+    <h2>7. 在循环中使用宏</h2>
+    <!--{loop $users as $user}-->
+        <!--{call name="userCard" user="$user" showEmail="true"}-->
+    <!--{/loop}-->
+    
+</body>
+</html>

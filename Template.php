@@ -1272,6 +1272,12 @@ class Zandy_Template
         // 说明：在核心功能之前执行用户注册的插件
         // 适用于：预处理、模板转换、语法扩展等
         // 注意：函数插件（过滤器）在阶段 12 处理，直接生成最终 PHP 代码
+        
+        // 处理宏定义（如果宏定义插件已加载）
+        if (function_exists('zte_preprocess_macros')) {
+            $s = zte_preprocess_macros($s, $tplDir, $cacheDir);
+        }
+        
         if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
             $s = self::parsePlugins($s, [
                 'directives' => self::$plugins['directives_before'],
