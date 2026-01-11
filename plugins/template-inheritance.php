@@ -1,0 +1,473 @@
+<?php
+/**
+ * 模板继承插件
+ * 
+ * 实现模板继承功能，支持 extends、block、parent、append、prepend 等指令。
+ * 
+ * 核心功能：
+ * - extends 指令：<!--{extends parent.htm}--> 或 <!--{extends $parentTemplate}-->
+ * - block 指令：<!--{block name="content"}-->...<!--{/block}-->
+ * - parent 调用：<!--{parent}-->
+ * - append 追加：<!--{block name="content" append}-->...<!--{/block}-->
+ * - prepend 前置：<!--{block name="content" prepend}-->...<!--{/block}-->
+ * - 条件继承：<!--{extends $condition ? 'parent1.htm' : 'parent2.htm'}-->
+ * 
+ * 语法示例：
+ * 
+ * 父模板 base.htm：
+ * ```html
+ * <!DOCTYPE html>
+ * <html>
+ * <head>
+ *     <title><!--{block name="title"}-->默认标题<!--{/block}--></title>
+ * </head>
+ * <body>
+ *     <main><!--{block name="content"}-->默认内容<!--{/block}--></main>
+ * </body>
+ * </html>
+ * ```
+ * 
+ * 子模板 page.htm：
+ * ```html
+ * <!--{extends base.htm}-->
+ * 
+ * <!--{block name="title"}-->页面标题<!--{/block}-->
+ * 
+ * <!--{block name="content"}-->
+ *     <p>页面内容</p>
+ *     <!--{parent}-->  <!-- 调用父模板的块内容 -->
+ * <!--{/block}-->
+ * ```
+ * 
+ * 使用方式：
+ *   require_once 'plugins/template-inheritance.php';
+ * 
+ * @author Zandy
+ * @date 2026-01
+ */
+
+if (!class_exists('Zandy_Template')) {
+    require_once __DIR__ . '/../Template.php';
+}
+
+/**
+ * 解析 block（辅助函数，正确处理嵌套 block）
+ * 
+ * @param string $content 模板内容
+ * @param string $delimiterLeft 左分隔符
+ * @param string $delimiterRight 右分隔符
+ * @return array block 数组
+ */
+if (!function_exists('zte_parse_blocks')) {
+    function zte_parse_blocks($content, $delimiterLeft, $delimiterRight) {
+        $blocks = array();
+        $anyStartPattern = "/" . $delimiterLeft . "block\\s+name=[\"']([^\"']+)[\"'](?:\\s+(append|prepend))?" . $delimiterRight . "/is";
+        $anyEndPattern = "/" . $delimiterLeft . "\\/block" . $delimiterRight . "/is";
+        
+        $offset = 0;
+        while (preg_match($anyStartPattern, $content, $startMatch, PREG_OFFSET_CAPTURE, $offset)) {
+            $blockName = $startMatch[1][0];
+            $blockMode = isset($startMatch[2]) && $startMatch[2][0] ? $startMatch[2][0] : 'replace';
+            $startPos = $startMatch[0][1];
+            $startLen = strlen($startMatch[0][0]);
+            $contentAfter = substr($content, $startPos + $startLen);
+            
+            // 找到对应的结束标签（处理嵌套 block）
+            $depth = 1;
+            $pos = 0;
+            $endPos = false;
+            
+            while ($depth > 0 && $pos < strlen($contentAfter)) {
+                $nextStart = preg_match($anyStartPattern, $contentAfter, $nestedStart, PREG_OFFSET_CAPTURE, $pos);
+                $nextEnd = preg_match($anyEndPattern, $contentAfter, $nestedEnd, PREG_OFFSET_CAPTURE, $pos);
+                
+                if ($nextStart && $nextEnd) {
+                    if ($nestedStart[0][1] < $nestedEnd[0][1]) {
+                        $depth++;
+                        $pos = $nestedStart[0][1] + strlen($nestedStart[0][0]);
+                    } else {
+                        $depth--;
+                        if ($depth === 0) {
+                            $endPos = $nestedEnd[0][1] + strlen($nestedEnd[0][0]);
+                            break;
+                        }
+                        $pos = $nestedEnd[0][1] + strlen($nestedEnd[0][0]);
+                    }
+                } elseif ($nextStart) {
+                    $depth++;
+                    $pos = $nestedStart[0][1] + strlen($nestedStart[0][0]);
+                } elseif ($nextEnd) {
+                    $depth--;
+                    if ($depth === 0) {
+                        $endPos = $nestedEnd[0][1] + strlen($nestedEnd[0][0]);
+                        break;
+                    }
+                    $pos = $nestedEnd[0][1] + strlen($nestedEnd[0][0]);
+                } else {
+                    break;
+                }
+            }
+            
+            if ($endPos !== false) {
+                // 找到结束标签的位置，block 内容是从开始标签后到结束标签前
+                $blockContent = substr($contentAfter, 0, $endPos - strlen($nestedEnd[0][0]));
+                $blocks[] = array(
+                    'name' => $blockName,
+                    'mode' => $blockMode,
+                    'content' => $blockContent,
+                    'start' => $startPos,
+                    'end' => $startPos + $startLen + $endPos,
+                );
+                $offset = $startPos + $startLen + $endPos;
+            } else {
+                $offset = $startPos + $startLen;
+            }
+        }
+        
+        return $blocks;
+    }
+}
+
+/**
+ * 替换 block 内容（辅助函数）
+ * 
+ * @param string $content 模板内容
+ * @param string $blockName block 名称
+ * @param string $replacement 替换内容
+ * @param string $delimiterLeft 左分隔符
+ * @param string $delimiterRight 右分隔符
+ * @return string 处理后的内容
+ */
+if (!function_exists('zte_replace_block')) {
+    function zte_replace_block($content, $blockName, $replacement, $delimiterLeft, $delimiterRight) {
+        // 匹配特定名称的 block 开始标签
+        $targetStartPattern = "/" . $delimiterLeft . "block\\s+name=[\"']" . preg_quote($blockName, '/') . "[\"'](?:\\s+(append|prepend))?" . $delimiterRight . "/is";
+        // 匹配任何 block 的开始标签（用于计算嵌套深度）
+        $anyStartPattern = "/" . $delimiterLeft . "block\\s+name=[\"']([^\"']+)[\"'](?:\\s+(append|prepend))?" . $delimiterRight . "/is";
+        // 匹配任何 block 的结束标签
+        $anyEndPattern = "/" . $delimiterLeft . "\\/block" . $delimiterRight . "/is";
+        
+        $offset = 0;
+        while (preg_match($targetStartPattern, $content, $startMatch, PREG_OFFSET_CAPTURE, $offset)) {
+            $startPos = $startMatch[0][1];
+            $startLen = strlen($startMatch[0][0]);
+            $contentAfter = substr($content, $startPos + $startLen);
+            
+            // 找到对应的结束标签（处理嵌套 block）
+            // 需要计算深度：遇到同名 block 开始标签时深度+1，遇到结束标签时深度-1
+            $depth = 1;
+            $pos = 0;
+            $endPos = false;
+            
+            while ($depth > 0 && $pos < strlen($contentAfter)) {
+                // 查找下一个 block 开始或结束标签
+                $nextTargetStart = preg_match($targetStartPattern, $contentAfter, $nestedTargetStart, PREG_OFFSET_CAPTURE, $pos);
+                $nextAnyStart = preg_match($anyStartPattern, $contentAfter, $nestedAnyStart, PREG_OFFSET_CAPTURE, $pos);
+                $nextEnd = preg_match($anyEndPattern, $contentAfter, $nestedEnd, PREG_OFFSET_CAPTURE, $pos);
+                
+                // 确定下一个匹配的位置
+                $nextPositions = array();
+                if ($nextTargetStart) {
+                    $nextPositions[] = array('type' => 'target_start', 'pos' => $nestedTargetStart[0][1], 'len' => strlen($nestedTargetStart[0][0]));
+                }
+                if ($nextAnyStart && (!$nextTargetStart || $nestedAnyStart[0][1] !== $nestedTargetStart[0][1])) {
+                    $nextPositions[] = array('type' => 'any_start', 'pos' => $nestedAnyStart[0][1], 'len' => strlen($nestedAnyStart[0][0]), 'name' => $nestedAnyStart[1][0]);
+                }
+                if ($nextEnd) {
+                    $nextPositions[] = array('type' => 'end', 'pos' => $nestedEnd[0][1], 'len' => strlen($nestedEnd[0][0]));
+                }
+                
+                if (empty($nextPositions)) {
+                    // 没有找到，跳出循环
+                    break;
+                }
+                
+                // 找到最近的匹配
+                usort($nextPositions, function($a, $b) {
+                    return $a['pos'] - $b['pos'];
+                });
+                $next = $nextPositions[0];
+                
+                if ($next['type'] === 'target_start') {
+                    // 遇到同名 block 开始标签，深度+1
+                    $depth++;
+                    $pos = $next['pos'] + $next['len'];
+                } elseif ($next['type'] === 'any_start') {
+                    // 遇到其他 block 开始标签，需要跳过整个 block
+                    // 找到这个 block 的结束标签
+                    $otherBlockStart = $next['pos'];
+                    $otherBlockName = $next['name'];
+                    $otherBlockStartLen = $next['len'];
+                    $otherBlockContent = substr($contentAfter, $otherBlockStart + $otherBlockStartLen);
+                    
+                    // 查找这个 block 的结束标签（需要处理嵌套）
+                    $otherBlockDepth = 1;
+                    $otherBlockPos = 0;
+                    $otherBlockEndPos = false;
+                    
+                    $otherBlockStartPattern = "/" . $delimiterLeft . "block\\s+name=[\"']" . preg_quote($otherBlockName, '/') . "[\"'](?:\\s+(append|prepend))?" . $delimiterRight . "/is";
+                    
+                    while ($otherBlockDepth > 0 && $otherBlockPos < strlen($otherBlockContent)) {
+                        $otherNextStart = preg_match($otherBlockStartPattern, $otherBlockContent, $otherNestedStart, PREG_OFFSET_CAPTURE, $otherBlockPos);
+                        $otherNextEnd = preg_match($anyEndPattern, $otherBlockContent, $otherNestedEnd, PREG_OFFSET_CAPTURE, $otherBlockPos);
+                        
+                        if ($otherNextStart && $otherNextEnd) {
+                            if ($otherNestedStart[0][1] < $otherNestedEnd[0][1]) {
+                                $otherBlockDepth++;
+                                $otherBlockPos = $otherNestedStart[0][1] + strlen($otherNestedStart[0][0]);
+                            } else {
+                                $otherBlockDepth--;
+                                if ($otherBlockDepth === 0) {
+                                    $otherBlockEndPos = $otherNestedEnd[0][1] + strlen($otherNestedEnd[0][0]);
+                                    break;
+                                }
+                                $otherBlockPos = $otherNestedEnd[0][1] + strlen($otherNestedEnd[0][0]);
+                            }
+                        } elseif ($otherNextStart) {
+                            $otherBlockDepth++;
+                            $otherBlockPos = $otherNestedStart[0][1] + strlen($otherNestedStart[0][0]);
+                        } elseif ($otherNextEnd) {
+                            $otherBlockDepth--;
+                            if ($otherBlockDepth === 0) {
+                                $otherBlockEndPos = $otherNestedEnd[0][1] + strlen($otherNestedEnd[0][0]);
+                                break;
+                            }
+                            $otherBlockPos = $otherNestedEnd[0][1] + strlen($otherNestedEnd[0][0]);
+                        } else {
+                            break;
+                        }
+                    }
+                    
+                    if ($otherBlockEndPos !== false) {
+                        // 跳过整个其他 block
+                        $pos = $otherBlockStart + $otherBlockStartLen + $otherBlockEndPos;
+                    } else {
+                        // 没有找到结束标签，只跳过开始标签
+                        $pos = $next['pos'] + $next['len'];
+                    }
+                } elseif ($next['type'] === 'end') {
+                    // 遇到结束标签，深度-1
+                    $depth--;
+                    if ($depth === 0) {
+                        $endPos = $next['pos'] + $next['len'];
+                        break;
+                    }
+                    $pos = $next['pos'] + $next['len'];
+                }
+            }
+            
+            if ($endPos !== false) {
+                // 替换这个 block
+                $content = substr($content, 0, $startPos) . $replacement . substr($contentAfter, $endPos);
+                $offset = $startPos + strlen($replacement);
+            } else {
+                // 没有找到结束标签，跳过这个匹配
+                $offset = $startPos + $startLen;
+            }
+        }
+        
+        return $content;
+    }
+}
+
+/**
+ * 解析模板继承关系
+ * 
+ * @param string $template 模板内容
+ * @param string $tplDir 模板目录
+ * @param string $cacheDir 缓存目录
+ * @param array $visited 已访问的模板（用于检测循环继承）
+ * @return string 处理后的模板内容
+ */
+function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array()) {
+    $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+    $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+    
+    // 检测 extends 指令（必须在模板第一行，忽略空白和注释）
+    $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
+    if (!preg_match($extendsPattern, $template, $extendsMatch)) {
+        // 没有 extends 指令，直接返回
+        return $template;
+    }
+    
+    // 解析父模板路径（支持表达式，如 $condition ? 'parent1.htm' : 'parent2.htm'）
+    $parentPathExpr = trim($extendsMatch[1]);
+    
+    // 移除 extends 指令
+    $template = preg_replace($extendsPattern, '', $template, 1);
+    
+    // 解析父模板路径
+    // 如果是表达式（包含 ? : 或变量），需要在运行时计算
+    $isExpression = (strpos($parentPathExpr, '$') !== false || 
+                     (strpos($parentPathExpr, '?') !== false && strpos($parentPathExpr, ':') !== false));
+    
+    $parentPath = '';
+    if ($isExpression) {
+        // 条件继承：表达式需要在运行时计算
+        // 先尝试计算表达式（如果可能）
+        // 如果无法计算，则需要在运行时处理
+        // 为了简化，我们先尝试提取可能的路径
+        // 如果表达式包含引号字符串，尝试提取
+        if (preg_match_all('/[\'"]([^\'"]+)[\'"]/', $parentPathExpr, $matches)) {
+            // 有多个可能的路径，使用第一个作为检查
+            $parentPath = $matches[1][0];
+        } else {
+            // 无法确定路径，使用表达式本身
+            $parentPath = $parentPathExpr;
+        }
+    } else {
+        // 字符串字面量
+        if (preg_match('/^[\'"](.+?)[\'"]$/', $parentPathExpr, $m)) {
+            $parentPath = $m[1];
+        } else {
+            // 没有引号，直接使用
+            $parentPath = $parentPathExpr;
+        }
+    }
+    
+    // 检测循环继承（使用路径作为键）
+    $parentKey = md5($tplDir . $parentPath);
+    if (isset($visited[$parentKey])) {
+        $cycle = implode(' -> ', array_keys($visited)) . ' -> ' . $parentPath;
+        Zandy_Template::halt("模板继承错误：检测到循环继承 - $cycle", true);
+    }
+    $visited[$parentKey] = true;
+    
+    // 加载父模板
+    if ($isExpression) {
+        // 条件继承：需要在运行时根据表达式选择父模板
+        // 这里我们需要生成特殊的代码来处理
+        // 为了简化实现，我们先尝试计算表达式（如果变量已定义）
+        // 如果无法计算，则抛出错误提示用户使用字符串字面量
+        $parentFile = null;
+        // 尝试提取所有可能的路径
+        if (preg_match_all('/[\'"]([^\'"]+)[\'"]/', $parentPathExpr, $pathMatches)) {
+            // 有多个可能的路径，尝试第一个
+            $tryPath = $pathMatches[1][0];
+            $tryFile = $tplDir . $tryPath;
+            if (file_exists($tryFile)) {
+                $parentFile = $tryFile;
+                $parentPath = $tryPath;
+            }
+        }
+        
+        if (!$parentFile) {
+            Zandy_Template::halt("模板继承错误：条件继承需要在运行时计算，但当前无法确定父模板路径。请确保表达式中的变量已定义，或使用字符串字面量。表达式: $parentPathExpr", true);
+        }
+    } else {
+        $parentFile = $tplDir . $parentPath;
+        if (!file_exists($parentFile)) {
+            Zandy_Template::halt("模板继承错误：父模板文件不存在 - $parentFile", true);
+        }
+    }
+    
+    $parentContent = file_get_contents($parentFile);
+    
+    // 递归处理父模板的继承关系
+    $parentContent = zte_parse_inheritance($parentContent, $tplDir, $cacheDir, $visited);
+    
+    // 解析所有 block（父模板和子模板）
+    $blocks = array();
+    
+    // 解析父模板的 block
+    $parentBlocks = zte_parse_blocks($parentContent, $delimiterLeft, $delimiterRight);
+    foreach ($parentBlocks as $block) {
+        $blocks[$block['name']] = array(
+            'parent' => $block['content'],
+            'mode' => $block['mode'],
+        );
+    }
+    
+    // 解析子模板的 block
+    $childBlocks = zte_parse_blocks($template, $delimiterLeft, $delimiterRight);
+    foreach ($childBlocks as $block) {
+        $blockName = $block['name'];
+        $blockMode = $block['mode'];
+        $blockContent = $block['content'];
+        
+        if (!isset($blocks[$blockName])) {
+            // 子模板定义了父模板没有的 block，直接使用子模板的内容
+            $blocks[$blockName] = array(
+                'parent' => '',
+                'mode' => 'replace',
+            );
+        }
+        
+        // 处理 parent 调用
+        $parentCallPattern = "/" . $delimiterLeft . "parent" . $delimiterRight . "/i";
+        if (preg_match($parentCallPattern, $blockContent)) {
+            // 替换 parent 调用为父模板的 block 内容
+            $blockContent = preg_replace($parentCallPattern, $blocks[$blockName]['parent'], $blockContent);
+        }
+        
+        // 根据模式合并内容
+        if ($blockMode === 'append') {
+            // append：在父模板内容后追加
+            $blocks[$blockName]['parent'] = $blocks[$blockName]['parent'] . $blockContent;
+        } elseif ($blockMode === 'prepend') {
+            // prepend：在父模板内容前追加
+            $blocks[$blockName]['parent'] = $blockContent . $blocks[$blockName]['parent'];
+        } else {
+            // replace：完全替换
+            $blocks[$blockName]['parent'] = $blockContent;
+        }
+    }
+    
+    // 替换父模板中的 block 为合并后的内容
+    // 注意：需要正确处理嵌套 block 的情况
+    // 按顺序替换（先替换子模板定义的 block，这些会覆盖父模板的 block）
+    // 注意：需要从最外层到最内层替换，避免嵌套 block 的问题
+    $blockNames = array_keys($blocks);
+    foreach ($blockNames as $blockName) {
+        $parentContent = zte_replace_block($parentContent, $blockName, $blocks[$blockName]['parent'], $delimiterLeft, $delimiterRight);
+    }
+    
+    // 移除子模板中已处理的 block（但保留其他内容）
+    // 注意：子模板的 block 已经被处理并合并到父模板中，这里只需要移除它们
+    // 由于 block 已经被 zte_parse_blocks 解析，我们可以通过位置信息移除
+    $childBlocks = zte_parse_blocks($template, $delimiterLeft, $delimiterRight);
+    // 从后往前移除，避免位置偏移问题
+    $childBlocks = array_reverse($childBlocks);
+    foreach ($childBlocks as $block) {
+        $template = substr($template, 0, $block['start']) . substr($template, $block['end']);
+    }
+    
+    return $parentContent;
+}
+
+/**
+ * 预处理模板继承（在 parse() 方法调用之前处理）
+ * 这个方法会在 Template.php 的 parse() 方法中被调用
+ * 
+ * @param string $template 模板内容
+ * @param string $tplDir 模板目录
+ * @param string $cacheDir 缓存目录
+ * @return string 处理后的模板内容
+ */
+function zte_preprocess_inheritance($template, $tplDir, $cacheDir) {
+    $visited = array();
+    return zte_parse_inheritance($template, $tplDir, $cacheDir, $visited);
+}
+
+// 注册一个特殊的处理函数，在 parsePlugins 之前处理继承关系
+// 由于插件系统的限制，我们需要在 parse() 方法中特殊处理
+// 这里先注册指令，实际处理在 parsePlugins 中特殊处理
+
+// 注意：extends 指令的处理需要在模板级别，而不是单个指令级别
+// 我们需要在 parsePlugins 方法中特殊处理 extends 指令
+
+// 注册 block 指令（在阶段 1 执行，before 位置）
+// block 指令在 extends 处理时已经被处理，这里主要是为了验证和清理
+Zandy_Template::registerDirective('block', function($content, $params, $context) {
+    // block 指令在 extends 处理时已经被处理
+    // 如果没有 extends，block 指令应该被移除（因为没有父模板）
+    return '';
+}, 'before');
+
+// 注册 parent 指令（在阶段 1 执行，before 位置）
+// 注意：parent 指令在 extends 处理时已经被处理
+Zandy_Template::registerDirective('parent', function($content, $params, $context) {
+    // parent 指令在 extends 处理时已经被处理
+    // 如果不在 block 内，应该被移除
+    return '';
+}, 'before');

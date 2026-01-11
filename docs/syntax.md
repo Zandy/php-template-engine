@@ -9,6 +9,7 @@
 - [循环](#循环)
 - [条件判断](#条件判断)
 - [Switch 语句](#switch-语句)
+- [模板继承](#模板继承)
 - [模板包含](#模板包含)
 - [文件包含](#文件包含)
 - [表达式和 PHP 代码](#表达式和-php-代码)
@@ -336,6 +337,137 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
         <span>未知状态</span>
 <!--{/switch}-->
 ```
+
+## 模板继承
+
+模板继承功能允许子模板继承父模板，并覆盖或扩展父模板中的内容块，减少重复代码，提高模板的可维护性。
+
+**使用前需要加载插件**：
+```php
+require_once 'plugins/template-inheritance.php';
+```
+
+### extends 指令
+
+声明模板继承关系，必须在模板的第一行（忽略空白和注释）：
+
+```html
+<!--{extends base.htm}-->
+```
+
+**说明**：
+- `extends` 指令必须在模板的第一行
+- 支持相对路径和绝对路径
+- 支持字符串字面量：`<!--{extends 'base.htm'}-->` 或 `<!--{extends "base.htm"}-->`
+
+### block 指令
+
+定义可覆盖的内容块：
+
+```html
+<!--{block name="content"}-->
+    默认内容
+<!--{/block}-->
+```
+
+**说明**：
+- `name` 属性指定 block 名称
+- block 可以有默认内容（当子模板不覆盖时使用）
+- 支持 `append` 和 `prepend` 模式
+
+### parent 调用
+
+在子模板的 block 中调用父模板的 block 内容：
+
+```html
+<!--{block name="content"}-->
+    <p>子模板内容</p>
+    <!--{parent}-->  <!-- 调用父模板的 block 内容 -->
+<!--{/block}-->
+```
+
+### append 和 prepend 模式
+
+**append 模式**：在父模板内容后追加：
+
+```html
+<!--{block name="header" append}-->
+    <nav>导航菜单</nav>
+<!--{/block}-->
+```
+
+**prepend 模式**：在父模板内容前追加：
+
+```html
+<!--{block name="header" prepend}-->
+    <nav>导航菜单</nav>
+<!--{/block}-->
+```
+
+### 完整示例
+
+**父模板 base.htm**：
+```html
+<!DOCTYPE html>
+<html>
+<head>
+    <title><!--{block name="title"}-->默认标题<!--{/block}--></title>
+</head>
+<body>
+    <header><!--{block name="header"}-->默认头部<!--{/block}--></header>
+    <main><!--{block name="content"}-->默认内容<!--{/block}--></main>
+    <footer><!--{block name="footer"}-->默认底部<!--{/block}--></footer>
+</body>
+</html>
+```
+
+**子模板 page.htm**：
+```html
+<!--{extends base.htm}-->
+
+<!--{block name="title"}-->页面标题<!--{/block}-->
+
+<!--{block name="content"}-->
+    <p>页面内容</p>
+    <!--{parent}-->  <!-- 调用父模板的块内容 -->
+<!--{/block}-->
+```
+
+### 多层继承
+
+支持多层继承（A extends B, B extends C）：
+
+```html
+<!-- layout.htm -->
+<!DOCTYPE html>
+<html>
+<head><!--{block name="head"}--><!--{/block}--></head>
+<body><!--{block name="body"}--><!--{/block}--></body>
+</html>
+
+<!-- base.htm -->
+<!--{extends layout.htm}-->
+<!--{block name="head"}-->
+    <title><!--{block name="title"}-->默认标题<!--{/block}--></title>
+<!--{/block}-->
+
+<!-- page.htm -->
+<!--{extends base.htm}-->
+<!--{block name="title"}-->页面标题<!--{/block}-->
+```
+
+### 注意事项
+
+1. **extends 位置**：`extends` 指令必须在模板的第一行（忽略空白和注释）
+2. **block 名称**：block 名称在同一模板中必须唯一
+3. **parent 调用**：只能在 block 内使用，不能在 block 外使用
+4. **性能考虑**：多层继承会增加解析时间，建议不超过 3 层
+5. **循环继承检测**：系统会自动检测并阻止循环继承
+
+**更多信息**：
+- 详细设计文档：[模板继承功能设计方案](INTERNAL/template_inheritance_design.md)
+- 示例代码：`examples/template_inheritance_demo.php`
+- 单元测试：`test/TemplateInheritanceTest.php`
 
 ## 模板包含
 
