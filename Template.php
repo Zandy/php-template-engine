@@ -1514,10 +1514,231 @@ class Zandy_Template
         // foreach 结束标签：需要闭合 if 和 foreach 的大括号
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}}echo <<<$EOB\r\n", $s);
         // }}}
-        
+
         // {{{ 阶段 6: 处理条件语句
         // 语法：<!--{if $condition}-->, <!--{elseif $other}-->, <!--{else}-->, <!--{/if}-->
         // 功能：条件判断，支持完整 PHP 表达式
+        
+        // --- 6.0 模板测试语法（is 测试）---
+        // 说明：在标准 if 处理之前，先处理模板测试语法，转换为标准 PHP 表达式
+        // 处理顺序：
+        //   1. 先处理链式语法（如：$var is array and is not empty）
+        //   2. 再处理 "is not" 形式（避免被误识别为 "is"）
+        //   3. 最后处理 "is" 形式
+        // 注意：只匹配 if/elseif 语句中的 is 测试语法，支持组合表达式
+        // 注意：使用未转义的分隔符常量，确保转换后的字符串能被标准 if 处理匹配
+        
+        $delimiterLeftPattern = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+        $delimiterRightPattern = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        
+        // --- 6.0.1 处理链式语法（如：$var is array and is not empty）---
+        // 说明：支持省略变量的链式语法，如 "is not empty" 会使用前面的变量
+        // 模式：$var is [test1] [and|&&|or||] is [not] [test2] → [test1_func]($var) [&&|||] [test2_func]($var)
+        // 注意：and 等同于 &&，or 等同于 ||
+        
+        // 辅助函数：转换测试表达式
+        $convertTest = function($var, $test, $negate = false) {
+            if ($test === 'array') return ($negate ? '!is_array(' : 'is_array(') . $var . ')';
+            elseif ($test === 'empty') return ($negate ? '!empty(' : 'empty(') . $var . ')';
+            elseif ($test === 'null') return $var . ($negate ? ' !== null' : ' === null');
+            elseif ($test === 'object') return ($negate ? '!is_object(' : 'is_object(') . $var . ')';
+            return '';
+        };
+        
+        // 处理：$var is [test1] [and|&&] is not [test2] → [test1_func]($var) && [test2_func]($var)
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(and|&&)\\s+is\\s+not\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) use ($convertTest) {
+                $var = trim($m[2]);
+                $test1 = trim($m[3]);
+                $test2 = trim($m[5]);
+                $rest = trim($m[6]);
+                $expr1 = $convertTest($var, $test1, false);
+                $expr2 = $convertTest($var, $test2, true);
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " && " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：$var is [test1] [and|&&] is [test2] → [test1_func]($var) && [test2_func]($var)
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(and|&&)\\s+is\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) use ($convertTest) {
+                $var = trim($m[2]);
+                $test1 = trim($m[3]);
+                $test2 = trim($m[5]);
+                $rest = trim($m[6]);
+                $expr1 = $convertTest($var, $test1, false);
+                $expr2 = $convertTest($var, $test2, false);
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " && " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：$var is [test1] [or||] is not [test2] → [test1_func]($var) || [test2_func]($var)
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(or|\\|\\|)\\s+is\\s+not\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) use ($convertTest) {
+                $var = trim($m[2]);
+                $test1 = trim($m[3]);
+                $test2 = trim($m[5]);
+                $rest = trim($m[6]);
+                $expr1 = $convertTest($var, $test1, false);
+                $expr2 = $convertTest($var, $test2, true);
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " || " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：$var is [test1] [or||] is [test2] → [test1_func]($var) || [test2_func]($var)
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(or|\\|\\|)\\s+is\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) use ($convertTest) {
+                $var = trim($m[2]);
+                $test1 = trim($m[3]);
+                $test2 = trim($m[5]);
+                $rest = trim($m[6]);
+                $expr1 = $convertTest($var, $test1, false);
+                $expr2 = $convertTest($var, $test2, false);
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " || " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：<!--{if $var is not empty}--> → <!--{if !empty($var)}-->
+        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) {
+                $var = trim($m[2]);
+                $rest = trim($m[3]);
+                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
+                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+                    // 不支持混合写法，返回原样（不处理 is 测试）
+                    return $m[0];
+                }
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " !empty(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：<!--{if $var is not null}--> → <!--{if $var !== null}-->
+        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) {
+                $var = trim($m[2]);
+                $rest = trim($m[3]);
+                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
+                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+                    // 不支持混合写法，返回原样（不处理 is 测试）
+                    return $m[0];
+                }
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $var . " !== null" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：<!--{if $var is not array}--> → <!--{if !is_array($var)}-->
+        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) {
+                $var = trim($m[2]);
+                $rest = trim($m[3]);
+                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
+                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+                    // 不支持混合写法，返回原样（不处理 is 测试）
+                    return $m[0];
+                }
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " !is_array(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：<!--{if $var is empty}--> → <!--{if empty($var)}-->
+        // 注意：必须在 "is not empty" 之后处理，避免误匹配
+        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) {
+                $var = trim($m[2]);
+                $rest = trim($m[3]);
+                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
+                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+                    // 不支持混合写法，返回原样（不处理 is 测试）
+                    return $m[0];
+                }
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " empty(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：<!--{if $var is null}--> → <!--{if $var === null}-->
+        // 注意：必须在 "is not null" 之后处理，避免误匹配
+        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) {
+                $var = trim($m[2]);
+                $rest = trim($m[3]);
+                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
+                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+                    // 不支持混合写法，返回原样（不处理 is 测试）
+                    return $m[0];
+                }
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $var . " === null" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：<!--{if $var is not object}--> → <!--{if !is_object($var)}-->
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) {
+                $var = trim($m[2]);
+                $rest = trim($m[3]);
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " !is_object(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：<!--{if $var is array}--> → <!--{if is_array($var)}-->
+        // 注意：必须在 "is not array" 之后处理，避免误匹配
+        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) {
+                $var = trim($m[2]);
+                $rest = trim($m[3]);
+                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
+                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+                    // 不支持混合写法，返回原样（不处理 is 测试）
+                    return $m[0];
+                }
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " is_array(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
+        // 处理：<!--{if $var is object}--> → <!--{if is_object($var)}-->
+        // 注意：必须在 "is not object" 之后处理，避免误匹配
+        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) {
+                $var = trim($m[2]);
+                $rest = trim($m[3]);
+                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
+                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+                    // 不支持混合写法，返回原样（不处理 is 测试）
+                    return $m[0];
+                }
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " is_object(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
+        
         // if 条件：<!--{if $condition}-->
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "if (.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\nif (\\1){echo <<<$EOB\r\n", $s);
         // elseif 条件：<!--{elseif $other}-->
@@ -1527,7 +1748,7 @@ class Zandy_Template
         // if 结束标签：<!--{/if}-->
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/if" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}echo <<<$EOB\r\n", $s);
         // }}}
-        
+
         // {{{ 阶段 7: 处理 Switch 语句
         // 语法：<!--{switch $value}-->, <!--{case $value}-->, <!--{default}-->, <!--{break}-->, <!--{/switch}-->
         // 功能：Switch 语句，支持表达式，支持 fall-through（break-case, break-default）
@@ -1664,7 +1885,7 @@ class Zandy_Template
                 }
             }
         }
-        */
+         */
         // }}}
         
         // {{{ 阶段 12: 处理"之后"插件（可选，仅在注册了插件时执行）
@@ -2505,7 +2726,7 @@ class Zandy_Template
         return false;
     }
     // }}}
-    
+
 } // End class
 
 

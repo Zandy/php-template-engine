@@ -220,6 +220,38 @@ function renderPage() {
 }
 ```
 
+### 场景5：使用模板测试（Tests）语法
+
+```html
+<!-- user_list.htm -->
+<!--{if $users is array and is not empty}-->
+    <ul>
+        <!--{loop $users as $user}-->
+            <li>
+                <!--{if $user is not null}-->
+                    <strong>{$user['name']}</strong>
+                    <!--{if $user['email'] is not empty}-->
+                        <span>{$user['email']}</span>
+                    <!--{/if}-->
+                <!--{else}-->
+                    <em>用户不存在</em>
+                <!--{/if}-->
+            </li>
+        <!--{/loop}-->
+    </ul>
+<!--{elseif $users is null}-->
+    <p>数据加载失败</p>
+<!--{else}-->
+    <p>暂无用户</p>
+<!--{/if}-->
+```
+
+**说明**：
+- 使用 `is array` 检查变量是否为数组
+- 使用 `is not empty` 检查变量是否不为空
+- 使用链式语法 `and` 或 `&&` 连接多个测试
+- 提高代码可读性，减少错误
+
 ## 最佳实践
 
 ### 1. 变量传递
@@ -242,7 +274,31 @@ function renderPage() {
 **不推荐**：
 - 直接使用 `extract($GLOBALS)`（安全风险）
 
-### 3. 安全配置
+### 3. 模板测试（Tests）语法
+
+**推荐**：
+- 使用 `is empty`、`is null`、`is array` 等测试语法，提高代码可读性
+- 使用链式语法 `and`/`&&` 或 `or`/`||` 连接多个测试
+- 在检查数组时，使用 `is array and is not empty` 确保数组存在且不为空
+
+**示例**：
+```html
+<!-- ✅ 推荐：使用模板测试语法 -->
+<!--{if $items is array and is not empty}-->
+    <!-- 处理数组 -->
+<!--{/if}-->
+
+<!-- ❌ 不推荐：混合写法（不支持） -->
+<!--{if $items is array && !empty($items)}-->
+    <!-- 这种写法会导致语法错误 -->
+<!--{/if}-->
+```
+
+**不推荐**：
+- 在 `is` 测试语法中直接使用 PHP 函数调用（如 `&& !empty($var)`）
+- 应该使用链式语法 `and is not empty` 代替
+
+### 4. 安全配置
 
 **开发环境**：
 ```php
