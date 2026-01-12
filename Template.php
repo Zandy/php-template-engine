@@ -1497,9 +1497,10 @@ class Zandy_Template
         $delimiterLeftPattern = self::getDelimiterPattern('logic_left');
         $delimiterRightPattern = self::getDelimiterPattern('logic_right');
         
-        // --- 6.0.1 处理链式语法（如：$var is array and is not empty）---
-        // 说明：支持省略变量的链式语法，如 "is not empty" 会使用前面的变量
-        // 模式：$var is [test1] [and|&&|or||] is [not] [test2] → [test1_func]($var) [&&|||] [test2_func]($var)
+        // --- 6.0.1 处理链式语法 ---
+        // 说明：支持两种链式语法：
+        //   1. 显式指定变量：$var1 is [not] [test1] [and|or] $var2 is [not] [test2] ...
+        //   2. 省略变量：$var is [test1] [and|or] is [not] [test2]（向后兼容）
         // 注意：and 等同于 &&，or 等同于 ||
         
         // 辅助函数：转换测试表达式
@@ -1510,6 +1511,85 @@ class Zandy_Template
             elseif ($test === 'object') return ($negate ? '!is_object(' : 'is_object(') . $var . ')';
             return '';
         };
+        
+        // 处理显式指定变量的链式语法（优先级更高，更具体）
+        // 模式：$var1 is [not] [test1] [and|or] $var2 is [not] [test2] [and|or] ... [and|or] is [not] [testN]
+        // 支持多个变量的链式测试，如：$var1 is not empty and $var2 is empty and $var3 is not null and is not empty
+        // 注意：最后的 "and is not empty" 会使用最后一个变量
+        $s = preg_replace_callback(
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+((?:\\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:empty|null|array|object)\\s+(?:and|&&|or|\\|\\|)\\s+)+\\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:empty|null|array|object)(?:\\s+(?:and|&&|or|\\|\\|)\\s+is\\s+(?:not\\s+)?(?:empty|null|array|object))*)([^}]*?)" . $delimiterRightPattern . "/is",
+            function($m) use ($convertTest) {
+                $keyword = $m[1];
+                $condition = trim($m[2]);
+                $rest = trim($m[3]);
+                
+                // 解析链式表达式
+                // 先匹配显式指定变量的模式：$var is [not] [test] [and|or]
+                $pattern = '/(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\s+is\s+(not\s+)?(empty|null|array|object)(?:\s+(and|&&|or|\|\|))?/i';
+                preg_match_all($pattern, $condition, $matches, PREG_SET_ORDER);
+                
+                // 再匹配省略变量的模式：is [not] [test] [and|or]
+                $omittedPattern = '/(?:and|&&|or|\|\|)\s+is\s+(not\s+)?(empty|null|array|object)(?:\s+(and|&&|or|\|\|))?/i';
+                preg_match_all($omittedPattern, $condition, $omittedMatches, PREG_SET_ORDER);
+                
+                if (empty($matches)) {
+                    return $m[0]; // 如果解析失败，返回原样
+                }
+                
+                $expressions = [];
+                $operators = [];
+                $lastVar = ''; // 记录最后一个变量，用于省略变量的语法
+                
+                // 处理显式指定变量的表达式
+                foreach ($matches as $i => $match) {
+                    $var = trim($match[1]);
+                    $negate = !empty($match[2]); // "not " 存在则为 true
+                    $test = trim($match[3]);
+                    $op = isset($match[4]) ? trim($match[4]) : '';
+                    
+                    $lastVar = $var; // 更新最后一个变量
+                    
+                    $expr = $convertTest($var, $test, $negate);
+                    if ($expr) {
+                        $expressions[] = $expr;
+                        if ($op) {
+                            // 统一操作符：and/&& → &&, or/|| → ||
+                            $operators[] = (stripos($op, 'or') !== false || $op === '||') ? '||' : '&&';
+                        }
+                    }
+                }
+                
+                // 处理省略变量的表达式（使用最后一个变量）
+                foreach ($omittedMatches as $i => $match) {
+                    $negate = !empty($match[1]); // "not " 存在则为 true
+                    $test = trim($match[2]);
+                    $op = isset($match[3]) ? trim($match[3]) : '';
+                    
+                    if ($lastVar) {
+                        $expr = $convertTest($lastVar, $test, $negate);
+                        if ($expr) {
+                            $expressions[] = $expr;
+                            if ($op) {
+                                // 统一操作符：and/&& → &&, or/|| → ||
+                                $operators[] = (stripos($op, 'or') !== false || $op === '||') ? '||' : '&&';
+                            }
+                        }
+                    }
+                }
+                
+                // 组合表达式
+                $result = '';
+                for ($i = 0; $i < count($expressions); $i++) {
+                    if ($i > 0) {
+                        $result .= ' ' . $operators[$i - 1] . ' ';
+                    }
+                    $result .= $expressions[$i];
+                }
+                
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $keyword . " " . $result . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            },
+            $s
+        );
         
         // 处理：$var is [test1] [and|&&] is not [test2] → [test1_func]($var) && [test2_func]($var)
         $s = preg_replace_callback(
@@ -1571,136 +1651,78 @@ class Zandy_Template
             $s
         );
         
-        // 处理：<!--{if $var is not empty}--> → <!--{if !empty($var)}-->
-        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        // 格式1: <!--{if $var is not empty}--> → <!--{if !empty($var)}-->
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
-                $var = trim($m[2]);
-                $rest = trim($m[3]);
-                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
-                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
-                    // 不支持混合写法，返回原样（不处理 is 测试）
-                    return $m[0];
-                }
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " !empty(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                return self::processSingleTestDirective($m, 'empty', true);
             },
             $s
         );
         
-        // 处理：<!--{if $var is not null}--> → <!--{if $var !== null}-->
-        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        // 格式2: <!--{if $var is not null}--> → <!--{if $var !== null}-->
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
-                $var = trim($m[2]);
-                $rest = trim($m[3]);
-                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
-                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
-                    // 不支持混合写法，返回原样（不处理 is 测试）
-                    return $m[0];
-                }
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $var . " !== null" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                return self::processSingleTestDirective($m, 'null', true);
             },
             $s
         );
         
-        // 处理：<!--{if $var is not array}--> → <!--{if !is_array($var)}-->
-        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
+        // 格式3: <!--{if $var is not array}--> → <!--{if !is_array($var)}-->
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
-                $var = trim($m[2]);
-                $rest = trim($m[3]);
-                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
-                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
-                    // 不支持混合写法，返回原样（不处理 is 测试）
-                    return $m[0];
-                }
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " !is_array(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                return self::processSingleTestDirective($m, 'array', true);
             },
             $s
         );
         
-        // 处理：<!--{if $var is empty}--> → <!--{if empty($var)}-->
+        // 格式5: <!--{if $var is empty}--> → <!--{if empty($var)}-->
         // 注意：必须在 "is not empty" 之后处理，避免误匹配
-        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
-                $var = trim($m[2]);
-                $rest = trim($m[3]);
-                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
-                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
-                    // 不支持混合写法，返回原样（不处理 is 测试）
-                    return $m[0];
-                }
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " empty(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                return self::processSingleTestDirective($m, 'empty', false);
             },
             $s
         );
         
-        // 处理：<!--{if $var is null}--> → <!--{if $var === null}-->
+        // 格式6: <!--{if $var is null}--> → <!--{if $var === null}-->
         // 注意：必须在 "is not null" 之后处理，避免误匹配
-        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
-                $var = trim($m[2]);
-                $rest = trim($m[3]);
-                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
-                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
-                    // 不支持混合写法，返回原样（不处理 is 测试）
-                    return $m[0];
-                }
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $var . " === null" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                return self::processSingleTestDirective($m, 'null', false);
             },
             $s
         );
         
-        // 处理：<!--{if $var is not object}--> → <!--{if !is_object($var)}-->
+        // 格式4: <!--{if $var is not object}--> → <!--{if !is_object($var)}-->
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
-                $var = trim($m[2]);
-                $rest = trim($m[3]);
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " !is_object(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                return self::processSingleTestDirective($m, 'object', true);
             },
             $s
         );
         
-        // 处理：<!--{if $var is array}--> → <!--{if is_array($var)}-->
+        // 格式7: <!--{if $var is array}--> → <!--{if is_array($var)}-->
         // 注意：必须在 "is not array" 之后处理，避免误匹配
-        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
-                $var = trim($m[2]);
-                $rest = trim($m[3]);
-                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
-                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
-                    // 不支持混合写法，返回原样（不处理 is 测试）
-                    return $m[0];
-                }
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " is_array(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                return self::processSingleTestDirective($m, 'array', false);
             },
             $s
         );
         
-        // 处理：<!--{if $var is object}--> → <!--{if is_object($var)}-->
+        // 格式8: <!--{if $var is object}--> → <!--{if is_object($var)}-->
         // 注意：必须在 "is not object" 之后处理，避免误匹配
-        // 注意：如果后面有 && 或 || 且不是 is 测试语法，则不处理（明确不支持混合写法）
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
-                $var = trim($m[2]);
-                $rest = trim($m[3]);
-                // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
-                if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
-                    // 不支持混合写法，返回原样（不处理 is 测试）
-                    return $m[0];
-                }
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " is_object(" . $var . ")" . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                return self::processSingleTestDirective($m, 'object', false);
             },
             $s
         );
@@ -2064,6 +2086,49 @@ class Zandy_Template
                '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . 
                $name_iter . 
                "echo <<<$EOB\r\n";
+    }
+    
+    // }}}
+
+    // {{{ 模板测试处理系统
+    
+    /**
+     * 处理单个测试指令的统一方法
+     * 
+     * 统一处理8种单个测试格式（is empty, is not empty, is null, is not null, 
+     * is array, is not array, is object, is not object），减少代码重复。
+     * 
+     * @param array $matches 正则匹配结果
+     * @param string $testType 测试类型：'empty', 'null', 'array', 'object'
+     * @param bool $negate 是否否定（true 表示 "is not"，false 表示 "is"）
+     * @return string 生成的 PHP 代码或原样返回（如果检测到混合写法）
+     * @access private
+     * @static
+     */
+    private static function processSingleTestDirective($matches, $testType, $negate)
+    {
+        $var = trim($matches[2]);
+        $rest = trim($matches[3]);
+        
+        // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
+        // 如果不支持混合写法，返回原样（不处理 is 测试）
+        if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+            return $matches[0];
+        }
+        
+        // 根据测试类型和是否否定生成PHP表达式
+        $expr = '';
+        if ($testType === 'array') {
+            $expr = ($negate ? '!is_array(' : 'is_array(') . $var . ')';
+        } elseif ($testType === 'empty') {
+            $expr = ($negate ? '!empty(' : 'empty(') . $var . ')';
+        } elseif ($testType === 'null') {
+            $expr = $var . ($negate ? ' !== null' : ' === null');
+        } elseif ($testType === 'object') {
+            $expr = ($negate ? '!is_object(' : 'is_object(') . $var . ')';
+        }
+        
+        return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $matches[1] . " " . $expr . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
     }
     
     // }}}
