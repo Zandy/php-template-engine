@@ -261,6 +261,19 @@ php examples/template_tests_demo.php
 - 链式语法（`and`/`&&`, `or`/`||`）连接多个测试
 - 与标准 PHP 表达式混合使用
 
+### 19. 链式测试语法功能示例
+
+```bash
+php examples/chained_test_syntax_demo.php
+```
+
+展示：
+- **显式指定变量的链式语法**：`$var1 is not empty and $var2 is empty and $var3 is not null`
+- **省略变量的链式语法**：`$var is array and is not empty`（使用前面的变量）
+- **混合使用**：`$var1 is not empty and $var2 is empty and $var3 is not null and is not empty`
+- 支持 `and`/`&&` 和 `or`/`||` 连接符
+- 支持数组访问：`$user["name"] is not empty and $user["email"] is empty`
+
 ## 主要 API
 
 ### outString()

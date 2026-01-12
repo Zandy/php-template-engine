@@ -23,6 +23,11 @@ $data = array(
     'falseVar' => false,
     'objectVar' => new stdClass(),
     'stringVar' => 'hello',
+    // 用于链式语法测试的额外变量
+    'var1' => 'value1',
+    'var2' => '',
+    'var3' => 'value3',
+    'var4' => array(1, 2),
 );
 
 foreach ($data as $key => $value) {

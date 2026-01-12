@@ -115,6 +115,8 @@
     </div>
     
     <h2>7. 链式测试语法</h2>
+    
+    <h3>7.1 省略变量的链式语法（同一变量的多个测试）</h3>
     <div class="test">
         <p>测试 $arrayVar is array and is not empty:</p>
         <!--{if $arrayVar is array and is not empty}-->
@@ -130,6 +132,63 @@
             <span class="pass">✅ $emptyArray is array and empty (正确)</span>
         <!--{else}-->
             <span class="fail">❌ 测试失败</span>
+        <!--{/if}-->
+    </div>
+    
+    <div class="test">
+        <p>测试 $nonNullVar is not null and is not empty:</p>
+        <!--{if $nonNullVar is not null and is not empty}-->
+            <span class="pass">✅ $nonNullVar is not null and not empty (正确)</span>
+        <!--{else}-->
+            <span class="fail">❌ 测试失败</span>
+        <!--{/if}-->
+    </div>
+    
+    <h3>7.2 显式指定变量的链式语法（多个不同变量）</h3>
+    <div class="test">
+        <p>测试 $nonEmptyVar is not empty and $emptyVar is empty and $nonNullVar is not null:</p>
+        <!--{if $nonEmptyVar is not empty and $emptyVar is empty and $nonNullVar is not null}-->
+            <span class="pass">✅ 多变量链式测试通过 (正确)</span>
+        <!--{else}-->
+            <span class="fail">❌ 测试失败</span>
+        <!--{/if}-->
+    </div>
+    
+    <div class="test">
+        <p>测试 $arrayVar is array and $nonArrayVar is not array:</p>
+        <!--{if $arrayVar is array and $nonArrayVar is not array}-->
+            <span class="pass">✅ 数组类型链式测试通过 (正确)</span>
+        <!--{else}-->
+            <span class="fail">❌ 测试失败</span>
+        <!--{/if}-->
+    </div>
+    
+    <h3>7.3 混合使用（显式变量 + 省略变量）</h3>
+    <div class="test">
+        <p>测试 $nonEmptyVar is not empty and $emptyVar is empty and $arrayVar is array and is not empty:</p>
+        <!--{if $nonEmptyVar is not empty and $emptyVar is empty and $arrayVar is array and is not empty}-->
+            <span class="pass">✅ 混合链式测试通过 (正确)</span>
+        <!--{else}-->
+            <span class="fail">❌ 测试失败</span>
+        <!--{/if}-->
+    </div>
+    
+    <h3>7.4 使用 or 连接符</h3>
+    <div class="test">
+        <p>测试 $emptyVar is empty or $nullVar is null:</p>
+        <!--{if $emptyVar is empty or $nullVar is null}-->
+            <span class="pass">✅ or 连接符测试通过 (正确)</span>
+        <!--{else}-->
+            <span class="fail">❌ 测试失败</span>
+        <!--{/if}-->
+    </div>
+    
+    <div class="test">
+        <p>测试 $nonEmptyVar is empty or is null:</p>
+        <!--{if $nonEmptyVar is empty or is null}-->
+            <span class="fail">❌ 测试失败</span>
+        <!--{else}-->
+            <span class="pass">✅ 省略变量的 or 连接符测试通过 (正确)</span>
         <!--{/if}-->
     </div>
     
