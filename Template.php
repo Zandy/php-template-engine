@@ -1264,9 +1264,7 @@ class Zandy_Template
         // 生成唯一的 EOB (End Of Block) 标识符，用于 heredoc 语法
         // 注意：使用 EOB 而非 EOF 是为了避免与 PHP 内置的 EOF 冲突
         // 注意：EOB 需要在插件处理之前初始化，以便插件可以使用
-        $uniqueReplaceString = md5(serialize(microtime())) . "_TPL___________Zandy_20060218_Zandy__________TPL_" . time() . mt_rand(0, 999999);
-        $EOB = "TPL___________Zandy_20060218_Zandy__________TPL_" . $uniqueReplaceString;
-        $EOB = 'Z_' . md5($EOB) . '_Y';
+        $EOB = self::generateEOB();
         // }}}
         
         // {{{ 阶段 1: 处理模板继承（如果存在 extends 指令）
@@ -1340,7 +1338,7 @@ class Zandy_Template
         
         // 将模板内容包装为 heredoc 语法，便于后续处理
         // 使用 heredoc 可以安全地处理包含特殊字符的内容
-        $s = "echo <<<$EOB\r\n" . $s . "\r\n$EOB;\r\n";
+        $s = self::wrapContentWithHeredoc($s, $EOB);
         // }}}
         
         // {{{ 阶段 4: 处理模板包含
@@ -1352,7 +1350,8 @@ class Zandy_Template
         if (is_array($m[0]) && is_array($m[1])) {
             foreach ($m[1] as $k => $v) {
                 $tmp_md5 = uniqid('zte') . mt_rand(1, 999999);
-                $s = str_replace($m[0][$k], "\r\n$EOB;\r\n\$tpl_$tmp_md5 = Zandy_Template::outCache(\"" . $v . "\", \"" . $tplDir . "\", \"" . $cacheDir . "\");if(empty(\$tpl_$tmp_md5)){Zandy_Template::halt('template file: ' . \$tpl_$tmp_md5 . '; gettype: ' . gettype(\$tpl_$tmp_md5) . '; params:(" . $v . "\", \"" . $tplDir . "\", \"" . $cacheDir . ")');}\$$tmp_md5 = require \$tpl_$tmp_md5;if(\$$tmp_md5===false){Zandy_Template::halt('template file: \'" . $tplDir . $v . "\'<br><br>include compiled file \'' . \$tpl_$tmp_md5 . '\' failed.<br>\$_SERVER[\"SERVER_ADDR\"]: " . $_SERVER["SERVER_ADDR"] . "<br>\$server_host: " . (isset($GLOBALS['server_host']) ? $GLOBALS['server_host'] : '') . "', true);}echo <<<$EOB\r\n", $s);
+                $includeCode = "\$tpl_$tmp_md5 = Zandy_Template::outCache(\"" . $v . "\", \"" . $tplDir . "\", \"" . $cacheDir . "\");if(empty(\$tpl_$tmp_md5)){Zandy_Template::halt('template file: ' . \$tpl_$tmp_md5 . '; gettype: ' . gettype(\$tpl_$tmp_md5) . '; params:(" . $v . "\", \"" . $tplDir . "\", \"" . $cacheDir . ")');}\$$tmp_md5 = require \$tpl_$tmp_md5;if(\$$tmp_md5===false){Zandy_Template::halt('template file: \'" . $tplDir . $v . "\'<br><br>include compiled file \'' . \$tpl_$tmp_md5 . '\' failed.<br>\$_SERVER[\"SERVER_ADDR\"]: " . $_SERVER["SERVER_ADDR"] . "<br>\$server_host: " . (isset($GLOBALS['server_host']) ? $GLOBALS['server_host'] : '') . "', true);}";
+                $s = str_replace($m[0][$k], self::wrapCodeBlock($EOB, $includeCode), $s);
             }
         }
         // }}}
@@ -1361,12 +1360,12 @@ class Zandy_Template
         // 语法：<!--{php}-->...<!--{/php}-->
         // 功能：执行块级 PHP 代码
         // 注意：支持块级 PHP 代码，浏览器预览时不会破坏 HTML 结构
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "php" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/php" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n\\1;echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "php" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/php" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
         
         // 语法：<!--{set $var = 'value'}-->
         // 功能：设置变量（语法糖，用于简化变量赋值）
         // 等价于：<!--{php}-->$var = 'value';<!--{/php}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "set\\s(.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n\\1;echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "set\\s(.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
         // }}}
         
         // {{{ 阶段 5: 处理循环语句
@@ -1376,7 +1375,7 @@ class Zandy_Template
         // --- 5.1 for 循环 ---
         // 语法：<!--{for $i = 0; $i < 10; $i++}-->
         // 功能：标准 PHP for 循环
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "for\\s+(.+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", "\r\n$EOB;\r\nfor(\\1){echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "for\\s+(.+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "for(\\1){"), $s);
         
         // --- 5.2 foreach 循环 ---
         // 语法：<!--{foreach $items as $item}-->
@@ -1390,10 +1389,10 @@ class Zandy_Template
             if (preg_match('/^(\S+)\s+as\s+/i', $foreachExpr, $arrMatch)) {
                 $arrVar = $arrMatch[1];
                 // 生成代码：if (is_array($arr)&&sizeof($arr)>0) { foreach(...) }
-                return "\r\n$EOB;\r\nif (is_array($arrVar)&&sizeof($arrVar)>0){foreach($foreachExpr){echo <<<$EOB\r\n";
+                return self::wrapCodeBlock($EOB, "if (is_array($arrVar)&&sizeof($arrVar)>0){foreach($foreachExpr){");
             } else {
                 // 如果无法提取数组变量，则直接使用原表达式（向后兼容）
-                return "\r\n$EOB;\r\nforeach($foreachExpr){echo <<<$EOB\r\n";
+                return self::wrapCodeBlock($EOB, "foreach($foreachExpr){");
             }
         }, $s);
 
@@ -1465,9 +1464,9 @@ class Zandy_Template
         //   - 当数组为空时，在栈中推入计数器0，以便 loop-else 能正确检测空数组情况
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", "\r\n$EOB;\r\n}}else{if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();" . '$' . $loopStackVar . "[]=0;}if(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0){\$__zte_loop_count__=array_pop(" . '$' . $loopStackVar . ");if(isset(" . '$' . $loopNamesStackVar . ")&&count(" . '$' . $loopNamesStackVar . ")>0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopNamesStackVar . ");}if(isset(" . '$' . $loopInfoStackVar . ")&&count(" . '$' . $loopInfoStackVar . ")>0 && isset(" . '$' . $loopNamesStackVar . ") && count(" . '$' . $loopNamesStackVar . ") > 0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopInfoStackVar . ");}if(\$__zte_loop_count__==0){echo <<<$EOB\r\n\\2\r\n$EOB;\r\n}}echo <<<$EOB\r\n", $s);
         // foreach-else：由于 foreach 已经包含数组检查，这里只需要添加 else 分支
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(foreach-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", "\r\n$EOB;\r\n}}else{echo <<<$EOB\r\n\\2\r\n$EOB;\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(foreach-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // for-else：for 循环不支持 else，但为了语法一致性，提供空实现
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(for-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(for)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", "\r\n$EOB;\r\n}echo <<<$EOB\r\n\\2\r\n$EOB;\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(for-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(for)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "}") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         
         // --- 5.5 循环结束标签 ---
         // 语法：<!--{/loop}-->, <!--{/for}-->, <!--{/foreach}-->
@@ -1475,10 +1474,10 @@ class Zandy_Template
         // 说明：
         //   - 出栈：移除当前循环层级的计数器、循环名字和循环信息
         //   - 注意：只有当栈中有对应元素时才弹出（避免内层无name的循环错误弹出外层循环信息）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}if(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0){array_pop(" . '$' . $loopStackVar . ");}if(isset(" . '$' . $loopNamesStackVar . ")&&count(" . '$' . $loopNamesStackVar . ")>0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopNamesStackVar . ");}if(isset(" . '$' . $loopInfoStackVar . ")&&count(" . '$' . $loopInfoStackVar . ")>0 && isset(" . '$' . $loopNamesStackVar . ") && count(" . '$' . $loopNamesStackVar . ") > 0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopInfoStackVar . ");}}echo <<<$EOB\r\n", $s);
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(for)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}if(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0){array_pop(" . '$' . $loopStackVar . ");}if(isset(" . '$' . $loopNamesStackVar . ")&&count(" . '$' . $loopNamesStackVar . ")>0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopNamesStackVar . ");}if(isset(" . '$' . $loopInfoStackVar . ")&&count(" . '$' . $loopInfoStackVar . ")>0 && isset(" . '$' . $loopNamesStackVar . ") && count(" . '$' . $loopNamesStackVar . ") > 0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopInfoStackVar . ");}}"), $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(for)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}"), $s);
         // foreach 结束标签：需要闭合 if 和 foreach 的大括号
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}}"), $s);
         // }}}
 
         // {{{ 阶段 6: 处理条件语句
@@ -1728,13 +1727,13 @@ class Zandy_Template
         );
         
         // if 条件：<!--{if $condition}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "if (.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\nif (\\1){echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "if (.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "if (\\1){"), $s);
         // elseif 条件：<!--{elseif $other}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "elseif (.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}elseif (\\1){echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "elseif (.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}elseif (\\1){"), $s);
         // else 条件：<!--{else}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}\\1{echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}\\1{"), $s);
         // if 结束标签：<!--{/if}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/if" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/if" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}"), $s);
         // }}}
 
         // {{{ 阶段 7: 处理 Switch 语句
@@ -1746,14 +1745,14 @@ class Zandy_Template
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "switch\\s+(.+?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\nswitch(\\1){\r\n", $s);
         // break-case：<!--{break-case $value}--> (必须在 case 之前匹配，更具体)
         // 功能：break 后继续执行下一个 case（fall-through）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "break-case\\s+(.+?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\nbreak;case \\1:echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "break-case\\s+(.+?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "break;case \\1:"), $s);
         // break-default：<!--{break-default}--> (必须在 default 之前匹配，更具体；default 不需要参数)
         // 功能：break 后继续执行 default（fall-through）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "break-default" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\nbreak;default:echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "break-default" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "break;default:"), $s);
         // case：<!--{case $value}--> (支持表达式)
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "case\\s+(.+?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\ncase \\1:echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "case\\s+(.+?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "case \\1:"), $s);
         // default：<!--{default}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(default)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n\\1:echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(default)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1:"), $s);
         // 清理 switch 和第一个 case/default 之间的所有内容（包括空白、换行、heredoc等）
         // 必须在 case 和 default 都替换后执行，确保标签已被替换
         // 匹配 switch(...){ 后面到第一个 case 或 default 之间的所有内容（包括 heredoc 结束标记）
@@ -1761,12 +1760,12 @@ class Zandy_Template
         $s = preg_replace("/(switch\([^)]+\)\{)\s*" . self::getEOBPattern($EOB) . ";\s*(?=case|default)/s", "\\1\r\n", $s);
         // continue：<!--{continue}-->
         // 功能：循环控制（在循环中使用）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(continue)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n\\1;echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(continue)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
         // break：<!--{break}--> (必须在 break-case/break-default 之后匹配，更抽象)
         // 功能：跳出当前 case 或循环
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(break)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n\\1;echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(break)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
         // switch 结束标签：<!--{/switch}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/switch" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/switch" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}"), $s);
         // }}}
         
         // {{{ 阶段 8: 处理变量输出
@@ -1780,13 +1779,13 @@ class Zandy_Template
 
         // 时间函数：{time}, {now}, {date "Y-m-d"}
         // 功能：输出时间相关函数结果
-        $s = preg_replace("/\\{time\\}/si", "\r\n$EOB;\r\necho time();echo <<<$EOB\r\n", $s);
-        $s = preg_replace("/\\{now\\}/si", "\r\n$EOB;\r\necho date(\"Y-m-d H:i:s\");echo <<<$EOB\r\n", $s);
-        $s = preg_replace("/\\{date ([\"|'])([^'\"\\}]+)\\1\\}/is", "\r\n$EOB;\r\necho date(\\1\\2\\1);echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/\\{time\\}/si", self::wrapCodeBlock($EOB, "echo time();"), $s);
+        $s = preg_replace("/\\{now\\}/si", self::wrapCodeBlock($EOB, "echo date(\"Y-m-d H:i:s\");"), $s);
+        $s = preg_replace("/\\{date ([\"|'])([^'\"\\}]+)\\1\\}/is", self::wrapCodeBlock($EOB, "echo date(\\1\\2\\1);"), $s);
 
         // PHP 常量：{CONSTANT_NAME}
         // 功能：输出 PHP 常量（全大写+下划线格式）
-        $s = preg_replace("/\\{([A-Z_]+)\\}/s", "\r\n$EOB;\r\necho \\1;echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/\\{([A-Z_]+)\\}/s", self::wrapCodeBlock($EOB, "echo \\1;"), $s);
 
         // echo 表达式：{echo expression}
         // 功能：直接输出表达式结果，支持复杂表达式和函数调用
@@ -1798,7 +1797,7 @@ class Zandy_Template
         //     例如：{echo htmlspecialchars($variable)} 等价于 {$variable|escape}
         //          {echo strtoupper($variable)} 等价于 {$variable|upper}
         //          {echo substr($variable, 0, 50)} 等价于 {$variable|truncate:50}
-        $s = preg_replace("/\\{echo +([^\r\n}]+)\\}/i", "\r\n$EOB;\r\necho \\1;echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/\\{echo +([^\r\n}]+)\\}/i", self::wrapCodeBlock($EOB, "echo \\1;"), $s);
         /*
         // {{{ 数组的简单访问方式支持 e.g. {arr key1 num2 key3} 解析后为 {$arr['key1'][num2]['key3']}
         $m = array();
@@ -1835,7 +1834,13 @@ class Zandy_Template
         //   - 如果语言包存在，输出对应的文本
         //   - 如果语言包不存在且开启调试模式，输出 #key#
         //   - 如果语言包不存在且未开启调试模式，输出 key 本身
-        $s = preg_replace('/\{LANG (.+?)\}/si', "\r\n$EOB;\r\nif(isset(\$_LANG[\"\\1\"])){echo <<<$EOB\r\n{\$_LANG[\"\\1\"]}\r\n$EOB;\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){echo <<<$EOB\r\n#\\1#\r\n$EOB;\r\n}else{echo <<<$EOB\r\n\\1\r\n$EOB;\r\n}echo <<<$EOB\r\n", $s);
+        // LANG 处理比较复杂，包含多个 heredoc 块，保持原样处理
+        $s = preg_replace_callback('/\{LANG (.+?)\}/si', function($m) use ($EOB) {
+            $langKey = $m[1];
+            $end = self::getHeredocEnd($EOB);
+            $start = self::getHeredocStart($EOB);
+            return $end . "\r\nif(isset(\$_LANG[\"$langKey\"])){" . $start . "{\$_LANG[\"$langKey\"]}" . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){" . $start . "#$langKey#" . $end . "\r\n}else{" . $start . "$langKey" . $end . "\r\n}" . $start;
+        }, $s);
         // }}}
         
         // {{{ 阶段 10: 处理文件包含
@@ -1844,8 +1849,8 @@ class Zandy_Template
         // 说明：包含php文件时也会对其内容进行处理（20060301 发现未必应该有这样的担忧）
         // 注意：使用绝对路径或相对于模板目录的路径，确保 eval() 时能正确找到文件
         $includePath = !empty($tplDir) ? $tplDir : '';
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", "\r\n$EOB;\r\ninclude \"" . addslashes($includePath) . "\\1\";echo <<<$EOB\r\n", $s);
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include_once\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", "\r\n$EOB;\r\ninclude_once \"" . addslashes($includePath) . "\\1\";echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", self::wrapCodeBlock($EOB, "include \"" . addslashes($includePath) . "\\1\";"), $s);
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include_once\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", self::wrapCodeBlock($EOB, "include_once \"" . addslashes($includePath) . "\\1\";"), $s);
         // }}}
         
         // {{{ 阶段 11: 返回解析结果
@@ -2079,13 +2084,102 @@ class Zandy_Template
         // 生成 foreach 循环代码
         $foreachExpr = $hasKey ? "$arr as $key => $val" : "$arr as $val";
         
-        return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . 
+        return self::wrapCodeBlock($EOB, "if (is_array($arr)&&sizeof($arr)>0){" . 
                $stack_init . $name_init . 
                "foreach($foreachExpr){" . 
                '$' . $loopStackVar . "[]=0;" . 
                '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . 
-               $name_iter . 
-               "echo <<<$EOB\r\n";
+               $name_iter);
+    }
+    
+    // }}}
+
+    // {{{ 字符串处理辅助方法
+    
+    /**
+     * 获取 heredoc 开始标记
+     * 
+     * 用于开始一个 heredoc 输出块
+     * 
+     * @param string $EOB End Of Block 标识符
+     * @return string heredoc 开始标记
+     * @access private
+     * @static
+     */
+    private static function getHeredocStart($EOB)
+    {
+        return "echo <<<$EOB\r\n";
+    }
+    
+    /**
+     * 获取 heredoc 结束标记
+     * 
+     * 用于结束一个 heredoc 输出块
+     * 
+     * @param string $EOB End Of Block 标识符
+     * @return string heredoc 结束标记
+     * @access private
+     * @static
+     */
+    private static function getHeredocEnd($EOB)
+    {
+        return "\r\n$EOB;";
+    }
+    
+    /**
+     * 获取代码块包装字符串
+     * 
+     * 用于在模板内容中插入 PHP 代码块，格式为：
+     * 结束当前 heredoc 输出 -> 执行 PHP 代码 -> 开始新的 heredoc 输出
+     * 
+     * @param string $EOB End Of Block 标识符
+     * @param string $phpCode PHP 代码（可选，如果不提供则只返回包装标记）
+     * @return string 代码块包装字符串
+     * @access private
+     * @static
+     */
+    private static function wrapCodeBlock($EOB, $phpCode = '')
+    {
+        $end = self::getHeredocEnd($EOB);
+        $start = self::getHeredocStart($EOB);
+        
+        if ($phpCode) {
+            return $end . "\r\n" . $phpCode . $start;
+        } else {
+            return $end . "\r\n" . $start;
+        }
+    }
+    
+    /**
+     * 包装模板内容为 heredoc 语法
+     * 
+     * 将整个模板内容包装为 heredoc 输出块
+     * 
+     * @param string $content 模板内容
+     * @param string $EOB End Of Block 标识符
+     * @return string 包装后的内容
+     * @access private
+     * @static
+     */
+    private static function wrapContentWithHeredoc($content, $EOB)
+    {
+        return self::getHeredocStart($EOB) . $content . self::getHeredocEnd($EOB) . "\r\n";
+    }
+    
+    /**
+     * 生成唯一的 EOB (End Of Block) 标识符
+     * 
+     * 用于 heredoc 语法的结束标记，确保唯一性以避免冲突
+     * 
+     * @return string 唯一的 EOB 标识符
+     * @access private
+     * @static
+     */
+    private static function generateEOB()
+    {
+        $uniqueReplaceString = md5(serialize(microtime())) . "_TPL___________Zandy_20060218_Zandy__________TPL_" . time() . mt_rand(0, 999999);
+        $EOB = "TPL___________Zandy_20060218_Zandy__________TPL_" . $uniqueReplaceString;
+        return 'Z_' . md5($EOB) . '_Y';
     }
     
     // }}}
@@ -2888,7 +2982,7 @@ class Zandy_Template
                 }
                 
                 // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
-                return "\r\n$EOB;\r\necho $result;echo <<<$EOB\r\n";
+                return self::wrapCodeBlock($EOB, "echo $result;");
             }, $s);
         }
         
