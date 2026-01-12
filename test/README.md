@@ -5,7 +5,7 @@
 本测试套件包含多个测试文件，用于验证 Zandy_Template 模板引擎的各项功能：
 
 1. **BasicFeaturesTest.php** - 基本功能测试（变量输出、循环、条件、Switch、时间函数、常量等）
-2. **NamedLoopTest.php** - 命名循环功能测试
+2. **LoopTest.php** - Loop 指令功能测试（6种格式、$_zte_loop 对象、嵌套循环等）
 3. **CheckSyntaxTest.php** - 语法检查方法测试
 4. **ApiMethodsTest.php** - API 方法测试（outString、outCache、includeTemplate 等）
 5. **VariableAccessControlTest.php** - 变量访问控制测试（open/whitelist/explicit 模式）
@@ -38,18 +38,19 @@
 php test/BasicFeaturesTest.php
 ```
 
-## NamedLoopTest.php
+## LoopTest.php
 
-测试命名循环功能，包括：
-- 不指定 name（向后兼容）
-- 指定 name（单层循环）
-- 嵌套循环（都指定 name）
-- 混合（外层命名，内层不命名）
-- 语法检查
+测试 Loop 指令功能，包括：
+- 基本循环（6种格式）
+- $_zte_loop 对象（index, iteration, first, last, even, odd, remaining）
+- 嵌套循环和 parent 访问
+- loop-else 分支
+- continue/break 控制
+- 复杂表达式支持（函数调用、对象方法、数组访问等）
 
 **运行方法：**
 ```bash
-php test/NamedLoopTest.php
+php test/LoopTest.php
 ```
 
 ## CheckSyntaxTest.php
@@ -136,7 +137,7 @@ php test/PerformanceTest.php
 
 # 或单独运行
 php test/BasicFeaturesTest.php
-php test/NamedLoopTest.php
+php test/LoopTest.php
 php test/CheckSyntaxTest.php
 php test/ApiMethodsTest.php
 php test/VariableAccessControlTest.php
@@ -248,7 +249,7 @@ php test/PerformanceTest.php
 
 ### 支持的 PHP 版本
 
-**完全支持**: PHP 5.6, 7.0, 7.1, 7.2, 7.3, 7.4, 8.0, 8.1, 8.2, 8.3, 8.4
+**完全支持**: PHP 5.6, 7.0, 7.1, 7.2, 7.3, 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5
 
 **不支持**: PHP 5.3-5.5（旧镜像格式，新 Docker 不支持）
 

@@ -2,6 +2,11 @@
 <html>
 <head>
     <title>循环和条件语法示例</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .even { background: #f0f0f0; }
+        .odd { background: #ffffff; }
+    </style>
 </head>
 <body>
     <h1>循环语法示例</h1>
@@ -60,6 +65,39 @@
         </ul>
     <!--{/loop}-->
     
+    <h2>9. 循环索引信息（$_zte_loop 对象）</h2>
+    <!--{loop $users as $user}-->
+        <p>
+            索引: {$_zte_loop->index},
+            迭代: {$_zte_loop->iteration},
+            总数: {$_zte_loop->length},
+            <!--{if $_zte_loop->first}--><strong>[第一个]</strong><!--{/if}-->
+            <!--{if $_zte_loop->last}--><strong>[最后一个]</strong><!--{/if}-->
+            {$user['name']}
+        </p>
+    <!--{/loop}-->
+    
+    <h2>10. 交替样式（even/odd）</h2>
+    <!--{loop $users as $user}-->
+        <div class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+            {$_zte_loop->iteration}. {$user['name']}
+        </div>
+    <!--{/loop}-->
+    
+    <h2>11. 嵌套循环中使用 parent</h2>
+    <!--{loop $categories as $category}-->
+        <h3>{$category['name']} (外层索引: {$_zte_loop->index})</h3>
+        <ul>
+            <!--{loop $category['items'] as $item}-->
+                <li>
+                    外层索引: {$_zte_loop->parent->index},
+                    内层索引: {$_zte_loop->index},
+                    {$item['name']}
+                </li>
+            <!--{/loop}-->
+        </ul>
+    <!--{/loop}-->
+    
     <h2>条件判断示例</h2>
     
     <h3>if/elseif/else</h3>
@@ -92,4 +130,3 @@
     <p>用户总数: {$total}</p>
 </body>
 </html>
-

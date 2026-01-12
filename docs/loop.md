@@ -1,0 +1,467 @@
+# Loop 指令完整特性文档
+
+## 一、基本语法格式（6种）
+
+### 1. 带键值的格式（4种）
+
+#### 格式1: `<!--{loop $arr AS $key => $value}-->`
+```html
+<!--{loop $users AS $key => $user}-->
+    <p>键: {$key}, 值: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+#### 格式2: `<!--{loop $arr AS $key $value}-->`
+```html
+<!--{loop $users AS $key $user}-->
+    <p>键: {$key}, 值: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+#### 格式3: `<!--{loop $arr $key => $value}-->`
+```html
+<!--{loop $users $key => $user}-->
+    <p>键: {$key}, 值: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+#### 格式4: `<!--{loop $arr $key $value}-->`
+```html
+<!--{loop $users $key $user}-->
+    <p>键: {$key}, 值: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+### 2. 不带键值的格式（2种）
+
+#### 格式5: `<!--{loop $arr AS $value}-->`
+```html
+<!--{loop $items AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+#### 格式6: `<!--{loop $arr $value}-->`
+```html
+<!--{loop $items $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+## 二、核心特性
+
+### 1. 自动数组检查
+- 自动检查变量是否为数组
+- 自动检查数组是否为空
+- 空数组时不执行循环体
+
+### 2. 自动循环信息对象（$_zte_loop）
+- **自动提供**：无需手动指定 name 参数
+- **统一接口**：所有循环都使用 `$_zte_loop` 对象
+- **嵌套支持**：通过 `$_zte_loop->parent` 访问父循环
+
+### 3. 循环索引信息
+- `$_zte_loop->index` - 当前索引（从0开始）
+- `$_zte_loop->iteration` - 当前迭代次数（从1开始）
+- `$_zte_loop->length` - 数组总长度
+- `$_zte_loop->first` - 是否为第一个元素（布尔值）
+- `$_zte_loop->last` - 是否为最后一个元素（布尔值）
+- `$_zte_loop->even` - 是否为偶数索引（布尔值，用于交替样式）
+- `$_zte_loop->odd` - 是否为奇数索引（布尔值，用于交替样式）
+- `$_zte_loop->remaining` - 剩余迭代次数
+- `$_zte_loop->parent` - 父循环对象（嵌套循环时，最外层为 null）
+
+### 4. 嵌套循环支持
+- 支持多层嵌套循环
+- 使用对象栈结构管理嵌套循环
+- 每个循环层级有独立的循环对象
+- 通过 `$_zte_loop->parent` 访问外层循环信息
+
+### 5. loop-else 分支
+- 当数组为空时执行 else 分支
+- 语法：`<!--{loop-else}-->`
+- 必须在 `<!--{/loop}-->` 之前
+
+### 6. continue 控制
+- 跳过当前迭代，继续下一次循环
+- 语法：`<!--{continue}-->`
+- 只能在循环内使用
+
+### 7. break 控制
+- 跳出当前循环
+- 语法：`<!--{break}-->`
+- 只能在循环内使用
+
+### 8. 表达式支持
+- **支持所有有效的 PHP 表达式**：只要表达式返回可遍历的数组或实现了 Iterator 接口的对象，都可以使用
+- **函数调用**：`<!--{loop range(1, 10) AS $i}-->`
+- **对象方法调用**：`<!--{loop $obj->getItems() AS $item}-->`
+- **链式对象方法调用**：`<!--{loop $obj->$category->getItems() AS $item}-->`
+- **数组访问**：`<!--{loop $category['items'] AS $item}-->`
+- **对象属性访问**：`<!--{loop $obj->items AS $item}-->`
+- **嵌套函数调用**：`<!--{loop array_merge($arr1, $arr2, range(1, 10)) AS $item}-->`
+- **复杂表达式组合**：支持任意组合的 PHP 表达式
+
+**重要说明**：模板引擎使用 `extractLoopExpression()` 方法提取表达式部分，然后原样传递给 PHP 的 `foreach` 语句。因此，**任何有效的 PHP 表达式都可以使用**，只要它返回可遍历的数组或实现了 Iterator 接口的对象。
+
+## 三、使用示例
+
+### 示例1: 基本循环
+```html
+<!--{loop $items AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例2: 带键值的循环
+```html
+<!--{loop $users $key => $user}-->
+    <p>ID: {$key}, 姓名: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+### 示例3: 访问循环索引信息
+```html
+<!--{loop $items AS $item}-->
+    <p>
+        索引: {$_zte_loop->index},
+        迭代: {$_zte_loop->iteration},
+        总数: {$_zte_loop->length},
+        <!--{if $_zte_loop->first}-->[第一个]<!--{/if}-->
+        <!--{if $_zte_loop->last}-->[最后一个]<!--{/if}-->
+        {$item}
+    </p>
+<!--{/loop}-->
+```
+
+### 示例4: 交替样式（even/odd）
+```html
+<!--{loop $items AS $item}-->
+    <div class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+        {$_zte_loop->iteration}. {$item}
+    </div>
+<!--{/loop}-->
+```
+
+### 示例5: 剩余次数
+```html
+<!--{loop $items AS $item}-->
+    <p>
+        {$item} (还剩 {$_zte_loop->remaining} 项)
+    </p>
+<!--{/loop}-->
+```
+
+### 示例6: loop-else 分支
+```html
+<!--{loop $emptyArray AS $item}-->
+    <p>{$item}</p>
+<!--{loop-else}-->
+    <p>数组为空</p>
+<!--{/loop}-->
+```
+
+### 示例7: continue 控制
+```html
+<!--{loop $items AS $item}-->
+    <!--{if $item == 'skip'}-->
+        <!--{continue}-->
+    <!--{/if}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例8: 嵌套循环
+```html
+<!--{loop $categories AS $category}-->
+    <h3>{$category['name']} (外层索引: {$_zte_loop->index})</h3>
+    <ul>
+        <!--{loop $category['items'] AS $item}-->
+            <li>
+                外层索引: {$_zte_loop->parent->index},
+                内层索引: {$_zte_loop->index},
+                {$item['name']}
+            </li>
+        <!--{/loop}-->
+    </ul>
+<!--{/loop}-->
+```
+
+### 示例9: 函数调用
+```html
+<!--{loop range(1, 10) AS $i}-->
+    <p>{$i}</p>
+<!--{/loop}-->
+```
+
+### 示例10: break 控制
+```html
+<!--{loop $items AS $item}-->
+    <!--{if $item == 'stop'}-->
+        <!--{break}-->
+    <!--{/if}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例11: 多层嵌套（3层）
+```html
+<!--{loop $regions AS $region}-->
+    <h2>{$region['name']} (第1层索引: {$_zte_loop->index})</h2>
+    <!--{loop $region['cities'] AS $city}-->
+        <h3>{$city['name']} (第2层索引: {$_zte_loop->index}, 父索引: {$_zte_loop->parent->index})</h3>
+        <ul>
+            <!--{loop $city['districts'] AS $district}-->
+                <li>
+                    第1层: {$_zte_loop->parent->parent->index},
+                    第2层: {$_zte_loop->parent->index},
+                    第3层: {$_zte_loop->index},
+                    {$district['name']}
+                </li>
+            <!--{/loop}-->
+        </ul>
+    <!--{/loop}-->
+<!--{/loop}-->
+```
+
+### 示例12: 循环中使用其他指令（if、switch）
+```html
+<!--{loop $items AS $item}-->
+    <!--{if $_zte_loop->first}-->
+        <div class="first-item">第一个: {$item}</div>
+    <!--{elseif $_zte_loop->last}-->
+        <div class="last-item">最后一个: {$item}</div>
+    <!--{else}-->
+        <div class="normal-item">{$item}</div>
+    <!--{/if}-->
+    
+    <!--{switch $_zte_loop->index}-->
+        <!--{case 0}-->
+            <span>索引为0</span>
+        <!--{case 1}-->
+            <span>索引为1</span>
+        <!--{default}-->
+            <span>其他索引</span>
+    <!--{/switch}-->
+<!--{/loop}-->
+```
+
+### 示例13: 数组访问表达式
+```html
+<!--{loop $categories AS $category}-->
+    <h3>{$category['name']}</h3>
+    <!--{loop $category['items'] AS $item}-->
+        <p>{$item}</p>
+    <!--{/loop}-->
+<!--{/loop}-->
+```
+
+### 示例14: 对象属性访问和方法调用
+```html
+<!--{loop $obj->items AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $obj->getItems() AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例15: 复杂表达式
+```html
+<!--{loop array_merge($arr1, $arr2) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop array_filter($items, function($item) { return $item['active']; }) AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+
+### 示例16: 链式对象方法调用
+```html
+<!--{loop $obj->$category->getItems() AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $data->getCategories()->getItems() AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+
+### 示例17: 嵌套函数调用
+```html
+<!--{loop array_merge($arr1, $arr2, range(1, 10)) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop array_slice(array_filter($items, function($i) { return $i > 0; }), 0, 10) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例18: 混合复杂表达式
+```html
+<!--{loop array_merge($obj->getItems(), $category['items'], range(1, 5)) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $obj->getData()->filter(function($item) { return $item['active']; })->toArray() AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+
+### 示例19-25: 复杂表达式边界测试用例
+
+以下测试用例用于验证模板引擎对复杂表达式的处理能力，包括各种边界情况：
+
+#### 示例19: 深层嵌套函数调用
+```html
+<!--{loop array_slice(array_filter(array_map(function($x) { return $x * 2; }, range(1, 100)), function($x) { return $x > 10; }), 0, 10) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+**说明**：测试多层嵌套的函数调用和匿名函数。
+
+#### 示例20: 链式对象方法（多层）
+```html
+<!--{loop $obj->getData()->filter(function($item) { return $item['active']; })->map(function($item) { return $item['name']; })->toArray() AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+**说明**：测试多层链式对象方法调用，包含匿名函数。
+
+#### 示例21: 数组访问与对象方法混合
+```html
+<!--{loop $data['categories'][0]['items'] AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $obj->getCategories()['items'] AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $data[$key]['items'] AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+**说明**：测试数组访问与对象方法、动态键名的混合使用。
+
+#### 示例22: 字符串参数中包含括号
+```html
+<!--{loop array_filter($items, function($item) { return strpos($item['name'], '(') !== false; }) AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+**说明**：测试字符串参数中包含括号的情况，确保括号匹配算法不会误判。
+
+#### 示例23: 转义字符处理
+```html
+<!--{loop array_map(function($x) { return str_replace('\\', '/', $x); }, $paths) AS $path}-->
+    <p>{$path}</p>
+<!--{/loop}-->
+```
+**说明**：测试转义字符的处理，确保转义字符不会影响表达式提取。
+
+#### 示例24: 复杂条件表达式
+```html
+<!--{loop array_filter($items, function($item) { return $item['status'] == 'active' && $item['count'] > 0 && !empty($item['tags']); }) AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+**说明**：测试包含复杂条件判断的表达式。
+
+#### 示例25: 混合所有复杂特性
+```html
+<!--{loop array_merge(
+    $obj->getCategories()->filter(function($cat) { return $cat['active']; })->toArray(),
+    array_map(function($item) { return $item['name']; }, $data['items']),
+    range(1, 10)
+) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+**说明**：测试混合使用所有复杂特性（链式调用、匿名函数、数组访问、函数调用、多行格式）。
+
+## 四、技术实现细节
+
+### 1. 栈结构
+- `$__zte_loop_stack` - 循环对象栈（用于管理嵌套循环）
+
+### 2. 代码生成结构
+```php
+if (is_array($arr) && sizeof($arr) > 0) {
+    // 栈初始化
+    // 创建循环对象并入栈
+    foreach($arr as $key => $value) {
+        // 更新循环信息
+        // 设置全局 $_zte_loop 变量
+        // 循环体内容
+    }
+    // 出栈并恢复父循环
+}
+```
+
+### 3. 循环对象结构
+```php
+$_zte_loop = (object) array(
+    'index' => 0,           // 当前索引（从0开始）
+    'iteration' => 1,       // 当前迭代次数（从1开始）
+    'length' => count($arr), // 数组总长度
+    'first' => true,        // 是否为第一个元素
+    'last' => false,        // 是否为最后一个元素
+    'even' => true,         // 是否为偶数索引
+    'odd' => false,         // 是否为奇数索引
+    'remaining' => 9,        // 剩余迭代次数
+    'parent' => $parentLoop, // 父循环对象（嵌套循环时）
+);
+```
+
+## 五、变量作用域
+
+### 1. 循环变量作用域
+- 循环变量（如 `$item`、`$key`、`$value`）在循环体内有效
+- 循环结束后，循环变量仍然保留最后一次迭代的值
+- 嵌套循环中，内层循环可以访问外层循环的变量
+
+### 2. $_zte_loop 对象作用域
+- `$_zte_loop` 在循环体内有效
+- 循环结束后，`$_zte_loop` 会被清除或恢复为父循环对象
+- 嵌套循环中，`$_zte_loop` 始终指向当前循环对象
+
+### 3. 示例
+```html
+<!--{loop $items AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+<!-- 循环结束后，$item 仍然可以访问，值为最后一次迭代的值 -->
+<p>最后一项: {$item}</p>
+```
+
+## 六、已知问题和限制
+
+### 1. 限制
+- 循环变量必须是数组或实现了 Iterator 接口的对象
+- `continue` 和 `break` 只能在循环内使用
+- 表达式必须返回可遍历的数组或实现了 Iterator 接口的对象
+- 表达式必须是有效的 PHP 语法，模板引擎会原样传递给 PHP 的 `foreach` 语句
+
+### 2. 注意事项
+- 循环变量在循环结束后仍然保留，注意避免变量污染
+- 嵌套循环时，内层循环会覆盖外层循环的 `$_zte_loop`，通过 `parent` 访问外层循环
+- 使用 `break` 时，只会跳出当前循环，不会跳出外层循环
+- 复杂表达式每次循环都会重新计算，如果计算成本高，建议在 PHP 代码中预先计算
+
+### 3. 表达式边界情况处理
+模板引擎的 `extractLoopExpression()` 方法使用括号匹配算法，能够正确处理以下边界情况：
+- ✅ **嵌套括号**：支持任意深度的嵌套括号（圆括号和方括号）
+- ✅ **字符串字面量**：正确处理字符串中的括号、引号等特殊字符
+- ✅ **转义字符**：正确处理转义字符，不会影响表达式提取
+- ✅ **多行表达式**：支持多行格式的表达式（如示例25）
+- ✅ **动态属性**：支持 `$obj->$variable` 这种动态属性访问
+- ✅ **混合语法**：支持数组访问、对象方法、函数调用的任意组合
+
+**已知限制**：
+- 表达式必须是有效的 PHP 语法
+- 表达式必须返回可遍历的数组或实现了 Iterator 接口的对象
+- 如果表达式语法错误，会在 PHP 运行时抛出错误（这是 PHP 的正常行为）

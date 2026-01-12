@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Loop 完整特性演示</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        h1 { color: #333; }
+        h2 { color: #666; margin-top: 30px; border-bottom: 2px solid #ccc; padding-bottom: 5px; }
+        h3 { color: #888; margin-top: 20px; }
+        .section { margin: 20px 0; padding: 15px; background: #f9f9f9; border-left: 4px solid #4CAF50; }
+        .code { background: #f4f4f4; padding: 10px; margin: 10px 0; border-radius: 4px; font-family: monospace; font-size: 12px; }
+        .result { background: #e8f5e9; padding: 10px; margin: 10px 0; border-radius: 4px; }
+        ul { list-style-type: none; padding-left: 0; }
+        li { padding: 5px 0; }
+        .even { background: #f0f0f0; }
+        .odd { background: #ffffff; }
+        .first { color: green; font-weight: bold; }
+        .last { color: red; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Loop 指令完整特性演示</h1>
+
+    <!-- ========== 一、基本格式 ========== -->
+    <h2>一、基本格式</h2>
+
+    <div class="section">
+        <h3>1.1 带键值的循环（格式1: AS $key => $value）</h3>
+        <div class="result">
+            <!--{loop $users AS $key => $user}-->
+                <p>键: {$key}, 姓名: {$user['name']}, 年龄: {$user['age']}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>1.2 带键值的循环（格式2: AS $key $value）</h3>
+        <div class="result">
+            <!--{loop $users AS $key $user}-->
+                <p>键: {$key}, 姓名: {$user['name']}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>1.3 带键值的循环（格式3: $key => $value）</h3>
+        <div class="result">
+            <!--{loop $users $key => $user}-->
+                <p>键: {$key}, 姓名: {$user['name']}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>1.4 带键值的循环（格式4: $key $value）</h3>
+        <div class="result">
+            <!--{loop $users $key $user}-->
+                <p>键: {$key}, 姓名: {$user['name']}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>1.5 不带键值的循环（格式5: AS $value）</h3>
+        <div class="result">
+            <!--{loop $items AS $item}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>1.6 不带键值的循环（格式6: $value）</h3>
+        <div class="result">
+            <!--{loop $items $item}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <!-- ========== 二、循环索引信息 ========== -->
+    <h2>二、循环索引信息（$_zte_loop 对象）</h2>
+
+    <div class="section">
+        <h3>2.1 基本索引信息</h3>
+        <div class="result">
+            <!--{loop $items AS $item}-->
+                <p>
+                    索引: {$_zte_loop->index},
+                    迭代: {$_zte_loop->iteration},
+                    总数: {$_zte_loop->length},
+                    <!--{if $_zte_loop->first}--><span class="first">[第一个]</span><!--{/if}-->
+                    <!--{if $_zte_loop->last}--><span class="last">[最后一个]</span><!--{/if}-->
+                    {$item}
+                </p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>2.2 交替样式（even/odd）</h3>
+        <div class="result">
+            <!--{loop $items AS $item}-->
+                <div class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+                    {$_zte_loop->iteration}. {$item}
+                </div>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>2.3 剩余次数（remaining）</h3>
+        <div class="result">
+            <!--{loop $items AS $item}-->
+                <p>
+                    {$item} (还剩 {$_zte_loop->remaining} 项)
+                </p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <!-- ========== 三、loop-else 分支 ========== -->
+    <h2>三、loop-else 分支</h2>
+
+    <div class="section">
+        <h3>3.1 空数组处理</h3>
+        <div class="result">
+            <!--{loop $emptyArray AS $item}-->
+                <p>{$item}</p>
+            <!--{loop-else}-->
+                <p style="color: red;">数组为空</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <!-- ========== 四、循环控制 ========== -->
+    <h2>四、循环控制</h2>
+
+    <div class="section">
+        <h3>4.1 continue 控制 - 跳过指定项</h3>
+        <div class="result">
+            <!--{loop $items AS $item}-->
+                <!--{if $item == '香蕉'}-->
+                    <!--{continue}-->
+                <!--{/if}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>4.2 break 控制 - 遇到指定项时跳出</h3>
+        <div class="result">
+            <!--{loop $items AS $item}-->
+                <!--{if $item == '橙子'}-->
+                    <!--{break}-->
+                <!--{/if}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <!-- ========== 五、嵌套循环 ========== -->
+    <h2>五、嵌套循环</h2>
+
+    <div class="section">
+        <h3>5.1 两层嵌套（使用 parent）</h3>
+        <div class="result">
+            <!--{loop $categories AS $category}-->
+                <h4>{$category['name']} (外层索引: {$_zte_loop->index})</h4>
+                <ul>
+                    <!--{loop $category['items'] AS $item}-->
+                        <li>
+                            外层索引: {$_zte_loop->parent->index},
+                            内层索引: {$_zte_loop->index},
+                            {$item}
+                        </li>
+                    <!--{/loop}-->
+                </ul>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>5.2 嵌套循环 + loop-else</h3>
+        <div class="result">
+            <!--{loop $categories AS $category}-->
+                <h4>{$category['name']}</h4>
+                <ul>
+                    <!--{loop $category['items'] AS $item}-->
+                        <li>{$item}</li>
+                    <!--{loop-else}-->
+                        <li style="color: red;">该分类下暂无商品</li>
+                    <!--{/loop}-->
+                </ul>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>5.3 三层嵌套循环</h3>
+        <div class="result">
+            <!--{loop $regions AS $region}-->
+                <h4>{$region['name']} (第1层索引: {$_zte_loop->index})</h4>
+                <!--{loop $region['cities'] AS $city}-->
+                    <h5>{$city['name']} (第2层索引: {$_zte_loop->index}, 父索引: {$_zte_loop->parent->index})</h5>
+                    <ul>
+                        <!--{loop $city['districts'] AS $district}-->
+                            <li>
+                                第1层: {$_zte_loop->parent->parent->index},
+                                第2层: {$_zte_loop->parent->index},
+                                第3层: {$_zte_loop->index},
+                                {$district['name']}
+                            </li>
+                        <!--{/loop}-->
+                    </ul>
+                <!--{/loop}-->
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <!-- ========== 六、表达式支持 ========== -->
+    <h2>六、表达式支持</h2>
+
+    <div class="section">
+        <h3>6.1 函数调用 - range()</h3>
+        <div class="result">
+            <!--{loop range(1, 5) AS $i}-->
+                <span>{$i} </span>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>6.2 复杂表达式 - array_merge()</h3>
+        <div class="result">
+            <!--{loop array_merge(range(1, 3), range(10, 12)) AS $val}-->
+                <span>{$val} </span>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>6.3 数组访问表达式</h3>
+        <div class="result">
+            <!--{loop $categories AS $category}-->
+                <h4>{$category['name']}</h4>
+                <!--{loop $category['items'] AS $item}-->
+                    <p>{$item}</p>
+                <!--{/loop}-->
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>6.4 对象属性访问和方法调用</h3>
+        <div class="result">
+            <!--{loop $obj->items AS $item}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+
+            <!--{loop $obj->getItems() AS $item}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>6.5 链式对象方法调用</h3>
+        <div class="result">
+            <!--{loop $data->getCategories()->getItems() AS $item}-->
+                <p>{$item['name']}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>6.6 嵌套函数调用</h3>
+        <div class="result">
+            <!--{loop array_merge($arr1, $arr2, range(1, 5)) AS $item}-->
+                <span>{$item} </span>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>6.7 混合复杂表达式</h3>
+        <div class="result">
+            <!--{loop array_merge($obj->getItems(), $category['items'], range(1, 3)) AS $item}-->
+                <span>{$item} </span>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <!-- ========== 七、循环中使用其他指令 ========== -->
+    <h2>七、循环中使用其他指令</h2>
+
+    <div class="section">
+        <h3>7.1 循环中使用 if/elseif/else</h3>
+        <div class="result">
+            <!--{loop $items AS $item}-->
+                <!--{if $_zte_loop->first}-->
+                    <div class="first-item">第一个: {$item}</div>
+                <!--{elseif $_zte_loop->last}-->
+                    <div class="last-item">最后一个: {$item}</div>
+                <!--{else}-->
+                    <div class="normal-item">{$item}</div>
+                <!--{/if}-->
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>7.2 循环中使用 switch</h3>
+        <div class="result">
+            <!--{loop $items AS $item}-->
+                <div>
+                    {$item} - 
+                    <!--{switch $_zte_loop->index}-->
+                        <!--{case 0}-->
+                            <span>索引为0</span>
+                        <!--{case 1}-->
+                            <span>索引为1</span>
+                        <!--{default}-->
+                            <span>其他索引</span>
+                    <!--{/switch}-->
+                </div>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <!-- ========== 八、复杂表达式边界测试 ========== -->
+    <h2>八、复杂表达式边界测试</h2>
+
+    <div class="section">
+        <h3>8.1 深层嵌套函数调用</h3>
+        <div class="result">
+            <!--{loop array_slice(array_filter(array_map(function($x) { return $x * 2; }, range(1, 10)), function($x) { return $x > 10; }), 0, 5) AS $item}-->
+                <span>{$item} </span>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>8.2 链式对象方法（多层）</h3>
+        <div class="result">
+            <!--{loop $obj->getData()->filter(function($item) { return $item['active']; })->map(function($item) { return $item['name']; })->toArray() AS $item}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>8.3 数组访问与对象方法混合</h3>
+        <div class="result">
+            <!--{loop $data['categories'][0]['items'] AS $item}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+
+            <!--{loop $obj->getCategories()['items'] AS $item}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>8.4 字符串参数中包含括号</h3>
+        <div class="result">
+            <!--{loop array_filter($itemsWithBrackets, function($item) { return strpos($item['name'], '(') !== false; }) AS $item}-->
+                <p>{$item['name']}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>8.5 转义字符处理</h3>
+        <div class="result">
+            <!--{loop array_map(function($x) { return str_replace('\\', '/', $x); }, $paths) AS $path}-->
+                <p>{$path}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>8.6 复杂条件表达式</h3>
+        <div class="result">
+            <!--{loop array_filter($items, function($item) { return $item['status'] == 'active' && $item['count'] > 0 && !empty($item['tags']); }) AS $item}-->
+                <p>{$item['name']}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <div class="section">
+        <h3>8.7 混合所有复杂特性</h3>
+        <div class="result">
+            <!--{loop array_merge(
+                $obj->getCategories()->filter(function($cat) { return $cat['active']; })->toArray(),
+                array_map(function($item) { return $item['name']; }, $data['items']),
+                range(1, 5)
+            ) AS $item}-->
+                <p>{$item}</p>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+    <!-- ========== 九、综合示例 ========== -->
+    <h2>九、综合示例</h2>
+
+    <div class="section">
+        <h3>7.1 完整功能演示</h3>
+        <div class="result">
+            <!--{loop $categories AS $category}-->
+                <div style="border: 1px solid #ccc; margin: 10px 0; padding: 10px;">
+                    <h4>
+                        {$_zte_loop->iteration}. {$category['name']}
+                        <!--{if $_zte_loop->first}--><span style="color: green;">[第一个分类]</span><!--{/if}-->
+                        <!--{if $_zte_loop->last}--><span style="color: red;">[最后一个分类]</span><!--{/if}-->
+                    </h4>
+                    <ul>
+                        <!--{loop $category['items'] AS $item}-->
+                            <li class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+                                <!--{if $_zte_loop->first}--><strong><!--{/if}-->
+                                {$_zte_loop->iteration}. {$item} (剩余: {$_zte_loop->remaining})
+                                <!--{if $_zte_loop->first}--></strong><!--{/if}-->
+                            </li>
+                        <!--{loop-else}-->
+                            <li style="color: #999; font-style: italic;">该分类下暂无商品</li>
+                        <!--{/loop}-->
+                    </ul>
+                </div>
+            <!--{/loop}-->
+        </div>
+    </div>
+
+</body>
+</html>

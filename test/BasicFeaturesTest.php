@@ -368,24 +368,18 @@ class BasicFeaturesTest {
     }
     
     /**
-     * 测试循环索引（loop_index_demo.htm）
+     * 测试循环索引（使用内联模板测试 $_zte_loop 对象）
      */
     public function testLoopIndexDemo() {
-        $GLOBALS['users'] = array(
-            array(
-                'name' => 'Alice',
-                'items' => array(
-                    'key1' => 'value1',
-                    'key2' => 'value2',
-                ),
-            ),
-        );
+        $GLOBALS['items'] = array('A', 'B', 'C');
         
-        $html = Zandy_Template::outString('loop_index_demo.htm', $this->tplDir, $this->cacheDir);
+        // 使用内联模板测试循环索引信息
+        $template = '<!--{loop $items AS $item}-->索引: {$_zte_loop->index}, 迭代: {$_zte_loop->iteration}, 总数: {$_zte_loop->length}<!--{/loop}-->';
+        $result = $this->parseTemplate($template);
         
-        $this->assert(strpos($html, 'Alice') !== false, '循环索引测试');
+        $this->assert(strpos($result, '索引: 0') !== false && strpos($result, '迭代: 1') !== false && strpos($result, '总数: 3') !== false, '循环索引测试');
         
-        unset($GLOBALS['users']);
+        unset($GLOBALS['items']);
     }
     
     /**
@@ -523,7 +517,7 @@ class BasicFeaturesTest {
      */
     public function testContinueInLoop() {
         $GLOBALS['items'] = array('item1', 'item2', 'item3', 'item4', 'item5');
-        $template = '<!--{loop $items AS $item name="items"}--><!--{if $_zte_loop_items[\'index\'] == 1}--><!--{continue}--><!--{/if}-->项目 {$_zte_loop_items[\'index\']}: {$item}<!--{/loop}-->';
+        $template = '<!--{loop $items AS $item}--><!--{if $_zte_loop->index == 1}--><!--{continue}--><!--{/if}-->项目 {$_zte_loop->index}: {$item}<!--{/loop}-->';
         $result = $this->parseTemplate($template);
         
         // index=1 时应该跳过，所以不应该包含 "项目 1: item2"

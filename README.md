@@ -54,13 +54,13 @@ $GLOBALS['siteConf'] = array(
 - ✅ **支持完整的 PHP 语法**
 - ✅ **自动缓存管理**
 - ✅ **路径安全验证**
-- ✅ **命名循环功能**，支持访问循环索引信息
+- ✅ **自动循环信息对象**，通过 `$_zte_loop` 对象访问循环索引信息
 - ✅ **变量作用域隔离**，避免变量污染
 - ✅ **插件系统**，支持自定义指令和函数插件
 - ✅ **模板继承**，支持 extends、block、parent 等语法
 - ✅ **宏定义**，支持定义可重复使用的代码块
 - ✅ **片段缓存**，支持模板片段缓存，提高性能
-- ✅ **兼容 PHP 5.6 - PHP 8.4+**
+- ✅ **兼容 PHP 5.6 - PHP 8.5**
 
 ## 基本使用
 
@@ -187,7 +187,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 - `examples/security_demo.php` - 安全使用示例（变量传递方式）
 - `examples/function_class_usage_demo.php` - 函数和类方法内部使用示例
 - `examples/loops_and_conditions.php` - 循环和条件语法示例
-- `examples/named_loop_demo.php` - 命名循环功能演示
+- `examples/loop_complete_demo.php` - Loop 完整特性演示（包含所有格式和特性）
 - `examples/switch_demo.php` - Switch 语句示例
 
 **完整示例列表**：查看 [examples/README.md](examples/README.md)
@@ -200,8 +200,8 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 # 基本功能测试（变量输出、循环、条件、Switch、时间函数、常量等）
 php test/BasicFeaturesTest.php
 
-# 命名循环功能测试
-php test/NamedLoopTest.php
+# Loop 功能测试
+php test/LoopTest.php
 
 # 语法检查测试
 php test/CheckSyntaxTest.php

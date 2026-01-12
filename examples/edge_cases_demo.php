@@ -175,9 +175,9 @@ $GLOBALS['large_array'] = $largeArray;
 $template7 = <<<'TPL'
 数组大小: {echo count($large_array)}
 前10项:
-<!--{loop $large_array as $item name="items"}-->
-    <!--{if $_zte_loop_items['index'] < 10}-->
-        <p>{$_zte_loop_items['index']}: {$item}</p>
+<!--{loop $large_array as $item}-->
+    <!--{if $_zte_loop->index < 10}-->
+        <p>{$_zte_loop->index}: {$item}</p>
     <!--{/if}-->
 <!--{/loop}-->
 TPL;
