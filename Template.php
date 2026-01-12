@@ -140,6 +140,18 @@ class Zandy_Template
      * @var bool
      */
     private static $enableValidation = true;
+    
+    /**
+     * 预编译的正则表达式模式缓存
+     * 
+     * 用于缓存所有预编译的正则表达式模式，避免重复编译。
+     * 在第一次调用 parse() 时初始化，之后一直使用缓存。
+     * 
+     * @var array|null
+     * @access private
+     * @static
+     */
+    private static $compiledPatterns = null;
     // }}}
 
     /**
@@ -1245,7 +1257,10 @@ class Zandy_Template
      */
     public static function parse($s, $tplDir = '', $cacheDir = '')
     {
-        // {{{ 阶段 0: 初始化 EOB（插件需要）
+        // {{{ 阶段 0: 初始化预编译模式和 EOB（插件需要）
+        // 初始化预编译的正则表达式模式（只执行一次）
+        self::initCompiledPatterns();
+        
         // 生成唯一的 EOB (End Of Block) 标识符，用于 heredoc 语法
         // 注意：使用 EOB 而非 EOF 是为了避免与 PHP 内置的 EOF 冲突
         // 注意：EOB 需要在插件处理之前初始化，以便插件可以使用
@@ -1257,8 +1272,8 @@ class Zandy_Template
         // {{{ 阶段 1: 处理模板继承（如果存在 extends 指令）
         // 说明：模板继承需要在其他处理之前完成，因为它需要读取父模板并合并
         // 注意：extends 指令必须在模板第一行
-        $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-        $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $delimiterLeft = self::getDelimiterPattern('logic_left');
+        $delimiterRight = self::getDelimiterPattern('logic_right');
         $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
         if (preg_match($extendsPattern, $s)) {
             // 检测是否有模板继承插件
@@ -1540,8 +1555,8 @@ class Zandy_Template
         // 注意：只匹配 if/elseif 语句中的 is 测试语法，支持组合表达式
         // 注意：使用未转义的分隔符常量，确保转换后的字符串能被标准 if 处理匹配
         
-        $delimiterLeftPattern = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-        $delimiterRightPattern = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $delimiterLeftPattern = self::getDelimiterPattern('logic_left');
+        $delimiterRightPattern = self::getDelimiterPattern('logic_right');
         
         // --- 6.0.1 处理链式语法（如：$var is array and is not empty）---
         // 说明：支持省略变量的链式语法，如 "is not empty" 会使用前面的变量
@@ -1782,7 +1797,7 @@ class Zandy_Template
         // 必须在 case 和 default 都替换后执行，确保标签已被替换
         // 匹配 switch(...){ 后面到第一个 case 或 default 之间的所有内容（包括 heredoc 结束标记）
         // 使用更宽松的匹配，匹配任何字符直到遇到 case 或 default
-        $s = preg_replace("/(switch\([^)]+\)\{)\s*" . preg_quote($EOB, '/') . ";\s*(?=case|default)/s", "\\1\r\n", $s);
+        $s = preg_replace("/(switch\([^)]+\)\{)\s*" . self::getEOBPattern($EOB) . ";\s*(?=case|default)/s", "\\1\r\n", $s);
         // continue：<!--{continue}-->
         // 功能：循环控制（在循环中使用）
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(continue)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\n\\1;echo <<<$EOB\r\n", $s);
@@ -1960,6 +1975,79 @@ class Zandy_Template
         return '{$' . $b . $m . '}';
     }
      */
+
+    // {{{ 正则表达式预编译系统
+    
+    /**
+     * 初始化预编译的正则表达式模式
+     * 
+     * 预编译所有常用的正则表达式模式，避免重复编译，提升性能。
+     * 只在第一次调用时执行，之后使用缓存。
+     * 
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function initCompiledPatterns()
+    {
+        if (self::$compiledPatterns !== null) {
+            return;
+        }
+        
+        // 预编译分隔符模式
+        $left = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+        $right = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $varLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
+        $varRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
+        
+        self::$compiledPatterns = [
+            'delimiters' => [
+                'logic_left' => $left,
+                'logic_right' => $right,
+                'var_left' => $varLeft,
+                'var_right' => $varRight,
+            ],
+        ];
+    }
+    
+    /**
+     * 获取转义后的分隔符模式（带缓存）
+     * 
+     * 从预编译缓存中获取分隔符模式，如果缓存不存在则初始化。
+     * 
+     * @param string $type 分隔符类型：'logic_left', 'logic_right', 'var_left', 'var_right'
+     * @return string 转义后的分隔符模式
+     * @access private
+     * @static
+     */
+    private static function getDelimiterPattern($type)
+    {
+        self::initCompiledPatterns();
+        return isset(self::$compiledPatterns['delimiters'][$type]) 
+            ? self::$compiledPatterns['delimiters'][$type] 
+            : preg_quote(constant('ZANDY_TEMPLATE_DELIMITER_' . strtoupper(str_replace('_', '_', $type))), '/');
+    }
+    
+    /**
+     * 获取转义后的 EOB 模式（用于 heredoc）
+     * 
+     * EOB 是动态生成的，无法预编译，但可以缓存转义结果。
+     * 
+     * @param string $EOB EOB 标识符
+     * @return string 转义后的 EOB 模式
+     * @access private
+     * @static
+     */
+    private static function getEOBPattern($EOB)
+    {
+        static $eobCache = [];
+        if (!isset($eobCache[$EOB])) {
+            $eobCache[$EOB] = preg_quote($EOB, '/');
+        }
+        return $eobCache[$EOB];
+    }
+    
+    // }}}
 
     /**
      * 规范化路径格式（统一为正斜杠）
@@ -2389,8 +2477,8 @@ class Zandy_Template
      */
     private static function validateBuiltinDirectives($s)
     {
-        $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-        $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $delimiterLeft = self::getDelimiterPattern('logic_left');
+        $delimiterRight = self::getDelimiterPattern('logic_right');
         
         // 验证 if/elseif/else/end-if 结构
         // 注意：需要匹配完整的指令标签，包括参数部分（如 if $condition）
@@ -2563,14 +2651,17 @@ class Zandy_Template
         if (!empty($plugins['directives'])) {
             foreach ($plugins['directives'] as $name => $handler) {
                 // 匹配块级语法：<!--{name params}-->content<!--{/name}-->
-                $pattern = "/" . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . 
-                           preg_quote($name, '/') . 
+                $delimiterLeft = self::getDelimiterPattern('logic_left');
+                $delimiterRight = self::getDelimiterPattern('logic_right');
+                $nameEscaped = preg_quote($name, '/');
+                $pattern = "/" . $delimiterLeft . 
+                           $nameEscaped . 
                            "\\s+(.*?)" . 
-                           preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . 
+                           $delimiterRight . 
                            "(.*?)" . 
-                           preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . 
-                           "\\/" . preg_quote($name, '/') . 
-                           preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . "/si";
+                           $delimiterLeft . 
+                           "\\/" . $nameEscaped . 
+                           $delimiterRight . "/si";
                 
                 $s = preg_replace_callback($pattern, function($m) use ($handler, $context) {
                     $params = isset($m[1]) ? trim($m[1]) : '';
@@ -2580,11 +2671,14 @@ class Zandy_Template
                 
                 // 匹配单行语法：<!--{name params}--> 或 <!--{name}-->
                 // 注意：参数部分是可选的，使用 \s* 而不是 \s+
-                $pattern = "/" . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . 
-                           preg_quote($name, '/') . 
+                $delimiterLeft = self::getDelimiterPattern('logic_left');
+                $delimiterRight = self::getDelimiterPattern('logic_right');
+                $nameEscaped = preg_quote($name, '/');
+                $pattern = "/" . $delimiterLeft . 
+                           $nameEscaped . 
                            "(?:\\s+(.*?))?" . 
-                           preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . 
-                           "(?!" . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . "\\/" . preg_quote($name, '/') . ")/si";
+                           $delimiterRight . 
+                           "(?!" . $delimiterLeft . "\\/" . $nameEscaped . ")/si";
                 
                 $s = preg_replace_callback($pattern, function($m) use ($handler, $context) {
                     $params = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : '';
@@ -2609,12 +2703,12 @@ class Zandy_Template
             // 注意：需要匹配完整的变量表达式，包括数组访问、对象访问等
             // 注意：正则表达式需要匹配到 } 之前的所有内容（包括引号），然后在回调中处理引号
             $pattern = "/" . 
-                       preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/') . 
-                       "([^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]+)" . 
+                       self::getDelimiterPattern('var_left') . 
+                       "([^|" . self::getDelimiterPattern('var_right') . "]+)" . 
                        "\\|" . 
-                       "((?:$functionNamesPattern)(?::(?:[^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]|\"[^\"]*\"|'[^']*')+)?(?:" . 
-                       "\\|(?:$functionNamesPattern)(?::(?:[^|" . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . "]|\"[^\"]*\"|'[^']*')+)?)*)" . 
-                       preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/') . 
+                       "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" . 
+                       "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" . 
+                       self::getDelimiterPattern('var_right') . 
                        "/i";
             
             $s = preg_replace_callback($pattern, function($m) use ($plugins, $EOB) {
