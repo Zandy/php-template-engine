@@ -1407,115 +1407,54 @@ class Zandy_Template
         //   - 按从具体到抽象的顺序匹配，确保正确解析
         //
         // 格式1: <!--{loop $arr AS $key => $value name="loopname"}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            $arr = $m[2];
-            $key = $m[3];
-            $val = $m[4];
-            $name = isset($m[5]) && !empty($m[5]) ? $m[5] : '';
-            $name_init = $name ? '$' . $loopNamesStackVar . "[]='" . addslashes($name) . "';" . '$' . $loopInfoStackVar . "[]=array('length'=>sizeof(" . $arr . "),'index'=>-1,'iteration'=>0);" : '';
-            $name_iter = $name ? '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['index']++;" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['iteration']++;\$__zte_loop_current_info__=" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1];\$__zte_loop_current_info__['first']=(\$__zte_loop_current_info__['index']==0);\$__zte_loop_current_info__['last']=(\$__zte_loop_current_info__['index']==\$__zte_loop_current_info__['length']-1);\$_zte_loop_" . $name . "=\$__zte_loop_current_info__;" : '';
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();if(!isset(" . '$' . $loopInfoStackVar . "))" . '$' . $loopInfoStackVar . "=array();if(!isset(" . '$' . $loopNamesStackVar . "))" . '$' . $loopNamesStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . $name_init . "foreach($arr as $key => $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . $name_iter . "echo <<<$EOB\r\n";
+        $delimiterLeft = self::getDelimiterPattern('logic_left');
+        $delimiterRight = self::getDelimiterPattern('logic_right');
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
+            return self::processLoopDirective($m, true, true, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
         }, $s);
-        // 格式3: <!--{loop $arr AS $value name="loopname"}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            $arr = $m[2];
-            $val = $m[3];
-            $name = isset($m[4]) && !empty($m[4]) ? $m[4] : '';
-            $name_init = $name ? '$' . $loopNamesStackVar . "[]='" . addslashes($name) . "';" . '$' . $loopInfoStackVar . "[]=array('length'=>sizeof(" . $arr . "),'index'=>-1,'iteration'=>0);" : '';
-            $name_iter = $name ? '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['index']++;" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['iteration']++;\$__zte_loop_current_info__=" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1];\$__zte_loop_current_info__['first']=(\$__zte_loop_current_info__['index']==0);\$__zte_loop_current_info__['last']=(\$__zte_loop_current_info__['index']==\$__zte_loop_current_info__['length']-1);\$_zte_loop_" . $name . "=\$__zte_loop_current_info__;" : '';
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();if(!isset(" . '$' . $loopInfoStackVar . "))" . '$' . $loopInfoStackVar . "=array();if(!isset(" . '$' . $loopNamesStackVar . "))" . '$' . $loopNamesStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . $name_init . "foreach($arr as $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . $name_iter . "echo <<<$EOB\r\n";
+        // 格式2: <!--{loop $arr AS $value name="loopname"}-->
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
+            return self::processLoopDirective($m, true, false, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
         }, $s);
-        // 格式2: <!--{loop $arr AS $key $value name="loopname"}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            $arr = $m[2];
-            $key = $m[3];
-            $val = $m[4];
-            $name = isset($m[5]) && !empty($m[5]) ? $m[5] : '';
-            $name_init = $name ? '$' . $loopNamesStackVar . "[]='" . addslashes($name) . "';" . '$' . $loopInfoStackVar . "[]=array('length'=>sizeof(" . $arr . "),'index'=>-1,'iteration'=>0);" : '';
-            $name_iter = $name ? '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['index']++;" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['iteration']++;\$__zte_loop_current_info__=" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1];\$__zte_loop_current_info__['first']=(\$__zte_loop_current_info__['index']==0);\$__zte_loop_current_info__['last']=(\$__zte_loop_current_info__['index']==\$__zte_loop_current_info__['length']-1);\$_zte_loop_" . $name . "=\$__zte_loop_current_info__;" : '';
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();if(!isset(" . '$' . $loopInfoStackVar . "))" . '$' . $loopInfoStackVar . "=array();if(!isset(" . '$' . $loopNamesStackVar . "))" . '$' . $loopNamesStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . $name_init . "foreach($arr as $key => $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . $name_iter . "echo <<<$EOB\r\n";
+        // 格式3: <!--{loop $arr AS $key $value name="loopname"}-->
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
+            return self::processLoopDirective($m, true, true, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
         }, $s);
         // 格式4: <!--{loop $arr $key => $value name="loopname"}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            $arr = $m[2];
-            $key = $m[3];
-            $val = $m[4];
-            $name = isset($m[5]) && !empty($m[5]) ? $m[5] : '';
-            $name_init = $name ? '$' . $loopNamesStackVar . "[]='" . addslashes($name) . "';" . '$' . $loopInfoStackVar . "[]=array('length'=>sizeof(" . $arr . "),'index'=>-1,'iteration'=>0);" : '';
-            $name_iter = $name ? '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['index']++;" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['iteration']++;\$__zte_loop_current_info__=" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1];\$__zte_loop_current_info__['first']=(\$__zte_loop_current_info__['index']==0);\$__zte_loop_current_info__['last']=(\$__zte_loop_current_info__['index']==\$__zte_loop_current_info__['length']-1);\$_zte_loop_" . $name . "=\$__zte_loop_current_info__;" : '';
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();if(!isset(" . '$' . $loopInfoStackVar . "))" . '$' . $loopInfoStackVar . "=array();if(!isset(" . '$' . $loopNamesStackVar . "))" . '$' . $loopNamesStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . $name_init . "foreach($arr as $key => $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . $name_iter . "echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
+            return self::processLoopDirective($m, true, true, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
         }, $s);
         // 格式5: <!--{loop $arr $key $value name="loopname"}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            $arr = $m[2];
-            $key = $m[3];
-            $val = $m[4];
-            $name = isset($m[5]) && !empty($m[5]) ? $m[5] : '';
-            $name_init = $name ? '$' . $loopNamesStackVar . "[]='" . addslashes($name) . "';" . '$' . $loopInfoStackVar . "[]=array('length'=>sizeof(" . $arr . "),'index'=>-1,'iteration'=>0);" : '';
-            $name_iter = $name ? '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['index']++;" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['iteration']++;\$__zte_loop_current_info__=" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1];\$__zte_loop_current_info__['first']=(\$__zte_loop_current_info__['index']==0);\$__zte_loop_current_info__['last']=(\$__zte_loop_current_info__['index']==\$__zte_loop_current_info__['length']-1);\$_zte_loop_" . $name . "=\$__zte_loop_current_info__;" : '';
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();if(!isset(" . '$' . $loopInfoStackVar . "))" . '$' . $loopInfoStackVar . "=array();if(!isset(" . '$' . $loopNamesStackVar . "))" . '$' . $loopNamesStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . $name_init . "foreach($arr as $key => $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . $name_iter . "echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
+            return self::processLoopDirective($m, true, true, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
         }, $s);
         // 格式6: <!--{loop $arr $value name="loopname"}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            $arr = $m[2];
-            $val = $m[3];
-            $name = isset($m[4]) && !empty($m[4]) ? $m[4] : '';
-            $name_init = $name ? '$' . $loopNamesStackVar . "[]='" . addslashes($name) . "';" . '$' . $loopInfoStackVar . "[]=array('length'=>sizeof(" . $arr . "),'index'=>-1,'iteration'=>0);" : '';
-            $name_iter = $name ? '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['index']++;" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['iteration']++;\$__zte_loop_current_info__=" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1];\$__zte_loop_current_info__['first']=(\$__zte_loop_current_info__['index']==0);\$__zte_loop_current_info__['last']=(\$__zte_loop_current_info__['index']==\$__zte_loop_current_info__['length']-1);\$_zte_loop_" . $name . "=\$__zte_loop_current_info__;" : '';
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();if(!isset(" . '$' . $loopInfoStackVar . "))" . '$' . $loopInfoStackVar . "=array();if(!isset(" . '$' . $loopNamesStackVar . "))" . '$' . $loopNamesStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . $name_init . "foreach($arr as $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . $name_iter . "echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
+            return self::processLoopDirective($m, true, false, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
         }, $s);
         // 格式7: <!--{loop $arr AS $key => $value}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            $arr = $m[2];
-            $key = $m[3];
-            $val = $m[4];
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . "foreach($arr as $key => $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            return self::processLoopDirective($m, false, true, $EOB, $loopStackVar);
         }, $s);
         // 格式8: <!--{loop $arr AS $key $value}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s+(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            $arr = $m[2];
-            $key = $m[3];
-            $val = $m[4];
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . "foreach($arr as $key => $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            return self::processLoopDirective($m, false, true, $EOB, $loopStackVar);
         }, $s);
         // 格式9: <!--{loop $arr AS $value}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            $arr = $m[2];
-            $val = $m[3];
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . "foreach($arr as $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            return self::processLoopDirective($m, false, false, $EOB, $loopStackVar);
         }, $s);
         // 格式10: <!--{loop $arr $key => $value}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            $arr = $m[2];
-            $key = $m[3];
-            $val = $m[4];
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . "foreach($arr as $key => $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            return self::processLoopDirective($m, false, true, $EOB, $loopStackVar);
         }, $s);
         // 格式11: <!--{loop $arr $key $value}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            $arr = $m[2];
-            $key = $m[3];
-            $val = $m[4];
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . "foreach($arr as $key => $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            return self::processLoopDirective($m, false, true, $EOB, $loopStackVar);
         }, $s);
         // 格式12: <!--{loop $arr $value}-->
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            $arr = $m[2];
-            $val = $m[3];
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
-            // 当数组为空时，在 else 分支中初始化栈并推入计数器0，以支持 loop-else
-            return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . $stack_init . "foreach($arr as $val){" . '$' . $loopStackVar . "[]=0;" . '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;echo <<<$EOB\r\n";
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            return self::processLoopDirective($m, false, false, $EOB, $loopStackVar);
         }, $s);
 
         // --- 5.4 循环的 else 分支 ---
@@ -2045,6 +1984,86 @@ class Zandy_Template
             $eobCache[$EOB] = preg_quote($EOB, '/');
         }
         return $eobCache[$EOB];
+    }
+    
+    // }}}
+
+    // {{{ 循环处理系统
+    
+    /**
+     * 处理 loop 指令的统一方法
+     * 
+     * 统一处理12种 loop 格式，减少代码重复。
+     * 
+     * @param array $matches 正则匹配结果
+     * @param bool $hasName 是否有 name 属性
+     * @param bool $hasKey 是否有键变量
+     * @param string $EOB EOB 标识符
+     * @param string $loopStackVar 循环栈变量名
+     * @param string $loopInfoStackVar 循环信息栈变量名（仅当 $hasName 为 true 时使用）
+     * @param string $loopNamesStackVar 循环名称栈变量名（仅当 $hasName 为 true 时使用）
+     * @return string 生成的 PHP 代码
+     * @access private
+     * @static
+     */
+    private static function processLoopDirective($matches, $hasName, $hasKey, $EOB, $loopStackVar, $loopInfoStackVar = '', $loopNamesStackVar = '')
+    {
+        // 解析参数（根据格式不同，匹配组索引不同）
+        // 所有格式：$m[1]='loop', $m[2]=arr
+        // 有key的格式：$m[3]=key, $m[4]=val
+        // 无key的格式：$m[3]=val
+        // 带name的格式：name在最后一个匹配组
+        $arr = $matches[2];
+        
+        if ($hasKey) {
+            // 有key的格式：$m[3]=key, $m[4]=val, $m[5]=name(可选)
+            $key = isset($matches[3]) ? $matches[3] : '';
+            $val = isset($matches[4]) ? $matches[4] : '';
+            $name = $hasName && isset($matches[5]) && !empty($matches[5]) ? $matches[5] : '';
+        } else {
+            // 无key的格式：$m[3]=val, $m[4]=name(可选)
+            $key = '';
+            $val = isset($matches[3]) ? $matches[3] : '';
+            $name = $hasName && isset($matches[4]) && !empty($matches[4]) ? $matches[4] : '';
+        }
+        
+        // name 初始化代码（仅当有 name 时）
+        $name_init = '';
+        if ($hasName && $name) {
+            $name_init = '$' . $loopNamesStackVar . "[]='" . addslashes($name) . "';" . 
+                        '$' . $loopInfoStackVar . "[]=array('length'=>sizeof(" . $arr . "),'index'=>-1,'iteration'=>0);";
+        }
+        
+        // name 迭代代码（仅当有 name 时）
+        $name_iter = '';
+        if ($hasName && $name) {
+            $name_iter = '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['index']++;" . 
+                        '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['iteration']++;" . 
+                        "\$__zte_loop_current_info__=" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1];" . 
+                        "\$__zte_loop_current_info__['first']=(\$__zte_loop_current_info__['index']==0);" . 
+                        "\$__zte_loop_current_info__['last']=(\$__zte_loop_current_info__['index']==\$__zte_loop_current_info__['length']-1);" . 
+                        "\$_zte_loop_" . $name . "=\$__zte_loop_current_info__;";
+        }
+        
+        // 栈初始化代码
+        if ($hasName) {
+            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();" . 
+                         "if(!isset(" . '$' . $loopInfoStackVar . "))" . '$' . $loopInfoStackVar . "=array();" . 
+                         "if(!isset(" . '$' . $loopNamesStackVar . "))" . '$' . $loopNamesStackVar . "=array();";
+        } else {
+            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
+        }
+        
+        // 生成 foreach 循环代码
+        $foreachExpr = $hasKey ? "$arr as $key => $val" : "$arr as $val";
+        
+        return "\r\n$EOB;\r\nif (is_array($arr)&&sizeof($arr)>0){" . 
+               $stack_init . $name_init . 
+               "foreach($foreachExpr){" . 
+               '$' . $loopStackVar . "[]=0;" . 
+               '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . 
+               $name_iter . 
+               "echo <<<$EOB\r\n";
     }
     
     // }}}
