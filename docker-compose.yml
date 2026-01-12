@@ -99,3 +99,9 @@ services:
     working_dir: /app
     command: bash test/run_tests.sh
 
+  php85:
+    image: php:8.5-cli
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: bash test/run_tests.sh

@@ -111,14 +111,14 @@ class Zandy_Template
     // {{{ 插件系统
     /**
      * 插件注册表
-     * 
+     *
      * 存储用户注册的自定义指令和函数插件。
      * 插件分为两类：
      * - directives_before: 在核心功能之前执行的指令插件
      * - directives_after: 在核心功能之后执行的指令插件
      * - functions_before: 在核心功能之前执行的函数插件
      * - functions_after: 在核心功能之后执行的函数插件
-     * 
+     *
      * @var array
      * @access private
      * @static
@@ -130,23 +130,23 @@ class Zandy_Template
         'functions_after' => [],     // 在核心功能之后执行的函数插件
         'validators' => [],          // 插件验证回调（在插件处理之前执行）
     ];
-    
+
     /**
      * 是否启用指令结构验证
-     * 
+     *
      * 默认启用验证，可以在生产环境中关闭以提高性能。
      * 建议在开发环境中启用，在生产环境中关闭（如果模板已经稳定）。
-     * 
+     *
      * @var bool
      */
     private static $enableValidation = true;
-    
+
     /**
      * 预编译的正则表达式模式缓存
-     * 
+     *
      * 用于缓存所有预编译的正则表达式模式，避免重复编译。
      * 在第一次调用 parse() 时初始化，之后一直使用缓存。
-     * 
+     *
      * @var array|null
      * @access private
      * @static
@@ -463,13 +463,13 @@ class Zandy_Template
             self::halt('tplBaseDir is not a valid path: ' . (isset($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : 'not set'), true);
         }
         $tplBaseDir = $tplBaseDirPath . DIRECTORY_SEPARATOR;
-        
+
         $tplCacheBaseDirPath = realpath(preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $siteConf['tplCacheBaseDir']));
         if ($tplCacheBaseDirPath === false) {
             self::halt('tplCacheBaseDir is not a valid path: ' . (isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : 'not set'), true);
         }
         $tplCacheBaseDir = $tplCacheBaseDirPath . DIRECTORY_SEPARATOR;
-        
+
         $tplBaseDir = preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $tplBaseDir);
         $tplCacheBaseDir = preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $tplCacheBaseDir);
         $tplDir2 = '' != $tplDir ? $tplDir : $siteConf['tplDir'];
@@ -1237,7 +1237,7 @@ class Zandy_Template
      * 这是模板引擎的核心方法，将模板语法转换为可执行的 PHP 代码。
      * 支持所有模板语法特性：
      * - 变量输出：{$var}, {$array['key']}
-     * - 循环：loop, for, foreach（12种格式）
+     * - 循环：loop, for, foreach（loop 支持 6 种格式）
      * - 条件判断：if, elseif, else
      * - Switch 语句：switch, case, default, break
      * - 模板包含：template, include, include_once
@@ -1260,13 +1260,13 @@ class Zandy_Template
         // {{{ 阶段 0: 初始化预编译模式和 EOB（插件需要）
         // 初始化预编译的正则表达式模式（只执行一次）
         self::initCompiledPatterns();
-        
+
         // 生成唯一的 EOB (End Of Block) 标识符，用于 heredoc 语法
         // 注意：使用 EOB 而非 EOF 是为了避免与 PHP 内置的 EOF 冲突
         // 注意：EOB 需要在插件处理之前初始化，以便插件可以使用
         $EOB = self::generateEOB();
         // }}}
-        
+
         // {{{ 阶段 1: 处理模板继承（如果存在 extends 指令）
         // 说明：模板继承需要在其他处理之前完成，因为它需要读取父模板并合并
         // 注意：extends 指令必须在模板第一行
@@ -1280,23 +1280,23 @@ class Zandy_Template
             }
         }
         // }}}
-        
+
         // {{{ 阶段 1.5: 处理"之前"插件（可选，仅在注册了插件时执行）
         // 说明：在核心功能之前执行用户注册的插件
         // 适用于：预处理、模板转换、语法扩展等
         // 注意：函数插件（过滤器）在阶段 12 处理，直接生成最终 PHP 代码
-        
+
         // 处理宏定义（如果宏定义插件已加载）
         if (function_exists('zte_preprocess_macros')) {
             $s = zte_preprocess_macros($s, $tplDir, $cacheDir);
         }
-        
+
         // 处理模板片段缓存（如果片段缓存插件已加载）
         // 注意：片段缓存在模板解析之前处理，将 <!--{cache}-->...<!--{/cache}--> 转换为 PHP 代码结构
         if (function_exists('zte_preprocess_fragment_cache')) {
             $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
-        
+
         if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
             $s = self::parsePlugins($s, [
                 'directives' => self::$plugins['directives_before'],
@@ -1304,19 +1304,18 @@ class Zandy_Template
             ], $tplDir, $cacheDir, $EOB);
         }
         // }}}
-        
+
         // {{{ 阶段 2: 初始化解析上下文
         // 生成唯一的循环计数器栈变量名，避免变量污染，支持嵌套循环
         // 注意：uniqid('', true) 会生成包含小数点的字符串，需要替换为下划线才能作为变量名
+        // 循环对象栈变量（用于管理嵌套循环）
         $loopStackVar = '__zte_loop_stack_' . str_replace('.', '_', uniqid('', true)) . '__';
-        $loopInfoStackVar = '__zte_loop_info_stack_' . str_replace('.', '_', uniqid('', true)) . '__';
-        $loopNamesStackVar = '__zte_loop_names_stack_' . str_replace('.', '_', uniqid('', true)) . '__';
-        
+
         // 规范化路径格式
         $tplDir = Zandy_Template::normalizePath($tplDir);
         $cacheDir = Zandy_Template::normalizePath($cacheDir);
         // }}}
-        
+
         // {{{ 阶段 2.5: 验证内置指令结构完整性（可选）
         // 在预处理之前验证内置指令的结构完整性，提供友好的错误提示
         // 验证规则：
@@ -1330,17 +1329,17 @@ class Zandy_Template
             self::validateBuiltinDirectives($s);
         }
         // }}}
-        
+
         // {{{ 阶段 3: 预处理模板内容
         // 移除模板注释：<!--{*这是注释内容*}-->
         // 模板注释在编译时会被移除，不会出现在最终输出中
         $s = preg_replace("/\\<\\!\\-\\-\\{\\*.*\\*\\}\\-\\-\\>/isU", '', $s);
-        
+
         // 将模板内容包装为 heredoc 语法，便于后续处理
         // 使用 heredoc 可以安全地处理包含特殊字符的内容
         $s = self::wrapContentWithHeredoc($s, $EOB);
         // }}}
-        
+
         // {{{ 阶段 4: 处理模板包含
         // 语法：<!--{template header.htm}-->
         // 功能：包含其他模板文件，支持相对路径
@@ -1355,28 +1354,28 @@ class Zandy_Template
             }
         }
         // }}}
-        
+
         // {{{ 阶段 4: 处理 PHP 代码块和变量设置
         // 语法：<!--{php}-->...<!--{/php}-->
         // 功能：执行块级 PHP 代码
         // 注意：支持块级 PHP 代码，浏览器预览时不会破坏 HTML 结构
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "php" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/php" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
-        
+
         // 语法：<!--{set $var = 'value'}-->
         // 功能：设置变量（语法糖，用于简化变量赋值）
         // 等价于：<!--{php}-->$var = 'value';<!--{/php}-->
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "set\\s(.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
         // }}}
-        
+
         // {{{ 阶段 5: 处理循环语句
         // 说明：循环语句处理按匹配优先级排序（从具体到抽象），确保正确匹配
-        // 支持的循环类型：for, foreach, loop（12种格式）
+        // 支持的循环类型：for, foreach, loop（loop 支持 6 种格式）
         //
         // --- 5.1 for 循环 ---
         // 语法：<!--{for $i = 0; $i < 10; $i++}-->
         // 功能：标准 PHP for 循环
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "for\\s+(.+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "for(\\1){"), $s);
-        
+
         // --- 5.2 foreach 循环 ---
         // 语法：<!--{foreach $items as $item}-->
         // 功能：标准 PHP foreach 循环，支持 foreach-else
@@ -1396,85 +1395,109 @@ class Zandy_Template
             }
         }, $s);
 
-        // --- 5.3 loop 循环（12种格式）---
+        // --- 5.3 loop 循环（6种格式）---
         // 语法：<!--{loop $arr AS $key => $value}--> 或 <!--{loop $arr $value}-->
-        // 功能：简化语法，自动检查数组，支持命名循环和循环索引信息
+        // 功能：简化语法，自动检查数组，自动提供循环索引信息
         // 说明：
-        //   - 使用栈结构支持嵌套循环，每个循环层级有独立的计数器
-        //   - 支持 name="loopname" 参数，生成 $_zte_loop_{name} 变量
-        //   - 提供循环索引信息：index, iteration, first, last, length
+        //   - 使用对象栈结构支持嵌套循环，每个循环层级有独立的循环对象
+        //   - 自动提供 $_zte_loop 对象，包含循环索引信息：index, iteration, first, last, length
+        //   - 支持 $_zte_loop->parent 访问父循环（嵌套循环时）
         //   - 按从具体到抽象的顺序匹配，确保正确解析
         //
-        // 格式1: <!--{loop $arr AS $key => $value name="loopname"}-->
         $delimiterLeft = self::getDelimiterPattern('logic_left');
         $delimiterRight = self::getDelimiterPattern('logic_right');
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            return self::processLoopDirective($m, true, true, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
+
+        // 格式1: <!--{loop $arr AS $key => $value}-->
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(.+?)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
+            $expr = self::extractLoopExpression($m[0], $exprStart);
+            if ($expr === null) {
+                return $m[0];
+            }
+            $newMatches = [$m[0], $m[1], $expr, $m[3], $m[4]];
+            return self::processLoopDirective($newMatches, true, $EOB, $loopStackVar);
         }, $s);
-        // 格式2: <!--{loop $arr AS $value name="loopname"}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            return self::processLoopDirective($m, true, false, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
+        // 格式2: <!--{loop $arr AS $value}-->
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+([^<]+?)\\s+AS\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
+            $expr = self::extractLoopExpression($m[0], $exprStart);
+            if ($expr === null) {
+                return $m[0];
+            }
+            $newMatches = [$m[0], $m[1], $expr, $m[3]];
+            return self::processLoopDirective($newMatches, false, $EOB, $loopStackVar);
         }, $s);
-        // 格式3: <!--{loop $arr AS $key $value name="loopname"}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            return self::processLoopDirective($m, true, true, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
+        // 格式3: <!--{loop $arr AS $key $value}-->
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(.+?)\\s+AS\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
+            $expr = self::extractLoopExpression($m[0], $exprStart);
+            if ($expr === null) {
+                return $m[0];
+            }
+            $newMatches = [$m[0], $m[1], $expr, $m[3], $m[4]];
+            return self::processLoopDirective($newMatches, true, $EOB, $loopStackVar);
         }, $s);
-        // 格式4: <!--{loop $arr $key => $value name="loopname"}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            return self::processLoopDirective($m, true, true, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
+        // 格式4: <!--{loop $arr $key => $value}-->
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(.+?)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
+            $expr = self::extractLoopExpression($m[0], $exprStart);
+            if ($expr === null) {
+                return $m[0];
+            }
+            $newMatches = [$m[0], $m[1], $expr, $m[3], $m[4]];
+            return self::processLoopDirective($newMatches, true, $EOB, $loopStackVar);
         }, $s);
-        // 格式5: <!--{loop $arr $key $value name="loopname"}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            return self::processLoopDirective($m, true, true, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
+        // 格式5: <!--{loop $arr $key $value}-->
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+([^<]+?)\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+            $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
+            $expr = self::extractLoopExpression($m[0], $exprStart);
+            if ($expr === null) {
+                return $m[0];
+            }
+            // 验证 $key 和 $value 是变量
+            $afterExpr = substr($m[0], strpos($m[0], $expr, $exprStart) + strlen($expr));
+            if (preg_match('/\s+(\$[a-zA-Z_][a-zA-Z0-9_]*)\s+(\$[a-zA-Z_][a-zA-Z0-9_]*)/i', $afterExpr, $varMatch)) {
+                $newMatches = [$m[0], $m[1], $expr, $varMatch[1], $varMatch[2]];
+                return self::processLoopDirective($newMatches, true, $EOB, $loopStackVar);
+            }
+            return $m[0];
         }, $s);
-        // 格式6: <!--{loop $arr $value name="loopname"}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)(?:\\s+name\\s*=\\s*[\"'](\\w+)[\"'])?\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar) {
-            return self::processLoopDirective($m, true, false, $EOB, $loopStackVar, $loopInfoStackVar, $loopNamesStackVar);
-        }, $s);
-        // 格式7: <!--{loop $arr AS $key => $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            return self::processLoopDirective($m, false, true, $EOB, $loopStackVar);
-        }, $s);
-        // 格式8: <!--{loop $arr AS $key $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            return self::processLoopDirective($m, false, true, $EOB, $loopStackVar);
-        }, $s);
-        // 格式9: <!--{loop $arr AS $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            return self::processLoopDirective($m, false, false, $EOB, $loopStackVar);
-        }, $s);
-        // 格式10: <!--{loop $arr $key => $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            return self::processLoopDirective($m, false, true, $EOB, $loopStackVar);
-        }, $s);
-        // 格式11: <!--{loop $arr $key $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            return self::processLoopDirective($m, false, true, $EOB, $loopStackVar);
-        }, $s);
-        // 格式12: <!--{loop $arr $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
-            return self::processLoopDirective($m, false, false, $EOB, $loopStackVar);
+        // 格式6: <!--{loop $arr $value}-->
+        // 使用 [^\n] 代替 . 避免匹配换行符，确保只匹配单行
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+([^\n]+?)\\s+(\\S+)\\s*" . $delimiterRight . "/iU", function ($m) use ($EOB, $loopStackVar) {
+            $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
+            $expr = self::extractLoopExpression($m[0], $exprStart);
+            if ($expr === null) {
+                return $m[0];
+            }
+            // 验证 $m[3] 是变量（以 $ 开头）
+            if (!preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[3])) {
+                return $m[0]; // 不是变量，不匹配
+            }
+            $newMatches = [$m[0], $m[1], $expr, $m[3]];
+            return self::processLoopDirective($newMatches, false, $EOB, $loopStackVar);
         }, $s);
 
         // --- 5.4 循环的 else 分支 ---
         // 语法：<!--{loop-else}-->, <!--{foreach-else}-->, <!--{for-else}-->
         // 功能：当循环数组为空时执行 else 分支
         // 说明：
-        //   - loop-else：出栈并判断，如果计数器为0，执行else分支
-        //   - 当数组为空时，在栈中推入计数器0，以便 loop-else 能正确检测空数组情况
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", "\r\n$EOB;\r\n}}else{if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();" . '$' . $loopStackVar . "[]=0;}if(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0){\$__zte_loop_count__=array_pop(" . '$' . $loopStackVar . ");if(isset(" . '$' . $loopNamesStackVar . ")&&count(" . '$' . $loopNamesStackVar . ")>0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopNamesStackVar . ");}if(isset(" . '$' . $loopInfoStackVar . ")&&count(" . '$' . $loopInfoStackVar . ")>0 && isset(" . '$' . $loopNamesStackVar . ") && count(" . '$' . $loopNamesStackVar . ") > 0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopInfoStackVar . ");}if(\$__zte_loop_count__==0){echo <<<$EOB\r\n\\2\r\n$EOB;\r\n}}echo <<<$EOB\r\n", $s);
+        //   - loop-else：当数组为空时执行 else 分支
+        //   - 当数组为空时，不创建循环对象，直接执行 else 分支
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // foreach-else：由于 foreach 已经包含数组检查，这里只需要添加 else 分支
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(foreach-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // for-else：for 循环不支持 else，但为了语法一致性，提供空实现
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(for-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(for)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "}") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
-        
+
         // --- 5.5 循环结束标签 ---
         // 语法：<!--{/loop}-->, <!--{/for}-->, <!--{/foreach}-->
-        // 功能：结束循环，出栈循环计数器
+        // 功能：结束循环，出栈循环对象
         // 说明：
-        //   - 出栈：移除当前循环层级的计数器、循环名字和循环信息
-        //   - 注意：只有当栈中有对应元素时才弹出（避免内层无name的循环错误弹出外层循环信息）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}if(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0){array_pop(" . '$' . $loopStackVar . ");}if(isset(" . '$' . $loopNamesStackVar . ")&&count(" . '$' . $loopNamesStackVar . ")>0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopNamesStackVar . ");}if(isset(" . '$' . $loopInfoStackVar . ")&&count(" . '$' . $loopInfoStackVar . ")>0 && isset(" . '$' . $loopNamesStackVar . ") && count(" . '$' . $loopNamesStackVar . ") > 0 && !empty(" . '$' . $loopNamesStackVar . "[count(" . '$' . $loopNamesStackVar . ")-1])){array_pop(" . '$' . $loopInfoStackVar . ");}}"), $s);
+        //   - 出栈：移除当前循环层级的循环对象
+        //   - 恢复父循环：如果有父循环，恢复 $_zte_loop 为父循环对象
+        //   - 否则：清除 $_zte_loop 变量
+        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::getHeredocEnd($EOB) . "\r\n}array_pop(" . '$' . $loopStackVar . ");if(count(" . '$' . $loopStackVar . ")>0){\$_zte_loop=end(" . '$' . $loopStackVar . ");}else{unset(\$_zte_loop);}}" . self::getHeredocStart($EOB), $s);
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(for)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}"), $s);
         // foreach 结束标签：需要闭合 if 和 foreach 的大括号
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}}"), $s);
@@ -1483,7 +1506,7 @@ class Zandy_Template
         // {{{ 阶段 6: 处理条件语句
         // 语法：<!--{if $condition}-->, <!--{elseif $other}-->, <!--{else}-->, <!--{/if}-->
         // 功能：条件判断，支持完整 PHP 表达式
-        
+
         // --- 6.0 模板测试语法（is 测试）---
         // 说明：在标准 if 处理之前，先处理模板测试语法，转换为标准 PHP 表达式
         // 处理顺序：
@@ -1492,16 +1515,16 @@ class Zandy_Template
         //   3. 最后处理 "is" 形式
         // 注意：只匹配 if/elseif 语句中的 is 测试语法，支持组合表达式
         // 注意：使用未转义的分隔符常量，确保转换后的字符串能被标准 if 处理匹配
-        
+
         $delimiterLeftPattern = self::getDelimiterPattern('logic_left');
         $delimiterRightPattern = self::getDelimiterPattern('logic_right');
-        
+
         // --- 6.0.1 处理链式语法 ---
         // 说明：支持两种链式语法：
         //   1. 显式指定变量：$var1 is [not] [test1] [and|or] $var2 is [not] [test2] ...
         //   2. 省略变量：$var is [test1] [and|or] is [not] [test2]（向后兼容）
         // 注意：and 等同于 &&，or 等同于 ||
-        
+
         // 辅助函数：转换测试表达式
         $convertTest = function($var, $test, $negate = false) {
             if ($test === 'array') return ($negate ? '!is_array(' : 'is_array(') . $var . ')';
@@ -1510,7 +1533,7 @@ class Zandy_Template
             elseif ($test === 'object') return ($negate ? '!is_object(' : 'is_object(') . $var . ')';
             return '';
         };
-        
+
         // 处理显式指定变量的链式语法（优先级更高，更具体）
         // 模式：$var1 is [not] [test1] [and|or] $var2 is [not] [test2] [and|or] ... [and|or] is [not] [testN]
         // 支持多个变量的链式测试，如：$var1 is not empty and $var2 is empty and $var3 is not null and is not empty
@@ -1521,33 +1544,33 @@ class Zandy_Template
                 $keyword = $m[1];
                 $condition = trim($m[2]);
                 $rest = trim($m[3]);
-                
+
                 // 解析链式表达式
                 // 先匹配显式指定变量的模式：$var is [not] [test] [and|or]
                 $pattern = '/(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\s+is\s+(not\s+)?(empty|null|array|object)(?:\s+(and|&&|or|\|\|))?/i';
                 preg_match_all($pattern, $condition, $matches, PREG_SET_ORDER);
-                
+
                 // 再匹配省略变量的模式：is [not] [test] [and|or]
                 $omittedPattern = '/(?:and|&&|or|\|\|)\s+is\s+(not\s+)?(empty|null|array|object)(?:\s+(and|&&|or|\|\|))?/i';
                 preg_match_all($omittedPattern, $condition, $omittedMatches, PREG_SET_ORDER);
-                
+
                 if (empty($matches)) {
                     return $m[0]; // 如果解析失败，返回原样
                 }
-                
+
                 $expressions = [];
                 $operators = [];
                 $lastVar = ''; // 记录最后一个变量，用于省略变量的语法
-                
+
                 // 处理显式指定变量的表达式
                 foreach ($matches as $i => $match) {
                     $var = trim($match[1]);
                     $negate = !empty($match[2]); // "not " 存在则为 true
                     $test = trim($match[3]);
                     $op = isset($match[4]) ? trim($match[4]) : '';
-                    
+
                     $lastVar = $var; // 更新最后一个变量
-                    
+
                     $expr = $convertTest($var, $test, $negate);
                     if ($expr) {
                         $expressions[] = $expr;
@@ -1557,13 +1580,13 @@ class Zandy_Template
                         }
                     }
                 }
-                
+
                 // 处理省略变量的表达式（使用最后一个变量）
                 foreach ($omittedMatches as $i => $match) {
                     $negate = !empty($match[1]); // "not " 存在则为 true
                     $test = trim($match[2]);
                     $op = isset($match[3]) ? trim($match[3]) : '';
-                    
+
                     if ($lastVar) {
                         $expr = $convertTest($lastVar, $test, $negate);
                         if ($expr) {
@@ -1575,7 +1598,7 @@ class Zandy_Template
                         }
                     }
                 }
-                
+
                 // 组合表达式
                 $result = '';
                 for ($i = 0; $i < count($expressions); $i++) {
@@ -1584,12 +1607,12 @@ class Zandy_Template
                     }
                     $result .= $expressions[$i];
                 }
-                
+
                 return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $keyword . " " . $result . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
             },
             $s
         );
-        
+
         // 处理：$var is [test1] [and|&&] is not [test2] → [test1_func]($var) && [test2_func]($var)
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(and|&&)\\s+is\\s+not\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
@@ -1604,7 +1627,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 处理：$var is [test1] [and|&&] is [test2] → [test1_func]($var) && [test2_func]($var)
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(and|&&)\\s+is\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
@@ -1619,7 +1642,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 处理：$var is [test1] [or||] is not [test2] → [test1_func]($var) || [test2_func]($var)
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(or|\\|\\|)\\s+is\\s+not\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
@@ -1634,7 +1657,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 处理：$var is [test1] [or||] is [test2] → [test1_func]($var) || [test2_func]($var)
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(or|\\|\\|)\\s+is\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
@@ -1649,7 +1672,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 格式1: <!--{if $var is not empty}--> → <!--{if !empty($var)}-->
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
@@ -1658,7 +1681,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 格式2: <!--{if $var is not null}--> → <!--{if $var !== null}-->
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
@@ -1667,7 +1690,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 格式3: <!--{if $var is not array}--> → <!--{if !is_array($var)}-->
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
@@ -1676,7 +1699,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 格式5: <!--{if $var is empty}--> → <!--{if empty($var)}-->
         // 注意：必须在 "is not empty" 之后处理，避免误匹配
         $s = preg_replace_callback(
@@ -1686,7 +1709,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 格式6: <!--{if $var is null}--> → <!--{if $var === null}-->
         // 注意：必须在 "is not null" 之后处理，避免误匹配
         $s = preg_replace_callback(
@@ -1696,7 +1719,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 格式4: <!--{if $var is not object}--> → <!--{if !is_object($var)}-->
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
@@ -1705,7 +1728,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 格式7: <!--{if $var is array}--> → <!--{if is_array($var)}-->
         // 注意：必须在 "is not array" 之后处理，避免误匹配
         $s = preg_replace_callback(
@@ -1715,7 +1738,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // 格式8: <!--{if $var is object}--> → <!--{if is_object($var)}-->
         // 注意：必须在 "is not object" 之后处理，避免误匹配
         $s = preg_replace_callback(
@@ -1725,7 +1748,7 @@ class Zandy_Template
             },
             $s
         );
-        
+
         // if 条件：<!--{if $condition}-->
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "if (.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "if (\\1){"), $s);
         // elseif 条件：<!--{elseif $other}-->
@@ -1767,7 +1790,7 @@ class Zandy_Template
         // switch 结束标签：<!--{/switch}-->
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/switch" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}"), $s);
         // }}}
-        
+
         // {{{ 阶段 8: 处理变量输出
         // 说明：变量输出使用 { } 分隔符，不会破坏 HTML 结构
         // 支持的语法：{$var}, {time}, {now}, {date}, {echo}, {CONSTANT_NAME}
@@ -1826,7 +1849,7 @@ class Zandy_Template
         // }}}
         */
         // }}}
-        
+
         // {{{ 阶段 9: 处理语言包
         // 语法：{LANG key}
         // 功能：输出语言包文本
@@ -1842,7 +1865,7 @@ class Zandy_Template
             return $end . "\r\nif(isset(\$_LANG[\"$langKey\"])){" . $start . "{\$_LANG[\"$langKey\"]}" . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){" . $start . "#$langKey#" . $end . "\r\n}else{" . $start . "$langKey" . $end . "\r\n}" . $start;
         }, $s);
         // }}}
-        
+
         // {{{ 阶段 10: 处理文件包含
         // 语法：<!--{include file.php}-->, <!--{include_once file.php}-->
         // 功能：包含 PHP 文件
@@ -1852,7 +1875,7 @@ class Zandy_Template
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", self::wrapCodeBlock($EOB, "include \"" . addslashes($includePath) . "\\1\";"), $s);
         $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include_once\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", self::wrapCodeBlock($EOB, "include_once \"" . addslashes($includePath) . "\\1\";"), $s);
         // }}}
-        
+
         // {{{ 阶段 11: 返回解析结果
         // 注意：以下代码已注释，保留用于未来可能的优化
         // 功能：将 heredoc 转换为双引号字符串（可选优化）
@@ -1880,7 +1903,7 @@ class Zandy_Template
         }
          */
         // }}}
-        
+
         // {{{ 阶段 12: 处理"之后"插件（可选，仅在注册了插件时执行）
         // 说明：在核心功能之后执行用户注册的插件（指令插件和函数插件）
         // 适用于：后处理、自定义指令、过滤器等
@@ -1891,17 +1914,17 @@ class Zandy_Template
             ], $tplDir, $cacheDir, $EOB);
         }
         // }}}
-        
+
         // {{{ 阶段 13: 处理模板片段缓存（如果片段缓存插件已加载）
         // 说明：模板片段缓存在预处理阶段用标记包裹块内容，需要在模板解析完成后替换标记为运行时缓存检查代码
         // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
         // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
-        if (function_exists('zte_postprocess_fragment_cache') && 
+        if (function_exists('zte_postprocess_fragment_cache') &&
             (!isset($GLOBALS['__zte_skip_postprocess_fragment_cache']) || !$GLOBALS['__zte_skip_postprocess_fragment_cache'])) {
             $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
         // }}}
-        
+
         return $s;
     }
 
@@ -1943,13 +1966,13 @@ class Zandy_Template
      */
 
     // {{{ 正则表达式预编译系统
-    
+
     /**
      * 初始化预编译的正则表达式模式
-     * 
+     *
      * 预编译所有常用的正则表达式模式，避免重复编译，提升性能。
      * 只在第一次调用时执行，之后使用缓存。
-     * 
+     *
      * @return void
      * @access private
      * @static
@@ -1959,13 +1982,13 @@ class Zandy_Template
         if (self::$compiledPatterns !== null) {
             return;
         }
-        
+
         // 预编译分隔符模式
         $left = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
         $right = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
         $varLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
         $varRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
-        
+
         self::$compiledPatterns = [
             'delimiters' => [
                 'logic_left' => $left,
@@ -1975,12 +1998,12 @@ class Zandy_Template
             ],
         ];
     }
-    
+
     /**
      * 获取转义后的分隔符模式（带缓存）
-     * 
+     *
      * 从预编译缓存中获取分隔符模式，如果缓存不存在则初始化。
-     * 
+     *
      * @param string $type 分隔符类型：'logic_left', 'logic_right', 'var_left', 'var_right'
      * @return string 转义后的分隔符模式
      * @access private
@@ -1989,16 +2012,16 @@ class Zandy_Template
     private static function getDelimiterPattern($type)
     {
         self::initCompiledPatterns();
-        return isset(self::$compiledPatterns['delimiters'][$type]) 
-            ? self::$compiledPatterns['delimiters'][$type] 
+        return isset(self::$compiledPatterns['delimiters'][$type])
+            ? self::$compiledPatterns['delimiters'][$type]
             : preg_quote(constant('ZANDY_TEMPLATE_DELIMITER_' . strtoupper(str_replace('_', '_', $type))), '/');
     }
-    
+
     /**
      * 获取转义后的 EOB 模式（用于 heredoc）
-     * 
+     *
      * EOB 是动态生成的，无法预编译，但可以缓存转义结果。
-     * 
+     *
      * @param string $EOB EOB 标识符
      * @return string 转义后的 EOB 模式
      * @access private
@@ -2012,95 +2035,176 @@ class Zandy_Template
         }
         return $eobCache[$EOB];
     }
-    
+
     // }}}
 
     // {{{ 循环处理系统
-    
+
     /**
-     * 处理 loop 指令的统一方法
-     * 
-     * 统一处理12种 loop 格式，减少代码重复。
-     * 
+     * 提取循环表达式（支持函数调用、对象方法调用等复杂表达式）
+     *
+     * 使用括号匹配算法准确提取 PHP 表达式，支持嵌套括号、字符串字面量等
+     *
+     * @param string $text 完整匹配文本
+     * @param int $startPos 表达式开始位置
+     * @return string|null 提取的表达式，失败返回 null
+     * @access private
+     * @static
+     */
+    private static function extractLoopExpression($text, $startPos)
+    {
+        $len = strlen($text);
+        $pos = $startPos;
+        $depth = 0; // 括号深度（包括圆括号和方括号）
+        $inString = false; // 是否在字符串中
+        $stringChar = ''; // 字符串引号字符（' 或 "）
+        $escapeNext = false; // 下一个字符是否转义
+
+        // 跳过前导空白
+        while ($pos < $len && ctype_space($text[$pos])) {
+            $pos++;
+        }
+        $exprStart = $pos;
+
+        while ($pos < $len) {
+            $char = $text[$pos];
+
+            // 处理转义字符
+            if ($escapeNext) {
+                $escapeNext = false;
+                $pos++;
+                continue;
+            }
+
+            if ($char === '\\') {
+                $escapeNext = true;
+                $pos++;
+                continue;
+            }
+
+            // 处理字符串字面量
+            if (!$inString && ($char === '"' || $char === "'")) {
+                $inString = true;
+                $stringChar = $char;
+            } elseif ($inString && $char === $stringChar) {
+                $inString = false;
+                $stringChar = '';
+            }
+
+            // 如果不在字符串中，检查括号和结束条件
+            if (!$inString) {
+                // 检查括号
+                if ($char === '(' || $char === '[') {
+                    $depth++;
+                } elseif ($char === ')' || $char === ']') {
+                    $depth--;
+                }
+
+                // 如果括号深度为0，检查是否遇到 AS 关键字（作为单词边界）
+                if ($depth === 0) {
+                    $remaining = substr($text, $pos);
+                    // 检查是否遇到 AS 关键字（不区分大小写，必须是单词边界）
+                    if (preg_match('/\bAS\b/i', $remaining, $m, PREG_OFFSET_CAPTURE)) {
+                        if ($m[0][1] === 0) { // 确保 AS 在当前位置
+                            return trim(substr($text, $exprStart, $pos - $exprStart));
+                        }
+                    }
+                    // 检查是否遇到 => 符号
+                    if (preg_match('/=>/', $remaining, $m, PREG_OFFSET_CAPTURE)) {
+                        if ($m[0][1] === 0) { // 确保 => 在当前位置
+                            return trim(substr($text, $exprStart, $pos - $exprStart));
+                        }
+                    }
+                    // 检查是否遇到变量（格式6和格式12：<!--{loop $arr $value}-->）
+                    // 当遇到空格后跟着 $ 开头的变量时，说明表达式已结束
+                    if (preg_match('/\s+(\$[a-zA-Z_][a-zA-Z0-9_]*)/', $remaining, $m, PREG_OFFSET_CAPTURE)) {
+                        if ($m[0][1] === 0) { // 确保变量在当前位置
+                            return trim(substr($text, $exprStart, $pos - $exprStart));
+                        }
+                    }
+                    // 检查是否遇到右分隔符 }-->
+                    if (preg_match('/\}\-\-\>/', $remaining, $m, PREG_OFFSET_CAPTURE)) {
+                        if ($m[0][1] === 0) { // 确保 }--> 在当前位置
+                            return trim(substr($text, $exprStart, $pos - $exprStart));
+                        }
+                    }
+                }
+            }
+            $pos++;
+        }
+        return trim(substr($text, $exprStart, $pos - $exprStart));
+    }
+
+    /**
+     * 处理 loop 指令（自动提供 $_zte_loop 对象）
+     *
+     * 自动生成 $_zte_loop 对象，包含循环索引信息
+     * 支持嵌套循环，通过 $_zte_loop->parent 访问父循环
+     *
      * @param array $matches 正则匹配结果
-     * @param bool $hasName 是否有 name 属性
-     * @param bool $hasKey 是否有键变量
-     * @param string $EOB EOB 标识符
-     * @param string $loopStackVar 循环栈变量名
-     * @param string $loopInfoStackVar 循环信息栈变量名（仅当 $hasName 为 true 时使用）
-     * @param string $loopNamesStackVar 循环名称栈变量名（仅当 $hasName 为 true 时使用）
+     * @param bool $hasKey 是否有键值
+     * @param string $EOB End Of Block 标识符
+     * @param string $loopStackVar 循环对象栈变量名
      * @return string 生成的 PHP 代码
      * @access private
      * @static
      */
-    private static function processLoopDirective($matches, $hasName, $hasKey, $EOB, $loopStackVar, $loopInfoStackVar = '', $loopNamesStackVar = '')
+    private static function processLoopDirective($matches, $hasKey, $EOB, $loopStackVar)
     {
         // 解析参数（根据格式不同，匹配组索引不同）
         // 所有格式：$m[1]='loop', $m[2]=arr
         // 有key的格式：$m[3]=key, $m[4]=val
         // 无key的格式：$m[3]=val
-        // 带name的格式：name在最后一个匹配组
         $arr = $matches[2];
-        
+
         if ($hasKey) {
-            // 有key的格式：$m[3]=key, $m[4]=val, $m[5]=name(可选)
+            // 有key的格式：$m[3]=key, $m[4]=val
             $key = isset($matches[3]) ? $matches[3] : '';
             $val = isset($matches[4]) ? $matches[4] : '';
-            $name = $hasName && isset($matches[5]) && !empty($matches[5]) ? $matches[5] : '';
         } else {
-            // 无key的格式：$m[3]=val, $m[4]=name(可选)
+            // 无key的格式：$m[3]=val
             $key = '';
             $val = isset($matches[3]) ? $matches[3] : '';
-            $name = $hasName && isset($matches[4]) && !empty($matches[4]) ? $matches[4] : '';
         }
-        
-        // name 初始化代码（仅当有 name 时）
-        $name_init = '';
-        if ($hasName && $name) {
-            $name_init = '$' . $loopNamesStackVar . "[]='" . addslashes($name) . "';" . 
-                        '$' . $loopInfoStackVar . "[]=array('length'=>sizeof(" . $arr . "),'index'=>-1,'iteration'=>0);";
-        }
-        
-        // name 迭代代码（仅当有 name 时）
-        $name_iter = '';
-        if ($hasName && $name) {
-            $name_iter = '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['index']++;" . 
-                        '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1]['iteration']++;" . 
-                        "\$__zte_loop_current_info__=" . '$' . $loopInfoStackVar . "[count(" . '$' . $loopInfoStackVar . ")-1];" . 
-                        "\$__zte_loop_current_info__['first']=(\$__zte_loop_current_info__['index']==0);" . 
-                        "\$__zte_loop_current_info__['last']=(\$__zte_loop_current_info__['index']==\$__zte_loop_current_info__['length']-1);" . 
-                        "\$_zte_loop_" . $name . "=\$__zte_loop_current_info__;";
-        }
-        
-        // 栈初始化代码
-        if ($hasName) {
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();" . 
-                         "if(!isset(" . '$' . $loopInfoStackVar . "))" . '$' . $loopInfoStackVar . "=array();" . 
-                         "if(!isset(" . '$' . $loopNamesStackVar . "))" . '$' . $loopNamesStackVar . "=array();";
-        } else {
-            $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
-        }
-        
+
         // 生成 foreach 循环代码
         $foreachExpr = $hasKey ? "$arr as $key => $val" : "$arr as $val";
-        
-        return self::wrapCodeBlock($EOB, "if (is_array($arr)&&sizeof($arr)>0){" . 
-               $stack_init . $name_init . 
-               "foreach($foreachExpr){" . 
-               '$' . $loopStackVar . "[]=0;" . 
-               '$' . $loopStackVar . "[count(" . '$' . $loopStackVar . ")-1]++;" . 
-               $name_iter);
+
+        // 栈初始化代码
+        $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
+
+        // 循环对象初始化代码
+        // 创建当前循环对象，parent 指向栈顶元素（父循环）
+        $loop_init = "\$__zte_loop_current__=(object)array('index'=>-1,'iteration'=>0,'length'=>sizeof($arr),'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>sizeof($arr),'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
+                     '$' . $loopStackVar . "[]=\$__zte_loop_current__;";
+
+        // 循环迭代代码
+        // 更新循环信息并设置全局 $_zte_loop 变量
+        $loop_iter = "\$__zte_loop_current__->index++;" .
+                     "\$__zte_loop_current__->iteration++;" .
+                     "\$__zte_loop_current__->first=(\$__zte_loop_current__->index==0);" .
+                     "\$__zte_loop_current__->last=(\$__zte_loop_current__->index==\$__zte_loop_current__->length-1);" .
+                     "\$__zte_loop_current__->even=(\$__zte_loop_current__->index%2==0);" .
+                     "\$__zte_loop_current__->odd=(\$__zte_loop_current__->index%2==1);" .
+                     "\$__zte_loop_current__->remaining=\$__zte_loop_current__->length-\$__zte_loop_current__->iteration;" .
+                     "\$_zte_loop=\$__zte_loop_current__;";
+
+        return self::wrapCodeBlock($EOB, "if (is_array($arr)&&sizeof($arr)>0){" .
+               $stack_init .
+               $loop_init .
+               "foreach($foreachExpr){" .
+               $loop_iter);
     }
-    
+
     // }}}
 
     // {{{ 字符串处理辅助方法
-    
+
     /**
      * 获取 heredoc 开始标记
-     * 
+     *
      * 用于开始一个 heredoc 输出块
-     * 
+     *
      * @param string $EOB End Of Block 标识符
      * @return string heredoc 开始标记
      * @access private
@@ -2110,12 +2214,12 @@ class Zandy_Template
     {
         return "echo <<<$EOB\r\n";
     }
-    
+
     /**
      * 获取 heredoc 结束标记
-     * 
+     *
      * 用于结束一个 heredoc 输出块
-     * 
+     *
      * @param string $EOB End Of Block 标识符
      * @return string heredoc 结束标记
      * @access private
@@ -2125,13 +2229,13 @@ class Zandy_Template
     {
         return "\r\n$EOB;";
     }
-    
+
     /**
      * 获取代码块包装字符串
-     * 
+     *
      * 用于在模板内容中插入 PHP 代码块，格式为：
      * 结束当前 heredoc 输出 -> 执行 PHP 代码 -> 开始新的 heredoc 输出
-     * 
+     *
      * @param string $EOB End Of Block 标识符
      * @param string $phpCode PHP 代码（可选，如果不提供则只返回包装标记）
      * @return string 代码块包装字符串
@@ -2142,19 +2246,19 @@ class Zandy_Template
     {
         $end = self::getHeredocEnd($EOB);
         $start = self::getHeredocStart($EOB);
-        
+
         if ($phpCode) {
             return $end . "\r\n" . $phpCode . $start;
         } else {
             return $end . "\r\n" . $start;
         }
     }
-    
+
     /**
      * 包装模板内容为 heredoc 语法
-     * 
+     *
      * 将整个模板内容包装为 heredoc 输出块
-     * 
+     *
      * @param string $content 模板内容
      * @param string $EOB End Of Block 标识符
      * @return string 包装后的内容
@@ -2165,12 +2269,12 @@ class Zandy_Template
     {
         return self::getHeredocStart($EOB) . $content . self::getHeredocEnd($EOB) . "\r\n";
     }
-    
+
     /**
      * 生成唯一的 EOB (End Of Block) 标识符
-     * 
+     *
      * 用于 heredoc 语法的结束标记，确保唯一性以避免冲突
-     * 
+     *
      * @return string 唯一的 EOB 标识符
      * @access private
      * @static
@@ -2181,17 +2285,17 @@ class Zandy_Template
         $EOB = "TPL___________Zandy_20060218_Zandy__________TPL_" . $uniqueReplaceString;
         return 'Z_' . md5($EOB) . '_Y';
     }
-    
+
     // }}}
 
     // {{{ 模板测试处理系统
-    
+
     /**
      * 处理单个测试指令的统一方法
-     * 
-     * 统一处理8种单个测试格式（is empty, is not empty, is null, is not null, 
+     *
+     * 统一处理8种单个测试格式（is empty, is not empty, is null, is not null,
      * is array, is not array, is object, is not object），减少代码重复。
-     * 
+     *
      * @param array $matches 正则匹配结果
      * @param string $testType 测试类型：'empty', 'null', 'array', 'object'
      * @param bool $negate 是否否定（true 表示 "is not"，false 表示 "is"）
@@ -2203,13 +2307,13 @@ class Zandy_Template
     {
         $var = trim($matches[2]);
         $rest = trim($matches[3]);
-        
+
         // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
         // 如果不支持混合写法，返回原样（不处理 is 测试）
         if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
             return $matches[0];
         }
-        
+
         // 根据测试类型和是否否定生成PHP表达式
         $expr = '';
         if ($testType === 'array') {
@@ -2221,10 +2325,10 @@ class Zandy_Template
         } elseif ($testType === 'object') {
             $expr = ($negate ? '!is_object(' : 'is_object(') . $var . ')';
         }
-        
+
         return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $matches[1] . " " . $expr . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
     }
-    
+
     // }}}
 
     /**
@@ -2477,14 +2581,14 @@ class Zandy_Template
     }
 
     // {{{ 插件系统方法
-    
+
     /**
      * 注册自定义指令解析器
-     * 
+     *
      * 允许用户注册自定义指令，用于扩展模板语法。
      * 指令可以是块级语法（如 <!--{custom-loop $items}-->...<!--{/custom-loop}-->）
      * 或单行语法（如 <!--{custom-command $param}-->）。
-     * 
+     *
      * @param string $name 指令名称（如 'custom-loop'），不能与内置指令冲突
      * @param callable $handler 解析器函数，接收以下参数：
      *   - $content: 指令内容（对于块级语法，这是开始和结束标签之间的内容）
@@ -2492,7 +2596,7 @@ class Zandy_Template
      *   - $context: 上下文信息数组，包含 'tplDir'、'cacheDir' 和 'EOB'
      * @param string $position 执行位置：'before'（核心功能之前）或 'after'（核心功能之后），默认为 'after'
      * @return void
-     * 
+     *
      * @example
      * // 注册一个自定义循环指令（在核心功能之后执行）
      * Zandy_Template::registerDirective('custom-loop', function($content, $params, $context) {
@@ -2501,7 +2605,7 @@ class Zandy_Template
      *     $EOB = $context['EOB'];
      *     return "\r\n$EOB;\r\nforeach($params as \$item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} echo <<<$EOB\r\n";
      * });
-     * 
+     *
      * // 注册一个预处理指令（在核心功能之前执行）
      * Zandy_Template::registerDirective('pre-process', function($content, $params, $context) {
      *     return "<?php pre_process($params); ?>";
@@ -2513,43 +2617,43 @@ class Zandy_Template
             trigger_error('Plugin directive name must be a non-empty string', E_USER_WARNING);
             return;
         }
-        
+
         if (!in_array($position, ['before', 'after'])) {
             trigger_error('Plugin position must be "before" or "after"', E_USER_WARNING);
             $position = 'after'; // 默认值
         }
-        
+
         $key = $position === 'before' ? 'directives_before' : 'directives_after';
-        
+
         // 防重复注册：如果插件已注册，则跳过
         if (isset(self::$plugins[$key][$name])) {
             return; // 插件已注册，跳过
         }
-        
+
         self::$plugins[$key][$name] = $handler;
     }
-    
+
     /**
      * 注册自定义函数（用于 { } 语法）
-     * 
+     *
      * 允许用户注册自定义函数，用于扩展变量输出语法。
      * 注意：由于已有 {echo} 语法，此功能为可选。
      * 如果实现，可以将 {$var|upper} 转换为 {echo strtoupper($var)}。
-     * 
+     *
      * @param string $name 函数名称（如 'upper'），不能与内置函数冲突
      * @param callable $handler 处理函数，接收以下参数：
      *   - $value: 变量值表达式（如 '$var'）
      *   - $params: 函数参数（如果有）
      * @param string $position 执行位置：'before'（核心功能之前）或 'after'（核心功能之后），默认为 'after'
      * @return void
-     * 
+     *
      * @example
      * // 注册一个 upper 过滤器（在核心功能之后执行）
      * Zandy_Template::registerFunction('upper', function($value, $params = '') {
      *     return "strtoupper($value)";
      * });
      * // 使用：{$var|upper} 会被解析为 {echo strtoupper($var)}
-     * 
+     *
      * @note 此功能尚未完全实现，当前版本建议使用 {echo} 语法
      */
     public static function registerFunction($name, callable $handler, $position = 'after')
@@ -2558,35 +2662,35 @@ class Zandy_Template
             trigger_error('Plugin function name must be a non-empty string', E_USER_WARNING);
             return;
         }
-        
+
         if (!in_array($position, ['before', 'after'])) {
             trigger_error('Plugin position must be "before" or "after"', E_USER_WARNING);
             $position = 'after'; // 默认值
         }
-        
+
         $key = $position === 'before' ? 'functions_before' : 'functions_after';
-        
+
         // 防重复注册：如果插件已注册，则跳过
         if (isset(self::$plugins[$key][$name])) {
             return; // 插件已注册，跳过
         }
-        
+
         self::$plugins[$key][$name] = $handler;
     }
-    
+
     /**
      * 设置是否启用指令结构验证
-     * 
+     *
      * 默认启用验证，可以在生产环境中关闭以提高性能。
      * 建议在开发环境中启用，在生产环境中关闭（如果模板已经稳定）。
-     * 
+     *
      * @param bool $enable 是否启用验证，true 启用，false 禁用
      * @return void
-     * 
+     *
      * @example
      * // 禁用验证（生产环境）
      * Zandy_Template::setValidationEnabled(false);
-     * 
+     *
      * // 启用验证（开发环境）
      * Zandy_Template::setValidationEnabled(true);
      */
@@ -2594,26 +2698,26 @@ class Zandy_Template
     {
         self::$enableValidation = (bool)$enable;
     }
-    
+
     /**
      * 获取是否启用指令结构验证
-     * 
+     *
      * @return bool 是否启用验证
      */
     public static function isValidationEnabled()
     {
         return self::$enableValidation;
     }
-    
+
     /**
      * 注册插件验证回调
-     * 
+     *
      * 允许插件注册验证逻辑，在插件处理之前执行。
      * 验证回调接收模板内容作为参数，如果验证失败，应调用 halt() 终止执行。
-     * 
+     *
      * @param callable $validator 验证回调函数，接收模板内容作为参数
      * @return void
-     * 
+     *
      * @example
      * // 注册验证回调
      * Zandy_Template::registerValidator(function($template) {
@@ -2629,7 +2733,7 @@ class Zandy_Template
         if (!isset(self::$plugins['validators'])) {
             self::$plugins['validators'] = [];
         }
-        
+
         // 防重复注册（简单检查，基于函数对象比较）
         foreach (self::$plugins['validators'] as $existing) {
             if ($existing === $validator) {
@@ -2638,17 +2742,17 @@ class Zandy_Template
         }
         self::$plugins['validators'][] = $validator;
     }
-    
+
     /**
      * 验证内置指令的结构完整性
-     * 
+     *
      * 验证规则：
      * 1. if 和 /if 必须配对
      * 2. elseif/else 必须在 if 之后、/if 之前
      * 3. loop/for/foreach 和对应的结束标签必须配对
      * 4. switch 和 /switch 必须配对
      * 5. case/default 必须在 switch 之后、/switch 之前
-     * 
+     *
      * @param string $s 模板内容
      * @return void
      * @throws void 如果结构不完整，调用 halt() 终止执行
@@ -2657,24 +2761,24 @@ class Zandy_Template
     {
         $delimiterLeft = self::getDelimiterPattern('logic_left');
         $delimiterRight = self::getDelimiterPattern('logic_right');
-        
+
         // 验证 if/elseif/else/end-if 结构
         // 注意：需要匹配完整的指令标签，包括参数部分（如 if $condition）
         $ifPattern = "/$delimiterLeft(if|elseif|else)(?:\\s+.*?)?$delimiterRight|$delimiterLeft\\/(if)$delimiterRight/si";
         preg_match_all($ifPattern, $s, $ifMatches, PREG_OFFSET_CAPTURE);
-        
+
         if (!empty($ifMatches[0])) {
             $ifStack = [];
             $ifCount = 0;
             $endIfCount = 0;
-            
+
             foreach ($ifMatches[0] as $index => $match) {
                 // 确定是开始标签还是结束标签
                 $isEndTag = !empty($ifMatches[2][$index][0]);
                 $directive = $isEndTag ? '/if' : trim($ifMatches[1][$index][0]);
                 $position = $match[1];
                 $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
-                
+
                 if ($directive === 'if') {
                     $ifCount++;
                     $ifStack[] = ['type' => 'if', 'line' => $lineNumber];
@@ -2690,7 +2794,7 @@ class Zandy_Template
                     array_pop($ifStack);
                 }
             }
-            
+
             if ($ifCount !== $endIfCount) {
                 $unclosedLines = array_map(function($item) {
                     return $item['line'];
@@ -2699,24 +2803,24 @@ class Zandy_Template
                 self::halt("模板语法错误：'if' 和 '/if' 不配对（if: $ifCount 个，/if: $endIfCount 个）。未闭合的 'if' 在第 $linesStr 行", true);
             }
         }
-        
+
         // 验证 loop/for/foreach 和对应的结束标签
         // 注意：需要匹配完整的指令标签，包括参数部分（如 loop $arr as $item）
         $loopPattern = "/$delimiterLeft(loop|for|foreach)(?:\\s+.*?)?$delimiterRight|$delimiterLeft\\/(loop|for|foreach)$delimiterRight/si";
         preg_match_all($loopPattern, $s, $loopMatches, PREG_OFFSET_CAPTURE);
-        
+
         if (!empty($loopMatches[0])) {
             $loopStack = [];
             $loopCounts = ['loop' => 0, 'for' => 0, 'foreach' => 0];
             $endLoopCounts = ['loop' => 0, 'for' => 0, 'foreach' => 0];
-            
+
             foreach ($loopMatches[0] as $index => $match) {
                 // 确定是开始标签还是结束标签
                 $isEndTag = !empty($loopMatches[2][$index][0]);
                 $directive = $isEndTag ? '/' . trim($loopMatches[2][$index][0]) : trim($loopMatches[1][$index][0]);
                 $position = $match[1];
                 $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
-                
+
                 if (in_array($directive, ['loop', 'for', 'foreach'])) {
                     $loopCounts[$directive]++;
                     $loopStack[] = ['type' => $directive, 'line' => $lineNumber];
@@ -2732,7 +2836,7 @@ class Zandy_Template
                     }
                 }
             }
-            
+
             foreach (['loop', 'for', 'foreach'] as $type) {
                 if ($loopCounts[$type] !== $endLoopCounts[$type]) {
                     $unclosed = array_filter($loopStack, function($item) use ($type) {
@@ -2746,26 +2850,26 @@ class Zandy_Template
                 }
             }
         }
-        
+
         // 验证 switch/case/default/end-switch 结构
         // 注意：需要匹配完整的指令标签，包括参数部分（如 switch $value, case $value）
         // 注意：排除 break-case, break-default 等特殊指令（它们以 break- 开头）
         $switchPattern = "/$delimiterLeft(switch|case|default)(?:\\s+(?!break)[^}]*?)?$delimiterRight|$delimiterLeft\\/(switch)$delimiterRight/si";
         preg_match_all($switchPattern, $s, $switchMatches, PREG_OFFSET_CAPTURE);
-        
+
         if (!empty($switchMatches[0])) {
             $switchStack = [];
             $switchCount = 0;
             $endSwitchCount = 0;
             $inSwitch = false;
-            
+
             foreach ($switchMatches[0] as $index => $match) {
                 // 确定是开始标签还是结束标签
                 $isEndTag = !empty($switchMatches[2][$index][0]);
                 $directive = $isEndTag ? '/switch' : trim($switchMatches[1][$index][0]);
                 $position = $match[1];
                 $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
-                
+
                 if ($directive === 'switch') {
                     $switchCount++;
                     $switchStack[] = ['type' => 'switch', 'line' => $lineNumber];
@@ -2783,7 +2887,7 @@ class Zandy_Template
                     $inSwitch = !empty($switchStack);
                 }
             }
-            
+
             if ($switchCount !== $endSwitchCount) {
                 $unclosedLines = array_map(function($item) {
                     return $item['line'];
@@ -2793,13 +2897,13 @@ class Zandy_Template
             }
         }
     }
-    
+
     /**
      * 处理用户自定义插件
-     * 
+     *
      * 内部方法，用于处理注册的插件。
      * 在 parse() 方法中调用，分别在阶段 0（之前插件）和阶段 12（之后插件）执行。
-     * 
+     *
      * @param string $s 模板内容
      * @param array $plugins 插件列表 ['directives' => [...], 'functions' => [...]]
      * @param string $tplDir 模板目录
@@ -2816,7 +2920,7 @@ class Zandy_Template
             'cacheDir' => $cacheDir,
             'EOB' => $EOB,
         ];
-        
+
         // 执行插件注册的验证回调（在插件处理之前）
         // 注意：验证开关也影响插件验证回调的执行
         if (self::$enableValidation && !empty(self::$plugins['validators'])) {
@@ -2824,7 +2928,7 @@ class Zandy_Template
                 $validator($s);
             }
         }
-        
+
         // 处理自定义指令
         if (!empty($plugins['directives'])) {
             foreach ($plugins['directives'] as $name => $handler) {
@@ -2832,39 +2936,39 @@ class Zandy_Template
                 $delimiterLeft = self::getDelimiterPattern('logic_left');
                 $delimiterRight = self::getDelimiterPattern('logic_right');
                 $nameEscaped = preg_quote($name, '/');
-                $pattern = "/" . $delimiterLeft . 
-                           $nameEscaped . 
-                           "\\s+(.*?)" . 
-                           $delimiterRight . 
-                           "(.*?)" . 
-                           $delimiterLeft . 
-                           "\\/" . $nameEscaped . 
+                $pattern = "/" . $delimiterLeft .
+                           $nameEscaped .
+                           "\\s+(.*?)" .
+                           $delimiterRight .
+                           "(.*?)" .
+                           $delimiterLeft .
+                           "\\/" . $nameEscaped .
                            $delimiterRight . "/si";
-                
+
                 $s = preg_replace_callback($pattern, function($m) use ($handler, $context) {
                     $params = isset($m[1]) ? trim($m[1]) : '';
                     $content = isset($m[2]) ? $m[2] : '';
                     return $handler($content, $params, $context);
                 }, $s);
-                
+
                 // 匹配单行语法：<!--{name params}--> 或 <!--{name}-->
                 // 注意：参数部分是可选的，使用 \s* 而不是 \s+
                 $delimiterLeft = self::getDelimiterPattern('logic_left');
                 $delimiterRight = self::getDelimiterPattern('logic_right');
                 $nameEscaped = preg_quote($name, '/');
-                $pattern = "/" . $delimiterLeft . 
-                           $nameEscaped . 
-                           "(?:\\s+(.*?))?" . 
-                           $delimiterRight . 
+                $pattern = "/" . $delimiterLeft .
+                           $nameEscaped .
+                           "(?:\\s+(.*?))?" .
+                           $delimiterRight .
                            "(?!" . $delimiterLeft . "\\/" . $nameEscaped . ")/si";
-                
+
                 $s = preg_replace_callback($pattern, function($m) use ($handler, $context) {
                     $params = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : '';
                     return $handler('', $params, $context);
                 }, $s);
             }
         }
-        
+
         // 处理自定义函数（过滤器）
         // 语法：{$var|function} 或 {$var|function:param} 或 {$var|filter1|filter2|filter3}
         // 功能：将 {$var|upper} 或 {$var|upper|escape} 直接转换为最终的 PHP 代码
@@ -2873,26 +2977,26 @@ class Zandy_Template
             // 获取所有已注册的函数插件名称（用于匹配过滤器链）
             $functionNames = array_keys($plugins['functions']);
             $functionNamesPattern = implode('|', array_map('preg_quote', $functionNames));
-            
+
             // 匹配过滤器链语法：{$var|filter1|filter2:param|filter3}
             // 支持单个过滤器：{$var|upper}
             // 支持过滤器链：{$var|upper|escape} 或 {$var|truncate:50|escape}
             // 支持引号参数：{$var|truncate:"10|20"|escape} 或 {$var|truncate:'10|20'|escape}
             // 注意：需要匹配完整的变量表达式，包括数组访问、对象访问等
             // 注意：正则表达式需要匹配到 } 之前的所有内容（包括引号），然后在回调中处理引号
-            $pattern = "/" . 
-                       self::getDelimiterPattern('var_left') . 
-                       "([^|" . self::getDelimiterPattern('var_right') . "]+)" . 
-                       "\\|" . 
-                       "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" . 
-                       "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" . 
-                       self::getDelimiterPattern('var_right') . 
+            $pattern = "/" .
+                       self::getDelimiterPattern('var_left') .
+                       "([^|" . self::getDelimiterPattern('var_right') . "]+)" .
+                       "\\|" .
+                       "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
+                       "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
+                       self::getDelimiterPattern('var_right') .
                        "/i";
-            
+
             $s = preg_replace_callback($pattern, function($m) use ($plugins, $EOB) {
                 $varExpr = trim($m[1]); // 变量表达式，如 $var 或 $arr['key']
                 $filterChain = $m[2]; // 过滤器链，如 "upper|escape" 或 "truncate:50|escape" 或 "truncate:\"10|20\"|escape"
-                
+
                 // 解析过滤器链：按 | 分割，但需要支持引号包裹的参数（引号内的 | 不应分割）
                 // 支持单引号和双引号：filterName:"param|value" 或 filterName:'param|value'
                 $filters = [];
@@ -2900,10 +3004,10 @@ class Zandy_Template
                 $inQuotes = false;
                 $quoteChar = '';
                 $len = strlen($filterChain);
-                
+
                 for ($i = 0; $i < $len; $i++) {
                     $char = $filterChain[$i];
-                    
+
                     if (!$inQuotes && ($char === '"' || $char === "'")) {
                         // 进入引号
                         $inQuotes = true;
@@ -2931,27 +3035,27 @@ class Zandy_Template
                         $currentFilter .= $char;
                     }
                 }
-                
+
                 // 添加最后一个过滤器
                 if (!empty(trim($currentFilter))) {
                     $filters[] = trim($currentFilter);
                 }
-                
+
                 $result = $varExpr; // 从变量表达式开始
-                
+
                 // 按顺序应用所有过滤器（从左到右）
                 foreach ($filters as $filter) {
                     $filter = trim($filter);
                     if (empty($filter)) {
                         continue;
                     }
-                    
+
                     // 解析过滤器名称和参数
                     // 格式：filterName 或 filterName:param 或 filterName:"param|value" 或 filterName:'param|value'
                     if (preg_match('/^([^:]+)(?::(.+))?$/', $filter, $filterMatch)) {
                         $filterName = trim($filterMatch[1]);
                         $filterParams = isset($filterMatch[2]) ? trim($filterMatch[2]) : '';
-                        
+
                         // 移除参数两端的引号（如果存在）
                         if (!empty($filterParams)) {
                             if (($filterParams[0] === '"' && substr($filterParams, -1) === '"') ||
@@ -2961,7 +3065,7 @@ class Zandy_Template
                                 $filterParams = str_replace(['\\"', "\\'"], ['"', "'"], $filterParams);
                             }
                         }
-                        
+
                         // 查找对应的函数插件处理器
                         if (isset($plugins['functions'][$filterName])) {
                             $handler = $plugins['functions'][$filterName];
@@ -2980,33 +3084,33 @@ class Zandy_Template
                         }
                     }
                 }
-                
+
                 // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
                 return self::wrapCodeBlock($EOB, "echo $result;");
             }, $s);
         }
-        
+
         return $s;
     }
     // }}}
-    
+
     // {{{ 内置插件加载方法
-    
+
     /**
      * 加载内置插件
-     * 
+     *
      * 自动加载 plugins/builtin.php 文件中的所有内置插件。
      * 这是一个便捷方法，用户也可以直接 require 插件文件。
-     * 
+     *
      * @return bool 是否成功加载
-     * 
+     *
      * @example
      * // 方式 1：使用自动加载方法
      * Zandy_Template::loadBuiltinPlugins();
-     * 
+     *
      * // 方式 2：直接 require 插件文件
      * require_once __DIR__ . '/plugins/builtin.php';
-     * 
+     *
      * // 方式 3：选择性加载插件
      * require_once __DIR__ . '/plugins/custom-loop.php';
      */
@@ -3023,77 +3127,4 @@ class Zandy_Template
 
 } // End class
 
-
-/*
-
-// reg test:
-
-$a = '\/';
-var_dump($a, preg_quote($a, '/'), str_replace('\\', '\\\\', preg_quote($a, '/')));
-
-
-// {{{ usage:
-
-$getAll = array(
-	0 => array('id' => 1, 'name' => 'a'),
-	1 => array('id' => 2, 'name' => 'b'),
-	2 => array('id' => 3, 'name' => 'c'),
-	3 => array('id' => 4, 'name' => 'd'),
-	4 => array('id' => 5, 'name' => 'e'),
-	5 => array('id' => 6, 'name' => 'f'),
-);
-
-$filename = "tpl.htm";
-$contents = file_get_contents($filename);
-//include Zandy_Template::outCache($contents);
-
-// or
-ob_start();
-eval(Zandy_Template::outEval($contents));
-$final_html = ob_get_clean();
-
-echo $final_html;
-
-// }}}
-function p($s){
-	echo '<xmp>';
-	print_r($s);
-	echo '</xmp><hr>';
-}
-
- */
-/*
-
-// file tpl.htm
-
-<table align="" valign="" bgcolor="" width="100%" height="" border="1" cellspacing="0" cellpadding="3" frame="box">
-<tr bgcolor="">
-	<td nowrap>id</td>
-	<td nowrap>name</td>
-</tr>
-<!--{foreach $getAll as $k => $v}-->
-<tr bgcolor="">
-	<!--{loop $v as $vv}-->
-	<td nowrap><!--{if $v == 3}-->l{$vv}xx<!--{else}-->r{$vv}yy<!--{/if}--></td>
-	<!--{/loop}-->
-</tr>
-<!--{/foreach}-->
-</table>
-
-// 模板里注释用法：<!--{*这是注释内容*}-->
-
- */
-/*
-// ----------------------------------------------------------------------------------------------------
-bug list :
-
-BUG 1（仅出现在循环情况）,
-<!--{loop range(1, 31) $v}--> 这样使用可能不行，
-解决：
-<!--{loop range(1,31) $v}-->  这样变通使用，即 1,31 没有空格
-或者
-{set $range = range(1, 31)}   先赋值给一个变量
-<!--{loop $range $v}-->       然后再使用
-
- */
 ?>

@@ -12,8 +12,7 @@ examples/
 ├── basic_usage.php              # 基础使用示例
 ├── loops_and_conditions.php     # 循环和条件语法示例
 ├── template_inheritance.php     # 模板包含示例
-├── named_loop_demo.php          # 命名循环功能演示
-├── loop_index_demo.php          # 循环索引演示
+├── loop_complete_demo.php       # Loop 完整特性演示
 ├── switch_demo.php              # Switch 语句示例
 ├── switch_case_only.php         # Switch case 示例
 ├── switch_default_only.php      # Switch default 示例
@@ -85,28 +84,20 @@ php examples/template_inheritance.php
 - 使用 `<!--{include ...}-->` 包含 PHP 文件
 - 模板继承和组合
 
-### 4. 命名循环功能演示
+### 4. Loop 完整特性演示
 
 ```bash
-php examples/named_loop_demo.php
+php examples/loop_complete_demo.php
 ```
 
 展示：
-- 使用 `name="loopname"` 为循环命名
-- 访问循环索引信息（index, iteration, first, last, length）
-- 嵌套循环的使用
+- 所有 loop 格式和特性
+- 使用 `$_zte_loop` 对象访问循环索引信息
+- even/odd 交替样式
+- remaining 剩余次数
+- 嵌套循环和 parent 访问
 
-### 5. 循环索引演示
-
-```bash
-php examples/loop_index_demo.php
-```
-
-展示：
-- 嵌套循环中访问不同层级的循环信息
-- 使用 `$_zte_loop_{name}` 访问循环信息
-
-### 6. Switch 语句示例
+### 5. Switch 语句示例
 
 ```bash
 php examples/switch_demo.php
@@ -449,8 +440,8 @@ $cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZAND
 # 基本功能测试
 php test/BasicFeaturesTest.php
 
-# 命名循环测试
-php test/NamedLoopTest.php
+# Loop 功能测试
+php test/LoopTest.php
 
 # 语法检查测试
 php test/CheckSyntaxTest.php

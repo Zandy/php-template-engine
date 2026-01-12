@@ -143,24 +143,22 @@
 
 ## 循环
 
+> 📖 **详细文档**：查看 [Loop 指令完整特性文档](loop.md) 获取完整的功能说明、25个使用示例和边界测试用例。
+
 ### 基本循环语法
 
 Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到抽象）：
 
-**支持的格式（共12种）：**
+**支持的格式（共6种）：**
 
-1. `<!--{loop $arr AS $key => $value name="loopname"}-->` - 带 AS、=> 和 name
-2. `<!--{loop $arr AS $key $value name="loopname"}-->` - 带 AS、key value 和 name
-3. `<!--{loop $arr AS $value name="loopname"}-->` - 带 AS、value 和 name
-4. `<!--{loop $arr $key => $value name="loopname"}-->` - 带 => 和 name
-5. `<!--{loop $arr $key $value name="loopname"}-->` - 带 key value 和 name
-6. `<!--{loop $arr $value name="loopname"}-->` - 带 value 和 name
-7. `<!--{loop $arr AS $key => $value}-->` - 带 AS 和 =>
-8. `<!--{loop $arr AS $key $value}-->` - 带 AS 和 key value
-9. `<!--{loop $arr AS $value}-->` - 带 AS 和 value
-10. `<!--{loop $arr $key => $value}-->` - 带 =>
-11. `<!--{loop $arr $key $value}-->` - 带 key value
-12. `<!--{loop $arr $value}-->` - 仅 value
+1. `<!--{loop $arr AS $key => $value}-->` - 带 AS 和 =>
+2. `<!--{loop $arr AS $key $value}-->` - 带 AS 和 key value
+3. `<!--{loop $arr AS $value}-->` - 带 AS 和 value
+4. `<!--{loop $arr $key => $value}-->` - 带 =>
+5. `<!--{loop $arr $key $value}-->` - 带 key value
+6. `<!--{loop $arr $value}-->` - 仅 value
+
+**注意**：所有格式都自动提供 `$_zte_loop` 对象，无需手动指定参数。
 
 ### 基本示例
 
@@ -208,55 +206,55 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 <!--{/foreach}-->
 ```
 
-### 命名循环（访问循环索引信息）
+### 循环索引信息（$_zte_loop 对象）
 
-如果需要访问循环的索引、迭代次数等信息，可以使用命名循环功能。
-
-**核心规则**：如果没有指定 `name`，则索引相关的变量都不可用。
+所有 `loop` 循环都会自动提供 `$_zte_loop` 对象，包含循环索引信息。
 
 **基本用法：**
 
 ```html
-<!--{loop $items AS $item name="items"}-->
-    <!-- 生成 $_zte_loop_items 变量 -->
-    索引: {$_zte_loop_items['index']}        <!-- 从 0 开始 -->
-    迭代: {$_zte_loop_items['iteration']}   <!-- 从 1 开始 -->
-    第一个: {$_zte_loop_items['first']}      <!-- true/false -->
-    最后一个: {$_zte_loop_items['last']}    <!-- true/false -->
-    总数: {$_zte_loop_items['length']}       <!-- 数组长度 -->
+<!--{loop $items AS $item}-->
+    <!-- 自动提供 $_zte_loop 对象 -->
+    索引: {$_zte_loop->index}        <!-- 从 0 开始 -->
+    迭代: {$_zte_loop->iteration}   <!-- 从 1 开始 -->
+    第一个: {$_zte_loop->first}      <!-- true/false -->
+    最后一个: {$_zte_loop->last}    <!-- true/false -->
+    总数: {$_zte_loop->length}       <!-- 数组长度 -->
+    偶数: {$_zte_loop->even}         <!-- true/false -->
+    奇数: {$_zte_loop->odd}          <!-- true/false -->
+    剩余: {$_zte_loop->remaining}    <!-- 剩余迭代次数 -->
     
-    <div class="item-{$_zte_loop_items['index']}">
+    <div class="item-{$_zte_loop->index}">
         {$item}
-        <!--{if $_zte_loop_items['first']}-->(第一个)<!--{/if}-->
-        <!--{if $_zte_loop_items['last']}-->(最后一个)<!--{/if}-->
+        <!--{if $_zte_loop->first}-->(第一个)<!--{/if}-->
+        <!--{if $_zte_loop->last}-->(最后一个)<!--{/if}-->
     </div>
 <!--{/loop}-->
 ```
 
-**循环信息变量说明：**
+**循环信息属性说明：**
 
-- `$_zte_loop_{name}['index']` - 当前索引（从 0 开始）
-- `$_zte_loop_{name}['iteration']` - 当前迭代次数（从 1 开始）
-- `$_zte_loop_{name}['first']` - 是否为第一次迭代（布尔值）
-- `$_zte_loop_{name}['last']` - 是否为最后一次迭代（布尔值）
-- `$_zte_loop_{name}['length']` - 数组总长度
-
-**变量命名说明：**
-- 使用 `_zte_loop_` 前缀避免与用户变量冲突
-- 下划线前缀 `_` 是 PHP 约定，表示内部/系统变量
-- `zte` 是模板引擎的标识符
+- `$_zte_loop->index` - 当前索引（从 0 开始）
+- `$_zte_loop->iteration` - 当前迭代次数（从 1 开始）
+- `$_zte_loop->first` - 是否为第一次迭代（布尔值）
+- `$_zte_loop->last` - 是否为最后一次迭代（布尔值）
+- `$_zte_loop->length` - 数组总长度
+- `$_zte_loop->even` - 是否为偶数索引（布尔值，用于交替样式）
+- `$_zte_loop->odd` - 是否为奇数索引（布尔值，用于交替样式）
+- `$_zte_loop->remaining` - 剩余迭代次数
+- `$_zte_loop->parent` - 父循环对象（嵌套循环时，最外层为 null）
 
 **嵌套循环示例：**
 
 ```html
-<!--{loop $users AS $user name="users"}-->
-    <div class="user-{$_zte_loop_users['index']}">
+<!--{loop $users AS $user}-->
+    <div class="user-{$_zte_loop->index}">
         <h3>{$user['name']}</h3>
         
-        <!--{loop $user['posts'] AS $post name="posts"}-->
-            <div class="post-{$_zte_loop_posts['index']}">
-                用户索引: {$_zte_loop_users['index']}  <!-- 访问外层 -->
-                文章索引: {$_zte_loop_posts['index']}  <!-- 访问内层 -->
+        <!--{loop $user['posts'] AS $post}-->
+            <div class="post-{$_zte_loop->index}">
+                用户索引: {$_zte_loop->parent->index}  <!-- 访问外层 -->
+                文章索引: {$_zte_loop->index}          <!-- 访问内层 -->
                 {$post['title']}
             </div>
         <!--{/loop}-->
@@ -266,7 +264,7 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 
 **向后兼容：**
 
-不指定 `name` 时，不生成循环信息变量，保持现有行为：
+`name` 参数已废弃，但仍支持（向后兼容）。推荐使用 `$_zte_loop` 对象：
 
 ```html
 <!--{loop $items AS $item}-->

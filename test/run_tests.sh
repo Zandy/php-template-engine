@@ -13,9 +13,9 @@ echo "1. 运行基本功能测试..."
 php BasicFeaturesTest.php
 echo ""
 
-# 运行命名循环测试
-echo "2. 运行命名循环测试..."
-php NamedLoopTest.php
+# 运行 Loop 功能测试
+echo "2. 运行 Loop 功能测试..."
+php LoopTest.php
 echo ""
 
 # 运行语法检查测试

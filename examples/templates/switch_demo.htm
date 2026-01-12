@@ -45,11 +45,11 @@
     <!--{/switch}-->
     
     <h2>5. continue 在循环中使用</h2>
-    <!--{loop $items AS $item name="items"}-->
-        <!--{if $_zte_loop_items['index'] == 1}-->
+    <!--{loop $items AS $item}-->
+        <!--{if $_zte_loop->index == 1}-->
             <!--{continue}-->
         <!--{/if}-->
-        <p>项目 {$_zte_loop_items['index']}: {$item}</p>
+        <p>项目 {$_zte_loop->index}: {$item}</p>
     <!--{/loop}-->
 </body>
 </html>
