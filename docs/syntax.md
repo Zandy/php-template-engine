@@ -78,7 +78,9 @@
 
 **转义策略**：
 - **默认行为**：不转义（保持向后兼容）
-- **转义方式**：需要转义时手动添加 `|escape` 修饰符
+- **自动转义**：可通过配置 `$GLOBALS['siteConf']['auto_escape'] = true` 启用自动转义
+- **手动转义**：需要转义时手动添加 `|escape` 修饰符
+- **禁用转义**：使用 `|raw` 过滤器可以禁用自动转义
 
 **语法**：
 ```html
@@ -87,6 +89,12 @@
 
 <!-- 不转义：系统生成的内容 -->
 {$systemContent}
+
+<!-- 自动转义（当 auto_escape=true 时） -->
+{$userInput}  <!-- 自动转义 -->
+
+<!-- 禁用自动转义（当 auto_escape=true 时） -->
+{$systemContent|raw}  <!-- 不转义 -->
 ```
 
 **使用场景**：
@@ -132,13 +140,45 @@
    - 引号会自动移除，参数值传递给过滤器处理器
    - 支持转义的引号：`{$var|filter:"param\"value"|escape}`
 
+**自动转义配置**：
+
+1. **启用自动转义**：
+   ```php
+   $GLOBALS['siteConf']['auto_escape'] = true;
+   ```
+   - 启用后，所有 `{$var}`（无过滤器）会自动转义
+   - 所有 `{$var|filter}`（有过滤器但无 `escape` 和 `raw`）会自动添加转义
+   - 使用 `{$var|raw}` 可以禁用自动转义
+
+2. **显式关闭自动转义**：
+   ```php
+   $GLOBALS['siteConf']['auto_escape'] = false;
+   ```
+   - 显式关闭自动转义，行为与不设置相同
+
+3. **不设置（默认）**：
+   - 不设置 `auto_escape` 时，默认不自动转义（向后兼容）
+
+**自动转义处理逻辑**：
+
+| 语法 | auto_escape=true | auto_escape=false | auto_escape 不设置 |
+|------|-----------------|------------------|------------------|
+| `{$var}` | 自动转义 | 不转义 | 不转义 |
+| `{$var\|escape}` | 转义 | 转义 | 转义 |
+| `{$var\|raw}` | 不转义 | 不转义 | 不转义 |
+| `{$var\|upper}` | 自动转义 | 不转义 | 不转义 |
+| `{$var\|upper\|escape}` | 转义 | 转义 | 转义 |
+| `{$var\|upper\|raw}` | 不转义 | 不转义 | 不转义 |
+
 **转义实现**：
 - 通过 `filters` 插件提供
 - 实现方式：`htmlspecialchars($var, ENT_QUOTES, 'UTF-8')`
+- `raw` 过滤器用于禁用自动转义
 
 **安全提示**：
 - ⚠️ **用户输入必须转义**，防止 XSS 攻击
 - ✅ **系统内容可不转义**，但需确保内容安全
+- 🔒 **推荐启用自动转义**：`$GLOBALS['siteConf']['auto_escape'] = true`
 - 📖 更多安全建议请参考 [安全指南](security.md)
 
 ## 循环

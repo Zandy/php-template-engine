@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>自动 HTML 转义功能示例 - raw 过滤器</title>
+    <meta charset="UTF-8">
+</head>
+<body>
+    <h1>自动 HTML 转义功能示例 - raw 过滤器</h1>
+    
+    <p>当 auto_escape=true 时，使用 raw 过滤器可以禁用自动转义：</p>
+    
+    <h2>1. 自动转义（默认）</h2>
+    <p>title: {$title}</p>
+    <p>content: {$content}</p>
+    
+    <h2>2. 使用 raw 禁用转义</h2>
+    <p>title: {$title|raw}</p>
+    <p>content: {$content|raw}</p>
+    
+    <h2>3. 过滤器链 + raw</h2>
+    <p>title (upper + raw): {$title|upper|raw}</p>
+    <p>content (truncate:10 + raw): {$content|truncate:10|raw}</p>
+</body>
+</html>

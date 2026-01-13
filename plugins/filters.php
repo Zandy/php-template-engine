@@ -70,3 +70,10 @@ Zandy_Template::registerFunction('date', function($value, $params = '') {
     }
     return "date($format, is_numeric($value) ? $value : strtotime($value))";
 }, 'after');
+
+// 注册 raw 过滤器：不转义，返回原值
+// 功能：当 auto_escape=true 时，可以使用 {$var|raw} 来禁用自动转义
+// 说明：raw 过滤器会被自动移除，不会影响其他过滤器的执行
+Zandy_Template::registerFunction('raw', function($value, $params = '') {
+    return $value; // 返回原值，不转义
+}, 'after');
