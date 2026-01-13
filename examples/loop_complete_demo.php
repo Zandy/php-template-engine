@@ -84,7 +84,14 @@ class MockDataObject {
     }
     
     public function getData() {
-        return new MockDataObject();
+        $obj = new MockDataObject();
+        // 为链式方法调用提供正确的数据结构（包含 'active' 和 'name' 键）
+        $obj->items = array(
+            array('name' => 'Item1', 'active' => true),
+            array('name' => 'Item2', 'active' => false),
+            array('name' => 'Item3', 'active' => true),
+        );
+        return $obj;
     }
     
     public function filter($callback) {
@@ -106,17 +113,108 @@ class MockDataObject {
     }
 }
 
-class MockCategoryObject {
+class MockCategoryObject implements ArrayAccess {
+    public $items = array();
+    
+    public function __construct($skipInit = false) {
+        // 为链式方法调用提供正确的数据结构（包含 'active' 键）
+        if (!$skipInit) {
+            $this->items = array(
+                array('name' => 'Category1', 'active' => true),
+                array('name' => 'Category2', 'active' => false),
+                array('name' => 'Category3', 'active' => true),
+            );
+        }
+    }
+    
     public function getItems() {
         return array(
             array('name' => 'cat_item1'),
             array('name' => 'cat_item2'),
         );
     }
+    
+    public function filter($callback) {
+        $filtered = array_filter($this->items, $callback);
+        // 创建新对象时跳过初始化，避免覆盖过滤后的结果
+        $obj = new MockCategoryObject(true);
+        $obj->items = array_values($filtered); // 重新索引数组
+        return $obj;
+    }
+    
+    public function toArray() {
+        return $this->items;
+    }
+    
+    // 实现 ArrayAccess 接口以支持数组访问语法：$obj->getCategories()['items']
+    public function offsetGet($offset) {
+        if ($offset === 'items') {
+            return $this->items;
+        }
+        return null;
+    }
+    
+    public function offsetExists($offset) {
+        return $offset === 'items';
+    }
+    
+    public function offsetSet($offset, $value) {
+        if ($offset === 'items') {
+            $this->items = $value;
+        }
+    }
+    
+    public function offsetUnset($offset) {
+        if ($offset === 'items') {
+            $this->items = array();
+        }
+    }
 }
 
 $obj = new MockDataObject();
-$data = new MockDataObject();
+// 为 $data['items'] 数组访问提供数据
+// 注意：PHP 中对象和数组不能同时使用，所以需要根据模板使用情况选择
+// 模板中同时使用了 $data->getCategories() 和 $data['items']
+// 我们创建一个支持数组访问的对象（实现 ArrayAccess 接口）
+class DataArrayAccess implements ArrayAccess {
+    public $items = array();
+    
+    public function __construct() {
+        $this->items = array(
+            array('name' => 'DataItem1'),
+            array('name' => 'DataItem2'),
+            array('name' => 'DataItem3'),
+        );
+    }
+    
+    public function getCategories() {
+        return new MockCategoryObject();
+    }
+    
+    // 实现 ArrayAccess 接口以支持数组访问语法
+    public function offsetGet($offset) {
+        if ($offset === 'items') {
+            return $this->items;
+        }
+        return null;
+    }
+    
+    public function offsetExists($offset) {
+        return $offset === 'items';
+    }
+    
+    public function offsetSet($offset, $value) {
+        if ($offset === 'items') {
+            $this->items = $value;
+        }
+    }
+    
+    public function offsetUnset($offset) {
+        if ($offset === 'items') {
+            $this->items = array();
+        }
+    }
+}
 
 // 复杂表达式测试数据
 $arr1 = array('a1', 'a2');
@@ -142,12 +240,13 @@ $itemsWithStatus = array(
 );
 
 // 将数据放入全局变量
-$GLOBALS['items'] = $items;
+$GLOBALS['items'] = $itemsWithStatus; // 使用包含 'status' 和 'name' 键的数组
 $GLOBALS['users'] = $users;
 $GLOBALS['categories'] = $categories;
 $GLOBALS['emptyArray'] = $emptyArray;
 $GLOBALS['regions'] = $regions;
 $GLOBALS['obj'] = $obj;
+$data = new DataArrayAccess(); // 支持对象方法和数组访问
 $GLOBALS['data'] = $data;
 $GLOBALS['arr1'] = $arr1;
 $GLOBALS['arr2'] = $arr2;

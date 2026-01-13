@@ -14,58 +14,58 @@
     
     <h2>1. is empty 测试</h2>
     <div class="test">
-        <p>测试 $emptyVar is empty:</p>
+        <p>测试 \$emptyVar is empty:</p>
         <!--{if $emptyVar is empty}-->
-            <span class="pass">✅ $emptyVar is empty (正确)</span>
+            <span class="pass">✅ \$emptyVar is empty (正确)</span>
         <!--{else}-->
-            <span class="fail">❌ $emptyVar is not empty (错误)</span>
+            <span class="fail">❌ \$emptyVar is not empty (错误)</span>
         <!--{/if}-->
     </div>
     
     <div class="test">
-        <p>测试 $nonEmptyVar is empty:</p>
+        <p>测试 \$nonEmptyVar is empty:</p>
         <!--{if $nonEmptyVar is empty}-->
-            <span class="fail">❌ $nonEmptyVar is empty (错误)</span>
+            <span class="fail">❌ \$nonEmptyVar is empty (错误)</span>
         <!--{else}-->
-            <span class="pass">✅ $nonEmptyVar is not empty (正确)</span>
+            <span class="pass">✅ \$nonEmptyVar is not empty (正确)</span>
         <!--{/if}-->
     </div>
     
     <h2>2. is not empty 测试</h2>
     <div class="test">
-        <p>测试 $nonEmptyVar is not empty:</p>
+        <p>测试 \$nonEmptyVar is not empty:</p>
         <!--{if $nonEmptyVar is not empty}-->
-            <span class="pass">✅ $nonEmptyVar is not empty (正确)</span>
+            <span class="pass">✅ \$nonEmptyVar is not empty (正确)</span>
         <!--{else}-->
-            <span class="fail">❌ $nonEmptyVar is empty (错误)</span>
+            <span class="fail">❌ \$nonEmptyVar is empty (错误)</span>
         <!--{/if}-->
     </div>
     
     <h2>3. is null 测试</h2>
     <div class="test">
-        <p>测试 $nullVar is null:</p>
+        <p>测试 \$nullVar is null:</p>
         <!--{if $nullVar is null}-->
-            <span class="pass">✅ $nullVar is null (正确)</span>
+            <span class="pass">✅ \$nullVar is null (正确)</span>
         <!--{else}-->
-            <span class="fail">❌ $nullVar is not null (错误)</span>
+            <span class="fail">❌ \$nullVar is not null (错误)</span>
         <!--{/if}-->
     </div>
     
     <h2>4. is not null 测试</h2>
     <div class="test">
-        <p>测试 $nonNullVar is not null:</p>
+        <p>测试 \$nonNullVar is not null:</p>
         <!--{if $nonNullVar is not null}-->
-            <span class="pass">✅ $nonNullVar is not null (正确)</span>
+            <span class="pass">✅ \$nonNullVar is not null (正确)</span>
         <!--{else}-->
-            <span class="fail">❌ $nonNullVar is null (错误)</span>
+            <span class="fail">❌ \$nonNullVar is null (错误)</span>
         <!--{/if}-->
     </div>
     
     <h2>5. is array 测试</h2>
     <div class="test">
-        <p>测试 $arrayVar is array:</p>
+        <p>测试 \$arrayVar is array:</p>
         <!--{if $arrayVar is array}-->
-            <span class="pass">✅ $arrayVar is array (正确)</span>
+            <span class="pass">✅ \$arrayVar is array (正确)</span>
             <p>数组内容：</p>
             <ul>
                 <!--{loop $arrayVar as $item}-->
@@ -73,44 +73,44 @@
                 <!--{/loop}-->
             </ul>
         <!--{else}-->
-            <span class="fail">❌ $arrayVar is not array (错误)</span>
+            <span class="fail">❌ \$arrayVar is not array (错误)</span>
         <!--{/if}-->
     </div>
     
     <div class="test">
-        <p>测试 $nonArrayVar is array:</p>
+        <p>测试 \$nonArrayVar is array:</p>
         <!--{if $nonArrayVar is array}-->
-            <span class="fail">❌ $nonArrayVar is array (错误)</span>
+            <span class="fail">❌ \$nonArrayVar is array (错误)</span>
         <!--{else}-->
-            <span class="pass">✅ $nonArrayVar is not array (正确)</span>
+            <span class="pass">✅ \$nonArrayVar is not array (正确)</span>
         <!--{/if}-->
     </div>
     
     <h2>6. is object 测试</h2>
     <div class="test">
-        <p>测试 $objectVar is object:</p>
+        <p>测试 \$objectVar is object:</p>
         <!--{if $objectVar is object}-->
-            <span class="pass">✅ $objectVar is object (正确)</span>
+            <span class="pass">✅ \$objectVar is object (正确)</span>
         <!--{else}-->
-            <span class="fail">❌ $objectVar is not object (错误)</span>
+            <span class="fail">❌ \$objectVar is not object (错误)</span>
         <!--{/if}-->
     </div>
     
     <div class="test">
-        <p>测试 $arrayVar is object:</p>
+        <p>测试 \$arrayVar is object:</p>
         <!--{if $arrayVar is object}-->
-            <span class="fail">❌ $arrayVar is object (错误)</span>
+            <span class="fail">❌ \$arrayVar is object (错误)</span>
         <!--{else}-->
-            <span class="pass">✅ $arrayVar is not object (正确)</span>
+            <span class="pass">✅ \$arrayVar is not object (正确)</span>
         <!--{/if}-->
     </div>
     
     <div class="test">
-        <p>测试 $stringVar is not object:</p>
+        <p>测试 \$stringVar is not object:</p>
         <!--{if $stringVar is not object}-->
-            <span class="pass">✅ $stringVar is not object (正确)</span>
+            <span class="pass">✅ \$stringVar is not object (正确)</span>
         <!--{else}-->
-            <span class="fail">❌ $stringVar is object (错误)</span>
+            <span class="fail">❌ \$stringVar is object (错误)</span>
         <!--{/if}-->
     </div>
     
@@ -118,27 +118,27 @@
     
     <h3>7.1 省略变量的链式语法（同一变量的多个测试）</h3>
     <div class="test">
-        <p>测试 $arrayVar is array and is not empty:</p>
+        <p>测试 \$arrayVar is array and is not empty:</p>
         <!--{if $arrayVar is array and is not empty}-->
-            <span class="pass">✅ $arrayVar is array and not empty (正确)</span>
+            <span class="pass">✅ \$arrayVar is array and not empty (正确)</span>
         <!--{else}-->
             <span class="fail">❌ 测试失败</span>
         <!--{/if}-->
     </div>
     
     <div class="test">
-        <p>测试 $emptyArray is array and is empty:</p>
+        <p>测试 \$emptyArray is array and is empty:</p>
         <!--{if $emptyArray is array and is empty}-->
-            <span class="pass">✅ $emptyArray is array and empty (正确)</span>
+            <span class="pass">✅ \$emptyArray is array and empty (正确)</span>
         <!--{else}-->
             <span class="fail">❌ 测试失败</span>
         <!--{/if}-->
     </div>
     
     <div class="test">
-        <p>测试 $nonNullVar is not null and is not empty:</p>
+        <p>测试 \$nonNullVar is not null and is not empty:</p>
         <!--{if $nonNullVar is not null and is not empty}-->
-            <span class="pass">✅ $nonNullVar is not null and not empty (正确)</span>
+            <span class="pass">✅ \$nonNullVar is not null and not empty (正确)</span>
         <!--{else}-->
             <span class="fail">❌ 测试失败</span>
         <!--{/if}-->
@@ -146,7 +146,7 @@
     
     <h3>7.2 显式指定变量的链式语法（多个不同变量）</h3>
     <div class="test">
-        <p>测试 $nonEmptyVar is not empty and $emptyVar is empty and $nonNullVar is not null:</p>
+        <p>测试 \$nonEmptyVar is not empty and \$emptyVar is empty and \$nonNullVar is not null:</p>
         <!--{if $nonEmptyVar is not empty and $emptyVar is empty and $nonNullVar is not null}-->
             <span class="pass">✅ 多变量链式测试通过 (正确)</span>
         <!--{else}-->
@@ -155,7 +155,7 @@
     </div>
     
     <div class="test">
-        <p>测试 $arrayVar is array and $nonArrayVar is not array:</p>
+        <p>测试 \$arrayVar is array and \$nonArrayVar is not array:</p>
         <!--{if $arrayVar is array and $nonArrayVar is not array}-->
             <span class="pass">✅ 数组类型链式测试通过 (正确)</span>
         <!--{else}-->
@@ -165,7 +165,7 @@
     
     <h3>7.3 混合使用（显式变量 + 省略变量）</h3>
     <div class="test">
-        <p>测试 $nonEmptyVar is not empty and $emptyVar is empty and $arrayVar is array and is not empty:</p>
+        <p>测试 \$nonEmptyVar is not empty and \$emptyVar is empty and \$arrayVar is array and is not empty:</p>
         <!--{if $nonEmptyVar is not empty and $emptyVar is empty and $arrayVar is array and is not empty}-->
             <span class="pass">✅ 混合链式测试通过 (正确)</span>
         <!--{else}-->
@@ -175,7 +175,7 @@
     
     <h3>7.4 使用 or 连接符</h3>
     <div class="test">
-        <p>测试 $emptyVar is empty or $nullVar is null:</p>
+        <p>测试 \$emptyVar is empty or \$nullVar is null:</p>
         <!--{if $emptyVar is empty or $nullVar is null}-->
             <span class="pass">✅ or 连接符测试通过 (正确)</span>
         <!--{else}-->
@@ -184,7 +184,7 @@
     </div>
     
     <div class="test">
-        <p>测试 $nonEmptyVar is empty or is null:</p>
+        <p>测试 \$nonEmptyVar is empty or is null:</p>
         <!--{if $nonEmptyVar is empty or is null}-->
             <span class="fail">❌ 测试失败</span>
         <!--{else}-->
@@ -194,7 +194,7 @@
     
     <h2>8. 复杂变量表达式测试</h2>
     <div class="test">
-        <p>测试 $arrayVar is array:</p>
+        <p>测试 \$arrayVar is array:</p>
         <!--{if $arrayVar is array}-->
             <span class="pass">✅ 复杂变量表达式测试通过</span>
         <!--{else}-->
