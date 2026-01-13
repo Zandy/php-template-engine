@@ -38,8 +38,23 @@ echo "6. 运行边界情况测试..."
 php EdgeCasesTest.php
 echo ""
 
+# 运行链式测试语法测试
+echo "7. 运行链式测试语法测试..."
+php ChainedTestSyntaxTest.php
+echo ""
+
+# 运行插件系统测试
+echo "8. 运行插件系统测试..."
+php PluginSystemTest.php
+echo ""
+
+# 运行模板继承测试
+echo "9. 运行模板继承测试..."
+php TemplateInheritanceTest.php
+echo ""
+
 # 运行性能测试
-echo "7. 运行性能测试..."
+echo "10. 运行性能测试..."
 php PerformanceTest.php
 echo ""
 
