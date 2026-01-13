@@ -80,6 +80,19 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT_QUOTE',  preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT)); // 20061226
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT_QUOTE', preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT)); // 20061226
 #defined('ZANDY_TEMPLATE_INONEFILE') || define('ZANDY_TEMPLATE_INONEFILE', FALSE); // 20060408
+// 设置默认时区（仅 PHP 5.6 及以下版本需要，PHP 7.0+ 会自动使用 UTC）
+if (version_compare(PHP_VERSION, '7.0.0', '<') && empty(ini_get('date.timezone'))) {
+    // 在 PHP 5.6 中，如果未设置时区，使用 date() 函数会触发警告
+    // 优先检查是否已通过代码设置时区（使用 @ 抑制可能的警告）
+    $timezone = @date_default_timezone_get();
+    if (empty($timezone)) {
+        // 如果未设置时区，默认使用 UTC
+        date_default_timezone_set('UTC');
+    } else {
+        // 如果已通过代码设置时区，确保时区被正确设置（避免警告）
+        date_default_timezone_set($timezone);
+    }
+}
 class Zandy_Template
 {
     /**
