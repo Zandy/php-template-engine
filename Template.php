@@ -1832,6 +1832,44 @@ class Zandy_Template
         //          {echo strtoupper($variable)} 等价于 {$variable|upper}
         //          {echo substr($variable, 0, 50)} 等价于 {$variable|truncate:50}
         $s = preg_replace("/\\{echo +([^\r\n}]+)\\}/i", self::wrapCodeBlock($EOB, "echo \\1;"), $s);
+
+        // 变量输出：{$var}（无过滤器）
+        // 功能：输出变量值，支持自动转义
+        // 注意：正则表达式确保不匹配 {$var|filter}（有过滤器的情况）
+        // 处理逻辑：
+        //   - auto_escape=true: 转换为 echo htmlspecialchars($var, ENT_QUOTES, 'UTF-8');
+        //   - auto_escape=false 或不设置: 保持 {$var} 不变（在 heredoc 中会被 PHP 解析）
+        // 注意：必须在过滤器链处理（阶段 12）之前执行，但需要确保不匹配特殊语法
+        $s = preg_replace_callback(
+            "/" . self::getDelimiterPattern('var_left') . 
+            "([^|" . self::getDelimiterPattern('var_right') . "]+)" . 
+            self::getDelimiterPattern('var_right') . "/",
+            function($m) use ($EOB) {
+                $varExpr = trim($m[1]);
+                
+                // 跳过特殊语法（time, now, date, echo, LANG, CONSTANT）
+                // 这些已经在前面处理过了，不应该再次匹配
+                if (preg_match('/^(time|now|echo|LANG|CONSTANT)$/i', $varExpr)) {
+                    return $m[0]; // 保持原样，让其他处理
+                }
+                
+                // 检查 auto_escape 配置
+                $autoEscape = false; // 默认值（不自动转义）
+                if (isset($GLOBALS['siteConf']['auto_escape'])) {
+                    $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
+                }
+                
+                if ($autoEscape) {
+                    // 自动转义：转换为 echo htmlspecialchars($var, ENT_QUOTES, 'UTF-8');
+                    return self::wrapCodeBlock($EOB, 
+                        "echo htmlspecialchars($varExpr, ENT_QUOTES, 'UTF-8');");
+                } else {
+                    // 不自动转义：保持 {$var} 不变（在 heredoc 中会被 PHP 解析）
+                    return $m[0]; // 保持原样
+                }
+            },
+            $s
+        );
         // }}}
 
         // {{{ 阶段 9: 处理语言包
@@ -3045,9 +3083,42 @@ class Zandy_Template
                     $filters[] = trim($currentFilter);
                 }
 
+                // 检查过滤器链中是否有 raw 或 escape
+                $hasRaw = false;
+                $hasEscape = false;
+                foreach ($filters as $filter) {
+                    $filter = trim($filter);
+                    if (empty($filter)) {
+                        continue;
+                    }
+                    // 解析过滤器名称（不包含参数）
+                    if (preg_match('/^([^:]+)/', $filter, $filterNameMatch)) {
+                        $filterName = trim($filterNameMatch[1]);
+                        if ($filterName === 'raw') {
+                            $hasRaw = true;
+                        } elseif ($filterName === 'escape') {
+                            $hasEscape = true;
+                        }
+                    }
+                }
+
                 $result = $varExpr; // 从变量表达式开始
 
-                // 按顺序应用所有过滤器（从左到右）
+                // 如果过滤器链中有 raw，移除 raw（不转义）
+                if ($hasRaw) {
+                    $filters = array_filter($filters, function($f) {
+                        $f = trim($f);
+                        if (empty($f)) {
+                            return false;
+                        }
+                        if (preg_match('/^([^:]+)/', $f, $match)) {
+                            return trim($match[1]) !== 'raw';
+                        }
+                        return true;
+                    });
+                }
+
+                // 按顺序应用所有过滤器（从左到右，排除 raw）
                 foreach ($filters as $filter) {
                     $filter = trim($filter);
                     if (empty($filter)) {
@@ -3086,6 +3157,18 @@ class Zandy_Template
                             // 但为了安全，我们跳过这个过滤器
                             continue;
                         }
+                    }
+                }
+
+                // 检查是否需要自动转义
+                // 如果没有 raw 也没有 escape，且 auto_escape=true，自动添加 escape
+                if (!$hasRaw && !$hasEscape) {
+                    $autoEscape = false; // 默认值（不自动转义）
+                    if (isset($GLOBALS['siteConf']['auto_escape'])) {
+                        $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
+                    }
+                    if ($autoEscape) {
+                        $result = "htmlspecialchars($result, ENT_QUOTES, 'UTF-8')";
                     }
                 }
 

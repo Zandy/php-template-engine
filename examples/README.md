@@ -281,6 +281,19 @@ php examples/debug_info_demo.php
 - 敏感变量自动过滤
 - 数据长度自动截断
 
+### 21. 自动 HTML 转义功能示例
+
+```bash
+php examples/auto_escape_demo.php
+```
+
+展示：
+- `auto_escape` 配置的三种状态（true、false、不设置）
+- 无过滤器变量输出（`{$var}`）
+- 带过滤器变量输出（`{$var|upper}`）
+- `raw` 过滤器禁用自动转义（`{$var|raw}`）
+- 过滤器链与自动转义（`{$var|upper|escape}`、`{$var|upper|raw}`）
+
 ## 主要 API
 
 ### outString()

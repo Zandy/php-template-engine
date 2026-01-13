@@ -67,6 +67,9 @@ class PluginSystemTest
         
         // 测试 15: debug-info 插件功能
         self::testDebugInfoPlugin();
+        
+        // 测试 16: 自动 HTML 转义功能
+        self::testAutoEscape();
 
         echo "\n========================================\n";
         echo "测试结果汇总\n";
@@ -745,6 +748,62 @@ PHP;
             unset($GLOBALS['test_array']);
             
             return $test1 && $test2 && $test3 && $test4 && $test5 && $test6;
+        });
+    }
+    
+    private static function testAutoEscape()
+    {
+        self::test("自动 HTML 转义功能", function() {
+            require_once __DIR__ . '/../plugins/builtin.php';
+            
+            // 测试 1: auto_escape 不设置时，{$var} 应该保持原样
+            unset($GLOBALS['siteConf']['auto_escape']);
+            $template1 = '{$var}';
+            $result1 = Zandy_Template::parse($template1);
+            $test1 = (strpos($result1, '{$var}') !== false); // 应该保持原样
+            
+            // 测试 2: auto_escape=false 时，{$var} 应该保持原样
+            $GLOBALS['siteConf']['auto_escape'] = false;
+            $template2 = '{$var}';
+            $result2 = Zandy_Template::parse($template2);
+            $test2 = (strpos($result2, '{$var}') !== false); // 应该保持原样
+            
+            // 测试 3: auto_escape=true 时，{$var} 应该转换为 htmlspecialchars
+            $GLOBALS['siteConf']['auto_escape'] = true;
+            $template3 = '{$var}';
+            $result3 = Zandy_Template::parse($template3);
+            $test3 = (strpos($result3, 'htmlspecialchars($var, ENT_QUOTES, \'UTF-8\')') !== false);
+            
+            // 测试 4: auto_escape=true 时，{$var|raw} 应该不转义
+            $template4 = '{$var|raw}';
+            $result4 = Zandy_Template::parse($template4);
+            $test4 = (strpos($result4, 'htmlspecialchars') === false && strpos($result4, 'echo $var;') !== false);
+            
+            // 测试 5: auto_escape=true 时，{$var|upper} 应该自动添加 escape
+            $template5 = '{$var|upper}';
+            $result5 = Zandy_Template::parse($template5);
+            $test5 = (strpos($result5, 'htmlspecialchars(strtoupper($var), ENT_QUOTES, \'UTF-8\')') !== false);
+            
+            // 测试 6: auto_escape=true 时，{$var|upper|escape} 应该转义（不重复）
+            $template6 = '{$var|upper|escape}';
+            $result6 = Zandy_Template::parse($template6);
+            $test6 = (strpos($result6, 'htmlspecialchars(strtoupper($var), ENT_QUOTES, \'UTF-8\')') !== false);
+            
+            // 测试 7: auto_escape=true 时，{$var|upper|raw} 应该不转义
+            $template7 = '{$var|upper|raw}';
+            $result7 = Zandy_Template::parse($template7);
+            $test7 = (strpos($result7, 'htmlspecialchars') === false && strpos($result7, 'strtoupper($var)') !== false);
+            
+            // 测试 8: auto_escape=false 时，{$var|upper} 应该不自动添加 escape
+            $GLOBALS['siteConf']['auto_escape'] = false;
+            $template8 = '{$var|upper}';
+            $result8 = Zandy_Template::parse($template8);
+            $test8 = (strpos($result8, 'htmlspecialchars') === false && strpos($result8, 'strtoupper($var)') !== false);
+            
+            // 清理
+            unset($GLOBALS['siteConf']['auto_escape']);
+            
+            return $test1 && $test2 && $test3 && $test4 && $test5 && $test6 && $test7 && $test8;
         });
     }
 }

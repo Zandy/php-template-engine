@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>自动 HTML 转义功能示例</title>
+    <meta charset="UTF-8">
+</head>
+<body>
+    <h1>自动 HTML 转义功能示例</h1>
+    
+    <h2>1. 无过滤器变量输出</h2>
+    <p>title: {$title}</p>
+    <p>content: {$content}</p>
+    <p>script: {$script}</p>
+    <p>normal: {$normal}</p>
+    
+    <h2>2. 带 escape 过滤器</h2>
+    <p>title: {$title|escape}</p>
+    <p>content: {$content|escape}</p>
+    
+    <h2>3. 带其他过滤器</h2>
+    <p>title (upper): {$title|upper}</p>
+    <p>content (lower): {$content|lower}</p>
+    
+    <h2>4. 过滤器链</h2>
+    <p>title (upper + escape): {$title|upper|escape}</p>
+    <p>content (truncate:10 + escape): {$content|truncate:10|escape}</p>
+    
+    <h2>5. 带 raw 过滤器（禁用自动转义）</h2>
+    <p>title: {$title|raw}</p>
+    <p>content: {$content|raw}</p>
+    
+    <h2>6. 过滤器链 + raw</h2>
+    <p>title (upper + raw): {$title|upper|raw}</p>
+    <p>content (truncate:10 + raw): {$content|truncate:10|raw}</p>
+</body>
+</html>
