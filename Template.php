@@ -1257,6 +1257,10 @@ class Zandy_Template
         // 初始化预编译的正则表达式模式（只执行一次）
         self::initCompiledPatterns();
 
+        // 获取转义后的分隔符模式（用于正则表达式，确保安全性）
+        $delimiterLeft = self::getDelimiterPattern('logic_left');
+        $delimiterRight = self::getDelimiterPattern('logic_right');
+
         // 生成唯一的 EOB (End Of Block) 标识符，用于 heredoc 语法
         // 注意：使用 EOB 而非 EOF 是为了避免与 PHP 内置的 EOF 冲突
         // 注意：EOB 需要在插件处理之前初始化，以便插件可以使用
@@ -1341,7 +1345,7 @@ class Zandy_Template
         // 功能：包含其他模板文件，支持相对路径
         // 注意：逻辑控制语句统一使用 <!--{ }--> 分隔符，浏览器预览时不会破坏 HTML 结构
         $m = array();
-        preg_match_all("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "template\\s+([^\\}\\s]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", $s, $m);
+        preg_match_all("/" . $delimiterLeft . "template\\s+([^\\}\\s]+)" . $delimiterRight . "/is", $s, $m);
         if (is_array($m[0]) && is_array($m[1])) {
             foreach ($m[1] as $k => $v) {
                 $tmp_md5 = uniqid('zte') . mt_rand(1, 999999);
@@ -1355,12 +1359,12 @@ class Zandy_Template
         // 语法：<!--{php}-->...<!--{/php}-->
         // 功能：执行块级 PHP 代码
         // 注意：支持块级 PHP 代码，浏览器预览时不会破坏 HTML 结构
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "php" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/php" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "php" . $delimiterRight . "(.*?)" . $delimiterLeft . "\\/php" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
 
         // 语法：<!--{set $var = 'value'}-->
         // 功能：设置变量（语法糖，用于简化变量赋值）
         // 等价于：<!--{php}-->$var = 'value';<!--{/php}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "set\\s(.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "set\\s(.*?)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
         // }}}
 
         // {{{ 阶段 5: 处理循环语句
@@ -1370,7 +1374,7 @@ class Zandy_Template
         // --- 5.1 for 循环 ---
         // 语法：<!--{for $i = 0; $i < 10; $i++}-->
         // 功能：标准 PHP for 循环
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "for\\s+(.+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "for(\\1){"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "for\\s+(.+)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "for(\\1){"), $s);
 
         // --- 5.2 foreach 循环 ---
         // 语法：<!--{foreach $items as $item}-->
@@ -1378,7 +1382,7 @@ class Zandy_Template
         // 说明：
         //   - 为了支持 foreach-else，需要在循环前检查数组是否为空（类似 loop 的处理）
         //   - 提取数组变量名：foreach($arr as $key => $value) 或 foreach($arr as $value)
-        $s = preg_replace_callback("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "foreach\\s+(.+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", function ($m) use ($EOB) {
+        $s = preg_replace_callback("/" . $delimiterLeft . "foreach\\s+(.+)" . $delimiterRight . "/siU", function ($m) use ($EOB) {
             $foreachExpr = trim($m[1]);
             // 提取数组变量名：从 "as" 之前提取
             if (preg_match('/^(\S+)\s+as\s+/i', $foreachExpr, $arrMatch)) {
@@ -1400,8 +1404,6 @@ class Zandy_Template
         //   - 支持 $_zte_loop->parent 访问父循环（嵌套循环时）
         //   - 按从具体到抽象的顺序匹配，确保正确解析
         //
-        $delimiterLeft = self::getDelimiterPattern('logic_left');
-        $delimiterRight = self::getDelimiterPattern('logic_right');
 
         // 格式1: <!--{loop $arr AS $key => $value}-->
         $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(.+?)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
@@ -1480,11 +1482,11 @@ class Zandy_Template
         // 说明：
         //   - loop-else：当数组为空时执行 else 分支
         //   - 当数组为空时，不创建循环对象，直接执行 else 分支
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . $delimiterLeft . "(loop-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(loop)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // foreach-else：由于 foreach 已经包含数组检查，这里只需要添加 else 分支
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(foreach-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . $delimiterLeft . "(foreach-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(foreach)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // for-else：for 循环不支持 else，但为了语法一致性，提供空实现
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(for-else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "(.*)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(for)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU", self::wrapCodeBlock($EOB, "}") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . $delimiterLeft . "(for-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(for)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
 
         // --- 5.5 循环结束标签 ---
         // 语法：<!--{/loop}-->, <!--{/for}-->, <!--{/foreach}-->
@@ -1493,10 +1495,10 @@ class Zandy_Template
         //   - 出栈：移除当前循环层级的循环对象
         //   - 恢复父循环：如果有父循环，恢复 $_zte_loop 为父循环对象
         //   - 否则：清除 $_zte_loop 变量
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(loop)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::getHeredocEnd($EOB) . "\r\n}array_pop(" . '$' . $loopStackVar . ");if(count(" . '$' . $loopStackVar . ")>0){\$_zte_loop=end(" . '$' . $loopStackVar . ");}else{unset(\$_zte_loop);}}" . self::getHeredocStart($EOB), $s);
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(for)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "\\/(loop)" . $delimiterRight . "/si", self::getHeredocEnd($EOB) . "\r\n}array_pop(" . '$' . $loopStackVar . ");if(count(" . '$' . $loopStackVar . ")>0){\$_zte_loop=end(" . '$' . $loopStackVar . ");}else{unset(\$_zte_loop);}}" . self::getHeredocStart($EOB), $s);
+        $s = preg_replace("/" . $delimiterLeft . "\\/(for)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "}"), $s);
         // foreach 结束标签：需要闭合 if 和 foreach 的大括号
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/(foreach)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}}"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "\\/(foreach)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "}}"), $s);
         // }}}
 
         // {{{ 阶段 6: 处理条件语句
@@ -1746,13 +1748,13 @@ class Zandy_Template
         );
 
         // if 条件：<!--{if $condition}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "if (.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "if (\\1){"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "if (.*?)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "if (\\1){"), $s);
         // elseif 条件：<!--{elseif $other}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "elseif (.*?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}elseif (\\1){"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "elseif (.*?)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "}elseif (\\1){"), $s);
         // else 条件：<!--{else}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(else)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}\\1{"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "(else)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "}\\1{"), $s);
         // if 结束标签：<!--{/if}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/if" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "\\/if" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "}"), $s);
         // }}}
 
         // {{{ 阶段 7: 处理 Switch 语句
@@ -1761,17 +1763,17 @@ class Zandy_Template
         //
         // switch 开始：<!--{switch $value}--> (支持表达式，使用 .+? 而非 \S+)
         // 注意：switch 后不能有 echo，必须直接是 case 或 default
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "switch\\s+(.+?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", "\r\n$EOB;\r\nswitch(\\1){\r\n", $s);
+        $s = preg_replace("/" . $delimiterLeft . "switch\\s+(.+?)" . $delimiterRight . "/si", "\r\n$EOB;\r\nswitch(\\1){\r\n", $s);
         // break-case：<!--{break-case $value}--> (必须在 case 之前匹配，更具体)
         // 功能：break 后继续执行下一个 case（fall-through）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "break-case\\s+(.+?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "break;case \\1:"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "break-case\\s+(.+?)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "break;case \\1:"), $s);
         // break-default：<!--{break-default}--> (必须在 default 之前匹配，更具体；default 不需要参数)
         // 功能：break 后继续执行 default（fall-through）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "break-default" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "break;default:"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "break-default" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "break;default:"), $s);
         // case：<!--{case $value}--> (支持表达式)
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "case\\s+(.+?)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "case \\1:"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "case\\s+(.+?)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "case \\1:"), $s);
         // default：<!--{default}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(default)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1:"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "(default)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "\\1:"), $s);
         // 清理 switch 和第一个 case/default 之间的所有内容（包括空白、换行、heredoc等）
         // 必须在 case 和 default 都替换后执行，确保标签已被替换
         // 匹配 switch(...){ 后面到第一个 case 或 default 之间的所有内容（包括 heredoc 结束标记）
@@ -1779,12 +1781,12 @@ class Zandy_Template
         $s = preg_replace("/(switch\([^)]+\)\{)\s*" . self::getEOBPattern($EOB) . ";\s*(?=case|default)/s", "\\1\r\n", $s);
         // continue：<!--{continue}-->
         // 功能：循环控制（在循环中使用）
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(continue)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "(continue)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
         // break：<!--{break}--> (必须在 break-case/break-default 之后匹配，更抽象)
         // 功能：跳出当前 case 或循环
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(break)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "(break)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
         // switch 结束标签：<!--{/switch}-->
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "\\/switch" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/si", self::wrapCodeBlock($EOB, "}"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "\\/switch" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "}"), $s);
         // }}}
 
         // {{{ 阶段 8: 处理变量输出
@@ -1868,8 +1870,8 @@ class Zandy_Template
         // 说明：包含php文件时也会对其内容进行处理（20060301 发现未必应该有这样的担忧）
         // 注意：使用绝对路径或相对于模板目录的路径，确保 eval() 时能正确找到文件
         $includePath = !empty($tplDir) ? $tplDir : '';
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", self::wrapCodeBlock($EOB, "include \"" . addslashes($includePath) . "\\1\";"), $s);
-        $s = preg_replace("/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "include_once\\s+([^\\}]+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/is", self::wrapCodeBlock($EOB, "include_once \"" . addslashes($includePath) . "\\1\";"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "include\\s+([^\\}]+)" . $delimiterRight . "/is", self::wrapCodeBlock($EOB, "include \"" . addslashes($includePath) . "\\1\";"), $s);
+        $s = preg_replace("/" . $delimiterLeft . "include_once\\s+([^\\}]+)" . $delimiterRight . "/is", self::wrapCodeBlock($EOB, "include_once \"" . addslashes($includePath) . "\\1\";"), $s);
         // }}}
 
         // {{{ 阶段 11: 返回解析结果
