@@ -16,9 +16,31 @@
 
 ## 快速开始
 
+### 安装
+
+#### 方式1：使用 Composer（推荐）
+
+```bash
+composer require zandy/php-template-engine
+```
+
+**注意**：
+- Composer 2.x 本身要求 PHP 7.2.5+，如果您的项目使用 PHP 5.6 - 7.2.4，请使用 Composer 1.x 或手动安装方式
+- 模板引擎本身支持 PHP 5.6 - 8.5
+
+#### 方式2：手动安装
+
+1. 下载 `Template.php` 文件
+2. 在代码中 `require_once 'Template.php'`
+3. 如需使用插件，手动 `require_once` 相应的插件文件
+
 ### 基本使用
 
 ```php
+// 如果使用 Composer
+require_once 'vendor/autoload.php';
+
+// 如果手动安装
 require_once 'Template.php';
 
 // 配置
