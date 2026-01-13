@@ -545,7 +545,7 @@ class Zandy_Template
                     $s = html_compress($s);
                 }
                 //$r = Zandy_Template::parse($s, $tplDir, $cacheDir);
-                $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir);
+                $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
                 $r = '<?php defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
                 /*
                 $fw = file_put_contents($cacheRealFilename, $r, LOCK_EX);
@@ -1143,7 +1143,7 @@ class Zandy_Template
             if (!file_exists($cacheRealFilename) || filemtime($f) > filemtime($cacheRealFilename) || $forceRefreshCache) {
                 ob_start();
                 $s = file_get_contents($f);
-                $parsed = Zandy_Template::parse($s, $tplDir);
+                $parsed = Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
                 eval($parsed); // need GLOBALS var
                 $r = ob_get_clean();
                 $cacheRealDir = dirname($cacheDir . $tplFileName);
@@ -1233,7 +1233,7 @@ class Zandy_Template
         $f = $tplDir . $tplFileName;
         if (is_file($f)) {
             $s = file_get_contents($f);
-            $r = Zandy_Template::parse($s, $tplDir);
+            $r = Zandy_Template::parse($s, $tplDir, '', $tplFileName);
             return $r;
         } else {
             return false;
@@ -1264,7 +1264,7 @@ class Zandy_Template
      * extract(['var' => 'value', 'condition' => true]);
      * eval($phpCode);
      */
-    public static function parse($s, $tplDir = '', $cacheDir = '')
+    public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
         // {{{ 阶段 0: 初始化预编译模式和 EOB（插件需要）
         // 初始化预编译的正则表达式模式（只执行一次）
@@ -1314,7 +1314,7 @@ class Zandy_Template
             $s = self::parsePlugins($s, [
                 'directives' => self::$plugins['directives_before'],
                 'functions' => self::$plugins['functions_before']
-            ], $tplDir, $cacheDir, $EOB);
+            ], $tplDir, $cacheDir, $EOB, $tplFileName);
         }
         // }}}
 
@@ -1832,33 +1832,6 @@ class Zandy_Template
         //          {echo strtoupper($variable)} 等价于 {$variable|upper}
         //          {echo substr($variable, 0, 50)} 等价于 {$variable|truncate:50}
         $s = preg_replace("/\\{echo +([^\r\n}]+)\\}/i", self::wrapCodeBlock($EOB, "echo \\1;"), $s);
-        /*
-        // {{{ 数组的简单访问方式支持 e.g. {arr key1 num2 key3} 解析后为 {$arr['key1'][num2]['key3']}
-        $m = array();
-        preg_match_all("/" . ZANDY_TEMPLATE_DELIMITER_VAR_LEFT . "[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(( [a-zA-Z0-9_\x7f-\xff]*)*)" . ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT . "/is", $s, $m);
-        if (is_array($m[0]) && is_array($m[1]))
-        {
-            foreach ($m[0] as $k => $v)
-            {
-                $s = str_replace($m[0][$k], Zandy_Template::parseArray(substr($v, strlen(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT), -1 * strlen(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT))), $s);
-            }
-        }
-        // }}}
-        */
-        /*
-        // {{{ 对象的简单访问方式支持 e.g. {obj.property.name} 解析后为 {$obj->property->name}
-        $m = array();
-        #preg_match_all("/".ZANDY_TEMPLATE_DELIMITER_VAR_LEFT."[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*((\.[a-zA-Z0-9_\x7f-\xff]*(\([^\)]*\))?)+)".ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT."/is", $s, $m);
-        preg_match_all("/" . ZANDY_TEMPLATE_DELIMITER_VAR_LEFT . "[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff]*(\.[a-zA-Z0-9_\x7f-\xff]*([a-zA-Z0-9_\x7f-\xff\"'\(\)\[\]\=\>\$, -]*))+" . ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT . "/is", $s, $m);
-        if (is_array($m[0]) && is_array($m[1]))
-        {
-            foreach ($m[0] as $k => $v)
-            {
-                $s = str_replace($m[0][$k], Zandy_Template::parseObject(substr($v, strlen(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT), -1 * strlen(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT))), $s);
-            }
-        }
-        // }}}
-        */
         // }}}
 
         // {{{ 阶段 9: 处理语言包
@@ -1890,29 +1863,6 @@ class Zandy_Template
         // {{{ 阶段 11: 返回解析结果
         // 注意：以下代码已注释，保留用于未来可能的优化
         // 功能：将 heredoc 转换为双引号字符串（可选优化）
-        // 说明：
-        //   - 可以通过配置 $GLOBALS['siteConf']['EOF'] 控制是否启用
-        //   - 启用后模板里的变量不能含有双引号，{$al['article_id']} 不能写为 {$al["article_id"]}
-        /*
-        if (ZANDY_TEMPLATE_CACHE_SIMPLE ^ intval(isset($GLOBALS['siteConf']) && isset($GLOBALS['siteConf']['EOF']) && $GLOBALS['siteConf']['EOF']))
-        {
-            $m = array();
-            preg_match_all("/echo \<\<\<$EOB" . "\r\n(.+)\r\n$EOB" . ";\r\n/iUs", $s, $m);
-            if (is_array($m[0]) && is_array($m[1]))
-            {
-                foreach ($m[1] as $k => $v)
-                {
-                    $s = str_replace($m[0][$k], "echo \"" . str_replace(array(
-                        "\\",
-                        "\""
-                    ), array(
-                        "\\\\",
-                        "\\\""
-                    ), $v) . "\";", $s);
-                }
-            }
-        }
-         */
         // }}}
 
         // {{{ 阶段 12: 处理"之后"插件（可选，仅在注册了插件时执行）
@@ -1922,7 +1872,7 @@ class Zandy_Template
             $s = self::parsePlugins($s, [
                 'directives' => self::$plugins['directives_after'],
                 'functions' => self::$plugins['functions_after']
-            ], $tplDir, $cacheDir, $EOB);
+            ], $tplDir, $cacheDir, $EOB, $tplFileName);
         }
         // }}}
 
@@ -1938,43 +1888,6 @@ class Zandy_Template
 
         return $s;
     }
-
-    /*
-     * 对对象的访问的简单支持
-    function parseObject($var)
-    {
-        $a = str_replace('.', '->', $var);
-        $r = '{$' . $a . '}';
-        return $r;
-    }
-     */
-
-    /*
-     * 对多维数组的支持，也支持这样{var}的变量
-    function parseArray($var)
-    {
-        if (empty($var))
-        {
-            return $var;
-        }
-        $a = explode(" ", $var);
-        $m = '';
-        $b = $a[0];
-        unset($a[0]);
-        if (is_array($a))
-        {
-            foreach ($a as $k => $v)
-            {
-                $a[$k] = preg_match("/^[0-9]+$/", $v) ? '[' . $v . ']' : "['" . $v . "']";
-            }
-            $m = join("", $a);
-        }
-        //if (empty($m)) {
-        //	return '#'.$var.'#';
-        //}
-        return '{$' . $b . $m . '}';
-    }
-     */
 
     // {{{ 正则表达式预编译系统
 
@@ -3003,12 +2916,13 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function parsePlugins($s, $plugins, $tplDir, $cacheDir, $EOB)
+    private static function parsePlugins($s, $plugins, $tplDir, $cacheDir, $EOB, $tplFileName = '')
     {
         $context = [
             'tplDir' => $tplDir,
             'cacheDir' => $cacheDir,
             'EOB' => $EOB,
+            'tplFileName' => $tplFileName,
         ];
 
         // 执行插件注册的验证回调（在插件处理之前）

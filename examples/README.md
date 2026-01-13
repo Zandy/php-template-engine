@@ -25,6 +25,7 @@ examples/
 ├── api_methods_demo.php         # API 方法示例
 ├── macros_demo.php              # 宏定义功能示例
 ├── fragment_cache_demo.php      # 模板片段缓存功能示例
+├── debug_info_demo.php          # debug-info 调试信息插件示例
 ├── templates/                   # 模板文件目录
 │   ├── basic.htm
 │   ├── loops.htm
@@ -264,6 +265,21 @@ php examples/chained_test_syntax_demo.php
 - **混合使用**：`$var1 is not empty and $var2 is empty and $var3 is not null and is not empty`
 - 支持 `and`/`&&` 和 `or`/`||` 连接符
 - 支持数组访问：`$user["name"] is not empty and $user["email"] is empty`
+
+### 20. debug-info 调试信息插件示例
+
+```bash
+php examples/debug_info_demo.php
+```
+
+展示：
+- 基础调试信息（模板文件、目录、时间等）
+- 完整调试信息（包括错误堆栈、变量、内存使用）
+- 只显示变量信息
+- 只显示错误堆栈
+- 配置选项（tpl_debug, tpl_debug_full）
+- 敏感变量自动过滤
+- 数据长度自动截断
 
 ## 主要 API
 
