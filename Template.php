@@ -457,30 +457,29 @@ class Zandy_Template
         //global $siteConf;
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         // need tplBaseDir tplCacheBaseDir, need tplDir if $tplDir is empty.
-        // 修复 realpath 返回 false 的处理：检查路径是否存在
-        $tplBaseDirPath = realpath(preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $siteConf['tplBaseDir']));
-        if ($tplBaseDirPath === false) {
-            self::halt('tplBaseDir is not a valid path: ' . (isset($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : 'not set'), true);
-        }
-        $tplBaseDir = $tplBaseDirPath . DIRECTORY_SEPARATOR;
+        // 使用公共方法验证和解析路径
+        $tplBaseDir = self::validateAndResolvePath(
+            $siteConf['tplBaseDir'],
+            'tplBaseDir is not a valid path: ' . (isset($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : 'not set'),
+            true
+        );
+        $tplBaseDir = self::normalizePathInternal($tplBaseDir);
 
-        $tplCacheBaseDirPath = realpath(preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $siteConf['tplCacheBaseDir']));
-        if ($tplCacheBaseDirPath === false) {
-            self::halt('tplCacheBaseDir is not a valid path: ' . (isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : 'not set'), true);
-        }
-        $tplCacheBaseDir = $tplCacheBaseDirPath . DIRECTORY_SEPARATOR;
+        $tplCacheBaseDir = self::validateAndResolvePath(
+            $siteConf['tplCacheBaseDir'],
+            'tplCacheBaseDir is not a valid path: ' . (isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : 'not set'),
+            true
+        );
+        $tplCacheBaseDir = self::normalizePathInternal($tplCacheBaseDir);
 
-        $tplBaseDir = preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $tplBaseDir);
-        $tplCacheBaseDir = preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $tplCacheBaseDir);
         $tplDir2 = '' != $tplDir ? $tplDir : $siteConf['tplDir'];
-        $tplDir2 = realpath($tplDir2) ? realpath($tplDir2) . DIRECTORY_SEPARATOR : $tplDir2;
-        $tplDir2 = preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $tplDir2);
-        if (!$tplDir2 || !$tplBaseDir || false === stripos($tplDir2, $tplBaseDir)) {
-            self::halt('$tplDir("' . $tplDir . '") is not a valid tpl path', true);
-        }
+        $tplDir2 = self::validateAndResolvePath($tplDir2, null, false);
+        $tplDir2 = self::normalizePathInternal($tplDir2);
+        self::validatePathInBase($tplDir2, $tplBaseDir, '$tplDir("' . $tplDir . '") is not a valid tpl path');
+        
         $cacheDir2 = '' != $cacheDir ? $cacheDir : $siteConf['tplCacheBaseDir'];
-        $cacheDir2 = realpath($cacheDir2) ? realpath($cacheDir2) . DIRECTORY_SEPARATOR : $cacheDir2;
-        $cacheDir2 = '' != $cacheDir ? $cacheDir : $siteConf['tplCacheBaseDir'];
+        $cacheDir2 = self::validateAndResolvePath($cacheDir2, null, false);
+        $cacheDir2 = self::normalizePathInternal($cacheDir2);
         // {{{ check
         if (empty($tplDir2) || empty($cacheDir2)) {
             self::halt('lost parameter "$tplDir" or "$cacheDir"', true);
@@ -497,12 +496,9 @@ class Zandy_Template
         $index = substr(basename($tplFileName), 0, 1);
         $xx = str_replace($tplBaseDir, '', $tplDir2); // 取得文件相对目录层次以创建cache目录
         $cacheDir2 = $cacheDir2 . $host . '/' . $index . '/' . $xx;
-        $cacheDir2 = preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $cacheDir2);
+        $cacheDir2 = self::normalizePathInternal($cacheDir2);
         self::mkdir($cacheDir2, 0777, true);
-        if (!$cacheDir2 || !$tplCacheBaseDir || false === stripos(realpath($cacheDir2), $tplCacheBaseDir)) {
-            //v($cacheDir2, realpath($cacheDir2), $tplCacheBaseDir, stripos(realpath($cacheDir2), $tplCacheBaseDir));
-            self::halt('"' . $cacheDir . '" is not a valid cache path', true);
-        }
+        self::validatePathInBase($cacheDir2, $tplCacheBaseDir, '"' . $cacheDir . '" is not a valid cache path');
         // {{{ 为了安全和能正确的创建目录
         $cacheDir2 = str_replace(array(
             "*",
@@ -2284,6 +2280,85 @@ class Zandy_Template
         $uniqueReplaceString = md5(serialize(microtime())) . "_TPL___________Zandy_20060218_Zandy__________TPL_" . time() . mt_rand(0, 999999);
         $EOB = "TPL___________Zandy_20060218_Zandy__________TPL_" . $uniqueReplaceString;
         return 'Z_' . md5($EOB) . '_Y';
+    }
+
+    // }}}
+
+    // {{{ 路径处理辅助方法
+
+    /**
+     * 规范化路径（统一路径分隔符，内部使用）
+     *
+     * 将路径中的正斜杠和反斜杠统一为系统默认的分隔符
+     * 注意：这是内部方法，与 public normalizePath() 不同（public 方法统一为正斜杠）
+     *
+     * @param string $path 原始路径
+     * @return string 规范化后的路径（使用系统默认分隔符）
+     * @access private
+     * @static
+     */
+    private static function normalizePathInternal($path)
+    {
+        return preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $path);
+    }
+
+    /**
+     * 验证并解析路径（realpath + 规范化）
+     *
+     * 如果路径存在，返回 realpath 后的规范化路径（带目录分隔符）
+     * 如果路径不存在且 required=true，抛出错误
+     * 如果路径不存在且 required=false，返回规范化后的原始路径
+     *
+     * @param string $path 原始路径
+     * @param string|null $errorMessage 错误消息（当路径不存在且 required=true 时使用）
+     * @param bool $required 是否必须存在（默认 true）
+     * @return string 规范化后的路径（如果存在则带目录分隔符）
+     * @access private
+     * @static
+     */
+    private static function validateAndResolvePath($path, $errorMessage = null, $required = true)
+    {
+        $normalizedPath = self::normalizePathInternal($path);
+        $resolvedPath = realpath($normalizedPath);
+        
+        if ($resolvedPath === false) {
+            if ($required) {
+                $errorMsg = $errorMessage ?: 'Path is not valid: ' . $path;
+                self::halt($errorMsg, true);
+            }
+            return $normalizedPath;
+        }
+        
+        return $resolvedPath . DIRECTORY_SEPARATOR;
+    }
+
+    /**
+     * 验证路径是否在基础目录内
+     *
+     * 检查给定路径是否在指定的基础目录内（安全验证）
+     *
+     * @param string $path 要验证的路径
+     * @param string $baseDir 基础目录路径
+     * @param string $errorMessage 错误消息
+     * @return void
+     * @throws void 如果路径不在基础目录内，调用 halt() 抛出错误
+     * @access private
+     * @static
+     */
+    private static function validatePathInBase($path, $baseDir, $errorMessage)
+    {
+        if (empty($path) || empty($baseDir)) {
+            self::halt($errorMessage, true);
+        }
+        
+        $resolvedPath = realpath($path);
+        if ($resolvedPath === false) {
+            self::halt($errorMessage, true);
+        }
+        
+        if (false === stripos($resolvedPath, $baseDir)) {
+            self::halt($errorMessage, true);
+        }
     }
 
     // }}}
