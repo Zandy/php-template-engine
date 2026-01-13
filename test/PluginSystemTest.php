@@ -64,6 +64,9 @@ class PluginSystemTest
         
         // 测试 14: custom-loop 指令结构验证
         self::testCustomLoopDirectiveValidation();
+        
+        // 测试 15: debug-info 插件功能
+        self::testDebugInfoPlugin();
 
         echo "\n========================================\n";
         echo "测试结果汇总\n";
@@ -695,6 +698,53 @@ PHP;
             }
             
             return $test1 && $test2 && $test3 && $test4 && $test5;
+        });
+    }
+    
+    private static function testDebugInfoPlugin()
+    {
+        self::test("debug-info 插件功能", function() {
+            require_once __DIR__ . '/../plugins/debug-info.php';
+            
+            // 设置测试变量
+            $GLOBALS['test_var'] = 'test_value';
+            $GLOBALS['test_array'] = ['a', 'b', 'c'];
+            
+            // 测试 1: 基础调试信息
+            $template1 = '<!--{debug-info}-->';
+            $result1 = Zandy_Template::parse($template1, '/test/tpl', '/test/cache', 'test.htm');
+            $test1 = (strpos($result1, '模板文件') !== false || strpos($result1, 'test.htm') !== false);
+            
+            // 测试 2: 完整调试信息
+            $template2 = '<!--{debug-info full}-->';
+            $result2 = Zandy_Template::parse($template2, '/test/tpl', '/test/cache', 'test.htm');
+            $test2 = (strpos($result2, '模板文件') !== false || strpos($result2, 'test.htm') !== false);
+            
+            // 测试 3: 只显示变量信息
+            $template3 = '<!--{debug-info vars}-->';
+            $result3 = Zandy_Template::parse($template3, '/test/tpl', '/test/cache', 'test.htm');
+            $test3 = (strpos($result3, '模板文件') !== false || strpos($result3, 'test.htm') !== false);
+            
+            // 测试 4: 只显示错误堆栈
+            $template4 = '<!--{debug-info stack}-->';
+            $result4 = Zandy_Template::parse($template4, '/test/tpl', '/test/cache', 'test.htm');
+            $test4 = (strpos($result4, '模板文件') !== false || strpos($result4, 'test.htm') !== false);
+            
+            // 测试 5: 检查是否包含模板目录信息
+            $template5 = '<!--{debug-info}-->';
+            $result5 = Zandy_Template::parse($template5, '/test/tpl', '/test/cache', 'test.htm');
+            $test5 = (strpos($result5, '/test/tpl') !== false || strpos($result5, '模板目录') !== false);
+            
+            // 测试 6: 检查是否包含缓存目录信息
+            $template6 = '<!--{debug-info}-->';
+            $result6 = Zandy_Template::parse($template6, '/test/tpl', '/test/cache', 'test.htm');
+            $test6 = (strpos($result6, '/test/cache') !== false || strpos($result6, '缓存目录') !== false);
+            
+            // 清理测试变量
+            unset($GLOBALS['test_var']);
+            unset($GLOBALS['test_array']);
+            
+            return $test1 && $test2 && $test3 && $test4 && $test5 && $test6;
         });
     }
 }
