@@ -2216,21 +2216,26 @@ class Zandy_Template
         // 栈初始化代码
         $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
 
+        // 每个循环实例生成专属的"当前循环对象"变量。
+        // 历史实现共享 $__zte_loop_current__：嵌套时内层初始化会覆盖它，
+        // 外层循环后续迭代会错误地自增内层对象，$_zte_loop 元数据静默错乱。
+        $loopCurrentVar = '__zte_loop_cur_' . str_replace('.', '_', uniqid('', true)) . '__';
+
         // 循环对象初始化代码
         // 创建当前循环对象，parent 指向栈顶元素（父循环）
-        $loop_init = "\$__zte_loop_current__=(object)array('index'=>-1,'iteration'=>0,'length'=>sizeof($arr),'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>sizeof($arr),'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
-                     '$' . $loopStackVar . "[]=\$__zte_loop_current__;";
+        $loop_init = "\$" . $loopCurrentVar . "=(object)array('index'=>-1,'iteration'=>0,'length'=>sizeof($arr),'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>sizeof($arr),'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
+                     '$' . $loopStackVar . "[]=\$" . $loopCurrentVar . ";";
 
         // 循环迭代代码
         // 更新循环信息并设置全局 $_zte_loop 变量
-        $loop_iter = "\$__zte_loop_current__->index++;" .
-                     "\$__zte_loop_current__->iteration++;" .
-                     "\$__zte_loop_current__->first=(\$__zte_loop_current__->index==0);" .
-                     "\$__zte_loop_current__->last=(\$__zte_loop_current__->index==\$__zte_loop_current__->length-1);" .
-                     "\$__zte_loop_current__->even=(\$__zte_loop_current__->index%2==0);" .
-                     "\$__zte_loop_current__->odd=(\$__zte_loop_current__->index%2==1);" .
-                     "\$__zte_loop_current__->remaining=\$__zte_loop_current__->length-\$__zte_loop_current__->iteration;" .
-                     "\$_zte_loop=\$__zte_loop_current__;";
+        $loop_iter = "\$" . $loopCurrentVar . "->index++;" .
+                     "\$" . $loopCurrentVar . "->iteration++;" .
+                     "\$" . $loopCurrentVar . "->first=(\$" . $loopCurrentVar . "->index==0);" .
+                     "\$" . $loopCurrentVar . "->last=(\$" . $loopCurrentVar . "->index==\$" . $loopCurrentVar . "->length-1);" .
+                     "\$" . $loopCurrentVar . "->even=(\$" . $loopCurrentVar . "->index%2==0);" .
+                     "\$" . $loopCurrentVar . "->odd=(\$" . $loopCurrentVar . "->index%2==1);" .
+                     "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-\$" . $loopCurrentVar . "->iteration;" .
+                     "\$_zte_loop=\$" . $loopCurrentVar . ";";
 
         return self::wrapCodeBlock($EOB, "if (is_array($arr)&&sizeof($arr)>0){" .
                $stack_init .
