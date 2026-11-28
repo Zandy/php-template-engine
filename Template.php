@@ -79,9 +79,10 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
 // 编译产物世代号——不是项目发布版本（两者独立）。
 // 判断标准：这条变更会不会让同一个模板编译出不同的 PHP 代码？
 // 会 → 必须 bump（否则升级后旧键缓存带病运行）；不会 → 保持；拿不准 → bump。
-// 值采用日期制：v2026.11.28 涵盖本轮评审批次全部编译修复（is 测试组合语义/
-// 混合写法守卫/链式编译/eval 兜底语法检查）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '2026.11.28');
+// 值采用 Unix 时间戳（秒）：bump 时取当前秒（date +%s）写入，同一天多次
+// 变更也不会撞值，且严格递增。首个时间戳世代涵盖本轮评审批次全部编译修复
+// （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1795878978');
 
 
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT_QUOTE',  preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT)); // 20061226
