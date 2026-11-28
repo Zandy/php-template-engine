@@ -37,7 +37,8 @@ Zandy_Template::registerFunction('lower', function($value, $params = '') {
 
 // 注册 escape 过滤器：HTML 转义
 Zandy_Template::registerFunction('escape', function($value, $params = '') {
-    return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
+    // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（评审批次 N4 修复）
+    return "htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
 }, 'after');
 
 // 注册 truncate 过滤器：截断字符串。

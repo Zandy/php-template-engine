@@ -777,38 +777,66 @@ PHP;
         self::test("自动 HTML 转义功能", function() {
             require_once __DIR__ . '/../plugins/builtin.php';
             
-            // 测试 1: auto_escape 不设置时，{$var} 应该保持原样
+            // 前序测试（如注册指令插件测试）会用反射清空整个插件注册表，
+            // 且 testRegisterFunction 会注册旧版 escape（无 ENT_SUBSTITUTE）；
+            // registerFunction 有防重复注册（已注册即跳过），故必须先移除再注册，
+            // 确保本测试使用 ENT_SUBSTITUTE 版过滤器
+            $reflection = new ReflectionClass('Zandy_Template');
+            $prop = $reflection->getProperty('plugins');
+            if (PHP_VERSION_ID < 80100) {
+                $prop->setAccessible(true);
+            }
+            $pl = $prop->getValue(null);
+            unset($pl['functions_after']['upper'], $pl['functions_after']['escape'], $pl['functions_after']['raw']);
+            $prop->setValue(null, $pl);
+            
+            Zandy_Template::registerFunction('upper', function($value, $params = '') {
+                return "strtoupper($value)";
+            }, 'after');
+            Zandy_Template::registerFunction('escape', function($value, $params = '') {
+                // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）
+                return "htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
+            }, 'after');
+            Zandy_Template::registerFunction('raw', function($value, $params = '') {
+                return $value; // 返回原值，不转义
+            }, 'after');
+            
+            // 测试 1: auto_escape 不设置时，{$var} 统一 echo(expr)（N3 修复后 off 态脱离 heredoc 插值）
             unset($GLOBALS['siteConf']['auto_escape']);
             $template1 = '{$var}';
             $result1 = Zandy_Template::parse($template1);
-            $test1 = (strpos($result1, '{$var}') !== false); // 应该保持原样
+            $test1 = (strpos($result1, 'echo ($var);') !== false); // 统一 echo(expr) 形态
             
-            // 测试 2: auto_escape=false 时，{$var} 应该保持原样
+            // 测试 2: auto_escape=false 时，{$var} 统一 echo(expr)（渲染输出等价于原插值）
             $GLOBALS['siteConf']['auto_escape'] = false;
             $template2 = '{$var}';
             $result2 = Zandy_Template::parse($template2);
-            $test2 = (strpos($result2, '{$var}') !== false); // 应该保持原样
+            $test2 = (strpos($result2, 'echo ($var);') !== false); // 统一 echo(expr) 形态
             
             // 测试 3: auto_escape=true 时，{$var} 应该转换为 htmlspecialchars
+            //（N4 修复后含 ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞空）
             $GLOBALS['siteConf']['auto_escape'] = true;
             $template3 = '{$var}';
             $result3 = Zandy_Template::parse($template3);
-            $test3 = (strpos($result3, 'htmlspecialchars($var, ENT_QUOTES, \'UTF-8\')') !== false);
+            $test3 = (strpos($result3, 'htmlspecialchars($var, ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
             
             // 测试 4: auto_escape=true 时，{$var|raw} 应该不转义
+            //（|raw 走过滤器链，codegen 为 echo $result; 无括号形态）
             $template4 = '{$var|raw}';
             $result4 = Zandy_Template::parse($template4);
-            $test4 = (strpos($result4, 'htmlspecialchars') === false && strpos($result4, 'echo $var;') !== false);
+            $r4a = (strpos($result4, 'htmlspecialchars') === false);
+            $r4b = (strpos($result4, 'echo $var;') !== false);
+            $test4 = ($r4a && $r4b);
             
             // 测试 5: auto_escape=true 时，{$var|upper} 应该自动添加 escape
             $template5 = '{$var|upper}';
             $result5 = Zandy_Template::parse($template5);
-            $test5 = (strpos($result5, 'htmlspecialchars(strtoupper($var), ENT_QUOTES, \'UTF-8\')') !== false);
+            $test5 = (strpos($result5, 'htmlspecialchars(strtoupper($var), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
             
             // 测试 6: auto_escape=true 时，{$var|upper|escape} 应该转义（不重复）
             $template6 = '{$var|upper|escape}';
             $result6 = Zandy_Template::parse($template6);
-            $test6 = (strpos($result6, 'htmlspecialchars(strtoupper($var), ENT_QUOTES, \'UTF-8\')') !== false);
+            $test6 = (strpos($result6, 'htmlspecialchars(strtoupper($var), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
             
             // 测试 7: auto_escape=true 时，{$var|upper|raw} 应该不转义
             $template7 = '{$var|upper|raw}';
@@ -853,8 +881,9 @@ PHP;
             $test5 = (strpos($result3, 'htmlspecialchars(hello') === false);
             
             // 场景 4: 真正的 {$var} 输出在 auto_escape=true 下仍被转义（功能不回归）
+            //（N4 修复后含 ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞空）
             $result4 = Zandy_Template::parse('{$var}');
-            $test6 = (strpos($result4, 'htmlspecialchars($var, ENT_QUOTES, \'UTF-8\')') !== false);
+            $test6 = (strpos($result4, 'htmlspecialchars($var, ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
             
             // 清理
             unset($GLOBALS['siteConf']['auto_escape']);
