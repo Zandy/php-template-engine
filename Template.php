@@ -612,13 +612,22 @@ class Zandy_Template
                     }
                 }
 
-            }
 
-            #if (!(isset($GLOBALS['ON_PRODUCT']) && $GLOBALS['ON_PRODUCT']))
-            #{
-            // do not check syntax on product environment
-            self::check_syntax($cacheRealFilename, $f);
-            #}
+                // 语法检查仅在真正发生编译时执行（本分支内）。
+                // 历史实现放在 mtime 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
+                // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，且是 DoS 放大器
+                self::check_syntax($cacheRealFilename, $f);
+
+                // rename 失败（磁盘满/权限/文件被锁）：清理临时文件并按失败契约中止，
+                // 不得返回一个不存在的缓存路径（调用方 include 会告警且页面空白）。
+                // 注意必须位于编译分支内部——缓存命中路径 $success 未定义
+                if (!$success) {
+                    @unlink($_tmp_file);
+                    restore_error_handler();
+                    self::halt("unable to move tmp file to {$cacheRealFilename}", true);
+                    return false;
+                }
+            }
 
             restore_error_handler();
             return $cacheRealFilename;
@@ -1240,6 +1249,12 @@ class Zandy_Template
                         // rename tmp file
                         $success = rename($_tmp_file, $cacheRealFilename);
                     }
+                }
+                // rename 失败：清理临时文件并返回 false（文档定义的失败行为），
+                // 不得返回一个不存在的缓存路径
+                if (!$success) {
+                    @unlink($_tmp_file);
+                    return false;
                 }
 
             } else {
