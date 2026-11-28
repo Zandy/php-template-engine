@@ -1539,9 +1539,13 @@ class Zandy_Template
         // 说明：
         //   - loop-else：当数组为空时执行 else 分支
         //   - 当数组为空时，不创建循环对象，直接执行 else 分支
-        $s = preg_replace("/" . $delimiterLeft . "(loop-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(loop)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
+        // loop-else / foreach-else：关闭 foreach 后在 if(cond){ 内弹出循环栈再进入 else 分支。
+        // else 收尾同样需要弹出循环栈并恢复父循环——历史实现漏掉，
+        // 非空数组走 loop-else/foreach-else 后循环栈泄漏，后续循环的 parent 指向"幽灵"父循环
+        $loopPopCode = "array_pop(" . '$' . $loopStackVar . ");if(count(" . '$' . $loopStackVar . ")>0){\$_zte_loop=end(" . '$' . $loopStackVar . ");}else{unset(\$_zte_loop);}";
+        $s = preg_replace("/" . $delimiterLeft . "(loop-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(loop)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}" . $loopPopCode . "}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // foreach-else：由于 foreach 已经包含数组检查，这里只需要添加 else 分支
-        $s = preg_replace("/" . $delimiterLeft . "(foreach-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(foreach)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
+        $s = preg_replace("/" . $delimiterLeft . "(foreach-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(foreach)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}" . $loopPopCode . "}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // for-else：for 循环不支持 else 语义，<!--{for-else}--> 视为循环结束，
         // 其后内容在循环结束后输出（历史实现生成多余的右花括号导致编译失败）
         $s = preg_replace("/" . $delimiterLeft . "(for-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(for)" . $delimiterRight . "/siU", self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB) . "\\2", $s);
