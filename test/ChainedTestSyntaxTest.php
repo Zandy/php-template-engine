@@ -156,6 +156,63 @@ class ChainedTestSyntaxTest {
     }
     
     /**
+     * 测试省略变量的链式语法 - 第一测试带 not（评审缺陷修复）
+     * 
+     * 历史缺陷：组合处理器不支持第一测试带 not（is not null），
+     * 该组合落入单格式处理器，后者的懒惰捕获把已转换的表达式尾巴
+     * （!== null and）误当变量名包进 !empty()，生成非法 PHP。
+     * 
+     * 语义：is not null and is not empty ≡ 值非空（不是 null 且不是空值），
+     * 即 null/0/'0'/''/false 均不满足，其余满足。
+     */
+    public function testOmittedVariableWithNegatedFirstTest() {
+        $tpl = '<!--{if $var is not null and is not empty}-->YES<!--{else}-->NO<!--{/if}-->';
+        
+        // 非空值 → YES
+        $GLOBALS['var'] = 'hello';
+        $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        ob_start();
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result);
+        $output = ob_get_clean();
+        $this->assert(strpos($output, 'YES') !== false && strpos($output, 'NO') === false, "非空字符串应输出 YES；实际: " . var_export($output, true));
+        
+        // null → NO（is not null 不满足）
+        $GLOBALS['var'] = null;
+        ob_start();
+        extract($GLOBALS);
+        eval($result);
+        $output = ob_get_clean();
+        $this->assert(strpos($output, 'NO') !== false, 'null 应输出 NO；实际: ' . var_export($output, true));
+        
+        // '0' → NO（is not empty 不满足：empty('0') 为 true）
+        $GLOBALS['var'] = '0';
+        ob_start();
+        extract($GLOBALS);
+        eval($result);
+        $output = ob_get_clean();
+        $this->assert(strpos($output, 'NO') !== false, "'0' 应输出 NO（empty('0') 为 true）；实际: " . var_export($output, true));
+        
+        // 0（整数）→ NO
+        $GLOBALS['var'] = 0;
+        ob_start();
+        extract($GLOBALS);
+        eval($result);
+        $output = ob_get_clean();
+        $this->assert(strpos($output, 'NO') !== false, '整数 0 应输出 NO；实际: ' . var_export($output, true));
+        
+        // ''（空字符串）→ NO
+        $GLOBALS['var'] = '';
+        ob_start();
+        extract($GLOBALS);
+        eval($result);
+        $output = ob_get_clean();
+        $this->assert(strpos($output, 'NO') !== false, '空字符串应输出 NO；实际: ' . var_export($output, true));
+        
+        unset($GLOBALS['var']);
+    }
+    
+    /**
      * 测试省略变量的链式语法（or）
      */
     public function testOmittedVariableWithOr() {
@@ -301,6 +358,7 @@ class ChainedTestSyntaxTest {
         $this->testExplicitVariablesWithDoubleAnd();
         $this->testExplicitVariablesWithOr();
         $this->testOmittedVariableWithAnd();
+        $this->testOmittedVariableWithNegatedFirstTest();
         $this->testOmittedVariableWithOr();
         $this->testMixedSyntax();
         $this->testDifferentTestTypes();

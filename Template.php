@@ -1770,13 +1770,15 @@ class Zandy_Template
 
         // 处理：$var is [test1] [and|&&] is not [test2] → [test1_func]($var) && [test2_func]($var)
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(and|&&)\\s+is\\s+not\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(and|&&)\\s+is\\s+(not\\s+)?(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) use ($convertTest) {
                 $var = trim($m[2]);
-                $test1 = trim($m[3]);
-                $test2 = trim($m[5]);
-                $rest = trim($m[6]);
-                $expr1 = $convertTest($var, $test1, false);
+                $test1Full = trim($m[3]);
+                $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
+                $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
+                $test2 = trim($m[8]);
+                $rest = trim($m[9]);
+                $expr1 = $convertTest($var, $test1, $negate1);
                 $expr2 = $convertTest($var, $test2, true);
                 return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " && " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
             },
@@ -1785,13 +1787,15 @@ class Zandy_Template
 
         // 处理：$var is [test1] [and|&&] is [test2] → [test1_func]($var) && [test2_func]($var)
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(and|&&)\\s+is\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(and|&&)\\s+is\\s+((not\\s+)?(empty|array|null|object))([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) use ($convertTest) {
                 $var = trim($m[2]);
-                $test1 = trim($m[3]);
-                $test2 = trim($m[5]);
-                $rest = trim($m[6]);
-                $expr1 = $convertTest($var, $test1, false);
+                $test1Full = trim($m[3]);
+                $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
+                $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
+                $test2 = trim($m[8]);
+                $rest = trim($m[9]);
+                $expr1 = $convertTest($var, $test1, $negate1);
                 $expr2 = $convertTest($var, $test2, false);
                 return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " && " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
             },
@@ -1800,13 +1804,15 @@ class Zandy_Template
 
         // 处理：$var is [test1] [or||] is not [test2] → [test1_func]($var) || [test2_func]($var)
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(or|\\|\\|)\\s+is\\s+not\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(or|\\|\\|)\\s+is\\s+(not\\s+)?(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) use ($convertTest) {
                 $var = trim($m[2]);
-                $test1 = trim($m[3]);
-                $test2 = trim($m[5]);
-                $rest = trim($m[6]);
-                $expr1 = $convertTest($var, $test1, false);
+                $test1Full = trim($m[3]);
+                $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
+                $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
+                $test2 = trim($m[8]);
+                $rest = trim($m[9]);
+                $expr1 = $convertTest($var, $test1, $negate1);
                 $expr2 = $convertTest($var, $test2, true);
                 return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " || " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
             },
@@ -1815,13 +1821,15 @@ class Zandy_Template
 
         // 处理：$var is [test1] [or||] is [test2] → [test1_func]($var) || [test2_func]($var)
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+(array|empty|null|object)\\s+(or|\\|\\|)\\s+is\\s+(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(or|\\|\\|)\\s+is\\s+((not\\s+)?(empty|array|null|object))([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) use ($convertTest) {
                 $var = trim($m[2]);
-                $test1 = trim($m[3]);
-                $test2 = trim($m[5]);
-                $rest = trim($m[6]);
-                $expr1 = $convertTest($var, $test1, false);
+                $test1Full = trim($m[3]);
+                $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
+                $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
+                $test2 = trim($m[8]);
+                $rest = trim($m[9]);
+                $expr1 = $convertTest($var, $test1, $negate1);
                 $expr2 = $convertTest($var, $test2, false);
                 return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " || " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
             },
@@ -1830,7 +1838,7 @@ class Zandy_Template
 
         // 格式1: <!--{if $var is not empty}--> → <!--{if !empty($var)}-->
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+not\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
                 return self::processSingleTestDirective($m, 'empty', true);
             },
@@ -1839,7 +1847,7 @@ class Zandy_Template
 
         // 格式2: <!--{if $var is not null}--> → <!--{if $var !== null}-->
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+not\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
                 return self::processSingleTestDirective($m, 'null', true);
             },
@@ -1848,7 +1856,7 @@ class Zandy_Template
 
         // 格式3: <!--{if $var is not array}--> → <!--{if !is_array($var)}-->
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+not\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
                 return self::processSingleTestDirective($m, 'array', true);
             },
@@ -1858,7 +1866,7 @@ class Zandy_Template
         // 格式5: <!--{if $var is empty}--> → <!--{if empty($var)}-->
         // 注意：必须在 "is not empty" 之后处理，避免误匹配
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+empty([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
                 return self::processSingleTestDirective($m, 'empty', false);
             },
@@ -1868,7 +1876,7 @@ class Zandy_Template
         // 格式6: <!--{if $var is null}--> → <!--{if $var === null}-->
         // 注意：必须在 "is not null" 之后处理，避免误匹配
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+null([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
                 return self::processSingleTestDirective($m, 'null', false);
             },
@@ -1877,7 +1885,7 @@ class Zandy_Template
 
         // 格式4: <!--{if $var is not object}--> → <!--{if !is_object($var)}-->
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+not\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+not\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
                 return self::processSingleTestDirective($m, 'object', true);
             },
@@ -1887,7 +1895,7 @@ class Zandy_Template
         // 格式7: <!--{if $var is array}--> → <!--{if is_array($var)}-->
         // 注意：必须在 "is not array" 之后处理，避免误匹配
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+array([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
                 return self::processSingleTestDirective($m, 'array', false);
             },
@@ -1897,7 +1905,7 @@ class Zandy_Template
         // 格式8: <!--{if $var is object}--> → <!--{if is_object($var)}-->
         // 注意：必须在 "is not object" 之后处理，避免误匹配
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}]+?)\\s+is\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+object([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) {
                 return self::processSingleTestDirective($m, 'object', false);
             },
