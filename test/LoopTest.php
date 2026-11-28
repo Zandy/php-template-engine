@@ -172,6 +172,29 @@ class LoopTest {
     }
     
     /**
+     * 测试7.5: loop-else 循环栈清理
+     * 
+     * 历史缺陷：非空数组走 loop-else 路径后循环栈未弹出（同一模板内），
+     * 后续循环的 parent 指向已结束的"幽灵"父循环（parent->index 泄漏数字）。
+     */
+    public function testLoopElseStackCleanup() {
+        $GLOBALS['stackItems'] = array('x', 'y');
+        $GLOBALS['moreItems'] = array('m');
+        
+        // 同一模板：loop-else 循环结束后紧跟一个新循环，其 parent 应为空（无幽灵父循环）
+        $tempFile = $this->tplDir . 'test_loop_else_stack.htm';
+        file_put_contents($tempFile, '<!--{loop $stackItems AS $item}-->[{$item}]<!--{loop-else}-->EMPTY<!--{/loop}--><!--{loop $moreItems AS $m2}-->N{$_zte_loop->parent->index}<!--{/loop}-->');
+        $html = Zandy_Template::outString('test_loop_else_stack.htm', $this->tplDir, $this->cacheDir, true);
+        unlink($tempFile);
+        
+        assert(strpos($html, '[x][y]') !== false, '应该包含"[x][y]"');
+        assert(preg_match('/N\d/', $html) !== 1, '后续循环的 parent 不应指向幽灵父循环（N 后无索引数字），实际: ' . var_export($html, true));
+        
+        unset($GLOBALS['stackItems'], $GLOBALS['moreItems']);
+        echo "✓ 测试7.5通过：loop-else 循环栈清理\n";
+    }
+    
+    /**
      * 测试8: 嵌套循环 - parent
      */
     public function testNestedLoop() {
@@ -370,6 +393,7 @@ class LoopTest {
             $this->testLoopEvenOdd();
             $this->testLoopRemaining();
             $this->testLoopElse();
+            $this->testLoopElseStackCleanup();
             $this->testNestedLoop();
             $this->testNestedLoopIndexMetadata();
             $this->testFunctionCall();
