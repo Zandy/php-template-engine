@@ -714,6 +714,7 @@ PHP;
             
             $GLOBALS['test_var'] = 'test_value';
             $GLOBALS['test_password'] = 'super-secret';
+            $details = array();
             
             // 测试 1: tpl_debug 未开启（fail-closed）——不得输出任何调试信息
             // 历史缺陷：门禁变量计算后未使用，调试信息无条件输出（信息泄露面）
@@ -724,11 +725,13 @@ PHP;
             $html1 = ob_get_clean();
             // fail-closed：门禁关闭时运行时零输出（编译产物含生成代码属正常，断言运行时行为）
             $test1 = ($html1 === '');
+            $details[] = 't1门禁=' . var_export($test1, true) . ' 输出=' . var_export(substr($html1, 0, 100), true);
             
             // 测试 2: tpl_debug=true 时运行时代码包含基础信息输出
             $GLOBALS['siteConf']['tpl_debug'] = true;
             $result2 = Zandy_Template::parse('<!--{debug-info}-->', '/test/tpl', '/test/cache', 'test.htm');
             $test2 = (strpos($result2, '模板调试信息') !== false && strpos($result2, "date('Y-m-d H:i:s')") !== false);
+            $details[] = 't2运行时代码=' . var_export($test2, true);
             
             // 测试 3: 运行时求值——eval 后输出运行时时间（非编译期快照）与变量（含敏感过滤）
             $GLOBALS['siteConf']['tpl_debug'] = true;
@@ -739,6 +742,7 @@ PHP;
             $test3 = (strpos($html3, 'test_value') !== false 
                 && strpos($html3, 'super-secret') === false
                 && strpos($html3, '***隐藏***') !== false);
+            $details[] = 't3求值=' . var_export($test3, true) . ' 输出=' . substr($html3, 0, 200);
             
             // 测试 4: tpl_debug_full=false 时 full 参数降级为基础信息（无堆栈/变量）
             $GLOBALS['siteConf']['tpl_debug'] = true;
@@ -748,11 +752,15 @@ PHP;
             eval($code4);
             $html4 = ob_get_clean();
             $test4 = (strpos($html4, 'test_value') === false && strpos($html4, '调用堆栈') === false);
+            $details[] = 't4降级=' . var_export($test4, true) . ' 输出=' . substr($html4, 0, 200);
             
             // 清理
             unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full']);
             unset($GLOBALS['test_var'], $GLOBALS['test_password']);
             
+            if (!($test1 && $test2 && $test3 && $test4)) {
+                echo "\n[debug-info 诊断] PHP=" . PHP_VERSION . " PHP_INT_SIZE=" . PHP_INT_SIZE . "\n" . implode("\n", $details) . "\n";
+            }
             return $test1 && $test2 && $test3 && $test4;
         });
     }
