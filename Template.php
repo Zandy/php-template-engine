@@ -1476,8 +1476,9 @@ class Zandy_Template
             // 提取数组变量名：从 "as" 之前提取
             if (preg_match('/^(\S+)\s+as\s+/i', $foreachExpr, $arrMatch)) {
                 $arrVar = $arrMatch[1];
-                // 生成代码：if (is_array($arr)&&sizeof($arr)>0) { foreach(...) }
-                return self::wrapCodeBlock($EOB, "if (is_array($arrVar)&&sizeof($arrVar)>0){foreach($foreachExpr){");
+                // 生成代码：支持数组与 Traversable（ArrayIterator 等），
+                // foreach 对空 Traversable 自然跳过，loop-else/foreach-else 语义保持
+                return self::wrapCodeBlock($EOB, "if ((is_array($arrVar)&&sizeof($arrVar)>0)||$arrVar instanceof Traversable){foreach($foreachExpr){");
             } else {
                 // 如果无法提取数组变量，则直接使用原表达式（向后兼容）
                 return self::wrapCodeBlock($EOB, "foreach($foreachExpr){");
@@ -2276,7 +2277,18 @@ class Zandy_Template
                      "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-\$" . $loopCurrentVar . "->iteration;" .
                      "\$_zte_loop=\$" . $loopCurrentVar . ";";
 
-        return self::wrapCodeBlock($EOB, "if (is_array($arr)&&sizeof($arr)>0){" .
+        // 物化数据源：支持 Traversable（ArrayIterator/Generator 等）。
+        // Generator 只能消费一次，统一 iterator_to_array 物化后再取长度与遍历；
+        // 非数组且非 Traversable（标量/null）物化为空数组，走 loop-else 分支（与旧行为一致）
+        $loopTravVar = '$__zte_loop_trav_' . str_replace('.', '_', uniqid('', true)) . '__';
+        $travPrep = $loopTravVar . "=(is_array($arr)?" . $arr . ":(" . $arr . " instanceof Traversable?iterator_to_array(" . $arr . "):array()));";
+
+        // 数据源表达式统一替换为物化后的数组变量
+        $loop_init = str_replace($arr, $loopTravVar, $loop_init);
+        $foreachExpr = str_replace($arr, $loopTravVar, $foreachExpr);
+
+        return self::wrapCodeBlock($EOB, $travPrep .
+               "if (is_array($loopTravVar)&&sizeof($loopTravVar)>0){" .
                $stack_init .
                $loop_init .
                "foreach($foreachExpr){" .

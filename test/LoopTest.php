@@ -239,6 +239,35 @@ class LoopTest {
     }
     
     /**
+     * 测试8.6: loop/foreach 支持 Traversable（ArrayIterator）
+     * 
+     * 历史缺陷：is_array 判定使 ArrayIterator/Generator 等集合对象被当成空数组，
+     * 页面静默缺内容。物化后正常遍历且元数据正确。
+     */
+    public function testTraversableSupport() {
+        $GLOBALS['travItems'] = new ArrayIterator(array('t1', 't2'));
+        
+        $tempFile = $this->tplDir . 'test_trav.htm';
+        file_put_contents($tempFile, '<!--{loop $travItems AS $ti}-->{$_zte_loop->iteration}:{$ti};<!--{/loop}-->');
+        $html = Zandy_Template::outString('test_trav.htm', $this->tplDir, $this->cacheDir, true);
+        unlink($tempFile);
+        
+        assert(strpos($html, '1:t1;2:t2;') !== false, 'loop 应遍历 Traversable 并输出元数据，实际: ' . var_export($html, true));
+        
+        // 空的 Traversable 走 loop-else
+        $GLOBALS['emptyTrav'] = new ArrayIterator(array());
+        $tempFile2 = $this->tplDir . 'test_trav_empty.htm';
+        file_put_contents($tempFile2, '<!--{loop $emptyTrav AS $ti2}-->HAS<!--{loop-else}-->NONE<!--{/loop}-->');
+        $html2 = Zandy_Template::outString('test_trav_empty.htm', $this->tplDir, $this->cacheDir, true);
+        unlink($tempFile2);
+        
+        assert(strpos($html2, 'NONE') !== false, '空 Traversable 应走 loop-else 分支');
+        
+        unset($GLOBALS['travItems'], $GLOBALS['emptyTrav']);
+        echo "✓ 测试8.6通过：Traversable 支持\n";
+    }
+    
+    /**
      * 测试9: 函数调用表达式
      */
     public function testFunctionCall() {
@@ -396,6 +425,7 @@ class LoopTest {
             $this->testLoopElseStackCleanup();
             $this->testNestedLoop();
             $this->testNestedLoopIndexMetadata();
+            $this->testTraversableSupport();
             $this->testFunctionCall();
             $this->testBreak();
             $this->testThreeLevelNested();
