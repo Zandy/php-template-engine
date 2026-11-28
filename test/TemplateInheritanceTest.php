@@ -39,6 +39,13 @@ class TemplateInheritanceTest
             mkdir(self::$cacheDir, 0755, true);
         }
 
+        // 路径校验需要站点配置（历史缺失导致首个用例即 halt 且退出码为 0，CI 不可见）
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname(self::$tplDir),
+            'tplCacheBaseDir' => self::$cacheDir,
+            'tplDir' => self::$tplDir,
+        );
+
         // 测试 1: 基础继承
         self::testBasicInheritance();
         

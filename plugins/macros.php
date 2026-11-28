@@ -170,8 +170,8 @@ if (!function_exists('zte_preprocess_macros')) {
                 // 输出位置 {$param}：字符串字面量直接输出字面值（历史实现输出带引号的 {"Hi"}）；
                 // 表达式位置 $param / {echo $param}：字符串字面量使用带引号的 PHP 字面量
                 if (preg_match('/^\$/', $paramValue)) {
-                    // 变量参数：输出位置保持 {$变量名}，表达式位置直接使用变量名
-                    $bracedReplacement = '{$' . $paramValue . '}';
+                    // 变量参数：输出位置保持 {$变量名}（变量名自带 $，不再重复拼接），表达式位置直接使用变量名
+                    $bracedReplacement = '{' . $paramValue . '}';
                     $exprReplacement = $paramValue;
                     $replacedContent = preg_replace_callback(
                         '/\\{\\$' . preg_quote($paramName, '/') . '(?!\\w)\\}/',

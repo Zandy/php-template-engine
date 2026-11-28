@@ -188,7 +188,9 @@ class Zandy_Template
             self::sendAlarmEmail($msg);
         }
         echo $msg;
-        die();
+        // 退出码 255：halt 语义为"模板渲染失败"。
+        // 历史 die() 退出码 0，导致测试套件中途中止也被 CI 报成通过（评审 S8 的核心失败模式）
+        exit(255);
     }
 
     /**
@@ -348,10 +350,11 @@ class Zandy_Template
      */
     public static function outString($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
-        // 内部变量使用引擎专有命名：避免被 extract() 的用户变量覆盖后劫持 include 目标（LFI）
-        $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+        // 先 extract 再取得编译缓存路径：路径赋值位于 extract 之后，
+        // 用户变量（即使恶意传入 '__zte_compiled_file' 键）无法劫持 include 目标（LFI 防护闭环）
         ob_start();
         extract(self::extractTemplateVars($vars));
+        $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
         include $__zte_compiled_file;
         $r = ob_get_clean();
         return $r;
@@ -383,9 +386,9 @@ class Zandy_Template
      */
     public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
-        // 内部变量使用引擎专有命名：避免被 extract() 的用户变量覆盖后劫持 include 目标（LFI）
-        $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+        // 先 extract 再取得编译缓存路径（同 outString 的 LFI 防护闭环）
         extract(self::extractTemplateVars($vars));
+        $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
         include $__zte_compiled_file;
     }
 
@@ -554,6 +557,11 @@ class Zandy_Template
         ), $cacheDir2);
         // }}}
         $f = $tplDir2 . $tplFileName; // tpl file full name
+        // 模板名含 .. 分量直接拒绝：缓存文件名由模板名原文拼接，
+        // 即使穿越校验通过，编译产物也可能写到缓存目录之外（评审 I1）
+        if (strpos($tplFileName, '..') !== false) {
+            self::halt('"' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
+        }
         if (is_readable($f)) {
             // 模板名穿越校验：模板目录之外的文件不得编译（模板名可能来自路由参数；
             // 本方法既有失败契约为 halt，与模板缺失行为一致）
@@ -617,20 +625,21 @@ class Zandy_Template
                 }
 
 
+                // rename 失败（磁盘满/权限/文件被锁）：清理临时文件并按失败契约中止，
+                // 不得返回一个不存在的缓存路径（调用方 include 会告警且页面空白）。
+                // 必须位于编译分支内部且先于语法检查——缓存命中路径 $success 未定义，
+                // 对不存在（rename 失败）的文件先 check_syntax 会得到误导性的 "File not found"
+                if (!$success) {
+                    @unlink($_tmp_file);
+                    restore_error_handler();
+                    self::halt('unable to move tmp file to ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+                    return false;
+                }
+
                 // 语法检查仅在真正发生编译时执行（本分支内）。
                 // 历史实现放在 mtime 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
                 // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，且是 DoS 放大器
                 self::check_syntax($cacheRealFilename, $f);
-
-                // rename 失败（磁盘满/权限/文件被锁）：清理临时文件并按失败契约中止，
-                // 不得返回一个不存在的缓存路径（调用方 include 会告警且页面空白）。
-                // 注意必须位于编译分支内部——缓存命中路径 $success 未定义
-                if (!$success) {
-                    @unlink($_tmp_file);
-                    restore_error_handler();
-                    self::halt("unable to move tmp file to {$cacheRealFilename}", true);
-                    return false;
-                }
             }
 
             restore_error_handler();
@@ -1165,7 +1174,9 @@ class Zandy_Template
     {
         //global $siteConf;
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
-        extract(self::extractTemplateVars($vars));
+        // 注意：extract 用户变量延迟到编译分支内（eval 之前）——
+        // 若在参数解析前 extract，vars 中的 tplDir/tplFileName/cacheDir 键会覆盖方法参数，
+        // 使穿越校验以被篡改的目录为界（历史缺陷）
         // 模板目录：参数为空字符串（或非字符串）时回退到配置；仅非空字符串视为有效配置
         if (!is_string($tplDir) || '' === $tplDir) {
             $tplDir = isset($siteConf['tplDir']) && is_string($siteConf['tplDir']) && '' !== $siteConf['tplDir'] ? $siteConf['tplDir'] : '';
@@ -1213,6 +1224,8 @@ class Zandy_Template
             }
             $r = null; // 初始化 $r 变量
             if (!file_exists($cacheRealFilename) || filemtime($f) > filemtime($cacheRealFilename) || $forceRefreshCache) {
+                // 用户变量在 eval 之前注入（编译产物需要），此时路径参数已全部使用完毕
+                extract(self::extractTemplateVars($vars));
                 ob_start();
                 $s = file_get_contents($f);
                 $parsed = Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
@@ -1462,8 +1475,10 @@ class Zandy_Template
                 $vExp = var_export($v, true);
                 $tplDirExp = var_export($tplDir, true);
                 $cacheDirExp = var_export($cacheDir, true);
+                // 消息参数整体 var_export（var_export 产物含单引号，直接拼进单引号字符串会提前闭合）
+                $paramsMsg = var_export($v . ', ' . $tplDir . ', ' . $cacheDir, true);
                 $includeCode = "\$tpl_$tmp_md5 = Zandy_Template::outCache($vExp, $tplDirExp, $cacheDirExp);"
-                    . "if(empty(\$tpl_$tmp_md5)){Zandy_Template::halt('template file: ' . \$tpl_$tmp_md5 . '; gettype: ' . gettype(\$tpl_$tmp_md5) . '; params:($vExp, $tplDirExp, $cacheDirExp)');}"
+                    . "if(empty(\$tpl_$tmp_md5)){Zandy_Template::halt('template file: ' . \$tpl_$tmp_md5 . '; gettype: ' . gettype(\$tpl_$tmp_md5) . '; params:' . $paramsMsg);}"
                     . "\$$tmp_md5 = require \$tpl_$tmp_md5;"
                     . "if(\$$tmp_md5===false){Zandy_Template::halt('template file: ' . $tplDirExp . $vExp . '<br><br>include compiled file failed.', true);}";
                 $s = str_replace($m[0][$k], self::wrapCodeBlock($EOB, $includeCode), $s);
@@ -1604,8 +1619,10 @@ class Zandy_Template
         // 非空数组走 loop-else/foreach-else 后循环栈泄漏，后续循环的 parent 指向"幽灵"父循环
         $loopPopCode = "array_pop(" . '$' . $loopStackVar . ");if(count(" . '$' . $loopStackVar . ")>0){\$_zte_loop=end(" . '$' . $loopStackVar . ");}else{unset(\$_zte_loop);}";
         $s = preg_replace("/" . $delimiterLeft . "(loop-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(loop)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}" . $loopPopCode . "}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
-        // foreach-else：由于 foreach 已经包含数组检查，这里只需要添加 else 分支
-        $s = preg_replace("/" . $delimiterLeft . "(foreach-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(foreach)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}" . $loopPopCode . "}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
+        // foreach-else：由于 foreach 已经包含数组检查，这里只需要添加 else 分支。
+        // 注意：foreach 不使用循环栈（从不 push），因此这里不弹栈——弹栈是 loop-else 专属
+        //（历史：Task 10 曾误将 loopPopCode 用于 foreach-else，非空数组触发 array_pop(null) TypeError）
+        $s = preg_replace("/" . $delimiterLeft . "(foreach-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(foreach)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // for-else：for 循环不支持 else 语义，<!--{for-else}--> 视为循环结束，
         // 其后内容在循环结束后输出（历史实现生成多余的右花括号导致编译失败）
         $s = preg_replace("/" . $delimiterLeft . "(for-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(for)" . $delimiterRight . "/siU", self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB) . "\\2", $s);
@@ -2033,16 +2050,6 @@ class Zandy_Template
         }
         // }}}
 
-        // {{{ 阶段 13: 处理模板片段缓存（如果片段缓存插件已加载）
-        // 说明：模板片段缓存在预处理阶段用标记包裹块内容，需要在模板解析完成后替换标记为运行时缓存检查代码
-        // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
-        // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
-        if (function_exists('zte_postprocess_fragment_cache') &&
-            (!isset($GLOBALS['__zte_skip_postprocess_fragment_cache']) || !$GLOBALS['__zte_skip_postprocess_fragment_cache'])) {
-            $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
-        }
-        // }}}
-
         // {{{ 静态文本段逐字保真
         // heredoc 为可插值语法：静态文本中的 $ 会被变量插值（未定义时输出空 + 警告），
         // \ 会被转义处理（\n → 换行、\t → 制表符，Windows 路径 C:\new\tab.txt 被损坏），
@@ -2075,6 +2082,15 @@ class Zandy_Template
                 }
             }
             $s = implode('', $heredocParts);
+        }
+        // }}}
+        // {{{ 阶段 13: 处理模板片段缓存（如果片段缓存插件已加载）
+        // 说明：模板片段缓存在预处理阶段用标记包裹块内容，需要在模板解析完成后替换标记为运行时缓存检查代码
+        // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
+        // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
+        if (function_exists('zte_postprocess_fragment_cache') &&
+            (!isset($GLOBALS['__zte_skip_postprocess_fragment_cache']) || !$GLOBALS['__zte_skip_postprocess_fragment_cache'])) {
+            $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
         // }}}
 
@@ -2316,9 +2332,11 @@ class Zandy_Template
         $loopTravVar = '$__zte_loop_trav_' . str_replace('.', '_', uniqid('', true)) . '__';
         $travPrep = $loopTravVar . "=(is_array($arr)?" . $arr . ":(" . $arr . " instanceof Traversable?iterator_to_array(" . $arr . "):array()));";
 
-        // 数据源表达式统一替换为物化后的数组变量
+        // 数据源表达式统一替换为物化后的数组变量。
+        // $foreachExpr 必须由物化变量与键/值变量重新拼接——文本 str_replace 会把
+        // 前缀重合的键/值变量名（如 $list AS $list_key）一并误替换，导致输出静默为空
         $loop_init = str_replace($arr, $loopTravVar, $loop_init);
-        $foreachExpr = str_replace($arr, $loopTravVar, $foreachExpr);
+        $foreachExpr = $hasKey ? "$loopTravVar as $key => $val" : "$loopTravVar as $val";
 
         return self::wrapCodeBlock($EOB, $travPrep .
                "if (is_array($loopTravVar)&&sizeof($loopTravVar)>0){" .
