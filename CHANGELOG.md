@@ -52,6 +52,23 @@
 
 ### 行为改进（向后兼容）
 
+- 变量访问：open/whitelist 空白名单模式不再返回 `GLOBALS` 键
+  （PHP ≤8.0 语义下它是完整符号表的自引用副本，曾导致调试输出/序列化连带泄露全部全局数据）
+- 告警邮件分级：仅严重错误（E_ERROR/E_USER_ERROR/E_PARSE）发送，
+  notice/warning 只记日志；`NOTICE_EMAIL` 未定义不再致命
+- 未注册过滤器编译期点名报错；`{CONSTANT}` 未定义常量安全降级为空输出
+- 条件继承表达式显式拒绝（历史静默取第一个字面量路径）
+- 测试基建：run_tests.sh 聚合退出码、测试失败打印子断言诊断、
+  临时目录零遗留、run_tests.sh 末尾集中清理测试产物
+
+### 已知注意事项
+
+- **PHP ≤8.0 的 `$GLOBALS` 引用语义**：`$GLOBALS` 在 ≤8.0 是指向全局符号表的引用，
+  对其副本的修改（如 `$t = $GLOBALS; unset($t['x'])`）会直接删除全局变量。
+  本引擎内部已规避（`array_diff_key` 生成新数组），**集成方代码**如需遍历全局变量，
+  请使用 `array_diff_key($GLOBALS, array('GLOBALS' => 1))` 等不变更原数组的写法
+  （PHP 8.1+ 的 restrict 语义无此问题）。
+
 - loop/foreach 支持 Traversable（ArrayIterator/Generator 等，自动物化）
 - 嵌套 loop 的 `$_zte_loop` 元数据不再被内层循环破坏
 - `foreach-else` 非空数组不再触发 TypeError
