@@ -345,6 +345,32 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 - [ ] 如果模板来源不可信，是否禁用了 PHP 代码块？
 - [ ] 是否使用了 `includeTemplate()` 或 `getTemplateVars()` 而不是直接 `extract($GLOBALS)`？
 
+## 输出转义与静态文本
+
+### auto_escape 的覆盖面
+
+`$GLOBALS['siteConf']['auto_escape'] = true` 时：
+
+- **自动转义**：`{$var}`、`{$var|upper}` 等变量输出语法（仅 `{$` 开头的花括号）
+- **不转义**：`{echo ...}`、`{LANG key}`、`{CONSTANT}`、`<!--{php}-->` 块、include 的子模板输出
+- **不受影响**：CSS/JS 里的普通花括号（`.a{color:red}`、`{a:1}`）——auto_escape 只认 `{$` 开头
+
+### 静态文本逐字保真
+
+模板中的静态文本按字面输出：`$total`、`\n`、`\t`、`${user}` 等不会被 PHP 插值或转义处理
+（历史版本会把这些文本交给 heredoc 插值，导致内容被静默篡改）。
+
+注意例外：`{$var}` 形式是模板变量输出语法（会插值），若需要在文本中原样输出
+`{$` 字样，请使用 `{echo '{'}` 组合或改写文案。
+
+### 模板路径与缓存路径
+
+- 模板名会做穿越校验（`../` 等分量被拒绝），但仍建议使用白名单路由映射，
+  而不是把请求参数直接拼接为模板文件名
+- HTTP_HOST 拼入编译缓存子目录前会做白名单清洗；生产环境建议 additionally
+  在 Web 服务器层固定 Host 或定义 `PROJECT_NAME` 常量
+- 显式传入的 `$cacheDir` 参数必须位于 `tplCacheBaseDir` 配置目录内部（边界校验强制）
+
 ## 更多信息
 
 - [使用指南](usage.md) - 详细的使用说明

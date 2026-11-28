@@ -52,10 +52,10 @@ $GLOBALS['siteConf'] = array(
 );
 
 // 返回填充数据后的纯 HTML 字符串（推荐）
-echo Zandy_Template::outString('goods.htm', $siteConf['tplDir'], $siteConf['cacheDir']);
+echo Zandy_Template::outString('goods.htm', $siteConf['tplDir'], $siteConf['tplCacheBaseDir']);
 
 // 直接显示结果
-include Zandy_Template::outCache('goods.htm', $siteConf['tplDir'], $siteConf['cacheDir']);
+include Zandy_Template::outCache('goods.htm', $siteConf['tplDir'], $siteConf['tplCacheBaseDir']);
 ```
 
 ### 配置要求
