@@ -545,7 +545,8 @@ $GLOBALS["siteConf"] = array(
     "tplDir" => ' . var_export($workDir . 'tpl/', true) . ',
 );
 mkdir(' . var_export($workDir . 'tpl/c', true) . ', 0777, true);
-Zandy_Template::sendAlarmEmail("普通告警"); // notice 级（非 E_ERROR/E_USER_ERROR/E_PARSE）
+Zandy_Template::sendAlarmEmail("普通告警", E_USER_NOTICE); // notice 级（分级门控拦截）
+Zandy_Template::sendAlarmEmail("严重告警", E_USER_ERROR); // 严重级（放行）
 $mailCount = count($GLOBALS["__alarm mails"]);
 echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
 ');
@@ -555,8 +556,8 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
         $output = implode("\n", $outputLines);
         unlink($script);
 
-        // notice 级：0 封邮件 + 进程未 Fatal（输出含 MAILS 标记）
-        $this->assert(strpos($output, 'MAILS:0') !== false, 'notice 级告警不应发送邮件（分级门控）；实际输出: ' . substr($output, 0, 120));
+        // notice 级：0 封；严重级：1 封；进程未 Fatal（NOTICE_EMAIL 未定义守卫生效）
+        $this->assert(strpos($output, 'MAILS:1') !== false, '应为严重级告警发送 1 封邮件（notice 级被分级门控拦截）；实际输出: ' . substr($output, 0, 140));
         $this->assert(strpos($output, 'NOFATAL:1') !== false, 'sendAlarmEmail 不得因 NOTICE_EMAIL 未定义而 Fatal');
 
         // 清理
