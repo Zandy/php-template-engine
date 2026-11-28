@@ -38,8 +38,6 @@ if (!class_exists('Zandy_Template')) {
  * 结构：['宏名称' => ['content' => '宏内容', 'params' => ['param1' => 'default1', ...]]]
  */
 if (!function_exists('zte_get_macros')) {
-    static $zte_macros_storage = array();
-    
     function zte_get_macros() {
         global $zte_macros_storage;
         if (!isset($GLOBALS['zte_macros_storage'])) {
@@ -140,8 +138,8 @@ if (!function_exists('zte_preprocess_macros')) {
             
             // 检查宏是否存在
             if (!isset($macros[$macroName])) {
-                // 宏不存在，保留原样（或者可以抛出错误）
-                return $matches[0][0];
+                // 宏不存在，保留原样（历史实现 $matches[0][0] 把整个标签替换成单个字符 "<"）
+                return $matches[0];
             }
             
             $macro = $macros[$macroName];
@@ -168,15 +166,32 @@ if (!function_exists('zte_preprocess_macros')) {
             foreach ($finalParams as $paramName => $paramValue) {
                 // 替换 $paramName 为参数值
                 // 注意：参数值可能是变量（$var）或字符串字面量
-                // 如果参数值是字符串字面量，需要添加引号；如果是变量，直接使用
                 // 使用 (?!\w) 确保只匹配完整的参数名（避免匹配到 $paramName2 中的 $paramName）
+                // 输出位置 {$param}：字符串字面量直接输出字面值（历史实现输出带引号的 {"Hi"}）；
+                // 表达式位置 $param / {echo $param}：字符串字面量使用带引号的 PHP 字面量
                 if (preg_match('/^\$/', $paramValue)) {
-                    // 变量：直接替换 $paramName 为 $paramValue
-                    $replacedContent = preg_replace('/\\$' . preg_quote($paramName, '/') . '(?!\w)/', $paramValue, $replacedContent);
+                    // 变量参数：输出位置保持 {$变量名}，表达式位置直接使用变量名
+                    $bracedReplacement = '{$' . $paramValue . '}';
+                    $exprReplacement = $paramValue;
+                    $replacedContent = preg_replace_callback(
+                        '/\\{\\$' . preg_quote($paramName, '/') . '(?!\\w)\\}/',
+                        function ($m) use ($bracedReplacement) { return $bracedReplacement; },
+                        $replacedContent
+                    );
+                    $replacedContent = preg_replace(
+                        '/\\$' . preg_quote($paramName, '/') . '(?!\\w)/',
+                        $exprReplacement,
+                        $replacedContent
+                    );
                 } else {
-                    // 字符串字面量：需要添加引号
+                    // 字符串字面量参数：输出位置用回调返回原始字面值，表达式位置加引号
+                    $replacedContent = preg_replace_callback(
+                        '/\\{\\$' . preg_quote($paramName, '/') . '(?!\\w)\\}/',
+                        function ($m) use ($paramValue) { return $paramValue; },
+                        $replacedContent
+                    );
                     $quotedValue = '"' . addslashes($paramValue) . '"';
-                    $replacedContent = preg_replace('/\\$' . preg_quote($paramName, '/') . '(?!\w)/', $quotedValue, $replacedContent);
+                    $replacedContent = preg_replace('/\\$' . preg_quote($paramName, '/') . '(?!\\w)/', $quotedValue, $replacedContent);
                 }
             }
             

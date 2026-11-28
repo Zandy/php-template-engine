@@ -821,6 +821,29 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试宏 - 字符串参数在输出位置 {$param} 直接输出字面值
+     * 
+     * 历史缺陷：字符串参数统一替换为带引号的 PHP 字面量，
+     * 输出位置 {$title} 变成 {"Hi"}（连引号一起输出）。
+     */
+    public function testMacroStringParamOutput() {
+        $template = '<!--{macro name="m3" title="Hi"}-->{$title}<!--{/macro}--><!--{call name="m3" title="Hi"}-->';
+        $result = $this->parseTemplate($template);
+        $this->assert($result === 'Hi', '宏定义：字符串参数输出位置直接输出字面值；实际: ' . var_export($result, true));
+    }
+    
+    /**
+     * 测试宏 - 调用未定义的宏保留原样
+     * 
+     * 历史缺陷：返回 $matches[0][0]（把整个标签替换成单个字符 "<"）。
+     */
+    public function testMacroUndefinedPreserved() {
+        $template = 'BEFORE<!--{call name="not_exist"}-->AFTER';
+        $result = $this->parseTemplate($template);
+        $this->assert($result === 'BEFORE<!--{call name="not_exist"}-->AFTER', '宏定义：未定义的宏调用保留原样；实际: ' . var_export($result, true));
+    }
+    
+    /**
      * 测试模板片段缓存功能
      * 需要加载 fragment-cache 插件
      */
@@ -1200,6 +1223,8 @@ class BasicFeaturesTest {
         $this->testFilterChain();
         $this->testTemplateTests();
         $this->testMacros();
+        $this->testMacroStringParamOutput();
+        $this->testMacroUndefinedPreserved();
         $this->testFragmentCache();
         $this->testFragmentCacheKeyIsolatedPerTemplate();
         $this->testFragmentCacheContentWithUppercaseZ();
