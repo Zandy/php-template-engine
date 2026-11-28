@@ -481,6 +481,43 @@ file_put_contents(' . var_export($probe, true) . ', "PARSE-OK:" . var_export($co
     }
     
     /**
+     * 测试 outCache() - Host 清洗折叠连续点号
+     * 
+     * 历史缺陷：str_replace('..','.') 只能折叠偶数个点，
+     * Host: .... 清洗后仍是 '..'（目录穿越分量），mkdir 可在缓存目录外创建目录树。
+     * 改用 preg_replace('/\.{2,}/', '.') 后任意长度点串折叠为单点。
+     */
+    public function testHostHeaderDotRunsCollapsed() {
+        $root = sys_get_temp_dir() . '/zte_dots_' . uniqid() . '/';
+        mkdir($root . 'tpl/c', 0777, true);
+        file_put_contents($root . 'tpl/t.htm', 'DOTS');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $originalHost = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $root,
+            'tplCacheBaseDir' => $root . 'tpl/c',
+            'tplDir' => $root . 'tpl/',
+        );
+
+        // 连续点号：清洗后应为 '.'（单点，位于缓存目录内部的合法子目录名）
+        $_SERVER['HTTP_HOST'] = '....';
+        Zandy_Template::outCache('t.htm', $root . 'tpl/', $root . 'tpl/c/', true);
+
+        if ($originalHost === null) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $originalHost; }
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        // 缓存目录之外不得出现任何由 Host 产生的越界目录树
+        // （历史行为：'....' 清洗为 '..'，mkdir 文本弹出在缓存目录外创建 't' 目录树）
+        $outside = glob($root . '*', GLOB_ONLYDIR);
+        $outsideNames = array_map('basename', $outside);
+        $this->assert(!in_array('t', $outsideNames, true), '连续点号 Host 不得在缓存目录外创建目录树；base 同级目录: ' . implode(',', $outsideNames));
+
+        // 清理
+        $this->rmdir($root . 'tpl');
+    }
+    
+    /**
      * 测试 outCache() - 缓存命中路径不再执行语法检查（性能回归护栏）
      * 
      * 历史缺陷：check_syntax 放在 mtime 判断之外，每次请求（含缓存命中）
@@ -1201,6 +1238,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testTraversalTemplateRejectedInOutHtmlAndEval();
         $this->testCacheHitDoesNotRunSyntaxCheck();
         $this->testUnknownFilterGivesDiagnosableError();
+        $this->testHostHeaderDotRunsCollapsed();
         $this->testOutCacheTraversalTemplateHalted();
         $this->testOutCacheMissingBaseConfigHalts();
         $this->testOutCacheNonexistentCacheDirNoSlash();
