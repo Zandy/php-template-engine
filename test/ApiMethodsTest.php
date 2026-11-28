@@ -618,6 +618,15 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
         $t2 = microtime(true);
         $compileMs = ($t2 - $t1) * 1000;
 
+        // 预热一次：同秒 mtime 边界保守化（tplMtime >= cacheMtime 即失效）下
+        // 编译后首次访问必重编译一次，从第二次访问起才是稳定命中
+        Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+
+        // 模拟生产时序：模板 mtime 早于缓存（本地快机全程同秒完成时，
+        // 相等 mtime 会被 >= 语义判定失效——那是开发场景的正常保守行为，
+        // 生产部署模板 mtime 恒早于首次编译）
+        touch($tmpTplDir . 't.htm', time() - 10);
+
         // 缓存命中 ×10 取均值
         $t3 = microtime(true);
         for ($i = 0; $i < 10; $i++) {
@@ -634,6 +643,72 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
         $this->rmdir($tmpTplDir);
     }
     
+    /**
+     * 测试编译缓存键包含编译器世代盐（评审升级安全性）
+     *
+     * 键 = md5(模板绝对路径 . '|' . ZANDY_TEMPLATE_COMPILER_VERSION)。
+     * 引擎编译行为变更（bump 世代）后旧键缓存自动失效全量重编译，
+     * 杜绝升级后带病缓存继续运行。
+     */
+    public function testCompileCacheKeyIncludesCompilerVersion() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_salt_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . 't.htm', '盐测试 {$v}');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        $cacheFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+        // 键输入是引擎规范化后的路径（realpath 形态，如 macOS /tmp → /private/tmp）
+        $expectedHash = md5(realpath($tmpTplDir . 't.htm') . '|' . ZANDY_TEMPLATE_COMPILER_VERSION);
+        $this->assert(strpos($cacheFile, '.' . $expectedHash . '.php') !== false,
+            '缓存文件名应含编译器世代盐 hash；实际: ' . $cacheFile . '，期望含: ' . $expectedHash);
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+        $this->rmdir($tmpTplDir);
+    }
+
+    /**
+     * 测试同一秒内的模板修改仍触发重编译（mtime 秒级精度边界）
+     *
+     * 历史实现用严格大于比较（tplMtime > cacheMtime）：缓存编译后同一秒内
+     * 修改模板，mtime 相同导致不失效，开发热循环中显示旧模板。
+     * 对齐 保守语义（tplMtime >= cacheMtime 即失效）。
+     */
+    public function testSameSecondTemplateEditStillInvalidates() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_same_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . 't.htm', 'AAA');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 首次编译
+        $cacheFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+        $cacheMtime = filemtime($cacheFile);
+
+        // 同一秒内：模板内容改为 BBB，并把 mtime 显式拨回与缓存相同（复现同秒边界）
+        file_put_contents($tmpTplDir . 't.htm', 'BBB');
+        touch($tmpTplDir . 't.htm', $cacheMtime);
+
+        // 再次访问：应判定失效并重编译（输出 BBB 而非 AAA）
+        $htmlFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+        $html = file_get_contents($htmlFile);
+        $this->assert(strpos($html, 'BBB') !== false,
+            '同一秒内的模板修改应触发重编译；实际输出仍含旧内容: ' . var_export(substr($html, 0, 120), true));
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+        $this->rmdir($tmpTplDir);
+    }
+
     /**
      * 测试 check_syntax_with_eval 兜底真的检查语法（评审缺陷修复）
      *
@@ -1354,6 +1429,8 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testTraversalTemplateRejectedInOutHtmlAndEval();
         $this->testCacheHitDoesNotRunSyntaxCheck();
         $this->testEvalFallbackSyntaxCheckActuallyChecks();
+        $this->testCompileCacheKeyIncludesCompilerVersion();
+        $this->testSameSecondTemplateEditStillInvalidates();
         $this->testUnknownFilterGivesDiagnosableError();
         $this->testHostHeaderDotRunsCollapsed();
         $this->testOutCacheTraversalTemplateHalted();
