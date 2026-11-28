@@ -158,6 +158,19 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试 for-else
+     * 
+     * for 循环无 else 语义：<!--{for-else}--> 视为循环结束，
+     * 其后内容在循环结束后输出（历史版本生成多余右花括号导致编译失败）。
+     */
+    public function testForElse() {
+        $template = '<!--{for $i = 0; $i < 2; $i++}-->N{$i}<!--{for-else}-->E<!--{/for}-->';
+        $result = $this->parseTemplate($template);
+        
+        $this->assert($result === 'N0N1E', 'for-else 测试（循环体执行后输出 for-else 后的内容）；实际: ' . var_export($result, true));
+    }
+    
+    /**
      * 测试 foreach 循环
      */
     public function testForeachLoop() {
@@ -995,6 +1008,7 @@ class BasicFeaturesTest {
         $this->testLang();
         $this->testLoop();
         $this->testForLoop();
+        $this->testForElse();
         $this->testForeachLoop();
         $this->testIfCondition();
         $this->testSwitch();
