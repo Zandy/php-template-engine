@@ -742,7 +742,14 @@ PHP;
             $test3 = (strpos($html3, 'test_value') !== false 
                 && strpos($html3, 'super-secret') === false
                 && strpos($html3, '***隐藏***') !== false);
-            $details[] = 't3求值=' . var_export($test3, true) . ' 输出=' . substr($html3, 0, 200);
+            $details[] = 't3求值=' . var_export($test3, true)
+                . ' [test_value=' . var_export(strpos($html3, 'test_value') !== false, true)
+                . ' super-secret泄漏=' . var_export(strpos($html3, 'super-secret') !== false, true)
+                . ' 隐藏标记=' . var_export(strpos($html3, '***隐藏***') !== false, true)
+                . '] 键名列表=' . var_export(
+                    preg_match_all('/\\[(变量 [^\\]]+)\\] =>/', $html3, $km) ? $km[1] : array(),
+                    true
+                );
             
             // 测试 4: tpl_debug_full=false 时 full 参数降级为基础信息（无堆栈/变量）
             $GLOBALS['siteConf']['tpl_debug'] = true;
