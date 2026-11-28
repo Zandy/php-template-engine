@@ -287,8 +287,8 @@ Zandy_Template::outCache("t.htm", $tplDir, "", true);
         $root = sys_get_temp_dir() . '/zte_newcache_' . uniqid() . '/';
         mkdir($root . 'tpl/c', 0777, true);
         file_put_contents($root . 'tpl/t.htm', 'NEWCACHE');
-        // 全新缓存目录：位于配置 base 内部、尚不存在、无尾斜杠（首次部署的典型形态）
-        $freshCacheDir = $root . 'tpl/c/freshcache';
+        // 全新缓存目录：位于配置 base 内部、尚不存在、多层嵌套、无尾斜杠（首次部署的典型形态）
+        $freshCacheDir = $root . 'tpl/c/fresh/a/b';
 
         $originalSiteConf = $GLOBALS['siteConf'];
         $GLOBALS['siteConf'] = array(
@@ -1087,10 +1087,11 @@ echo "ACCEPTED:" . var_export($r, true);
             return true;
         });
 
+        $originalSiteConf2 = $GLOBALS['siteConf'];
         $allLandedInCacheDir = true;
         foreach (array('', 0) as $badCfg) {
             $GLOBALS['siteConf'] = array(
-                'tplBaseDir' => $GLOBALS['siteConf']['tplBaseDir'],
+                'tplBaseDir' => $originalSiteConf2['tplBaseDir'],
                 'tplCacheBaseDir' => $this->cacheDir,
                 'cacheHTMLDir' => $badCfg,
                 'tplDir' => $tmpTplDir,
@@ -1105,11 +1106,7 @@ echo "ACCEPTED:" . var_export($r, true);
         restore_error_handler();
         error_reporting($oldReporting);
         // 恢复原配置
-        $GLOBALS['siteConf'] = array(
-            'tplBaseDir' => $GLOBALS['siteConf']['tplBaseDir'],
-            'tplCacheBaseDir' => $this->cacheDir,
-            'tplDir' => $GLOBALS['siteConf']['tplDir'],
-        );
+        $GLOBALS['siteConf'] = $originalSiteConf2;
 
         $this->assert($allLandedInCacheDir, "非法 cacheHTMLDir（''/0）应回退到 tplCacheBaseDir");
         $this->assert(empty($collectedErrors), '非法 cacheHTMLDir 回退过程无警告/弃用通知'
@@ -1144,7 +1141,7 @@ echo "ACCEPTED:" . var_export($r, true);
             return true;
         });
 
-        $result = Zandy_Template::outHTML($tmpTplName, '', true, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $result = Zandy_Template::outHTML($tmpTplName, '', '', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
 
         restore_error_handler();
         error_reporting($oldReporting);

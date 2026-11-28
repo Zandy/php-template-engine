@@ -313,8 +313,7 @@ class Zandy_Template
                 return Zandy_Template::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
                 break;
             case ZANDY_TEMPLATE_CACHE_MOD_HTML:
-            case ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS:
-                return Zandy_Template::outHTML($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $mods & $cacheMod, $vars);
+                return Zandy_Template::outHTML($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, ZANDY_TEMPLATE_CACHE_MOD_HTML, $vars);
                 break;
             case ZANDY_TEMPLATE_CACHE_MOD_EVAL:
                 return Zandy_Template::outEval($tplFileName, $tplDir);
@@ -1993,13 +1992,8 @@ class Zandy_Template
             function($m) use ($EOB) {
                 $varExpr = trim($m[1]);
                 
-                // 跳过特殊语法（time, now, date, echo, LANG, CONSTANT）
-                // 这些已经在前面处理过了，不应该再次匹配
-                if (preg_match('/^(time|now|echo|LANG|CONSTANT)$/i', $varExpr)) {
-                    return $m[0]; // 保持原样，让其他处理
-                }
-                
                 // 检查 auto_escape 配置
+                // （正则已限定 \$ 开头，time/now/date/echo/LANG/CONSTANT 等无 \$ 前缀的语法不会进入本回调）
                 $autoEscape = false; // 默认值（不自动转义）
                 if (isset($GLOBALS['siteConf']['auto_escape'])) {
                     $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
@@ -2580,11 +2574,18 @@ class Zandy_Template
                 $errorMsg = $errorMessage ?: 'Path is not valid: ' . $path;
                 self::halt($errorMsg, true);
             }
-            // 目录尚不存在：锚定到最近的已存在父目录再拼接（处理 /var → /private 等符号链接形态），
-            // 保证返回路径与配置 base 的 realpath 形态一致，否则前缀校验会误判
-            $parentReal = realpath(dirname($normalizedPath));
-            if ($parentReal !== false) {
-                return rtrim($parentReal, '/\\') . DIRECTORY_SEPARATOR . basename($normalizedPath);
+            // 目录尚不存在：向上逐级找到最近的已存在祖先目录再拼接剩余部分。
+            // 处理 /var → /private 等符号链接形态与多层新目录——
+            // 只锚一层父目录时（历史实现），符号链接根 + 多层新目录会返回未解析形态，
+            // 与配置 base 的 realpath 形态不一致，前缀校验误判 halt
+            $scan = dirname($normalizedPath);
+            for ($i = 0; $i < 64 && $scan !== '/' && $scan !== '' && $scan !== '.' && $scan !== '\\'; $i++) {
+                $parentReal = realpath($scan);
+                if ($parentReal !== false) {
+                    $rest = substr($normalizedPath, strlen($scan));
+                    return rtrim($parentReal, '/\\') . '/' . ltrim($rest, '/\\');
+                }
+                $scan = dirname($scan);
             }
             return $normalizedPath;
         }
