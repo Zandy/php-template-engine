@@ -184,6 +184,7 @@ class BasicFeaturesTest {
         $result = $this->parseTemplate($template);
         
         $this->assert(strpos($result, '0') !== false && strpos($result, '1') !== false && strpos($result, '2') !== false, 'for 循环测试');
+        if (strpos($result, '0') === false) { echo "\n[诊断5.6] $name 输出: ", var_export($result, true), "\n"; }
     }
     
     /**
@@ -612,12 +613,7 @@ class BasicFeaturesTest {
         // 过滤器由插件提供（与过滤器链测试一致）
         require_once __DIR__ . '/../plugins/builtin.php';
         
-        // 无 mbstring 的环境（官方精简镜像）按字节截断属预期降级行为，跳过 mb 断言
-        if (!function_exists('mb_substr')) {
-            $this->assert(true, 'truncate UTF-8 断言跳过（环境无 mbstring，按字节截断为预期降级）');
-            return;
-        }
-        
+        // 断言无环境条件：truncate 必须在所有环境（含无 mbstring）按 UTF-8 字符截断
         $GLOBALS['cnTitle'] = '五个中文字符测试';
         $template = '{$cnTitle|truncate:5}';
         $result = $this->parseTemplate($template);
