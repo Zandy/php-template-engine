@@ -48,6 +48,9 @@ class TemplateInheritanceTest
         // 测试 3: parent 调用
         self::testParentCall();
         
+        // 测试 5.5: parent 块内容含 $数字/\数字 时不被反向引用机制吞掉
+        self::testParentContentBackreference();
+        
         // 测试 4: append 追加
         self::testAppend();
         
@@ -197,6 +200,31 @@ TPL;
             
             return strpos($html, '页面内容') !== false && 
                    strpos($html, '基础内容') !== false;
+        });
+    }
+
+    private static function testParentContentBackreference()
+    {
+        self::test("parent 块内容含特殊字符", function() {
+            // 父模板块内容含 $数字 与 \数字（preg_replace replacement 反向引用语法）
+            $baseTemplate = <<<'TPL'
+<!--{block name="price"}-->默认 $100 价格 \1 反斜杠<!--{/block}-->
+TPL;
+            file_put_contents(self::$tplDir . 'base_backref.htm', $baseTemplate);
+
+            // 子模板覆盖并调用 parent
+            $pageTemplate = <<<'TPL'
+<!--{extends base_backref.htm}-->
+
+<!--{block name="price"}--><!--{parent}-->（覆盖）<!--{/block}-->
+TPL;
+            file_put_contents(self::$tplDir . 'page_backref.htm', $pageTemplate);
+
+            // 测试
+            $html = Zandy_Template::outString('page_backref.htm', self::$tplDir, self::$cacheDir);
+            
+            return strpos($html, '默认 $100 价格') !== false && 
+                   strpos($html, '反斜杠（覆盖）') !== false;
         });
     }
 
