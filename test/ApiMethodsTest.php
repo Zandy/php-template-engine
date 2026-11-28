@@ -518,6 +518,54 @@ file_put_contents(' . var_export($probe, true) . ', "PARSE-OK:" . var_export($co
     }
     
     /**
+     * 测试 outCache() - 告警邮件分级与 NOTICE_EMAIL 守卫（评审 Task 23）
+     * 
+     * 历史缺陷：任何级别告警（含 notice）都发邮件，且 NOTICE_EMAIL 未定义时
+     * PHP 8+ 抛致命 Error——"一触发模板告警站点直接 500"。
+     * 行为固定：notice 级告警不发邮件、不 Fatal。
+     * 子进程验证（send_mail 为进程级全局函数，避免污染当前套件）。
+     */
+    public function testAlarmEmailLevelGating() {
+        $workDir = sys_get_temp_dir() . '/zte_alarm_' . uniqid() . '/';
+        mkdir($workDir, 0777, true);
+        file_put_contents($workDir . 'tpl/t.htm', 'OK');
+
+        // 子进程：定义 send_mail 收集器，用未定义变量模板触发 notice 级告警
+        $script = sys_get_temp_dir() . '/zte_alarm_scenario_' . uniqid() . '.php';
+        file_put_contents($script, '<?php
+error_reporting(E_ALL);
+require ' . var_export(__DIR__ . '/../Template.php', true) . ';
+$GLOBALS["__alarm mails"] = array();
+function send_mail($to, $msg, $a = "", $cc = "", $from = "", $e = "") {
+    $GLOBALS["__alarm mails"][] = $to;
+}
+$GLOBALS["siteConf"] = array(
+    "tplBaseDir" => ' . var_export($workDir . 'tpl', true) . ',
+    "tplCacheBaseDir" => ' . var_export($workDir . 'tpl/c', true) . ',
+    "tplDir" => ' . var_export($workDir . 'tpl/', true) . ',
+);
+mkdir(' . var_export($workDir . 'tpl/c', true) . ', 0777, true);
+Zandy_Template::sendAlarmEmail("普通告警"); // notice 级（非 E_ERROR/E_USER_ERROR/E_PARSE）
+$mailCount = count($GLOBALS["__alarm mails"]);
+echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
+');
+
+        $output = '';
+        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
+        $output = implode("\n", $outputLines);
+        unlink($script);
+
+        // notice 级：0 封邮件 + 进程未 Fatal（输出含 MAILS 标记）
+        $this->assert(strpos($output, 'MAILS:0') !== false, 'notice 级告警不应发送邮件（分级门控）；实际输出: ' . substr($output, 0, 120));
+        $this->assert(strpos($output, 'NOFATAL:1') !== false, 'sendAlarmEmail 不得因 NOTICE_EMAIL 未定义而 Fatal');
+
+        // 清理
+        $this->rmdir($workDir . 'tpl/c');
+        $this->rmdir($workDir . 'tpl');
+        $this->rmdir($workDir);
+    }
+    
+    /**
      * 测试 outCache() - 缓存命中路径不再执行语法检查（性能回归护栏）
      * 
      * 历史缺陷：check_syntax 放在 mtime 判断之外，每次请求（含缓存命中）
@@ -1239,6 +1287,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testOutCacheTraversalTemplateHalted();
         $this->testOutCacheMissingBaseConfigHalts();
         $this->testOutCacheNonexistentCacheDirNoSlash();
+        $this->testAlarmEmailLevelGating();
         $this->testOutHtmlContentsModeReturnsContent();
         $this->testOutHtmlCacheExpiresByMaxTime();
         $this->testOutHtmlVarsCannotOverridePathParams();
