@@ -445,8 +445,10 @@ class Zandy_Template
             // PHP 8.0+ 移除了 $errcontext 参数，需要兼容处理
             function zte_error_handler($errno, $errstr, $errfile, $errline, $errcontext = null)
             {
-                // var_dump($errno, $errstr, $errfile, $errline, $errcontext);
-                $filename = "/tmp/zte_error_handler." . date("Ymd") . ".log";
+                // 告警分级：仅严重错误发邮件（历史实现逐条发送，高频 notice 会导致邮件轰炸）；
+                // 日志写入系统临时目录（历史硬编码 /tmp/，Windows 下静默失败）
+                $serious = ($errno & (E_ERROR | E_USER_ERROR | E_PARSE)) !== 0;
+                $filename = sys_get_temp_dir() . "/zte_error_handler." . date("Ymd") . ".log";
                 $data = array(
                     'datetime: ' . date("Y-m-d H:i:s"),
                     '$errno: ' . Zandy_Template::friendlyErrorType($errno),
@@ -455,7 +457,9 @@ class Zandy_Template
                     '$errline: ' . print_r($errline, true)
                 );
                 $log_error = join("\n", $data) . "\n----\n";
-                Zandy_Template::sendAlarmEmail($log_error);
+                if ($serious) {
+                    Zandy_Template::sendAlarmEmail($log_error);
+                }
                 @file_put_contents($filename, $log_error, FILE_APPEND);
             }
         }
@@ -554,7 +558,7 @@ class Zandy_Template
             // 模板名穿越校验：模板目录之外的文件不得编译（模板名可能来自路由参数；
             // 本方法既有失败契约为 halt，与模板缺失行为一致）
             if (!self::isTemplatePathInTplDir($f, $tplDir2)) {
-                self::halt('"' . $f . '" is not a valid tpl path', true);
+                self::halt('"' . htmlspecialchars($f, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
             }
             $cacheRealFilename = $cacheDir2 . $tplFileName . '.' . md5($f) . '.php';
             $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
@@ -585,7 +589,7 @@ class Zandy_Template
                 // write to tmp file, then move to overt file lock race condition
                 $_tmp_file = $cacheRealFilename . uniqid('wrt', true);
                 if (!file_put_contents($_tmp_file, $r, LOCK_EX)) {
-                    self::halt("unable to write tmp file {$_tmp_file}", true);
+                    self::halt("unable to write tmp file " . htmlspecialchars($_tmp_file, ENT_QUOTES, 'UTF-8'), true);
                     return false;
                 }
 
@@ -632,7 +636,7 @@ class Zandy_Template
             restore_error_handler();
             return $cacheRealFilename;
         } else {
-            $msg = '<p>The template file <b>' . $f . '</b> does not exists!</p>';
+            $msg = '<p>The template file <b>' . htmlspecialchars($f, ENT_QUOTES, 'UTF-8') . '</b> does not exists!</p>';
             self::halt($msg, true);
             die();
             //return false;
@@ -692,7 +696,7 @@ class Zandy_Template
         // 如果 opcache 检查失败（未启用或函数不存在），继续下一个优先级
         if ($result === false && empty($error_message)) {
             // 优先级2: 使用 php -l 命令 (安全，独立进程检查)
-            if (function_exists('exec') && !ini_get('safe_mode')) {
+            if (function_exists('exec')) { // safe_mode 已于 PHP 5.4 移除，无需检查
                 $result = self::check_syntax_with_php_cli($filename, $error_message, $error_line);
             } // 优先级3: 使用 eval 兜底 (不安全，但兼容性最好)
             else {
@@ -1224,7 +1228,7 @@ class Zandy_Template
                 // write to tmp file, then move to overt file lock race condition
                 $_tmp_file = $cacheRealFilename . uniqid('wrt', true);
                 if (!file_put_contents($_tmp_file, $r, LOCK_EX)) {
-                    self::halt("unable to write tmp file {$_tmp_file}", true);
+                    self::halt("unable to write tmp file " . htmlspecialchars($_tmp_file, ENT_QUOTES, 'UTF-8'), true);
                     return false;
                 }
 
@@ -1453,7 +1457,15 @@ class Zandy_Template
         if (is_array($m[0]) && is_array($m[1])) {
             foreach ($m[1] as $k => $v) {
                 $tmp_md5 = uniqid('zte') . mt_rand(1, 999999);
-                $includeCode = "\$tpl_$tmp_md5 = Zandy_Template::outCache(\"" . $v . "\", \"" . $tplDir . "\", \"" . $cacheDir . "\");if(empty(\$tpl_$tmp_md5)){Zandy_Template::halt('template file: ' . \$tpl_$tmp_md5 . '; gettype: ' . gettype(\$tpl_$tmp_md5) . '; params:(" . $v . "\", \"" . $tplDir . "\", \"" . $cacheDir . ")');}\$$tmp_md5 = require \$tpl_$tmp_md5;if(\$$tmp_md5===false){Zandy_Template::halt('template file: \'" . $tplDir . $v . "\'<br><br>include compiled file \'' . \$tpl_$tmp_md5 . '\' failed.<br>\$_SERVER[\"SERVER_ADDR\"]: " . $_SERVER["SERVER_ADDR"] . "<br>\$server_host: " . (isset($GLOBALS['server_host']) ? $GLOBALS['server_host'] : '') . "', true);}";
+                // 生成代码中的路径统一 var_export：模板名/目录含引号、反斜杠（Windows 路径）时
+                // 不再破坏生成代码；去除无意义的 $_SERVER["SERVER_ADDR"]（CLI 下产生未定义索引告警）
+                $vExp = var_export($v, true);
+                $tplDirExp = var_export($tplDir, true);
+                $cacheDirExp = var_export($cacheDir, true);
+                $includeCode = "\$tpl_$tmp_md5 = Zandy_Template::outCache($vExp, $tplDirExp, $cacheDirExp);"
+                    . "if(empty(\$tpl_$tmp_md5)){Zandy_Template::halt('template file: ' . \$tpl_$tmp_md5 . '; gettype: ' . gettype(\$tpl_$tmp_md5) . '; params:($vExp, $tplDirExp, $cacheDirExp)');}"
+                    . "\$$tmp_md5 = require \$tpl_$tmp_md5;"
+                    . "if(\$$tmp_md5===false){Zandy_Template::halt('template file: ' . $tplDirExp . $vExp . '<br><br>include compiled file failed.', true);}";
                 $s = str_replace($m[0][$k], self::wrapCodeBlock($EOB, $includeCode), $s);
             }
         }
@@ -1914,7 +1926,11 @@ class Zandy_Template
         // 功能：输出时间相关函数结果
         $s = preg_replace("/\\{time\\}/si", self::wrapCodeBlock($EOB, "echo time();"), $s);
         $s = preg_replace("/\\{now\\}/si", self::wrapCodeBlock($EOB, "echo date(\"Y-m-d H:i:s\");"), $s);
-        $s = preg_replace("/\\{date ([\"|'])([^'\"\\}]+)\\1\\}/is", self::wrapCodeBlock($EOB, "echo date(\\1\\2\\1);"), $s);
+        // {date "格式"}：格式串经 addslashes 后拼入生成代码（含引号的格式串历史实现会破坏生成代码）；
+        // 引号字符类修正为 ["']（历史实现把 | 也当作引号分隔符）
+        $s = preg_replace_callback('/\\{date ([\"\'])([^\'\"\\}]+)\\1\\}/is', function ($m) use ($EOB) {
+            return self::wrapCodeBlock($EOB, 'echo date(' . $m[1] . addslashes($m[2]) . $m[1] . ');');
+        }, $s);
 
         // PHP 常量：{CONSTANT_NAME}
         // 功能：输出 PHP 常量（全大写+下划线格式）
@@ -1983,9 +1999,11 @@ class Zandy_Template
         // LANG 处理比较复杂，包含多个 heredoc 块，保持原样处理
         $s = preg_replace_callback('/\{LANG (.+?)\}/si', function($m) use ($EOB) {
             $langKey = $m[1];
+            // key 拼入双引号字符串前转义（含引号的 key 会破坏生成代码）
+            $langKeySafe = addslashes($langKey);
             $end = self::getHeredocEnd($EOB);
             $start = self::getHeredocStart($EOB);
-            return $end . "\r\nif(isset(\$_LANG[\"$langKey\"])){" . $start . "{\$_LANG[\"$langKey\"]}" . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){" . $start . "#$langKey#" . $end . "\r\n}else{" . $start . "$langKey" . $end . "\r\n}" . $start;
+            return $end . "\r\nif(isset(\$_LANG[\"$langKeySafe\"])){" . $start . "{\$_LANG[\"$langKeySafe\"]}" . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){" . $start . "#$langKey#" . $end . "\r\n}else{" . $start . "$langKey" . $end . "\r\n}" . $start;
         }, $s);
         // }}}
 
@@ -2784,7 +2802,10 @@ class Zandy_Template
 
             $msg .= "<br>" . print_r(debug_backtrace(), true);
 
-            @send_mail($alarm_email, $msg, '', NOTICE_EMAIL, 'SYSTEM', '');
+            // NOTICE_EMAIL 为可选配置：未定义常量在 PHP 8+ 是致命 Error，
+            // 历史实现导致"一触发模板告警站点直接 500"
+            $cc = defined('NOTICE_EMAIL') ? NOTICE_EMAIL : '';
+            @send_mail($alarm_email, $msg, '', $cc, 'SYSTEM', '');
         }
     }
 
@@ -3433,5 +3454,3 @@ class Zandy_Template
     // }}}
 
 } // End class
-
-?>
