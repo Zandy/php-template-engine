@@ -1884,9 +1884,11 @@ class Zandy_Template
         //   - auto_escape=true: 转换为 echo htmlspecialchars($var, ENT_QUOTES, 'UTF-8');
         //   - auto_escape=false 或不设置: 保持 {$var} 不变（在 heredoc 中会被 PHP 解析）
         // 注意：必须在过滤器链处理（阶段 12）之前执行，但需要确保不匹配特殊语法
+        // 注意：只匹配 {$...}（\$ 开头）——CSS/JS 的 {color:red} 等任意花括号不是模板输出语法，
+        //       历史正则匹配任意 {...} 会导致开启 auto_escape 的页面编译失败
         $s = preg_replace_callback(
             "/" . self::getDelimiterPattern('var_left') . 
-            "([^|" . self::getDelimiterPattern('var_right') . "]+)" . 
+            "(\\$[^|" . self::getDelimiterPattern('var_right') . "]+)" . 
             self::getDelimiterPattern('var_right') . "/",
             function($m) use ($EOB) {
                 $varExpr = trim($m[1]);
