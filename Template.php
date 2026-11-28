@@ -1223,7 +1223,10 @@ class Zandy_Template
                 return false;
             }
             $r = null; // 初始化 $r 变量
-            if (!file_exists($cacheRealFilename) || filemtime($f) > filemtime($cacheRealFilename) || $forceRefreshCache) {
+            // 缓存过期时间与 outCache 语义一致（tplCacheMaxTime，默认 3 小时）：
+            // 历史实现 HTML 缓存仅依赖 mtime 失效，部署保留 mtime（rsync -a）时可能长期陈旧
+            $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
+            if (!file_exists($cacheRealFilename) || filemtime($cacheRealFilename) + $tplCacheMaxTime < time() || filemtime($f) > filemtime($cacheRealFilename) || $forceRefreshCache) {
                 // 用户变量在 eval 之前注入（编译产物需要），此时路径参数已全部使用完毕
                 extract(self::extractTemplateVars($vars));
                 ob_start();
