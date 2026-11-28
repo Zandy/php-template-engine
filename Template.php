@@ -543,6 +543,11 @@ class Zandy_Template
         // }}}
         $f = $tplDir2 . $tplFileName; // tpl file full name
         if (is_readable($f)) {
+            // 模板名穿越校验：模板目录之外的文件不得编译（模板名可能来自路由参数；
+            // 本方法既有失败契约为 halt，与模板缺失行为一致）
+            if (!self::isTemplatePathInTplDir($f, $tplDir2)) {
+                self::halt('"' . $f . '" is not a valid tpl path', true);
+            }
             $cacheRealFilename = $cacheDir2 . $tplFileName . '.' . md5($f) . '.php';
             $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
             $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
@@ -1167,6 +1172,10 @@ class Zandy_Template
         }
         $f = $tplDir . $tplFileName;
         if (is_file($f)) {
+            // 模板名穿越校验：模板目录之外的文件不得读取或执行（模板名可能来自路由参数）
+            if (!self::isTemplatePathInTplDir($f, $tplDir)) {
+                return false;
+            }
             $r = null; // 初始化 $r 变量
             if (!file_exists($cacheRealFilename) || filemtime($f) > filemtime($cacheRealFilename) || $forceRefreshCache) {
                 ob_start();
@@ -1257,9 +1266,16 @@ class Zandy_Template
     {
         //global $siteConf;
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
-        $tplDir = '' != $tplDir ? $tplDir : $siteConf['tplDir'];
+        // 模板目录：参数为空字符串（或非字符串）时回退到配置；仅非空字符串视为有效配置
+        if (!is_string($tplDir) || '' === $tplDir) {
+            $tplDir = isset($siteConf['tplDir']) && is_string($siteConf['tplDir']) && '' !== $siteConf['tplDir'] ? $siteConf['tplDir'] : '';
+        }
         $f = $tplDir . $tplFileName;
         if (is_file($f)) {
+            // 模板名穿越校验：模板目录之外的文件不得读取（模板名可能来自路由参数）
+            if (!self::isTemplatePathInTplDir($f, $tplDir)) {
+                return false;
+            }
             $s = file_get_contents($f);
             $r = Zandy_Template::parse($s, $tplDir, '', $tplFileName);
             return $r;
@@ -2318,6 +2334,32 @@ class Zandy_Template
             return $dir;
         }
         return $dir . DIRECTORY_SEPARATOR;
+    }
+
+    /**
+     * 校验模板文件真实路径是否位于模板目录内部（防模板名路径穿越）
+     *
+     * 模板名可能来自路由参数（如 ?page=about 拼接 $page . '.htm'），
+     * 可能携带 ../ 等穿越分量。文件存在时取 realpath 与模板目录的 realpath 做边界比较。
+     *
+     * @param string $f 模板文件完整路径
+     * @param string $tplDir 模板目录
+     * @return bool true = 在模板目录内部（或文件不存在，存在性由调用方判断）；false = 越界
+     * @access private
+     * @static
+     */
+    private static function isTemplatePathInTplDir($f, $tplDir)
+    {
+        $realFile = realpath($f);
+        if ($realFile === false) {
+            return true; // 文件不存在：越界与否交由调用方既有的存在性分支处理
+        }
+        $realDir = realpath($tplDir);
+        if ($realDir === false) {
+            return false;
+        }
+        $realDir = rtrim($realDir, '/\\');
+        return $realFile === $realDir || 0 === strpos($realFile, $realDir . DIRECTORY_SEPARATOR);
     }
 
     /**

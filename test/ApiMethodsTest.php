@@ -202,6 +202,80 @@ class ApiMethodsTest {
     }
     
     /**
+     * 测试 outHTML()/outEval() - 模板名路径穿越被拒绝
+     * 
+     * 模板名可能来自路由参数（如 ?page=about 拼接 $page . '.htm'），
+     * 携带 ../ 分量时不得读取并执行模板目录之外的文件。
+     * outHTML 失败契约：返回 false；outEval 同。
+     */
+    public function testTraversalTemplateRejectedInOutHtmlAndEval() {
+        $root = sys_get_temp_dir() . '/zte_trav_' . uniqid() . '/';
+        mkdir($root . 'tpl/c', 0777, true);
+        mkdir($root . 'outside', 0777, true);
+        file_put_contents($root . 'tpl/t.htm', 'NORMAL');
+        file_put_contents($root . 'outside/secret.htm', '<!--{if 1}-->SECRET-EXEC<!--{/if}-->');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $root,
+            'tplCacheBaseDir' => $root . 'tpl/c',
+            'tplDir' => $root . 'tpl/',
+        );
+
+        $out = Zandy_Template::outHTML('../outside/secret.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $this->assert(false === $out, 'outHTML() 穿越模板名应返回 false');
+        $this->assert(!is_string($out) || strpos($out, 'SECRET-EXEC') === false, 'outHTML() 不得读取执行穿越模板');
+
+        $code = Zandy_Template::outEval('../outside/secret.htm', $root . 'tpl/');
+        $this->assert(false === $code, 'outEval() 穿越模板名应返回 false');
+        $this->assert(!is_string($code) || strpos($code, 'SECRET-EXEC') === false, 'outEval() 不得返回穿越模板的编译代码');
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+        $this->rmdir($root . 'tpl');
+        $this->rmdir($root . 'outside');
+    }
+    
+    /**
+     * 测试 outCache() - 模板名路径穿越被拒绝（halt，独立进程验证）
+     * 
+     * outCache 的既有失败契约是 halt（die）+ 503 文本，无法在进程内断言，
+     * 因此通过子进程运行穿越场景：穿越模板不得被编译，且进程以 halt 结束。
+     */
+    public function testOutCacheTraversalTemplateHalted() {
+        $root = sys_get_temp_dir() . '/zte_travc_' . uniqid() . '/';
+        mkdir($root . 'tpl/c', 0777, true);
+        mkdir($root . 'outside', 0777, true);
+        file_put_contents($root . 'tpl/t.htm', 'NORMAL');
+        file_put_contents($root . 'outside/secret.htm', '<!--{if 1}-->SECRET-EXEC<!--{/if}-->');
+
+        // 子进程场景脚本
+        $script = sys_get_temp_dir() . '/zte_travc_scenario_' . uniqid() . '.php';
+        file_put_contents($script, '<?php
+error_reporting(E_ALL);
+require "/private/var/www/zandy/php-template-engine/Template.php";
+$GLOBALS["siteConf"] = array(
+    "tplBaseDir" => ' . var_export($root, true) . ',
+    "tplCacheBaseDir" => ' . var_export($root . 'tpl/c', true) . ',
+    "tplDir" => ' . var_export($root . 'tpl/', true) . ',
+);
+$r = Zandy_Template::outCache("../outside/secret.htm", ' . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'tpl/c/', true) . ', true);
+echo "ACCEPTED:" . var_export($r, true);
+');
+
+        $output = '';
+        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines, $exitCode);
+        $output = implode("\n", $outputLines);
+        unlink($script);
+
+        $this->assert(strpos($output, 'ACCEPTED:') === false, 'outCache() 穿越模板名不得被接受编译');
+        $this->assert(strpos($output, 'SECRET-EXEC') === false, 'outCache() 不得执行穿越模板内容');
+        $this->assert(strpos($output, 'not a valid tpl path') !== false || $exitCode !== 0, 'outCache() 应以 halt 拒绝穿越模板');
+
+        $this->rmdir($root . 'tpl');
+        $this->rmdir($root . 'outside');
+    }
+    
+    /**
      * 测试 outCache() - 基本用法
      */
     public function testOutCacheBasic() {
@@ -729,6 +803,8 @@ class ApiMethodsTest {
         $this->testInternalCompiledFileVarNotOverridable();
         $this->testHostHeaderInjectionCannotEscapeCacheBase();
         $this->testTplDirEqualToBaseDirWorks();
+        $this->testTraversalTemplateRejectedInOutHtmlAndEval();
+        $this->testOutCacheTraversalTemplateHalted();
         $this->testOutCacheBasic();
         $this->testOutCacheFileExists();
         $this->testIncludeTemplateBasic();
