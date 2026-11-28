@@ -573,6 +573,26 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
     }
     
     /**
+     * 测试 extractTemplateVars() - open 模式不包含 GLOBALS 键（评审终审发现）
+     * 
+     * 历史缺陷（PHP 8.0- 语义下）：open 模式直接 return $GLOBALS，
+     * 返回数组里含 GLOBALS 键本身（完整符号表的自引用副本）——
+     * 递归输出（print_r/调试/序列化）会连带泄露全部全局数据，
+     * extract 注入后模板作用域出现诡异的 $GLOBALS 变量。
+     * 修复：open 模式排除 GLOBALS 键（开放的是用户变量，不是符号表结构）。
+     */
+    public function testOpenModeExcludesGlobalsKey() {
+        $GLOBALS['xv_marker'] = 'open-marker-value';
+        
+        $vars = Zandy_Template::getTemplateVars();
+        
+        $this->assert(!array_key_exists('GLOBALS', $vars), 'open 模式返回不得包含 GLOBALS 键（符号表自引用）');
+        $this->assert(isset($vars['xv_marker']), 'open 模式正常用户变量不受影响');
+        
+        unset($GLOBALS['xv_marker']);
+    }
+    
+    /**
      * 测试 outCache() - 缓存命中路径不再执行语法检查（性能回归护栏）
      * 
      * 历史缺陷：check_syntax 放在 mtime 判断之外，每次请求（含缓存命中）
@@ -1286,6 +1306,7 @@ echo "ACCEPTED:" . var_export($r, true);
         echo "Zandy_Template API 方法单元测试\n";
         echo "========================================\n\n";
         
+        echo "[诊断] siteConf=", isset($GLOBALS["siteConf"]) ? var_export($GLOBALS["siteConf"], true) : "(未设置)", PHP_EOL;
         $this->testOutStringBasic();
         $this->testOutStringWithVars();
         $this->testOutStringForceRefresh();
@@ -1306,6 +1327,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testOutHtmlContentsModeReturnsContent();
         $this->testOutHtmlCacheExpiresByMaxTime();
         $this->testOutHtmlVarsCannotOverridePathParams();
+        $this->testOpenModeExcludesGlobalsKey();
         $this->testOutCacheBasic();
         $this->testOutCacheFileExists();
         $this->testIncludeTemplateBasic();

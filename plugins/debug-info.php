@@ -14,12 +14,16 @@
  *   require_once 'plugins/debug-info.php';
  * 
  * 配置选项（通过 $GLOBALS['siteConf'] 设置）：
- *   $GLOBALS['siteConf']['tpl_debug'] = true;  // 启用调试模式
- *   $GLOBALS['siteConf']['tpl_debug_full'] = true;  // 启用完整调试信息（包括错误堆栈）
+ *   $GLOBALS['siteConf']['tpl_debug'] = true;      // 启用调试模式（总门禁）
+ *   $GLOBALS['siteConf']['tpl_debug_full'] = true;  // 启用完整调试信息（full/all 参数需要）
  * 
- * 注意：调试信息受 tpl_debug 运行时门禁控制（fail-closed：未开启时零输出），
- *       且全部信息为运行时求值（缓存命中后仍是实时值）。full/all 参数还需 tpl_debug_full。
- *       生产环境的最佳实践是保持 tpl_debug 关闭（对标 主流模板引擎 dump()/主流框架 @dump 的环境门控）。
+ * 安全语义（对标 主流模板引擎 dump()/主流框架 @dump 的环境门控）：
+ *   - tpl_debug 未开启时零输出（fail-closed，生产环境信息泄露面为零）
+ *   - 全部信息（时间/内存/变量/堆栈）为运行时求值——缓存命中后仍是实时值
+ *   - full/all 参数在 tpl_debug_full 未开启时降级为基础信息
+ *   - 变量显示按敏感键黑名单（子串匹配）过滤
+ * 
+ * 注意：生产环境的最佳实践是保持 tpl_debug 关闭。
  * 
  * @author Zandy
  * @date 2026-01
@@ -48,43 +52,59 @@ Zandy_Template::registerDirective('debug-info', function($content, $params, $con
     // 敏感键黑名单（变量显示时过滤）
     $sensitiveExp = var_export(array('password', 'passwd', 'pwd', 'secret', 'token', 'key', 'api_key'), true);
     
-    // 生成运行时门禁 + 运行时求值代码（对标 主流模板引擎 dump()/主流框架 @dump 的环境门控实践）：
+    // 生成运行时门禁 + 运行时求值代码：
     // ① tpl_debug 未开启时零输出（fail-closed，生产环境信息泄露面为零）
     // ② 时间/内存/变量/堆栈均为运行时求值——缓存命中后仍是实时值（历史实现为编译期快照）
     // ③ full/all 参数额外要求 tpl_debug_full，未开启时降级为基础信息
+    // 
+    // 注意：变量快照先入局部变量再遍历——foreach 头部表达式每轮迭代都会重新求值，
+    // 直接调用 getTemplateVars() 会在循环中途反复重拍快照，
+    // 把循环自身的残留变量（如 continue 时未清理的 $v）一并卷进输出（CI 8.0 腿实测泄漏）
+    // 引擎内部变量统一 __zte_ 前缀，用后即清
+    // 
+    // 生成行统一使用单引号 PHP 字符串：无插值、无转义歧义（双引号 + \\$GLOBALS 曾触发
+    // PHP tokenizer 的 string content 解析异常，见 CI 排查记录）
+    
     $lines = array();
-    $lines[] = "if (empty(\$GLOBALS['siteConf']['tpl_debug'])) {";
-    $lines[] = "    // fail-closed：调试模式未开启，零输出";
-    $lines[] = "} else {";
-    $lines[] = "    \$__zte_di_params = " . $paramsExp . ";";
-    $lines[] = "    \$full = !empty(\$GLOBALS['siteConf']['tpl_debug_full']); // full 能力（vars+堆栈）由配置门控";
-    $lines[] = "    \$__zte_di = array(";
-    $lines[] = "        '模板文件' => " . $tplFileExp . ",";
-    $lines[] = "        '模板目录' => " . $tplDirExp . ",";
-    $lines[] = "        '缓存目录' => " . $cacheDirExp . ",";
-    $lines[] = "        '当前时间' => date('Y-m-d H:i:s'),";
-    $lines[] = "        'PHP 版本' => PHP_VERSION,";
-    $lines[] = "        '模板引擎版本' => 'Zandy_Template',";
-    $lines[] = "        '内存使用' => number_format(memory_get_usage() / 1024 / 1024, 2) . ' MB（峰值 ' . number_format(memory_get_peak_usage() / 1024 / 1024, 2) . ' MB）',";
-    $lines[] = "    );";
-    $lines[] = "    \$showVars = (\$__zte_di_params === 'vars') || \$full;";
-    $lines[] = "    \$showStack = (\$__zte_di_params === 'stack') || \$full;";
-    $lines[] = "    if (\$showVars) {";
-    $lines[] = "        foreach (Zandy_Template::getTemplateVars() as \$k => \$v) {";
-    $lines[] = "            \$hidden = false; foreach ($sensitiveExp as \$w) { if (strpos(strtolower(\$k), \$w) !== false) { \$hidden = true; break; } } if (\$hidden) { \$__zte_di['变量 ' . \$k] = '***隐藏***'; continue; }";
-    $lines[] = "            \$__zte_di['变量 ' . \$k] = (is_scalar(\$v) || \$v === null) ? var_export(\$v, true) : print_r(\$v, true);";
-    $lines[] = "        }";
-    $lines[] = "    }";
-    $lines[] = "    if (\$showStack) {";
-    $lines[] = "        \$__zte_di['调用堆栈'] = print_r(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), true);";
-    $lines[] = "    }";
-    $lines[] = "    echo '<div style=\"background:#f5f5f5;border:1px solid #ddd;padding:15px;margin:10px 0;font-family:monospace;font-size:12px;line-height:1.5;\">';";
-    $lines[] = "    echo '<h3 style=\"margin:0 0 10px 0;color:#333;\">🔍 模板调试信息（运行时）</h3>';";
-    $lines[] = "    echo '<pre style=\"margin:0;white-space:pre-wrap;word-wrap:break-word;\">';";
-    $lines[] = "    echo htmlspecialchars(print_r(\$__zte_di, true), ENT_QUOTES, 'UTF-8');";
-    $lines[] = "    echo '</pre>';";
-    $lines[] = "    echo '</div>';";
-    $lines[] = "}";
+    $lines[] = 'if (empty($GLOBALS[\'siteConf\'][\'tpl_debug\'])) {';
+    $lines[] = '    // fail-closed：调试模式未开启，零输出';
+    $lines[] = '} else {';
+    $lines[] = '    $__zte_di_params = ' . $paramsExp . ';';
+    $lines[] = '    $full = !empty($GLOBALS[\'siteConf\'][\'tpl_debug_full\']); // full 能力（vars+堆栈）由配置门控';
+    $lines[] = '    $__zte_di = array(';
+    $lines[] = '        \'模板文件\' => ' . $tplFileExp . ',';
+    $lines[] = '        \'模板目录\' => ' . $tplDirExp . ',';
+    $lines[] = '        \'缓存目录\' => ' . $cacheDirExp . ',';
+    $lines[] = '        \'当前时间\' => date(\'Y-m-d H:i:s\'),';
+    $lines[] = '        \'PHP 版本\' => PHP_VERSION,';
+    $lines[] = '        \'模板引擎版本\' => \'Zandy_Template\',';
+    $lines[] = '        \'内存使用\' => number_format(memory_get_usage() / 1024 / 1024, 2) . \' MB（峰值 \' . number_format(memory_get_peak_usage() / 1024 / 1024, 2) . \' MB）\',';
+    $lines[] = '    );';
+    $lines[] = '    $showVars = ($__zte_di_params === \'vars\') || $full;';
+    $lines[] = '    $showStack = ($__zte_di_params === \'stack\') || $full;';
+    $lines[] = '    if ($showVars) {';
+    $lines[] = '        $__zte_raw_vars = Zandy_Template::getTemplateVars();';
+    $lines[] = '        foreach ($__zte_raw_vars as $__zte_k => $__zte_v) {';
+    $lines[] = '            $__zte_hidden = false;';
+    $lines[] = '            foreach (' . $sensitiveExp . ' as $__zte_w) {';
+    $lines[] = '                if (strpos(strtolower($__zte_k), $__zte_w) !== false) { $__zte_hidden = true; break; }';
+    $lines[] = '            }';
+    $lines[] = '            if ($__zte_hidden) { $__zte_di[\'变量 \' . $__zte_k] = \'***隐藏***\'; }';
+    $lines[] = '            else { $__zte_di[\'变量 \' . $__zte_k] = (is_scalar($__zte_v) || $__zte_v === null) ? var_export($__zte_v, true) : print_r($__zte_v, true); }';
+    $lines[] = '        }';
+    $lines[] = '        unset($__zte_raw_vars, $__zte_k, $__zte_v, $__zte_hidden, $__zte_w);';
+    $lines[] = '    }';
+    $lines[] = '    if ($showStack) {';
+    $lines[] = '        $__zte_di[\'调用堆栈\'] = print_r(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), true);';
+    $lines[] = '    }';
+    $lines[] = '    echo \'<div style="background:#f5f5f5;border:1px solid #ddd;padding:15px;margin:10px 0;font-family:monospace;font-size:12px;line-height:1.5;">\';';
+    $lines[] = '    echo \'<h3 style="margin:0 0 10px 0;color:#333;">🔍 模板调试信息（运行时）</h3>\';';
+    $lines[] = '    echo \'<pre style="margin:0;white-space:pre-wrap;word-wrap:break-word;">\';';
+    $lines[] = '    echo htmlspecialchars(print_r($__zte_di, true), ENT_QUOTES, \'UTF-8\');';
+    $lines[] = '    echo \'</pre>\';';
+    $lines[] = '    echo \'</div>\';';
+    $lines[] = '    unset($__zte_di_params, $full, $showVars, $showStack, $__zte_di);';
+    $lines[] = '}';
     
     // 生成代码嵌入 heredoc 结构（与原实现一致的包装方式）
     $output = "\r\n$EOB;\r\n";
