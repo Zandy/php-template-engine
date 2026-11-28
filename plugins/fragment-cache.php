@@ -37,6 +37,24 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
+if (!function_exists('zte_fragment_unserialize')) {
+    /**
+     * 反序列化片段缓存数据（PHP 7+ 禁止对象实例化，防反序列化对象注入）
+     *
+     * @param string $raw 序列化字符串
+     * @return mixed|false
+     */
+    function zte_fragment_unserialize($raw) {
+        if (!is_string($raw)) {
+            return false;
+        }
+        if (PHP_VERSION_ID >= 70000) {
+            return @unserialize($raw, array('allowed_classes' => false));
+        }
+        return @unserialize($raw);
+    }
+}
+
 /**
  * 预处理模板片段缓存（在模板解析之前）
  * 
@@ -260,10 +278,27 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                     // 替换标记为缓存检查代码
                     // 注意：标记可能在 heredoc 内部，我们需要替换整个包含标记的 heredoc
                     // 尝试匹配包含标记的 heredoc
-                    $pattern = '/echo\s+<<<Z_[^_]+_Y\s*\r?\n[^Z]*?' . preg_quote($marker, '/') . '[^Z]*?\r?\nZ_[^_]+_Y;?\s*/s';
+                    // 反向引用 \1 保证起止为同一个 heredoc；temporal 负向断言防止跨越其结束标记，
+                    // 同时允许内容包含大写字母 Z 等任意文本（历史实现 [^Z]*? 在文本含 Z 时匹配失败，
+                    // 回退为在 heredoc 内部直接替换标记——运行时代码沦为字面文本、缓存完全不工作）
+                    // 捕获标记前后的静态文本，拆分为"前置文本 heredoc + 缓存代码 + 后置文本 heredoc"三段，
+                    // 避免整段替换吞掉与标记同处一个 heredoc 的静态文本（如页头标题）
+                    $pattern = '/(echo\s+<<<(Z_[^_]+_Y)\s*\r?\n)((?:(?!\2;).)*?)' . preg_quote($marker, '/') . '((?:(?!\2;).)*?)(\r?\n\2;)/s';
                     if (preg_match($pattern, $content, $matches)) {
-                        // 找到包含标记的 heredoc，替换整个 heredoc
-                        $content = str_replace($matches[0], $cacheCode, $content);
+                        // 找到包含标记的 heredoc，拆分替换
+                        $preText = $matches[3];
+                        $postText = $matches[4];
+                        $preId = 'Z_' . md5($preText . microtime() . '_pre') . '_Y';
+                        $postId = 'Z_' . md5($postText . microtime() . '_post') . '_Y';
+                        $replacement = '';
+                        if ('' !== $preText) {
+                            $replacement .= "echo <<<" . $preId . "\n" . $preText . "\n" . $preId . ";\n";
+                        }
+                        $replacement .= $cacheCode;
+                        if ('' !== $postText) {
+                            $replacement .= "echo <<<" . $postId . "\n" . $postText . "\n" . $postId . ";\n";
+                        }
+                        $content = str_replace($matches[0], $replacement, $content);
                         $processedAny = true;
                         $blocksToRemove[] = $marker;
                     } elseif (strpos($content, $marker) !== false) {
@@ -350,7 +385,10 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
         // 生成缓存文件路径表达式（优化：编译时计算固定部分）
         // 优化前：md5($key . $tplDir) - 每次运行时计算
         // 优化后：md5($key . $cacheKeyBase) - 编译时计算 $cacheKeyBase
-        $cacheKeyBase = md5($tplDir); // 编译时计算固定部分
+        // 缓存键基础：模板目录 + 模板文件标识（历史实现只有模板目录，
+        // 不同模板共用相同 key 时会互相覆盖内容、跨页面串内容）
+        $tplFileId = isset($GLOBALS['__zte_fragment_tpl_file']) ? $GLOBALS['__zte_fragment_tpl_file'] : '';
+        $cacheKeyBase = md5($tplDir . '|' . $tplFileId); // 编译时计算固定部分
         $cacheKeyBaseExpr = '"' . $cacheKeyBase . '"';
         
         // 如果提供了 depends，将依赖版本号包含在缓存键中
@@ -360,14 +398,30 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             $cacheFileExpr = 'md5(' . $cacheKeyExpr . ' . ' . $cacheKeyBaseExpr . ')';
         }
         
-        // 将解析后的内容包装为 heredoc（如果还没有包装）
-        // 如果内容已经是完整的 PHP 代码（包含 echo），直接使用
-        // 否则，包装为 heredoc
-        if (preg_match('/^echo\s+<<</', $parsedContent)) {
-            // 已经是完整的 PHP 代码，直接使用
+        // 片段内容处理（parse() 编译后已剥离外层 heredoc）：
+        // - 纯静态块得到纯文本 → 需要包装 heredoc 才能作为 PHP 输出
+        // - 混合块（块内含 loop/if 等指令）得到"静态文本 + PHP 代码"混合段 → 本就是合法 PHP 代码，直接嵌入
+        // 历史实现一律二次包装 heredoc，混合段会被当作字面文本，编译必然 Parse error（整页 halt）
+        $fragmentHasPhpCode = (strpos($parsedContent, 'echo <<<') !== false)
+            || preg_match('/Z_[^_]+_Y;/', $parsedContent);
+        if ($fragmentHasPhpCode) {
             $contentCode = $parsedContent;
+            // 混合段的框架修补：
+            // ① 首段为静态文本时补 heredoc 开始标记（parse() 的外层包装在剥离时被去掉）
+            // ② 末尾悬空的 heredoc 开始标记（parse() 输出以开始标记收尾）必须闭合，
+            //    否则后续生成的缓存写入代码会被当作 heredoc 字面文本
+            $startsInHeredoc = !preg_match('/^Z_[^_]+_Y;/', $contentCode);
+            if ($startsInHeredoc) {
+                // 复用内容自身第一个 heredoc 结束标记的 id 作为开始标记——
+                // 内容的首段静态文本正是由这个 id 的结束标记闭合的（同一 parse 的 EOB 哈希一致）
+                if (preg_match('/(Z_[^_]+_Y);/', $contentCode, $fragHeadIdMatches)) {
+                    $contentCode = "echo <<<" . $fragHeadIdMatches[1] . "\n" . $contentCode;
+                }
+            }
+            if (preg_match('/(echo\s+<<<(Z_[^_]+_Y)\s*)$/s', $contentCode, $fragTailMatches)) {
+                $contentCode .= "\n" . $fragTailMatches[2] . ";\n";
+            }
         } else {
-            // 包装为 heredoc
             $heredocId = 'Z_' . md5($parsedContent . microtime()) . '_Y';
             $contentCode = "echo <<<$heredocId\n" . $parsedContent . "\n$heredocId;\n";
         }
@@ -457,7 +511,11 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             
             $generateCacheCode .= $tagsCode .
                                "        );\n" .
-                               "        if (@file_put_contents(\$fragmentCacheFile, serialize(\$fragmentCacheData)) === false) {\n" .
+                               "        // 原子写：临时文件 + rename，避免并发读到半截缓存\n" .
+                               "        \$fragmentTmpFile = \$fragmentCacheFile . uniqid('w', true);\n" .
+                               "        if (@file_put_contents(\$fragmentTmpFile, serialize(\$fragmentCacheData)) !== false) {\n" .
+                               "            @rename(\$fragmentTmpFile, \$fragmentCacheFile);\n" .
+                               "        } else {\n" .
                                "            // 缓存写入失败，记录错误但继续执行\n" .
                                "            error_log('Fragment cache: Failed to write cache file: ' . \$fragmentCacheFile);\n" .
                                "        }\n";
@@ -522,7 +580,10 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                   "\$fragmentCacheData = null;\n" .
                   "\$fragmentCacheValid = false;\n" .
                   "if (file_exists(\$fragmentCacheFile)) {\n" .
-                  "    \$fragmentCacheData = @unserialize(file_get_contents(\$fragmentCacheFile));\n" .
+                  "    \$fragmentCacheRaw = file_get_contents(\$fragmentCacheFile);\n" .
+                  (PHP_VERSION_ID >= 70000
+                      ? "    \$fragmentCacheData = @unserialize(\$fragmentCacheRaw, array('allowed_classes' => false));\n"
+                      : "    \$fragmentCacheData = @unserialize(\$fragmentCacheRaw);\n") .
                   "    if (\$fragmentCacheData && is_array(\$fragmentCacheData) && isset(\$fragmentCacheData['expire']) && \$fragmentCacheData['expire'] > time()) {\n" .
                   "        \$fragmentCacheValid = true;\n" .
                   "        // 如果内容被压缩，需要解压\n";
@@ -620,7 +681,7 @@ if (!function_exists('zte_clear_cache_by_tag')) {
         $files = glob($fragmentCacheDir . '*.cache');
         
         foreach ($files as $file) {
-            $cacheData = @unserialize(file_get_contents($file));
+            $cacheData = zte_fragment_unserialize(file_get_contents($file));
             if ($cacheData && is_array($cacheData) && isset($cacheData['tags']) && is_array($cacheData['tags'])) {
                 // 检查是否有匹配的标签
                 $hasMatch = false;
@@ -827,7 +888,7 @@ if (!function_exists('zte_fragment_cache')) {
         
         // 检查缓存
         if (file_exists($fragmentCacheFile)) {
-            $fragmentCacheData = @unserialize(file_get_contents($fragmentCacheFile));
+            $fragmentCacheData = zte_fragment_unserialize(file_get_contents($fragmentCacheFile));
             if ($fragmentCacheData && is_array($fragmentCacheData) && 
                 isset($fragmentCacheData['expire']) && 
                 $fragmentCacheData['expire'] > time()) {
@@ -887,7 +948,11 @@ if (!function_exists('zte_fragment_cache')) {
             $fragmentCacheData['tags'] = $tags;
         }
         
-        @file_put_contents($fragmentCacheFile, serialize($fragmentCacheData));
+        // 原子写：临时文件 + rename，避免并发读到半截缓存
+        $fragmentTmpFile = $fragmentCacheFile . uniqid('w', true);
+        if (@file_put_contents($fragmentTmpFile, serialize($fragmentCacheData)) !== false) {
+            @rename($fragmentTmpFile, $fragmentCacheFile);
+        }
         
         // 输出内容
         if ($compressed) {
