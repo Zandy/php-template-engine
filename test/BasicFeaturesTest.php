@@ -94,6 +94,30 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试 PHP 常量 - 未定义常量安全降级为空输出
+     * 
+     * 历史缺陷：{UNDEFINED_XYZ} 生成 echo UNDEFINED_XYZ;，
+     * PHP 8 起未定义常量是致命 Error（历史仅 notice），模板手滑即 503。
+     * 修复后生成 defined() 防御代码，未定义输出空（与未定义变量的容错哲学一致）。
+     */
+    public function testConstantUndefinedSafe() {
+        // 已定义常量正常输出
+        $result1 = $this->parseTemplate('{PHP_VERSION}');
+        $this->assert(strpos($result1, PHP_VERSION) !== false, '已定义常量正常输出；实际: ' . var_export($result1, true));
+        
+        // 未定义常量安全降级
+        $threw = null;
+        $result2 = '';
+        try {
+            $result2 = $this->parseTemplate('{UNDEFINED_CONSTANT_XYZ}');
+        } catch (Throwable $e) {
+            $threw = $e;
+        }
+        $this->assert($threw === null, '未定义常量不得抛出 PHP 8 Error；异常: ' . ($threw ? $threw->getMessage() : '无'));
+        $this->assert($result2 === '', '未定义常量安全降级为空输出；实际: ' . var_export($result2, true));
+    }
+    
+    /**
      * 测试 echo 表达式
      */
     public function testEchoExpression() {
@@ -1292,6 +1316,7 @@ class BasicFeaturesTest {
         $this->testVariableOutput();
         $this->testTimeFunctions();
         $this->testConstants();
+        $this->testConstantUndefinedSafe();
         $this->testEchoExpression();
         $this->testLang();
         $this->testLoop();

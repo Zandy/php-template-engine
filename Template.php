@@ -1951,7 +1951,9 @@ class Zandy_Template
 
         // PHP 常量：{CONSTANT_NAME}
         // 功能：输出 PHP 常量（全大写+下划线格式）
-        $s = preg_replace("/\\{([A-Z_]+)\\}/s", self::wrapCodeBlock($EOB, "echo \\1;"), $s);
+        // 生成 defined() 防御代码：未定义常量在 PHP 8 是致命 Error（历史仅 notice），
+        // 模板手滑即 503——未定义时输出空，与引擎"未定义变量静默输出空"的容错哲学一致
+        $s = preg_replace("/\\{([A-Z_]+)\\}/s", self::wrapCodeBlock($EOB, "echo defined('\\1') ? constant('\\1') : '';"), $s);
 
         // echo 表达式：{echo expression}
         // 功能：直接输出表达式结果，支持复杂表达式和函数调用
