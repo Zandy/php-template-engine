@@ -76,6 +76,13 @@ define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '}-->'); // 逻辑控制语句右
 define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{'); // 变量输出左分隔符
 define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
 
+// 编译产物世代号——不是项目发布版本（两者独立）。
+// 判断标准：这条变更会不会让同一个模板编译出不同的 PHP 代码？
+// 会 → 必须 bump（否则升级后旧键缓存带病运行）；不会 → 保持；拿不准 → bump。
+// 值采用日期制：v2026.11.28 涵盖本轮评审批次全部编译修复（is 测试组合语义/
+// 混合写法守卫/链式编译/eval 兜底语法检查）。
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '2026.11.28');
+
 
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT_QUOTE',  preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT)); // 20061226
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT_QUOTE', preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT)); // 20061226
@@ -577,7 +584,7 @@ class Zandy_Template
             if (!self::isTemplatePathInTplDir($f, $tplDir2)) {
                 self::halt('"' . htmlspecialchars($f, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
             }
-            $cacheRealFilename = $cacheDir2 . $tplFileName . '.' . md5($f) . '.php';
+            $cacheRealFilename = $cacheDir2 . $tplFileName . '.' . md5($f . '|' . ZANDY_TEMPLATE_COMPILER_VERSION) . '.php';
             $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
             $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
             if (!file_exists($cacheRealDir)) {
@@ -588,7 +595,7 @@ class Zandy_Template
             // filemtime 取一次存变量：文件被并发删除时多次调用会产生告警（评审第 15 条）
             $cacheMtime = file_exists($cacheRealFilename) ? filemtime($cacheRealFilename) : false;
             $tplMtime = is_file($f) ? filemtime($f) : false;
-            if ($cacheMtime === false || $cacheMtime + $tplCacheMaxTime < time() || ($tplMtime !== false && $tplMtime > $cacheMtime) || $forceRefreshCache || (isset($GLOBALS['siteConf']['forceRefreshCache']) && $GLOBALS['siteConf']['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE) || (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime)) {
+            if ($cacheMtime === false || $cacheMtime + $tplCacheMaxTime < time() || ($tplMtime !== false && $tplMtime >= $cacheMtime) || $forceRefreshCache || (isset($GLOBALS['siteConf']['forceRefreshCache']) && $GLOBALS['siteConf']['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE) || (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime)) {
                 $s = file_get_contents($f);
                 if (function_exists('html_compress')) {
                     $s = html_compress($s);
@@ -1178,7 +1185,7 @@ class Zandy_Template
         // 不同子目录同名模板（sub/a.htm 与 other/a.htm）会共用缓存互相覆盖
         $a = pathinfo($tplFileName);
         $tplBase = isset($a['filename']) ? $a['filename'] : $tplFileName;
-        $cacheRealFilename = $cacheDir . $tplBase . '.' . md5($tplFileName) . '.htm';
+        $cacheRealFilename = $cacheDir . $tplBase . '.' . md5($tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION) . '.htm';
         $f = $tplDir . $tplFileName;
         if (is_file($f)) {
             // 模板名穿越校验：模板目录之外的文件不得读取或执行（模板名可能来自路由参数）
