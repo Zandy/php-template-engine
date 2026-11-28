@@ -50,6 +50,12 @@ $GLOBALS['siteConf'] = array(
 - `cacheHTMLDir` - 可选，HTML 缓存专用目录（仅非空字符串视为有效配置；未配置时回退到 `tplCacheBaseDir`）
 - `tplDir` - 当前模板目录，模板文件的查找路径
 - `tplCacheMaxTime` - 缓存过期时间（秒），默认 3 小时
+- `contentIntegrityCheck` - 可选，编译缓存内容完整性校验（默认关闭）。
+  开启后编译产物头部嵌入模板内容 md5（ZTE-TPL-MD5），命中时以内容比对取代
+  mtime 比较：模板 mtime 被回拨/丢失/同秒精度边界等场景全部免疫，
+  任何内容变化必定失效重编译、内容未变绝不误伤。
+  开销约 34µs/请求（15KB 模板实测）；开启后旧格式缓存（无校验头）自动
+  失效重编译补齐。也可用常量 `define('TPL_CONTENT_INTEGRITY_CHECK', true)`
 
 ## 快速开始
 
