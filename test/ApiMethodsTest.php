@@ -229,6 +229,125 @@ class ApiMethodsTest {
     }
     
     /**
+     * 测试 outCache() - 缺失 base 配置时明确 halt，不得静默把缓存写进当前工作目录
+     * 
+     * 历史缺陷：realpath('') 返回进程 CWD，配置漏写时缓存被写进 CWD（可能是 webroot），
+     * 且路径校验对 CWD 下的一切都放行。独立进程验证（halt 会 die）。
+     */
+    public function testOutCacheMissingBaseConfigHalts() {
+        $cwdBefore = getcwd();
+        $workDir = sys_get_temp_dir() . '/zte_nocfg_' . uniqid() . '/';
+        mkdir($workDir, 0777, true);
+        chdir($workDir);
+
+        $script = sys_get_temp_dir() . '/zte_nocfg_scenario_' . uniqid() . '.php';
+        file_put_contents($script, '<?php
+error_reporting(E_ALL);
+require "/private/var/www/zandy/php-template-engine/Template.php";
+$GLOBALS["siteConf"] = array(); // 故意缺失 tplBaseDir / tplCacheBaseDir
+$tplDir = sys_get_temp_dir() . "/zte_nocfg_tpl_" . uniqid() . "/";
+mkdir($tplDir, 0777, true);
+file_put_contents($tplDir . "t.htm", "NORMAL");
+Zandy_Template::outCache("t.htm", $tplDir, "", true);
+');
+
+        $output = '';
+        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
+        $output = implode("\n", $outputLines);
+        unlink($script);
+
+        // 恢复 CWD 后检查：CWD 不得出现缓存目录树
+        chdir($cwdBefore);
+        $leftover = glob($workDir . '/ztec', GLOB_ONLYDIR) || is_dir($workDir . '/ztec');
+
+        $this->assert(strpos($output, 'tplBaseDir is not a valid path') !== false, '缺失 base 配置应明确 halt 并指出键名；实际输出: ' . substr($output, 0, 120));
+        $this->assert(!$leftover, '缺失配置时不得把缓存写进当前工作目录');
+        $this->rmdir($workDir);
+    }
+    
+    /**
+     * 测试 outCache() - 不存在且无尾斜杠的缓存目录正常使用
+     * 
+     * 历史缺陷：validateAndResolvePath(required=false) 对不存在的目录返回原样（无尾分隔符），
+     * 拼出 <dir>ztec 同级目录，且 mkdir 在校验之前执行——首次部署即失败并留下垃圾目录。
+     */
+    public function testOutCacheNonexistentCacheDirNoSlash() {
+        $root = sys_get_temp_dir() . '/zte_newcache_' . uniqid() . '/';
+        mkdir($root . 'tpl/c', 0777, true);
+        file_put_contents($root . 'tpl/t.htm', 'NEWCACHE');
+        // 全新缓存目录：位于配置 base 内部、尚不存在、无尾斜杠（首次部署的典型形态）
+        $freshCacheDir = $root . 'tpl/c/freshcache';
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $root,
+            'tplCacheBaseDir' => $root . 'tpl/c',
+            'tplDir' => $root . 'tpl/',
+        );
+
+        // 历史行为会 halt（die），用子进程验证
+        $script = sys_get_temp_dir() . '/zte_newcache_scenario_' . uniqid() . '.php';
+        file_put_contents($script, '<?php
+error_reporting(E_ALL);
+require "/private/var/www/zandy/php-template-engine/Template.php";
+$GLOBALS["siteConf"] = array(
+    "tplBaseDir" => ' . var_export($root, true) . ',
+    "tplCacheBaseDir" => ' . var_export($root . 'tpl/c', true) . ',
+    "tplDir" => ' . var_export($root . 'tpl/', true) . ',
+);
+$r = Zandy_Template::outCache("t.htm", ' . var_export($root . 'tpl/', true) . ', ' . var_export($freshCacheDir, true) . ', true);
+echo "OK:" . $r;
+');
+
+        $output = '';
+        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
+        $output = implode("\n", $outputLines);
+        unlink($script);
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(strpos($output, 'OK:') === 0, '全新缓存目录（无尾斜杠）应正常使用；实际输出: ' . substr($output, 0, 140));
+        $cachePath = strpos($output, 'OK:') === 0 ? substr($output, 3) : '';
+        // 用 realpath 形态比较（/var 与 /private 是符号链接两种形态）
+        $expectedDir = rtrim(realpath($freshCacheDir), '/\\') . DIRECTORY_SEPARATOR;
+        $this->assert(strpos($cachePath, $expectedDir) === 0, '编译缓存应落在指定缓存目录内部；实际: ' . $cachePath);
+        $this->assert(is_dir($expectedDir . 'ztec'), '缓存子目录结构应在指定缓存目录内部');
+
+        // 清理
+        $this->rmdir($freshCacheDir . '/ztec');
+        $this->rmdir($freshCacheDir);
+        $this->rmdir($root . 'tpl/c');
+        $this->rmdir($root . 'tpl');
+    }
+    
+    /**
+     * 测试 out() - HTML_CONTENTS 模式返回内容字符串
+     * 
+     * 历史缺陷：$mods 位掩码未包含 HTML_CONTENTS(8)，7 & 8 = 0 落入 default 分支
+     * 返回 PHP 缓存文件路径，文档示例失效。
+     */
+    public function testOutHtmlContentsModeReturnsContent() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_outm2_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . 't.htm', 'OK-{$x}');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        $r = Zandy_Template::out('t.htm', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, array('x' => 'X'));
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(is_string($r) && strpos($r, 'OK-X') !== false, 'out() HTML_CONTENTS 模式应返回内容字符串；实际: ' . var_export($r, true));
+
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
      * 测试 outCache() - 恶意 Host 头不得把缓存写出到缓存目录之外
      *
      * HTTP_HOST 会拼入编译缓存子目录路径。历史上仅替换 ':'，
@@ -906,6 +1025,9 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testOutHtmlSubdirTemplatesNoCollision();
         $this->testTraversalTemplateRejectedInOutHtmlAndEval();
         $this->testOutCacheTraversalTemplateHalted();
+        $this->testOutCacheMissingBaseConfigHalts();
+        $this->testOutCacheNonexistentCacheDirNoSlash();
+        $this->testOutHtmlContentsModeReturnsContent();
         $this->testOutCacheBasic();
         $this->testOutCacheFileExists();
         $this->testIncludeTemplateBasic();
