@@ -330,6 +330,8 @@ echo "OK:" . $r;
         $this->rmdir($freshCacheDir);
         $this->rmdir($root . 'tpl/c');
         $this->rmdir($root . 'tpl');
+        // 根目录自身一并清理（评审第 11 条：临时目录不得累积）
+        @rmdir($root);
     }
     
     /**
@@ -443,6 +445,8 @@ echo "OK:" . $r;
         $GLOBALS['siteConf'] = $originalSiteConf;
         $this->rmdir($root . 'tpl');
         $this->rmdir($root . 'outside');
+        // 根目录自身一并清理（评审第 11 条：临时目录不得累积）
+        @rmdir($root);
     }
     
     /**
@@ -515,6 +519,8 @@ file_put_contents(' . var_export($probe, true) . ', "PARSE-OK:" . var_export($co
 
         // 清理
         $this->rmdir($root . 'tpl');
+        // 根目录自身一并清理（评审第 11 条：临时目录不得累积）
+        @rmdir($root);
     }
     
     /**
@@ -649,6 +655,8 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
 
         // 清理
         $this->rmdir($root . 'tpl');
+        // 根目录自身一并清理（评审第 11 条：临时目录不得累积）
+        @rmdir($root);
     }
     
     /**
@@ -677,6 +685,8 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
         $this->assert(is_string($r) && is_file($r), 'tplDir == tplBaseDir 时应正常编译（历史版本会 halt）');
         unlink($r);
         $this->rmdir($root . 'c');
+        // 根目录自身一并清理（评审第 11 条：临时目录不得累积）
+        @rmdir($root);
     }
     
     /**
@@ -711,6 +721,8 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
         $GLOBALS['siteConf'] = $originalSiteConf;
         $this->rmdir($root . 'tpl');
         $this->rmdir($root . 'outside');
+        // 根目录自身一并清理（评审第 11 条：临时目录不得累积）
+        @rmdir($root);
     }
     
     /**
@@ -751,6 +763,8 @@ echo "ACCEPTED:" . var_export($r, true);
 
         $this->rmdir($root . 'tpl');
         $this->rmdir($root . 'outside');
+        // 根目录自身一并清理（评审第 11 条：临时目录不得累积）
+        @rmdir($root);
     }
     
     /**
