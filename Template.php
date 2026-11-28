@@ -1968,6 +1968,41 @@ class Zandy_Template
         }
         // }}}
 
+        // {{{ 静态文本段逐字保真
+        // heredoc 为可插值语法：静态文本中的 $ 会被变量插值（未定义时输出空 + 警告），
+        // \ 会被转义处理（\n → 换行、\t → 制表符，Windows 路径 C:\new\tab.txt 被损坏），
+        // ${...}（JS 模板字面量常见写法）触发 PHP 8.2+ 弃用通知。
+        // 此处按 heredoc 标记切分编译产物，仅对静态文本段转义 \ 与 $；
+        // 指令生成的 PHP 代码段位于"结束标记 → 开始标记"之间，不受影响。
+        // 注意：必须在片段缓存后处理之前执行——片段缓存标记（__FRAGMENT_CACHE_MARKER_*__）
+        // 不含 $ 与 \，转义不影响其匹配。
+        $heredocEndMarker = self::getHeredocEnd($EOB);
+        $heredocStartMarker = self::getHeredocStart($EOB);
+        $heredocParts = preg_split(
+            '/(' . preg_quote($heredocEndMarker, '/') . '|' . preg_quote($heredocStartMarker, '/') . ')/',
+            $s,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE
+        );
+        if (count($heredocParts) > 1) {
+            $segmentState = 'static'; // 首段必为静态文本
+            foreach ($heredocParts as $pi => $part) {
+                if ($part === $heredocEndMarker) {
+                    $segmentState = 'code'; // 结束标记之后是指令生成的 PHP 代码
+                } elseif ($part === $heredocStartMarker) {
+                    $segmentState = 'static'; // 开始标记之后重新进入静态文本
+                } elseif ('static' === $segmentState && '' !== $part) {
+                    // 逐字保真转义：先转义反斜杠再转义 $。
+                    // 例外：引擎的变量输出语法 {$var} 依赖 heredoc 插值，
+                    // 紧跟 { 之后的 $ 不转义（lookbehind 判定），其余 $ 一律转义。
+                    $escapedPart = str_replace('\\', '\\\\', $part);
+                    $heredocParts[$pi] = preg_replace('/(?<!\{)\$/', '\\\\$', $escapedPart);
+                }
+            }
+            $s = implode('', $heredocParts);
+        }
+        // }}}
+
         return $s;
     }
 

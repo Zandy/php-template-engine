@@ -395,6 +395,23 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试静态文本逐字保真：$ 不被插值、反斜杠序列不被转义
+     * 
+     * 编译产物用可插值 heredoc 输出静态文本，模板文本中的 $total 会被当作变量
+     * 插值（未定义时输出空 + 警告），\n、\t 会被转义成换行/制表符（C:\new\tab.txt 损坏），
+     * ${user}（JS 模板字面量常见写法）会触发 PHP 8.2+ 弃用通知。
+     * 静态文本必须逐字输出。
+     */
+    public function testStaticTextDollarAndBackslashPreserved() {
+        $template = '价格 $total 元 C:\\new\\tab.txt JS模板 ${user} 结束';
+        $expected = '价格 $total 元 C:\\new\\tab.txt JS模板 ${user} 结束';
+        $result = $this->parseTemplate($template);
+        
+        $this->assert($result === $expected, '静态文本逐字保真（$ 与反斜杠不被处理）'
+            . '；实际: ' . var_export($result, true) . ' 期望: ' . var_export($expected, true));
+    }
+    
+    /**
      * 测试 foreach-else
      */
     public function testForeachElse() {
@@ -990,6 +1007,7 @@ class BasicFeaturesTest {
         $this->testLangDemo();
         $this->testLoopIndexDemo();
         $this->testLoopElse();
+        $this->testStaticTextDollarAndBackslashPreserved();
         $this->testForeachElse();
         $this->testBreakCase();
         $this->testContinue();
