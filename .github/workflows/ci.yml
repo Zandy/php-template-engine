@@ -1,0 +1,63 @@
+name: CI
+
+# 触发：push/PR 到 main、手动触发（手动可额外运行 Docker 全版本矩阵）
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 同分支新推送取消仍在运行的旧任务
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 主任务：13 个 PHP 版本 × 全套测试套件（全新缓存目录，无本地状态）
+  tests:
+    name: PHP ${{ matrix.php }} 全套测试
+    runs-on: ubuntu-latest
+    strategy:
+      # 不快速失败：一个版本的问题不掩盖其他版本的结果
+      fail-fast: false
+      matrix:
+        php: ["5.6", "7.0", "7.1", "7.2", "7.3", "7.4", "8.0", "8.1", "8.2", "8.3", "8.4", "8.5", "8.6"]
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring
+          # zend.assertions=1：LoopTest 依赖 assert() 硬失败；
+          # display_errors=1：让套件输出中的告警可见
+          ini-values: zend.assertions=1, error_reporting=E_ALL, display_errors=1
+
+      - name: 环境信息
+        run: php -v
+
+      - name: 引擎与插件语法检查
+        run: |
+          php -l Template.php
+          for f in plugins/*.php; do php -l "$f"; done
+
+      - name: Composer 配置校验
+        run: composer validate --no-check-all
+
+      - name: 运行全套测试套件
+        run: bash test/run_tests.sh
+
+  # Docker 矩阵：使用官方 php:X-cli 镜像逐版本隔离测试（拉取 13 个镜像，较重），
+  # 仅手动触发（workflow_dispatch）；GitHub Actions 的 ubuntu-latest 自带 Docker
+  docker-matrix:
+    name: Docker 全版本矩阵（手动）
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 运行 Docker 多版本测试
+        run: bash test/docker-test.sh
