@@ -232,7 +232,8 @@ class Zandy_Template
                     : [];
                 if (empty($whitelist)) {
                     // 如果白名单为空，回退到完全开放模式（向后兼容）
-                    return $GLOBALS;
+                    // 同 open 分支：排除 GLOBALS 键（防符号表自引用泄漏）
+                    return array_diff_key($GLOBALS, array('GLOBALS' => 1));
                 }
                 $vars = [];
                 foreach ($whitelist as $key) {
@@ -258,7 +259,15 @@ class Zandy_Template
             case 'open':
             default:
                 // 完全开放模式：提取所有全局变量（默认，向后兼容）
-                return $GLOBALS;
+                // 排除 GLOBALS 键：PHP 8.0- 语义下它是完整符号表的自引用副本，
+                // 递归输出（print_r/调试/序列化）会连带泄露全部全局数据，
+                // extract 注入后模板作用域也会出现诡异的 $GLOBALS 变量
+                // （PHP 8.1+ 因 $GLOBALS 受限语义无此键，行为跨版本不一致）
+                // 注意：必须用 array_diff_key 生成新数组——
+                // 禁止 "$vars = $GLOBALS; unset($vars[...])" 的写法：
+                // PHP ≤8.0 的 $GLOBALS 是指向全局符号表的引用，
+                // 对其副本的 unset 会直接删除符号表里的全局变量（历史灾难）
+                return array_diff_key($GLOBALS, array('GLOBALS' => 1));
         }
     }
 
