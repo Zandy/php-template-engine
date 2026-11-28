@@ -1835,8 +1835,10 @@ class Zandy_Template
         // 清理 switch 和第一个 case/default 之间的所有内容（包括空白、换行、heredoc等）
         // 必须在 case 和 default 都替换后执行，确保标签已被替换
         // 匹配 switch(...){ 后面到第一个 case 或 default 之间的所有内容（包括 heredoc 结束标记）
-        // 使用更宽松的匹配，匹配任何字符直到遇到 case 或 default
-        $s = preg_replace("/(switch\([^)]+\)\{)\s*" . self::getEOBPattern($EOB) . ";\s*(?=case|default)/s", "\\1\r\n", $s);
+        // 支持表达式内含一层嵌套括号（函数调用、类型强转等），
+        // 历史实现 [^)]+ 无法匹配 strtolower($x) 之类的嵌套括号，清理失败导致编译错误。
+        // 注意：不用 PCRE 递归匹配任意深度——实测 PHP 8.6 JIT 栈耗尽；双层以上嵌套括号不支持
+        $s = preg_replace("/(switch\(([^()]*(?:\([^()]*\))?[^()]*)\)\{)\s*" . self::getEOBPattern($EOB) . ";\s*(?=case|default)/s", "\\1\r\n", $s);
         // continue：<!--{continue}-->
         // 功能：循环控制（在循环中使用）
         $s = preg_replace("/" . $delimiterLeft . "(continue)" . $delimiterRight . "/si", self::wrapCodeBlock($EOB, "\\1;"), $s);
