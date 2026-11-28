@@ -504,7 +504,11 @@ class Zandy_Template
         if (defined('PROJECT_NAME')) {
             $host = strtolower(PROJECT_NAME);
         } else {
-            $host = str_replace(":", "_", isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '');
+            $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
+            // Host 头来自外部输入，白名单清洗：仅保留 [A-Za-z0-9._-] 并折叠 '..'
+            // （历史实现仅替换 ':'，攻击者可构造 Host: a/../../../ATTACK 注入目录穿越分量）
+            $host = preg_replace('/[^A-Za-z0-9._-]/', '', $host);
+            $host = str_replace('..', '.', $host);
         }
         $host = 'ztec/' . ($host == '' ? 'cli' : $host);
 
@@ -512,8 +516,14 @@ class Zandy_Template
         $xx = str_replace($tplBaseDir, '', $tplDir2); // 取得文件相对目录层次以创建cache目录
         $cacheDir2 = $cacheDir2 . $host . '/' . $index . '/' . $xx;
         $cacheDir2 = self::normalizePathInternal($cacheDir2);
+        // mkdir 前先做文本前缀校验：host 已清洗、tplDir 已校验，正常恒通过；
+        // 极端情况尽早 halt，防止在校验通过前就在 base 之外创建目录树
+        $expectedCachePrefix = rtrim($tplCacheBaseDir, '/\\') . DIRECTORY_SEPARATOR;
+        if (0 !== strpos($cacheDir2, $expectedCachePrefix)) {
+            self::halt('"' . $cacheDir2 . '" is not a valid cache path', true);
+        }
         self::mkdir($cacheDir2, 0777, true);
-        self::validatePathInBase($cacheDir2, $tplCacheBaseDir, '"' . $cacheDir . '" is not a valid cache path');
+        self::validatePathInBase($cacheDir2, $tplCacheBaseDir, '"' . $cacheDir2 . '" is not a valid cache path');
         // {{{ 为了安全和能正确的创建目录
         $cacheDir2 = str_replace(array(
             "*",
@@ -2364,7 +2374,11 @@ class Zandy_Template
             self::halt($errorMessage, true);
         }
         
-        if (false === stripos($resolvedPath, $baseDir)) {
+        // 边界判定：$path 等于 base（去尾分隔符）或位于 base 内部（"base + 目录分隔符"前缀）。
+        // 历史 stripos 包含判定有两缺陷：① 允许 base 字符串出现在路径中段被构造绕过；
+        // ② realpath 令 $path 丢失尾分隔符而 base 带之，导致 tplDir == tplBaseDir 被误判 halt。
+        $base = rtrim($baseDir, '/\\');
+        if ('' !== $base && $resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEPARATOR)) {
             self::halt($errorMessage, true);
         }
     }

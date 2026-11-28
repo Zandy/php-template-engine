@@ -131,6 +131,77 @@ class ApiMethodsTest {
     }
     
     /**
+     * 测试 outCache() - 恶意 Host 头不得把缓存写出到缓存目录之外
+     * 
+     * HTTP_HOST 会拼入编译缓存子目录路径。历史上仅替换 ':'，
+     * 攻击者可构造 Host: a/../../../ATTACK 让 mkdir 在缓存目录之外创建目录。
+     * 修复后 Host 白名单清洗（非法字符剔除、.. 折叠），缓存只能落在缓存目录内部。
+     */
+    public function testHostHeaderInjectionCannotEscapeCacheBase() {
+        $root = sys_get_temp_dir() . '/zte_host_' . uniqid() . '/';
+        mkdir($root . 'tpl/c', 0777, true);
+        file_put_contents($root . 'tpl/t.htm', 'HOSTTEST');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $originalHost = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $root,
+            'tplCacheBaseDir' => $root . 'tpl/c',
+            'tplDir' => $root . 'tpl/',
+        );
+
+        // 恶意 Host：尝试目录穿越
+        $_SERVER['HTTP_HOST'] = 'a/../../../ATTACK';
+        Zandy_Template::outCache('t.htm', $root . 'tpl/', $root . 'tpl/c/', true);
+
+        // 恢复 Host 与配置
+        if ($originalHost === null) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $originalHost; }
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        // 缓存目录之外不得出现 ATTACK 目录
+        $this->assert(!is_dir($root . 'ATTACK'), '恶意 Host 不得在缓存目录之外创建 ATTACK 目录');
+        $this->assert(!is_dir($root . 'tpl/ATTACK'), '恶意 Host 不得在模板目录创建 ATTACK 目录');
+        // 缓存目录内部应有编译产物（清洗后的 host 子目录）
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . 'tpl/c', FilesystemIterator::SKIP_DOTS));
+        $found = false;
+        foreach ($it as $f) {
+            if (strpos((string)$f, '.php') !== false) { $found = true; break; }
+        }
+        $this->assert($found, '清洗后的 Host 下缓存仍正常生成');
+
+        // 清理
+        $this->rmdir($root . 'tpl');
+    }
+    
+    /**
+     * 测试 outCache() - tplDir 与 tplBaseDir 相同时正常工作
+     * 
+     * 历史缺陷：validatePathInBase 对 $path 做 realpath（丢失尾分隔符）而 base 带分隔符，
+     * 模板根目录直接作为 tplBaseDir（常见配置）会被误判"not a valid tpl path"而 halt。
+     */
+    public function testTplDirEqualToBaseDirWorks() {
+        $root = sys_get_temp_dir() . '/zte_eqbase_' . uniqid() . '/';
+        mkdir($root . 'c', 0777, true);
+        file_put_contents($root . 't.htm', 'EQBASE');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $root,
+            'tplCacheBaseDir' => $root . 'c',
+            'tplDir' => $root . '/',
+        );
+
+        $r = Zandy_Template::outCache('t.htm', $root . '/', $root . 'c/', true);
+
+        // 恢复配置并清理
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(is_string($r) && is_file($r), 'tplDir == tplBaseDir 时应正常编译（历史版本会 halt）');
+        unlink($r);
+        $this->rmdir($root . 'c');
+    }
+    
+    /**
      * 测试 outCache() - 基本用法
      */
     public function testOutCacheBasic() {
@@ -656,6 +727,8 @@ class ApiMethodsTest {
         $this->testOutStringWithVars();
         $this->testOutStringForceRefresh();
         $this->testInternalCompiledFileVarNotOverridable();
+        $this->testHostHeaderInjectionCannotEscapeCacheBase();
+        $this->testTplDirEqualToBaseDirWorks();
         $this->testOutCacheBasic();
         $this->testOutCacheFileExists();
         $this->testIncludeTemplateBasic();
