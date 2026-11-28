@@ -474,6 +474,22 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试 Switch 表达式含函数调用（嵌套括号）
+     * 
+     * 历史缺陷：switch 与第一个 case 之间的清理正则用 [^)]+ 匹配参数，
+     * 表达式含嵌套括号（如 strtolower($x)）时清理失败，
+     * heredoc 终止标记残留在 switch 与 case 之间导致编译失败。
+     */
+    public function testSwitchWithParenExpression() {
+        $GLOBALS['title'] = 'ABC';
+        $template = '<!--{switch strtolower($title)}--><!--{case "abc"}-->A<!--{break}--><!--{default}-->D<!--{/switch}-->';
+        $result = $this->parseTemplate($template);
+        
+        $this->assert(strpos($result, 'A') !== false && strpos($result, 'D') === false, 'Switch 括号表达式测试（strtolower 匹配 case）；实际: ' . var_export($result, true));
+        unset($GLOBALS['title']);
+    }
+    
+    /**
      * 测试 Switch break-case fall-through（switch_demo.htm 场景3）
      */
     public function testSwitchBreakCaseFallThrough() {
@@ -1026,6 +1042,7 @@ class BasicFeaturesTest {
         $this->testBreakCase();
         $this->testContinue();
         $this->testSwitchWithExpression();
+        $this->testSwitchWithParenExpression();
         $this->testSwitchBreakCaseFallThrough();
         $this->testSwitchBreakDefaultFallThrough();
         $this->testSwitchCaseOnly();
