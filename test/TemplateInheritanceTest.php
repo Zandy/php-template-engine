@@ -57,6 +57,7 @@ class TemplateInheritanceTest
         
         // 测试 5.5: parent 块内容含 $数字/\数字 时不被反向引用机制吞掉
         self::testParentContentBackreference();
+        self::testConditionalInheritanceExplicitlyRejected();
         
         // 测试 4: append 追加
         self::testAppend();
@@ -215,8 +216,7 @@ TPL;
 
     private static function testParentContentBackreference()
     {
-        self::test("parent 块内容含特殊字符", function() {
-            // 父模板块内容含 $数字 与 \数字（preg_replace replacement 反向引用语法）
+        self::test("parent 块内容含特殊字符", function() {            // 父模板块内容含 $数字 与 \数字（preg_replace replacement 反向引用语法）
             $baseTemplate = <<<'TPL'
 <!--{block name="price"}-->默认 $100 价格 \1 反斜杠<!--{/block}-->
 TPL;
@@ -235,6 +235,67 @@ TPL;
             
             return strpos($html, '默认 $100 价格') !== false && 
                    strpos($html, '反斜杠（覆盖）') !== false;
+        });
+    }
+
+    private static function testConditionalInheritanceExplicitlyRejected()
+    {
+        self::test("条件继承显式拒绝（不再静默取第一个字面量）", function() {
+            // 历史缺陷：extends 表达式（$cond ? 'a.htm' : 'b.htm'）静默取第一个字面量，
+            // 条件永远不生效且无告警。现编译期显式 halt 并说明替代方案。
+            $root = sys_get_temp_dir() . '/zte_cond_inh_' . uniqid() . '/';
+            mkdir($root, 0777, true);
+            mkdir($root . 'c', 0777, true);
+            file_put_contents($root . 'a.htm', '<!--{block name="x"}-->P1<!--{/block}-->');
+            file_put_contents($root . 'b.htm', '<!--{block name="x"}-->P2<!--{/block}-->');
+            file_put_contents($root . 'child.htm', "<!--{extends \$cond ? 'a.htm' : 'b.htm'}-->\n<!--{block name=\"x\"}-->C<!--{/block}-->");
+
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => dirname($root),
+                'tplCacheBaseDir' => $root . 'c/',
+                'tplDir' => $root . '/',
+            );
+
+            $script = sys_get_temp_dir() . '/zte_cond_inh_scenario_' . uniqid() . '.php';
+            file_put_contents($script, '<?php
+error_reporting(E_ALL);
+require ' . var_export(__DIR__ . '/../Template.php', true) . ';
+require_once ' . var_export(__DIR__ . '/../plugins/template-inheritance.php', true) . ';
+$GLOBALS["siteConf"] = array(
+    "tplBaseDir" => ' . var_export(dirname($root), true) . ',
+    "tplCacheBaseDir" => ' . var_export($root . 'c/', true) . ',
+    "tplDir" => ' . var_export($root . '/', true) . ',
+);
+Zandy_Template::outString("child.htm", ' . var_export($root . '/', true) . ', ' . var_export($root . 'c/', true) . ', true);
+');
+
+            $output = '';
+            exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
+            $output = implode("\n", $outputLines);
+            unlink($script);
+
+            // 恢复套件级 siteConf（本用例覆盖过，且其临时目录随后被清理）
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => dirname(self::$tplDir),
+                'tplCacheBaseDir' => self::$cacheDir,
+                'tplDir' => self::$tplDir,
+            );
+
+            // 清理（本套件为静态类，用局部递归闭包清理临时目录）
+            $rm = function ($dir) use (&$rm) {
+                if (!is_dir($dir)) { return; }
+                foreach (glob($dir . '/*') as $f) {
+                    is_dir($f) ? $rm($f) : unlink($f);
+                }
+                rmdir($dir);
+            };
+            foreach (array('a.htm', 'b.htm', 'child.htm') as $f) {
+                if (is_file($root . $f)) { unlink($root . $f); }
+            }
+            $rm($root);
+
+            return strpos($output, '不支持运行时条件继承') !== false
+                && strpos($output, 'P1') === false;
         });
     }
 
