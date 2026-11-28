@@ -709,48 +709,51 @@ PHP;
     
     private static function testDebugInfoPlugin()
     {
-        self::test("debug-info 插件功能", function() {
+        self::test("debug-info 插件功能（tpl_debug 运行时门禁 + 运行时求值）", function() {
             require_once __DIR__ . '/../plugins/debug-info.php';
             
-            // 设置测试变量
             $GLOBALS['test_var'] = 'test_value';
-            $GLOBALS['test_array'] = ['a', 'b', 'c'];
+            $GLOBALS['test_password'] = 'super-secret';
             
-            // 测试 1: 基础调试信息
-            $template1 = '<!--{debug-info}-->';
-            $result1 = Zandy_Template::parse($template1, '/test/tpl', '/test/cache', 'test.htm');
-            $test1 = (strpos($result1, '模板文件') !== false || strpos($result1, 'test.htm') !== false);
+            // 测试 1: tpl_debug 未开启（fail-closed）——不得输出任何调试信息
+            // 历史缺陷：门禁变量计算后未使用，调试信息无条件输出（信息泄露面）
+            unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full']);
+            $code1 = Zandy_Template::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
+            ob_start();
+            eval($code1);
+            $html1 = ob_get_clean();
+            // fail-closed：门禁关闭时运行时零输出（编译产物含生成代码属正常，断言运行时行为）
+            $test1 = ($html1 === '');
             
-            // 测试 2: 完整调试信息
-            $template2 = '<!--{debug-info full}-->';
-            $result2 = Zandy_Template::parse($template2, '/test/tpl', '/test/cache', 'test.htm');
-            $test2 = (strpos($result2, '模板文件') !== false || strpos($result2, 'test.htm') !== false);
+            // 测试 2: tpl_debug=true 时运行时代码包含基础信息输出
+            $GLOBALS['siteConf']['tpl_debug'] = true;
+            $result2 = Zandy_Template::parse('<!--{debug-info}-->', '/test/tpl', '/test/cache', 'test.htm');
+            $test2 = (strpos($result2, '模板调试信息') !== false && strpos($result2, "date('Y-m-d H:i:s')") !== false);
             
-            // 测试 3: 只显示变量信息
-            $template3 = '<!--{debug-info vars}-->';
-            $result3 = Zandy_Template::parse($template3, '/test/tpl', '/test/cache', 'test.htm');
-            $test3 = (strpos($result3, '模板文件') !== false || strpos($result3, 'test.htm') !== false);
+            // 测试 3: 运行时求值——eval 后输出运行时时间（非编译期快照）与变量（含敏感过滤）
+            $GLOBALS['siteConf']['tpl_debug'] = true;
+            $code3 = Zandy_Template::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
+            ob_start();
+            eval($code3);
+            $html3 = ob_get_clean();
+            $test3 = (strpos($html3, 'test_value') !== false 
+                && strpos($html3, 'super-secret') === false
+                && strpos($html3, '***隐藏***') !== false);
             
-            // 测试 4: 只显示错误堆栈
-            $template4 = '<!--{debug-info stack}-->';
-            $result4 = Zandy_Template::parse($template4, '/test/tpl', '/test/cache', 'test.htm');
-            $test4 = (strpos($result4, '模板文件') !== false || strpos($result4, 'test.htm') !== false);
+            // 测试 4: tpl_debug_full=false 时 full 参数降级为基础信息（无堆栈/变量）
+            $GLOBALS['siteConf']['tpl_debug'] = true;
+            unset($GLOBALS['siteConf']['tpl_debug_full']);
+            $code4 = Zandy_Template::parse('<!--{debug-info full}-->', '/test/tpl', '/test/cache', 'test.htm');
+            ob_start();
+            eval($code4);
+            $html4 = ob_get_clean();
+            $test4 = (strpos($html4, 'test_value') === false && strpos($html4, '调用堆栈') === false);
             
-            // 测试 5: 检查是否包含模板目录信息
-            $template5 = '<!--{debug-info}-->';
-            $result5 = Zandy_Template::parse($template5, '/test/tpl', '/test/cache', 'test.htm');
-            $test5 = (strpos($result5, '/test/tpl') !== false || strpos($result5, '模板目录') !== false);
+            // 清理
+            unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full']);
+            unset($GLOBALS['test_var'], $GLOBALS['test_password']);
             
-            // 测试 6: 检查是否包含缓存目录信息
-            $template6 = '<!--{debug-info}-->';
-            $result6 = Zandy_Template::parse($template6, '/test/tpl', '/test/cache', 'test.htm');
-            $test6 = (strpos($result6, '/test/cache') !== false || strpos($result6, '缓存目录') !== false);
-            
-            // 清理测试变量
-            unset($GLOBALS['test_var']);
-            unset($GLOBALS['test_array']);
-            
-            return $test1 && $test2 && $test3 && $test4 && $test5 && $test6;
+            return $test1 && $test2 && $test3 && $test4;
         });
     }
     
