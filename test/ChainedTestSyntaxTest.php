@@ -60,7 +60,8 @@ class ChainedTestSyntaxTest {
         
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         
         $this->assert(strpos($output, 'YES') !== false, '显式指定变量的链式语法（and）：所有条件满足');
@@ -68,7 +69,8 @@ class ChainedTestSyntaxTest {
         // 测试条件不满足的情况
         $GLOBALS['var2'] = 'not empty';
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'NO') !== false, '显式指定变量的链式语法（and）：条件不满足');
         
@@ -87,7 +89,8 @@ class ChainedTestSyntaxTest {
         
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         
         $this->assert(strpos($output, 'YES') !== false, '显式指定变量的链式语法（&&）：所有条件满足');
@@ -107,7 +110,8 @@ class ChainedTestSyntaxTest {
         
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         
         // var1 不为空，var2 为空，var3 不为 null，所以条件不满足
@@ -116,7 +120,8 @@ class ChainedTestSyntaxTest {
         // 修改 var2 使其满足条件
         $GLOBALS['var2'] = 'not empty';
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'YES') !== false, '显式指定变量的链式语法（or）：至少一个条件满足');
         
@@ -133,7 +138,8 @@ class ChainedTestSyntaxTest {
         
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         
         $this->assert(strpos($output, 'YES') !== false, '省略变量的链式语法（and）：数组且不为空');
@@ -141,14 +147,16 @@ class ChainedTestSyntaxTest {
         // 测试空数组
         $GLOBALS['var'] = array();
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'NO') !== false, '省略变量的链式语法（and）：空数组不满足条件');
         
         // 测试非数组
         $GLOBALS['var'] = 'string';
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'NO') !== false, '省略变量的链式语法（and）：非数组不满足条件');
         
@@ -213,6 +221,137 @@ class ChainedTestSyntaxTest {
     }
     
     /**
+     * 测试组合表达式中第二测试（T2）带/不带 not 的语义矩阵（评审缺陷修复）
+     *
+     * 历史回归：组合正则的 T2 的 not 被改为可选后，callback 仍硬编码 negate2
+     * （not 系恒 true / 肯定系恒 false），导致 T2 不带 not 时语义反转：
+     * is empty or is null 错误编译为 empty($var) || $var !== null（应为 === null）。
+     */
+    public function testOmittedCombinationsT2Semantics() {
+        // or 组合：T2 不带 not —— is empty or is null
+        $tpl = '<!--{if $var is empty or is null}-->YES<!--{else}-->NO<!--{/if}-->';
+        $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        foreach (array(array('', true), array(null, true), array(0, true), array('hello', false)) as $case) {
+            $GLOBALS['var'] = $case[0];
+            ob_start();
+            extract($GLOBALS);
+            eval($result);
+            $output = ob_get_clean();
+            $want = $case[1] ? 'YES' : 'NO';
+            $this->assert(strpos($output, $want) !== false, var_export($case[0], true) . " is empty or is null 应输出 {$want}；实际: " . var_export($output, true));
+        }
+
+        // and 组合：T2 不带 not —— is empty and is null（'' === null 为 false，故 '' 不满足）
+        $tpl = '<!--{if $var is empty and is null}-->YES<!--{else}-->NO<!--{/if}-->';
+        $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        foreach (array(array(null, true), array('', false), array('hello', false)) as $case) {
+            $GLOBALS['var'] = $case[0];
+            ob_start();
+            extract($GLOBALS);
+            eval($result);
+            $output = ob_get_clean();
+            $want = $case[1] ? 'YES' : 'NO';
+            $this->assert(strpos($output, $want) !== false, var_export($case[0], true) . " is empty and is null 应输出 {$want}；实际: " . var_export($output, true));
+        }
+
+        // or 组合：T2 带 not —— is empty or is not empty（恒真：empty 与 !empty 互补）
+        $tpl = '<!--{if $var is empty or is not empty}-->YES<!--{else}-->NO<!--{/if}-->';
+        $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        foreach (array('', 'hello', null) as $val) {
+            $GLOBALS['var'] = $val;
+            ob_start();
+            extract($GLOBALS);
+            eval($result);
+            $output = ob_get_clean();
+            $this->assert(strpos($output, 'YES') !== false, var_export($val, true) . " is empty or is not empty 应恒输出 YES；实际: " . var_export($output, true));
+        }
+
+        // T1 带 not + T2 不带 not —— is not null and is empty
+        $tpl = '<!--{if $var is not null and is empty}-->YES<!--{else}-->NO<!--{/if}-->';
+        $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        foreach (array(array('', true), array(null, false), array('hello', false)) as $case) {
+            $GLOBALS['var'] = $case[0];
+            ob_start();
+            extract($GLOBALS);
+            eval($result);
+            $output = ob_get_clean();
+            $want = $case[1] ? 'YES' : 'NO';
+            $this->assert(strpos($output, $want) !== false, var_export($case[0], true) . " is not null and is empty 应输出 {$want}；实际: " . var_export($output, true));
+        }
+
+        unset($GLOBALS['var']);
+    }
+
+    /**
+     * 测试 is 测试与普通 PHP 表达式的混合写法（评审缺陷修复）
+     *
+     * 历史缺陷：processSingleTestDirective 的守卫只放行文字 and/or，
+     * 符号 &&/|| 连接的普通表达式被整句放弃（原样保留 → 非法 PHP，运行时才炸）。
+     * 守卫应只拦"rest 中仍有 is 测试语法"（防双重转换），符号连接符应放行。
+     */
+    public function testMixedWithRegularExpressions() {
+        $cases = array(
+            // array(模板, var值, other值, 期望标签)
+            array('<!--{if $var is empty && $other > 1}-->YES<!--{else}-->NO<!--{/if}-->', '', 5, 'YES'),
+            array('<!--{if $var is empty && $other > 1}-->YES<!--{else}-->NO<!--{/if}-->', 'x', 5, 'NO'),
+            array('<!--{if $var is empty && $other > 1}-->YES<!--{else}-->NO<!--{/if}-->', '', 0, 'NO'),
+            array('<!--{if $var is not empty || $other > 1}-->YES<!--{else}-->NO<!--{/if}-->', 'x', 5, 'YES'),
+            array('<!--{if $var is not empty || $other > 1}-->YES<!--{else}-->NO<!--{/if}-->', '', 0, 'NO'),
+            array('<!--{if $var is empty and $other > 1}-->YES<!--{else}-->NO<!--{/if}-->', '', 5, 'YES'),
+            array('<!--{if $var is empty or ($other > 1 and $other < 9)}-->YES<!--{else}-->NO<!--{/if}-->', '', 5, 'YES'),
+            array('<!--{if $var is empty or ($other > 1 and $other < 9)}-->YES<!--{else}-->NO<!--{/if}-->', 'x', 0, 'NO'),
+        );
+        foreach ($cases as $idx => $case) {
+            $GLOBALS['var'] = $case[1];
+            $GLOBALS['other'] = $case[2];
+            $result = Zandy_Template::parse($case[0], $this->tplDir, $this->cacheDir);
+            ob_start();
+            $output = '';
+            try {
+                extract($GLOBALS);
+                eval($result);
+                $output = ob_get_clean();
+            } catch (ParseError $e) {
+                ob_end_clean();
+                $output = 'PARSE ERROR: ' . $e->getMessage(); // 守卫误拦 → 产物原样保留 → 非法 PHP
+            }
+            $this->assert(strpos($output, $case[3]) !== false, "用例{$idx}: var=" . var_export($case[1], true) . " other={$case[2]} 应输出 {$case[3]}；实际: " . var_export($output, true));
+        }
+        unset($GLOBALS['var'], $GLOBALS['other']);
+    }
+
+    /**
+     * 测试编译产物不得残留半转换的 is 测试语法（评审缺陷修复）
+     *
+     * 历史缺陷："$var5 is array and is not empty and $var1 is not null"
+     * （省略组合 + 显式第三测试交错）中，组合处理器接住前两个测试后，
+     * rest 宽松拼接残留未转换的 "$var1 is not null"，生成半转换非法 PHP。
+     * 规则：产物要么完整转换，要么整句原样保留（交编译期语法检查报错），
+     * 严禁半转换残留。
+     */
+    public function testNoHalfCompiledResidue() {
+        $cases = array(
+            '<!--{if $var5 is array and is not empty and $var1 is not null}-->YES<!--{else}-->NO<!--{/if}-->',
+            '<!--{if $var1 is not empty && $var2 is empty && $var3 is not null}-->YES<!--{else}-->NO<!--{/if}-->',
+            '<!--{if $var5 is not null and is empty or $var1 is array}-->YES<!--{else}-->NO<!--{/if}-->',
+        );
+        foreach ($cases as $idx => $tpl) {
+            $code = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+            preg_match('/<!--\\{if (.+?)\\}-->/', $tpl, $tm); // 模板 COND 原文
+            preg_match('/if \\((.*?)\\s*\\)\\s*\\{/', $code, $cm); // 产物 COND
+            $condT = isset($tm[1]) ? trim($tm[1]) : '';
+            $condC = isset($cm[1]) ? trim($cm[1]) : '';
+            $this->assert($condC !== '', "用例{$idx}: 产物中未找到 if 语句");
+            if ($condC === $condT) {
+                continue; // 整句原样保留 → 合法形态（编译期语法检查会明确报错）
+            }
+            // 已转换形态：COND 不得残留未转换的 is 测试（显式变量式或省略式）
+            preg_match_all('/\\$[a-zA-Z_]\\w*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:array|empty|null|object)\\b/i', $condC, $mm);
+            $this->assert(empty($mm[0]), "用例{$idx}: 半转换残留 " . var_export($mm[0], true) . "；COND: " . $condC);
+        }
+    }
+
+    /**
      * 测试省略变量的链式语法（or）
      */
     public function testOmittedVariableWithOr() {
@@ -222,20 +361,23 @@ class ChainedTestSyntaxTest {
         
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         
         $this->assert(strpos($output, 'YES') !== false, '省略变量的链式语法（or）：空字符串满足条件');
         
         $GLOBALS['var'] = null;
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'YES') !== false, '省略变量的链式语法（or）：null 满足条件');
         
         $GLOBALS['var'] = 'hello';
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'NO') !== false, '省略变量的链式语法（or）：非空非 null 不满足条件');
         
@@ -254,7 +396,8 @@ class ChainedTestSyntaxTest {
         
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         
         $this->assert(strpos($output, 'YES') !== false, '混合语法：显式变量 + 省略变量，所有条件满足');
@@ -262,7 +405,8 @@ class ChainedTestSyntaxTest {
         // 测试 var3 为空的情况
         $GLOBALS['var3'] = '';
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'NO') !== false, '混合语法：var3 为空不满足条件');
         
@@ -278,7 +422,8 @@ class ChainedTestSyntaxTest {
         $GLOBALS['var'] = array(1, 2, 3);
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'YES') !== false, '测试类型组合：array 和 not empty');
         
@@ -288,7 +433,8 @@ class ChainedTestSyntaxTest {
         $GLOBALS['var2'] = '';
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'YES') !== false, '测试类型组合：null 和 empty');
         
@@ -297,7 +443,8 @@ class ChainedTestSyntaxTest {
         $GLOBALS['var'] = new stdClass();
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assert(strpos($output, 'YES') !== false, '测试类型组合：object 和 not null');
         
@@ -317,7 +464,8 @@ class ChainedTestSyntaxTest {
         
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         
         $this->assert(strpos($output, 'YES') !== false, '复杂链式语法：多个变量和测试类型，所有条件满足');
@@ -338,7 +486,8 @@ class ChainedTestSyntaxTest {
         
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
-        eval('?>' . $result);
+        extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
+        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         
         $this->assert(strpos($output, 'YES') !== false, '数组访问的链式语法：正确解析数组键');
@@ -359,6 +508,9 @@ class ChainedTestSyntaxTest {
         $this->testExplicitVariablesWithOr();
         $this->testOmittedVariableWithAnd();
         $this->testOmittedVariableWithNegatedFirstTest();
+        $this->testOmittedCombinationsT2Semantics();
+        $this->testMixedWithRegularExpressions();
+        $this->testNoHalfCompiledResidue();
         $this->testOmittedVariableWithOr();
         $this->testMixedSyntax();
         $this->testDifferentTestTypes();

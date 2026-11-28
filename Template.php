@@ -1768,70 +1768,36 @@ class Zandy_Template
             $s
         );
 
-        // 处理：$var is [test1] [and|&&] is not [test2] → [test1_func]($var) && [test2_func]($var)
+        // 处理：$var is [not] test1 [and|&&|or||] is [not] test2 → test1_func($var) <op> test2_func($var)
+        // 说明：双捕获框对称结构——T1/T2 的 not 均从框内拆出判定，杜绝硬编码 negate 造成的语义反转
+        //（历史缺陷：T2 的 not 改为可选后 callback 仍硬编码，is empty or is null 被反转成 !== null）
         $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(and|&&)\\s+is\\s+(not\\s+)?(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
+            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(and|&&|or|\\|\\|)\\s+is\\s+((not\\s+)?(array|empty|null|object))([^}]*?)" . $delimiterRightPattern . "/is",
             function($m) use ($convertTest) {
                 $var = trim($m[2]);
+                // T1：拆 not 前缀
                 $test1Full = trim($m[3]);
                 $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
                 $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
-                $test2 = trim($m[8]);
-                $rest = trim($m[9]);
+                // T2：同样拆 not 前缀（对称，杜绝硬编码）
+                $test2Full = trim($m[7]);
+                $negate2 = (preg_match('/^not\\b/i', $test2Full) === 1);
+                $test2 = trim(preg_replace('/^not\\s+/i', '', $test2Full));
+                $rest = trim($m[10]);
+                // 守卫：rest 中若仍有 is 测试语法，返回原样——
+                // 该形态（如"省略组合+显式第三测试"交错）由链式处理器处理或交编译期语法检查报错；
+                // 若不做此守卫，rest 宽松拼接会残留半转换的 is 测试，生成非法 PHP（历史缺陷）
+                if (preg_match('/(?:^|\s)(?:and|&&|or|\|\|)\s*is\s+(?:not\s+)?(?:array|empty|null|object)\b|(?:\\$[a-zA-Z_]\w*(?:\[[^\]]*\])?)\s+is\s+(?:not\s+)?(?:array|empty|null|object)\b/i', $rest)) {
+                    return $m[0];
+                }
                 $expr1 = $convertTest($var, $test1, $negate1);
-                $expr2 = $convertTest($var, $test2, true);
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " && " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-            },
-            $s
-        );
-
-        // 处理：$var is [test1] [and|&&] is [test2] → [test1_func]($var) && [test2_func]($var)
-        $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(and|&&)\\s+is\\s+((not\\s+)?(empty|array|null|object))([^}]*?)" . $delimiterRightPattern . "/is",
-            function($m) use ($convertTest) {
-                $var = trim($m[2]);
-                $test1Full = trim($m[3]);
-                $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
-                $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
-                $test2 = trim($m[8]);
-                $rest = trim($m[9]);
-                $expr1 = $convertTest($var, $test1, $negate1);
-                $expr2 = $convertTest($var, $test2, false);
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " && " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-            },
-            $s
-        );
-
-        // 处理：$var is [test1] [or||] is not [test2] → [test1_func]($var) || [test2_func]($var)
-        $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(or|\\|\\|)\\s+is\\s+(not\\s+)?(empty|array|null|object)([^}]*?)" . $delimiterRightPattern . "/is",
-            function($m) use ($convertTest) {
-                $var = trim($m[2]);
-                $test1Full = trim($m[3]);
-                $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
-                $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
-                $test2 = trim($m[8]);
-                $rest = trim($m[9]);
-                $expr1 = $convertTest($var, $test1, $negate1);
-                $expr2 = $convertTest($var, $test2, true);
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " || " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-            },
-            $s
-        );
-
-        // 处理：$var is [test1] [or||] is [test2] → [test1_func]($var) || [test2_func]($var)
-        $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(array|empty|null|object))\\s+(or|\\|\\|)\\s+is\\s+((not\\s+)?(empty|array|null|object))([^}]*?)" . $delimiterRightPattern . "/is",
-            function($m) use ($convertTest) {
-                $var = trim($m[2]);
-                $test1Full = trim($m[3]);
-                $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
-                $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
-                $test2 = trim($m[8]);
-                $rest = trim($m[9]);
-                $expr1 = $convertTest($var, $test1, $negate1);
-                $expr2 = $convertTest($var, $test2, false);
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " || " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+                $expr2 = $convertTest($var, $test2, $negate2);
+                if ($expr1 === '' || $expr2 === '') {
+                    return $m[0]; // 未知测试名安全网：原样保留，交给编译期语法检查明确报错
+                }
+                // 统一操作符：and/&& → &&，or/|| → ||
+                $op = (stripos($m[6], 'or') !== false || $m[6] === '||') ? '||' : '&&';
+                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " " . $op . " " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
             },
             $s
         );
@@ -2665,9 +2631,10 @@ class Zandy_Template
         $var = trim($matches[2]);
         $rest = trim($matches[3]);
 
-        // 检查 rest 中是否有 && 或 ||，且后面不是 "is" 测试语法
-        // 如果不支持混合写法，返回原样（不处理 is 测试）
-        if (preg_match('/\s*(&&|\|\|)\s*(?!is\s+(?:not\s+)?(?:empty|null|array|object))/i', $rest)) {
+        // 守卫：rest 中若仍有 is 测试语法（连接符后紧跟 is + 测试名），返回原样——
+        // 交由组合/链式处理器处理，或作为防双重转换的安全网
+        // 注意：不要拦普通表达式（如 && $x > 1）——那会放弃整句转换，生成非法 PHP（历史缺陷）
+        if (preg_match('/(?:^|\s)(?:and|&&|or|\|\|)\s*is\s+(?:not\s+)?(?:array|empty|null|object)\b|(?:\\$[a-zA-Z_]\w*(?:\[[^\]]*\])?)\s+is\s+(?:not\s+)?(?:array|empty|null|object)\b/i', $rest)) {
             return $matches[0];
         }
 
