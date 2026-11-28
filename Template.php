@@ -1004,9 +1004,21 @@ class Zandy_Template
     {
         $tmpcontent = file_get_contents($filename);
 
-        $evalstr = "return true; ?>" . $tmpcontent . "<?php ";
+        // 规范化输入：eval() 的代码字符串默认已在 PHP 模式，PHP 7.0+ 中
+        // 字符串里的 PHP 开标签本身是语法错误——若调用方传入的是带开标签的
+        // PHP 文件（而非本引擎的无开标签编译产物），剥离开标签后再解析。
+        $tmpcontent = preg_replace('/^\s*<\?php[ \t]*/i', '', $tmpcontent);
 
-        // {{{ 以后注意这里是否有潜在bug
+        // 直接以 PHP 语义解析产物：eval() 的代码字符串默认已在 PHP 模式，
+        // 编译产物又不含 PHP 开标签，二者天然契合，无需任何包装。
+        // 历史缺陷：原包装以 return true; 加 PHP 结束标签开头，让产物进入
+        // HTML 模式，从未被当作 PHP 解析——空转检查，非法产物一律放行；
+        // 修复过程中曾尝试 "<?php " 前缀包装，实测在 PHP 7.0+ 中 eval 字符串
+        // 里的开标签本身就是语法错误（unexpected token "<"，5.6 宽容），
+        // 合法产物反被误判，故最终采用零包装直解析。
+        // 注意：修正后 eval 会真正执行合法产物（输出已进输出缓冲、与 include
+        // 时执行的副作用等价），此方法仍是 exec 不可用时的最后兜底手段。
+        $evalstr = $tmpcontent;
         ob_start();
         $parse_error = null;
 
@@ -1031,16 +1043,9 @@ class Zandy_Template
             if (preg_match('/on line (?P<line>\d+)/is', $error_message, $matches)) {
                 $extracted_line = isset($matches['line']) ? intval($matches['line']) : 0;
                 if ($extracted_line > 0) {
-                    /* 减去包装代码的行数（1行 return true; ?>） */
-                    if ($extracted_line > 1) {
-                        $error_line = $extracted_line - 1;
-                    } else {
-                        $error_line = 1;
-                    }
+                    // <?php 前缀与产物首行同行，行号天然对齐，无需偏移
+                    $error_line = $extracted_line;
                 }
-            } elseif ($error_line > 1) {
-                // 减去包装代码的行数
-                $error_line = $error_line - 1;
             }
 
             // 确保错误信息包含文件名和行号
@@ -1061,28 +1066,16 @@ class Zandy_Template
             $error_message = $parse_error->getMessage();
             $exception_line = $parse_error->getLine();
 
-            /* 异常中的行号是相对于包装代码的
-             * 包装代码：1行 return true; ?> + 原始内容 + 1行 <?php
-             * 所以需要从异常行号中减去 1 来得到原始文件的行号
-             */
-            // 但如果行号是 1，说明错误在包装代码中，应该设为 1
-            if ($exception_line > 1) {
-                $error_line = $exception_line - 1;
-            } else {
-                $error_line = 1;
-            }
+            // <?php 前缀与产物首行同行，异常行号即产物行号，无需偏移
+            $error_line = $exception_line > 0 ? $exception_line : 1;
 
             // 从异常信息中提取行号（优先使用异常信息中的行号，因为它可能更准确）
             // 异常信息格式通常是：syntax error, unexpected '?' on line X
             if (!empty($error_message) && preg_match('/on line (?P<line>\d+)/is', $error_message, $matches)) {
                 $extracted_line = isset($matches['line']) ? intval($matches['line']) : 0;
                 if ($extracted_line > 0) {
-                    // 如果提取的行号大于 1，也需要减去包装代码的行数
-                    if ($extracted_line > 1) {
-                        $error_line = $extracted_line - 1;
-                    } else {
-                        $error_line = 1;
-                    }
+                    // 行号天然对齐，无需偏移
+                    $error_line = $extracted_line;
                 }
             }
 
@@ -1105,52 +1098,10 @@ class Zandy_Template
             return false;
         }
 
-        if ($obcontent) {
-            preg_match('/on line (\<b\>)?(?P<line>\d+)/is', $obcontent, $mmm);
-            if (isset($mmm['line']) && $mmm['line'] >= 0) {
-                $error_line = intval($mmm['line']);
-                $explode = explode("\n", $tmpcontent);
-                $all = sizeof($explode);
-
-                $ec = explode(" in ", $obcontent);
-
-                $error_message = isset($ec[0]) && !empty($ec[0]) ? trim($ec[0]) : trim($obcontent);
-                if (empty($error_message)) {
-                    $error_message = "Syntax error detected";
-                }
-
-                // 确保错误信息包含文件名和行号
-                $basename = basename($filename);
-                if (strpos($error_message, $basename) === false) {
-                    $error_message = $error_message . " in " . $basename . " on line " . $error_line;
-                } else {
-                    // 如果已经包含文件名，确保行号正确
-                    if (!preg_match('/on line \d+/i', $error_message)) {
-                        $error_message = $error_message . " on line " . $error_line;
-                    }
-                }
-
-                return false;
-            } else {
-                // 如果输出中有内容但没有匹配到行号，仍然设置错误信息
-                $error_message = trim($obcontent);
-                if (empty($error_message)) {
-                    $error_message = "Syntax error detected";
-                }
-                $error_line = 0;
-
-                // 确保错误信息包含文件名
-                $basename = basename($filename);
-                if (strpos($error_message, $basename) === false) {
-                    $error_message = $error_message . " in " . $basename;
-                    if ($error_line > 0) {
-                        $error_message = $error_message . " on line " . $error_line;
-                    }
-                }
-
-                return false;
-            }
-        }
+        // 说明：eval 无 ParseError 且 error_get_last 无 E_PARSE 即语法合法，
+        // 此时产物渲染输出（缓冲内）是正常现象，不构成错误——历史实现曾把
+        // 输出缓冲内容误当错误信息导致合法产物误判（产物真执行后该分支
+        // 从死代码变为必触发，已删除）。
 
         return true;
     }

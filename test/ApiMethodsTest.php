@@ -635,6 +635,41 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
     }
     
     /**
+     * 测试 check_syntax_with_eval 兜底真的检查语法（评审缺陷修复）
+     *
+     * 历史缺陷：包装串 "return true; ?>" 让产物内容进入 HTML 模式，
+     * 从未被当作 PHP 解析——空转检查，非法产物也判定 true。
+     * 影响场景：exec 被禁用（共享主机常见）且 opcache CLI 未启用时，
+     * 第三优先级兜底放行一切非法产物，用户看到裸 PHP Parse error。
+     * 修复后以 <?php 前缀包装，产物以 PHP 语义解析（执行副作用与
+     * include 等价，兜底路径既有注释已声明）。
+     */
+    public function testEvalFallbackSyntaxCheckActuallyChecks() {
+        $d = sys_get_temp_dir() . '/zte_evalfb_' . uniqid() . '/';
+        mkdir($d, 0777, true);
+        // 产物形态对齐引擎真实输出：无开标签的 heredoc/纯 PHP 混合结构
+        file_put_contents($d . 'bad.php', 'if ($x is foo) { echo <<<ZTE_EOB' . "\n" . '内容' . "\n" . 'ZTE_EOB;' . "\n");
+        file_put_contents($d . 'good.php', '$v = 1; echo <<<ZTE_EOB' . "\n" . '内容$v' . "\n" . 'ZTE_EOB;' . "\n");
+
+        $m = new ReflectionMethod('Zandy_Template', 'check_syntax_with_eval');
+        // PHP 8.1+ 反射默认可调私有方法，低版本必须显式 setAccessible
+        if (PHP_VERSION_ID < 80100) {
+            $m->setAccessible(true);
+        }
+        $em = ''; $el = 0;
+        $args = array($d . 'bad.php', &$em, &$el);
+        $r1 = $m->invokeArgs(null, $args);
+        $this->assert($r1 === false, 'eval 兜底应对非法产物返回 false；实际: ' . var_export($r1, true) . ' 错误: ' . var_export($em, true));
+
+        $em = ''; $el = 0;
+        $args2 = array($d . 'good.php', &$em, &$el);
+        $r2 = $m->invokeArgs(null, $args2);
+        $this->assert($r2 === true, 'eval 兜底应对合法产物返回 true；实际: ' . var_export($r2, true) . ' 错误: ' . var_export($em, true));
+
+        $this->rmdir($d);
+    }
+
+    /**
      * 测试 outCache() - 恶意 Host 头不得把缓存写出到缓存目录之外
      *
      * HTTP_HOST 会拼入编译缓存子目录路径。历史上仅替换 ':'，
@@ -1318,6 +1353,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testOutHtmlSubdirTemplatesNoCollision();
         $this->testTraversalTemplateRejectedInOutHtmlAndEval();
         $this->testCacheHitDoesNotRunSyntaxCheck();
+        $this->testEvalFallbackSyntaxCheckActuallyChecks();
         $this->testUnknownFilterGivesDiagnosableError();
         $this->testHostHeaderDotRunsCollapsed();
         $this->testOutCacheTraversalTemplateHalted();
