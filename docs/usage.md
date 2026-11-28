@@ -334,6 +334,23 @@ require_once 'plugins/macros.php';
 - 在函数内部使用 `$GLOBALS`（污染全局变量）
 - 在生产环境使用完全开放模式（安全风险）
 
+### 1.1 插件加载说明
+
+- **过滤器**（`|escape`、`|upper`、`|truncate` 等）由 `plugins/filters.php` 提供：
+  Composer 安装时随 `autoload.files` 自动加载；**手动安装需自行 `require_once`**，
+  否则 `{$var|escape}` 会在编译期报"未注册的过滤器"错误
+- **Composer 全量加载说明**：`autoload.files` 会加载全部内置插件
+  （含模板继承、片段缓存、debug-info 等）。未使用继承功能的模板中的
+  `<!--{block}-->` 标签会被继承插件按标准语义处理；
+  如需完全按需加载，请改用手动安装并逐个引入所需插件
+
+### 1.2 调试与 PHP 能力语法
+
+- `<!--{debug-info}-->` 系列指令受 `tpl_debug` 运行时门控：未开启时零输出（生产安全）
+- `{echo ...}`、`<!--{php}-->`、`{CONSTANT}` 属于 PHP 能力语法：模板来源必须可信
+- `{CONSTANT}` 引用未定义常量时安全降级为空输出（PHP 8 兼容）
+- 静态文本中的 `$`、`\n`、`${...}` 逐字输出，不做 PHP 插值
+
 ### 2. outCache 场景
 
 **推荐**：

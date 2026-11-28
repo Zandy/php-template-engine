@@ -469,6 +469,8 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 ### 特性说明
 
 - `switch` 和 `case` 支持表达式，如 `<!--{switch $x + 1}-->`、`<!--{case $y * 2}-->`
+- `switch` 表达式支持一层嵌套括号（如 `<!--{switch strtolower($x)}-->`），
+  双层以上嵌套括号暂不支持
 - `break-case` 用于 fall-through：break 后继续执行下一个 case
 - `break-default` 用于 fall-through：break 后继续执行 default
 - `break` 用于跳出当前 case
@@ -911,3 +913,9 @@ require_once 'plugins/builtin.php';
 - [API 参考](api.md) - 完整的 API 文档
 - [安全指南](security.md) - 安全使用指南
 - [性能优化指南](performance.md) - 性能优化建议和最佳实践
+
+### 循环 else 语义说明
+
+- `<!--{loop-else}-->` / `<!--{foreach-else}-->`：数组为空时执行 else 分支（经典语义）
+- `<!--{for-else}-->`：for 循环无 else 语义——该标签视为**循环结束**，
+  其后的内容在循环结束后输出（历史版本编译失败，现已支持此写法）

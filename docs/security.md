@@ -367,8 +367,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 - 模板名会做穿越校验（`../` 等分量被拒绝），但仍建议使用白名单路由映射，
   而不是把请求参数直接拼接为模板文件名
-- HTTP_HOST 拼入编译缓存子目录前会做白名单清洗；生产环境建议 additionally
-  在 Web 服务器层固定 Host 或定义 `PROJECT_NAME` 常量
+- HTTP_HOST 拼入编译缓存子目录前会做白名单清洗；生产环境建议同时在
+  Web 服务器层固定 Host（如 Nginx `server_name` 校验）或定义 `PROJECT_NAME` 常量
 - 显式传入的 `$cacheDir` 参数必须位于 `tplCacheBaseDir` 配置目录内部（边界校验强制）
 
 ## 更多信息
