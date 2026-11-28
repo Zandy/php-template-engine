@@ -343,10 +343,11 @@ class Zandy_Template
      */
     public static function outString($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
-        $f = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+        // 内部变量使用引擎专有命名：避免被 extract() 的用户变量覆盖后劫持 include 目标（LFI）
+        $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
         ob_start();
         extract(self::extractTemplateVars($vars));
-        include $f;
+        include $__zte_compiled_file;
         $r = ob_get_clean();
         return $r;
     }
@@ -377,9 +378,10 @@ class Zandy_Template
      */
     public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
-        $f = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+        // 内部变量使用引擎专有命名：避免被 extract() 的用户变量覆盖后劫持 include 目标（LFI）
+        $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
         extract(self::extractTemplateVars($vars));
-        include $f;
+        include $__zte_compiled_file;
     }
 
     /**

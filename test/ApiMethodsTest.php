@@ -89,6 +89,48 @@ class ApiMethodsTest {
     }
     
     /**
+     * 测试 outString()/includeTemplate() - 内部编译文件变量不可被用户变量覆盖
+     * 
+     * 引擎先用内部变量取得编译缓存路径、再 extract 用户变量、最后 include。
+     * 若内部变量名可被 extract 覆盖（历史 bug：变量名 $f），
+     * 攻击者通过 vars 传入 ['f' => '/path/evil.php'] 即可让引擎 include 任意本地文件（LFI）。
+     * 修复后内部变量使用引擎专有命名，用户变量无法影响 include 目标。
+     */
+    public function testInternalCompiledFileVarNotOverridable() {
+        // 独立临时模板，内容固定，便于判断 include 目标是否被调包
+        $tmpTplDir = sys_get_temp_dir() . '/zte_lfi_tpl_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . 't.htm', 'NORMAL');
+        $evilFile = sys_get_temp_dir() . '/zte_lfi_evil_' . uniqid() . '.php';
+        file_put_contents($evilFile, 'EVIL-INCLUDED');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        // tplBaseDir 必须包含临时模板目录（outCache 会做路径包含校验）
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 1. outString：vars 里带 'f' 键（历史上的内部变量名），输出必须仍是模板内容
+        $html = Zandy_Template::outString('t.htm', $tmpTplDir, $this->cacheDir, true, array('f' => $evilFile));
+        $this->assert(strpos($html, 'EVIL-INCLUDED') === false, 'outString() 传 f 键不得劫持 include 目标');
+        $this->assert(strpos($html, 'NORMAL') !== false, 'outString() 正常输出模板内容');
+
+        // 2. includeTemplate：同样传入 f 键，捕获其直接输出判断
+        ob_start();
+        Zandy_Template::includeTemplate('t.htm', $tmpTplDir, $this->cacheDir, true, array('f' => $evilFile));
+        $captured = ob_get_clean();
+        $this->assert(strpos($captured, 'EVIL-INCLUDED') === false, 'includeTemplate() 传 f 键不得劫持 include 目标');
+        $this->assert(strpos($captured, 'NORMAL') !== false, 'includeTemplate() 正常输出模板内容');
+
+        // 恢复配置并清理
+        $GLOBALS['siteConf'] = $originalSiteConf;
+        unlink($evilFile);
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
      * 测试 outCache() - 基本用法
      */
     public function testOutCacheBasic() {
@@ -613,6 +655,7 @@ class ApiMethodsTest {
         $this->testOutStringBasic();
         $this->testOutStringWithVars();
         $this->testOutStringForceRefresh();
+        $this->testInternalCompiledFileVarNotOverridable();
         $this->testOutCacheBasic();
         $this->testOutCacheFileExists();
         $this->testIncludeTemplateBasic();
