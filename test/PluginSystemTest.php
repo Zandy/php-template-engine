@@ -70,6 +70,9 @@ class PluginSystemTest
         
         // 测试 16: 自动 HTML 转义功能
         self::testAutoEscape();
+        
+        // 测试 17: auto_escape 只处理 {$var} 输出语法，不误伤 CSS/JS 花括号
+        self::testAutoEscapeBraceSafety();
 
         echo "\n========================================\n";
         echo "测试结果汇总\n";
@@ -804,6 +807,41 @@ PHP;
             unset($GLOBALS['siteConf']['auto_escape']);
             
             return $test1 && $test2 && $test3 && $test4 && $test5 && $test6 && $test7 && $test8;
+        });
+    }
+    
+    private static function testAutoEscapeBraceSafety()
+    {
+        self::test("auto_escape 花括号安全（CSS/JS 不被误转义）", function() {
+            require_once __DIR__ . '/../plugins/builtin.php';
+            $GLOBALS['siteConf']['auto_escape'] = true;
+            
+            // 场景 1: CSS 花括号——auto_escape=true 时 {color:red} 不得被转成 htmlspecialchars(color:red,...)
+            //（历史缺陷：正则匹配任意 {...}，真实页面的 CSS/JS 会导致编译失败）
+            $template1 = '<style>.a{color:red}</style>';
+            $result1 = Zandy_Template::parse($template1);
+            $test1 = (strpos($result1, 'htmlspecialchars(color:red') === false);
+            $test2 = (strpos($result1, 'color:red') !== false); // CSS 文本保留
+            
+            // 场景 2: JS 对象字面量
+            $template2 = '<script>var o={a:1};</script>';
+            $result2 = Zandy_Template::parse($template2);
+            $test3 = (strpos($result2, 'htmlspecialchars(a:1') === false);
+            $test4 = (strpos($result2, 'var o={a:1};') !== false);
+            
+            // 场景 3: {LANG key} 语法不被 auto_escape 阶段抢先命中
+            $template3 = '{LANG hello}';
+            $result3 = Zandy_Template::parse($template3);
+            $test5 = (strpos($result3, 'htmlspecialchars(hello') === false);
+            
+            // 场景 4: 真正的 {$var} 输出在 auto_escape=true 下仍被转义（功能不回归）
+            $result4 = Zandy_Template::parse('{$var}');
+            $test6 = (strpos($result4, 'htmlspecialchars($var, ENT_QUOTES, \'UTF-8\')') !== false);
+            
+            // 清理
+            unset($GLOBALS['siteConf']['auto_escape']);
+            
+            return $test1 && $test2 && $test3 && $test4 && $test5 && $test6;
         });
     }
 }
