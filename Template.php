@@ -480,6 +480,12 @@ class Zandy_Template
                     Zandy_Template::sendAlarmEmail($log_error, $errno);
                 }
                 @file_put_contents($filename, $log_error, FILE_APPEND);
+
+                // 返回 false：标准错误处理继续执行（display_errors/error_log 配置生效）。
+                // 历史实现无返回值（隐式 null = "已处理"），warning 被完全吞掉，
+                // 与框架将 warning 转异常的做法直接冲突（评审批次 Phase 1 收敛）。
+                // 引擎的日志/邮件为叠加告警，不再替代 PHP 的标准错误可见性。
+                return false;
             }
         }
         // PHP 8.4+ 中 E_STRICT 已被废弃，需要兼容处理
@@ -677,6 +683,14 @@ class Zandy_Template
                 // 历史实现放在 mtime 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
                 // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，且是 DoS 放大器
                 self::check_syntax($cacheRealFilename, $f);
+
+                // OPcache 一致性（评审批次 Phase 1）：opcache.validate_timestamps=0
+                // 的生产环境不会自动检测文件更新，模板改了也无法生效——主动失效
+                // 编译产物的字节码缓存。check_syntax 之后调用：语法检查若经
+                // opcache 路径塞入的字节码也一并失效。
+                if (function_exists('opcache_invalidate')) {
+                    @opcache_invalidate($cacheRealFilename, true);
+                }
             }
 
             restore_error_handler();

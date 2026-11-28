@@ -816,6 +816,130 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
     }
 
     /**
+     * 测试 error handler 收敛（Phase 1）——warning 不再被吞
+     *
+     * 历史行为：zte_error_handler 无返回值（隐式 null = "已处理"），
+     * error_level 范围内的 warning 被完全吞掉（只进引擎私有日志），
+     * 与框架将 warning 转异常的做法直接冲突。
+     * 收敛后：handler 返回 false，标准错误处理继续（display_errors/error_log
+     * 生效）；引擎的日志/邮件为叠加告警保留。
+     */
+    public function testErrorHandlerDoesNotSwallowWarnings() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_eh_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 先触发一次编译：zte_error_handler 是 outCache 编译分支内的条件函数定义，
+        // 只有编译分支执行过才存在
+        file_put_contents($tmpTplDir . 'warmup.htm', 'warmup');
+        Zandy_Template::outCache('warmup.htm', $tmpTplDir, $this->cacheDir, true);
+
+        // 注册引擎 handler（对齐 outCache 编译分支的注册方式）
+        // 注意：构造函数为降噪排除了 E_WARNING——标准错误处理（handler 返回
+        // false 之后）受 error_reporting 影响，测试需临时恢复 E_ALL
+        $prevER = error_reporting(E_ALL);
+        set_error_handler('zte_error_handler', E_ALL);
+        ini_set('display_errors', '1');
+        $prevLog = ini_get('error_log');
+        if ($prevLog !== '') {
+            ini_set('error_log', sys_get_temp_dir() . '/zte_eh_phplog_' . uniqid());
+        }
+
+        // 触发编译/渲染期 warning：off 态 {$undef} → echo ($undef); → E_WARNING
+        file_put_contents($tmpTplDir . 't.htm', 'P={$undef}');
+        // outCache 返回值即编译产物路径（不猜缓存目录层级）
+        $cacheFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+        ob_start();
+        try {
+            extract($GLOBALS, EXTR_SKIP);
+            if ($cacheFile) {
+                include $cacheFile;
+            }
+            $GLOBALS['_eh_out'] = ob_get_clean();
+        } catch (Throwable $e) {
+            ob_end_clean();
+            $GLOBALS['_eh_out'] = '';
+        }
+        ini_set('display_errors', '0');
+        if ($prevLog !== '') {
+            ini_set('error_log', $prevLog);
+        }
+        error_reporting($prevER);
+        restore_error_handler();
+        $out = $GLOBALS['_eh_out'];
+        unset($GLOBALS['_eh_out']);
+
+        // 收敛断言：warning 进入标准错误处理（输出可见）
+        $this->assert(strpos($out, 'Undefined variable') !== false || strpos($out, 'undefined variable') !== false,
+            'handler 返回 false 后 warning 应进入标准错误处理（输出可见）；实际输出: '
+            . var_export(substr($out, 0, 80), true));
+
+        // 叠加断言：引擎私有日志仍写入（告警功能保留）
+        $engineLog = sys_get_temp_dir() . '/zte_error_handler.' . date('Ymd') . '.log';
+        $this->assert(file_exists($engineLog), '引擎私有错误日志应仍被写入（叠加告警保留）');
+
+        // 恢复 siteConf（本测试覆盖了 tplDir 等，避免污染后续测试）
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $this->tplDir,
+        );
+    }
+
+    /**
+     * 测试 opcache_invalidate 编译产物字节码失效（Phase 1）
+     *
+     * opcache.validate_timestamps=0 的生产环境不会自动检测文件更新：
+     * 旧字节码经 opcache_compile_file 驻留后，模板修改+重编译必须触发
+     * opcache_invalidate 才能让 include 读到新产物。
+     * （opcache CLI 未启用的环境无字节码驻留行为，include 直接读文件，
+     *   测试自然通过——该环境下仅验证代码路径无害。）
+     */
+    public function testOpcacheInvalidateAfterCompile() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_opc_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        file_put_contents($tmpTplDir . 't.htm', 'V1');
+        $cacheFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+
+        // 显式塞字节码：模拟 validate_timestamps=0 生产环境的字节码驻留
+        if (function_exists('opcache_compile_file')) {
+            opcache_compile_file($cacheFile);
+        }
+
+        // 修改模板 + 强制重编译（编译分支触发 opcache_invalidate）
+        file_put_contents($tmpTplDir . 't.htm', 'V2');
+        $cacheFile2 = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+
+        // include 缓存产物：validate_timestamps=0 的环境走 opcache 字节码——
+        // invalidate 生效则重新编译文件（输出 V2），缺失则走旧字节码（输出 V1）
+        ob_start();
+        include $cacheFile2;
+        $out = ob_get_clean();
+        $this->assert(strpos($out, 'V2') !== false,
+            '重编译后 include 缓存产物应输出新内容（opcache_invalidate 生效）；实际: '
+            . var_export(substr($out, 0, 60), true));
+
+        // 恢复 siteConf（本测试覆盖了 tplDir/tplBaseDir 等，避免污染后续测试）
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $this->tplDir,
+        );
+
+        $this->rmdir($tmpTplDir);
+    }
+
+    /**
      * 测试编译缓存键包含编译器世代盐（评审升级安全性）
      *
      * 键 = md5(模板绝对路径 . '|' . ZANDY_TEMPLATE_COMPILER_VERSION)。
@@ -1584,6 +1708,8 @@ echo "ACCEPTED:" . var_export($r, true);
      * 运行所有测试
      */
     public function runAll() {
+        $this->testErrorHandlerDoesNotSwallowWarnings();
+        $this->testOpcacheInvalidateAfterCompile();
         echo "========================================\n";
         echo "Zandy_Template API 方法单元测试\n";
         echo "========================================\n\n";
