@@ -303,18 +303,13 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
     
     $parentPath = '';
     if ($isExpression) {
-        // 条件继承：表达式需要在运行时计算
-        // 先尝试计算表达式（如果可能）
-        // 如果无法计算，则需要在运行时处理
-        // 为了简化，我们先尝试提取可能的路径
-        // 如果表达式包含引号字符串，尝试提取
-        if (preg_match_all('/[\'"]([^\'"]+)[\'"]/', $parentPathExpr, $matches)) {
-            // 有多个可能的路径，使用第一个作为检查
-            $parentPath = $matches[1][0];
-        } else {
-            // 无法确定路径，使用表达式本身
-            $parentPath = $parentPathExpr;
-        }
+        // 条件继承表达式：显式拒绝（显式失败优于静默错误——历史实现静默取第一个字面量，
+        // 条件永远不生效，用户以为运行时会选择，实际输出与预期不符且无任何告警）。
+        // 替代方案：使用字面量路径的多模板方案，或在控制器层选择模板后传入
+        $quoted = preg_match_all('/[\'"]([^\'"]+)[\'"]/', $parentPathExpr, $qm);
+        Zandy_Template::halt('不支持运行时条件继承: <!--{extends ' . htmlspecialchars($parentPathExpr, ENT_QUOTES, 'UTF-8') . '}-->——'
+            . '编译期无法计算条件，历史实现会静默使用第一个路径 (' . ($quoted ? htmlspecialchars($qm[1][0], ENT_QUOTES, 'UTF-8') : '(未知)') . ')。'
+            . '请改用字面量路径，或在控制器层完成模板选择。', true);
     } else {
         // 字符串字面量
         if (preg_match('/^[\'"](.+?)[\'"]$/', $parentPathExpr, $m)) {
