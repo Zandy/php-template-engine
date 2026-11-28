@@ -381,12 +381,13 @@ echo "OK:" . $r;
         // 首次渲染（force）生成缓存
         $cacheFile = Zandy_Template::outHTML('t.htm', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
         $this->assert(is_string($cacheFile) && is_file($cacheFile), 'outHTML() TTL 测试：缓存文件生成');
-        $oldMtime = filemtime($cacheFile);
 
         // 模板 mtime 早于缓存（排除 mtime 失效条件），缓存 mtime 早于默认 3h TTL
         touch($tmpTplDir . 't.htm', time() - 5 * 3600);
         touch($cacheFile, time() - 4 * 3600);
         clearstatcache();
+        // 基准 = touch 后的过去时间（重渲染会把 mtime 拉回现在）
+        $touchedMtime = filemtime($cacheFile);
 
         // 不强制刷新——唯一可能的触发器是 TTL 过期
         Zandy_Template::outHTML('t.htm', $tmpTplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
@@ -395,8 +396,8 @@ echo "OK:" . $r;
 
         $GLOBALS['siteConf'] = $originalSiteConf;
 
-        $this->assert($newMtime > $oldMtime, 'HTML 缓存超过 tplCacheMaxTime 后应重新渲染；'
-            . '旧 mtime: ' . $oldMtime . '，新 mtime: ' . $newMtime);
+        $this->assert($newMtime > $touchedMtime, 'HTML 缓存超过 tplCacheMaxTime 后应重新渲染；'
+            . 'touch 后 mtime: ' . $touchedMtime . '，调用后 mtime: ' . $newMtime);
 
         unlink($cacheFile);
         $this->rmdir($tmpTplDir);
