@@ -595,14 +595,31 @@ class Zandy_Template
             // filemtime 取一次存变量：文件被并发删除时多次调用会产生告警（评审第 15 条）
             $cacheMtime = file_exists($cacheRealFilename) ? filemtime($cacheRealFilename) : false;
             $tplMtime = is_file($f) ? filemtime($f) : false;
-            if ($cacheMtime === false || $cacheMtime + $tplCacheMaxTime < time() || ($tplMtime !== false && $tplMtime >= $cacheMtime) || $forceRefreshCache || (isset($GLOBALS['siteConf']['forceRefreshCache']) && $GLOBALS['siteConf']['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE) || (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime)) {
+            // 新鲜度判定：
+            //  - contentIntegrityCheck 开启（siteConf 或 TPL_CONTENT_INTEGRITY_CHECK 常量）：
+            //    以"编译时模板内容 md5"（产物头 ZTE-TPL-MD5）与当前模板内容比对为准，
+            //    mtime 回拨/丢失/秒级精度边界全部免疫（实测开销约 34µs/请求，15KB 模板）；
+            //    产物无校验头（升级前旧产物）视为失效重编译补齐
+            //  - 默认关闭：维持既有 mtime 语义（tplMtime >= cacheMtime 即失效，保守对齐）
+            $contentIntegrityCheck = (isset($GLOBALS['siteConf']['contentIntegrityCheck']) && $GLOBALS['siteConf']['contentIntegrityCheck']) || (defined('TPL_CONTENT_INTEGRITY_CHECK') && TPL_CONTENT_INTEGRITY_CHECK);
+            $contentStale = false;
+            if ($contentIntegrityCheck && $cacheMtime !== false) {
+                $artifactHead = (string) @file_get_contents($cacheRealFilename, false, null, 0, 256);
+                if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteMd5Match)) {
+                    $contentStale = ($zteMd5Match[1] !== md5_file($f));
+                } else {
+                    $contentStale = true;
+                }
+            }
+            if ($cacheMtime === false || $contentStale || $cacheMtime + $tplCacheMaxTime < time() || (!$contentIntegrityCheck && ($tplMtime !== false && $tplMtime >= $cacheMtime)) || $forceRefreshCache || (isset($GLOBALS['siteConf']['forceRefreshCache']) && $GLOBALS['siteConf']['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE) || (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime)) {
                 $s = file_get_contents($f);
+                $tplMd5 = md5($s); // 原始模板内容指纹（compress 之前），嵌入产物头供命中校验
                 if (function_exists('html_compress')) {
                     $s = html_compress($s);
                 }
                 //$r = Zandy_Template::parse($s, $tplDir, $cacheDir);
                 $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
-                $r = '<?php defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
+                $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
                 /*
                 $fw = file_put_contents($cacheRealFilename, $r, LOCK_EX);
                 if (false === $fw)

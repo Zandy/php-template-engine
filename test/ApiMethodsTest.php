@@ -644,6 +644,87 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
     }
     
     /**
+     * 测试内容完整性校验开关（contentIntegrityCheck）—— mtime 回拨免疫
+     *
+     * 背景：mtime 新鲜度判断在 mtime 被人为回拨时无从感知（内容改了、mtime 拨回
+     * 过去，tplMtime < cacheMtime 判定新鲜，显示旧模板）。开启 contentIntegrityCheck
+     * 后以"编译时模板内容 md5"（产物头 ZTE-TPL-MD5）与当前模板内容比对为准，
+     * 回拨/同秒/任何 mtime 怪癖全部免疫；默认关闭，维持既有 mtime 语义（向后兼容）。
+     */
+    public function testContentIntegrityCheckDetectsRewoundMtime() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_ci_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . 't.htm', '版本E');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+            'contentIntegrityCheck' => true,
+        );
+
+        // 编译
+        $cacheFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+        $cacheMtime = filemtime($cacheFile);
+
+        // 产物应嵌入 md5 校验头
+        $head = (string) file_get_contents($cacheFile, false, null, 0, 256);
+        $this->assert(preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $head) === 1, '编译产物应嵌入 ZTE-TPL-MD5 校验头');
+
+        // 内容改为 版本F，同时 mtime 回拨到过去（现 mtime 语义下的漏网场景）
+        file_put_contents($tmpTplDir . 't.htm', '版本F');
+        touch($tmpTplDir . 't.htm', $cacheMtime - 100);
+
+        $htmlFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+        $html = file_get_contents($htmlFile);
+        $this->assert(strpos($html, '版本F') !== false,
+            '开启 contentIntegrityCheck 后，mtime 回拨的内容修改应仍触发重编译；实际产物含旧内容');
+
+        // 内容不变 + mtime 回拨：不得误伤（应命中缓存）
+        $mtimeAfter = filemtime($htmlFile);
+        touch($tmpTplDir . 't.htm', $cacheMtime - 100);
+        Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+        $this->assert(filemtime($htmlFile) === $mtimeAfter,
+            '开启 contentIntegrityCheck 后，内容未变不应重编译（回拨 mtime 不误伤）');
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+        $this->rmdir($tmpTplDir);
+    }
+
+    /**
+     * 测试默认关闭时维持既有 mtime 语义（向后兼容锁定）
+     */
+    public function testContentIntegrityCheckDisabledKeepsLegacyBehavior() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_ci2_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . 't.htm', '版本E');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+            // 不设置 contentIntegrityCheck —— 默认关闭
+        );
+
+        $cacheFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+        $cacheMtime = filemtime($cacheFile);
+
+        // mtime 回拨 + 内容修改：既有 mtime 语义下不失效（锁定历史行为）
+        file_put_contents($tmpTplDir . 't.htm', '版本F');
+        touch($tmpTplDir . 't.htm', $cacheMtime - 100);
+
+        $htmlFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+        $html = file_get_contents($htmlFile);
+        $this->assert(strpos($html, '版本F') === false,
+            '默认（开关关闭）应维持既有 mtime 语义：回拨 mtime 的内容修改不触发重编译');
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+        $this->rmdir($tmpTplDir);
+    }
+
+    /**
      * 测试编译缓存键包含编译器世代盐（评审升级安全性）
      *
      * 键 = md5(模板绝对路径 . '|' . ZANDY_TEMPLATE_COMPILER_VERSION)。
@@ -1431,6 +1512,8 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testEvalFallbackSyntaxCheckActuallyChecks();
         $this->testCompileCacheKeyIncludesCompilerVersion();
         $this->testSameSecondTemplateEditStillInvalidates();
+        $this->testContentIntegrityCheckDetectsRewoundMtime();
+        $this->testContentIntegrityCheckDisabledKeepsLegacyBehavior();
         $this->testUnknownFilterGivesDiagnosableError();
         $this->testHostHeaderDotRunsCollapsed();
         $this->testOutCacheTraversalTemplateHalted();
