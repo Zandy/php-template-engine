@@ -1104,7 +1104,7 @@ class Zandy_Template
      *
      * @param string $tplFileName 模板文件名（如 'page.htm'）
      * @param string $tplDir 模板目录路径（可选，默认使用 $GLOBALS['siteConf']['tplDir']）
-     * @param string $cacheDir 缓存目录路径（可选，默认使用 $GLOBALS['siteConf']['cacheHTMLDir']）
+     * @param string $cacheDir 缓存目录路径（可选，仅非空字符串视为有效目录，带或不带尾斜杠均可。缺省时依次回退 $GLOBALS['siteConf']['cacheHTMLDir'] → $GLOBALS['siteConf']['tplCacheBaseDir']）
      * @param bool $forceRefreshCache 是否强制刷新缓存（默认 false）
      * @param int $outMod 输出模式（默认 ZANDY_TEMPLATE_CACHE_MOD_HTML）：
      *   - ZANDY_TEMPLATE_CACHE_MOD_HTML (2): 返回 HTML 文件路径
@@ -1128,12 +1128,28 @@ class Zandy_Template
         //global $siteConf;
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         extract(self::extractTemplateVars($vars));
-        $tplDir = '' != $tplDir ? $tplDir : $siteConf['tplDir'];
-        if ($cacheDir) {
+        // 模板目录：参数为空字符串（或非字符串）时回退到配置；仅非空字符串视为有效配置
+        if (!is_string($tplDir) || '' === $tplDir) {
+            $tplDir = isset($siteConf['tplDir']) && is_string($siteConf['tplDir']) && '' !== $siteConf['tplDir'] ? $siteConf['tplDir'] : '';
+        }
+        // 严格按类型判断：参数声明为 string，仅非空字符串视为有效缓存目录
+        // '' 为默认值表示未提供；null/0/false 等非字符串类型不应被松散比较伪装成目录名
+        if (is_string($cacheDir) && '' !== $cacheDir) {
+            // 归一化尾部分隔符，保证缓存文件写入目录内部而非与目录名拼成同级文件名
+            $cacheDir = self::appendDirSeparator($cacheDir);
             $a = pathinfo($tplFileName);
             $cacheRealFilename = substr($cacheDir . $a['basename'], 0, -1 * (strlen($a['extension']) + 1)) . '.htm';
         } else {
-            $cacheDir = '' != $cacheDir ? $cacheDir : $siteConf['cacheHTMLDir'];
+            // 缓存目录回退：优先 cacheHTMLDir，未配置时回退到通用的 tplCacheBaseDir
+            // （与 outCache 等方法一致；仅非空字符串视为有效配置，避免缺键警告与 null 传参）
+            $cacheDir = '';
+            if (isset($siteConf['cacheHTMLDir']) && is_string($siteConf['cacheHTMLDir']) && '' !== $siteConf['cacheHTMLDir']) {
+                $cacheDir = $siteConf['cacheHTMLDir'];
+            } elseif (isset($siteConf['tplCacheBaseDir']) && is_string($siteConf['tplCacheBaseDir']) && '' !== $siteConf['tplCacheBaseDir']) {
+                $cacheDir = $siteConf['tplCacheBaseDir'];
+            }
+            // 归一化尾部分隔符（空字符串保持原样）
+            $cacheDir = self::appendDirSeparator($cacheDir);
             $a = pathinfo($cacheDir . $tplFileName);
             $cacheRealFilename = substr($cacheDir . $tplFileName, 0, -1 * (strlen($a['extension']) + 1)) . '.htm';
         }
@@ -2266,6 +2282,30 @@ class Zandy_Template
     private static function normalizePathInternal($path)
     {
         return preg_replace("/[\\\\\\/]+/", DIRECTORY_SEPARATOR, $path);
+    }
+
+    /**
+     * 给目录路径补齐尾部分隔符
+     *
+     * 保证拼接生成的缓存文件位于目录内部，而不是与目录名拼成同级文件名
+     * （如配置 '/path/to/cache' 时，缓存应写入 '/path/to/cache/p.htm' 而非 '/path/to/cachep.htm'）。
+     * 空字符串原样返回；已以分隔符结尾的路径原样返回。
+     *
+     * @param string $dir 目录路径
+     * @return string 以目录分隔符结尾的路径（空字符串除外）
+     * @access private
+     * @static
+     */
+    private static function appendDirSeparator($dir)
+    {
+        if ('' === $dir) {
+            return $dir;
+        }
+        $last = substr($dir, -1);
+        if ('/' === $last || '\\' === $last) {
+            return $dir;
+        }
+        return $dir . DIRECTORY_SEPARATOR;
     }
 
     /**
