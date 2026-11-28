@@ -360,6 +360,49 @@ echo "OK:" . $r;
     }
     
     /**
+     * 测试 outHTML() - HTML 缓存受 tplCacheMaxTime 过期约束
+     * 
+     * 历史缺陷：outCache 有 tplCacheMaxTime 过期判断，outHTML 没有——
+     * 部署保留 mtime（rsync -a / git checkout）时 HTML 缓存可能长期陈旧。
+     * 场景：模板 mtime 早于缓存、缓存超过 TTL → 唯一触发器是 TTL 过期。
+     */
+    public function testOutHtmlCacheExpiresByMaxTime() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_ttl_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . 't.htm', 'HTMLMAX');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 首次渲染（force）生成缓存
+        $cacheFile = Zandy_Template::outHTML('t.htm', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $this->assert(is_string($cacheFile) && is_file($cacheFile), 'outHTML() TTL 测试：缓存文件生成');
+        $oldMtime = filemtime($cacheFile);
+
+        // 模板 mtime 早于缓存（排除 mtime 失效条件），缓存 mtime 早于默认 3h TTL
+        touch($tmpTplDir . 't.htm', time() - 5 * 3600);
+        touch($cacheFile, time() - 4 * 3600);
+        clearstatcache();
+
+        // 不强制刷新——唯一可能的触发器是 TTL 过期
+        Zandy_Template::outHTML('t.htm', $tmpTplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        clearstatcache();
+        $newMtime = filemtime($cacheFile);
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert($newMtime > $oldMtime, 'HTML 缓存超过 tplCacheMaxTime 后应重新渲染；'
+            . '旧 mtime: ' . $oldMtime . '，新 mtime: ' . $newMtime);
+
+        unlink($cacheFile);
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
      * 测试 outHTML() - vars 不得覆盖路径参数（评审 S7）
      * 
      * 历史缺陷：extract 在参数解析之前执行，vars 中的 tplDir/tplFileName/cacheDir 键
@@ -1161,6 +1204,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testOutCacheMissingBaseConfigHalts();
         $this->testOutCacheNonexistentCacheDirNoSlash();
         $this->testOutHtmlContentsModeReturnsContent();
+        $this->testOutHtmlCacheExpiresByMaxTime();
         $this->testOutHtmlVarsCannotOverridePathParams();
         $this->testOutCacheBasic();
         $this->testOutCacheFileExists();
