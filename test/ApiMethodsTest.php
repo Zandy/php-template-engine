@@ -131,8 +131,106 @@ class ApiMethodsTest {
     }
     
     /**
-     * 测试 outCache() - 恶意 Host 头不得把缓存写出到缓存目录之外
+     * 测试 outHTML() - 无扩展名模板名自动补 .htm 且无警告
      * 
+     * 历史缺陷：pathinfo 无 extension 键 → Undefined array key 警告 + strlen(null) 弃用，
+     * 且文件名被截断（noext → noex.htm）。outCache 已自动补 .htm，outHTML 应一致。
+     */
+    public function testOutHtmlNoExtensionTemplateName() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_noext2_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . 'noext', 'NOEXT-CONTENT');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        $errs = array();
+        $oldReporting = error_reporting(E_ALL);
+        set_error_handler(function ($errno, $errstr) use (&$errs) { $errs[] = $errstr; return true; });
+
+        $out = Zandy_Template::outHTML('noext', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+
+        restore_error_handler();
+        error_reporting($oldReporting);
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(is_string($out) && strpos($out, 'NOEXT-CONTENT') !== false, 'outHTML() 无扩展名模板正常渲染；实际: ' . var_export($out, true));
+        $this->assert(empty($errs), 'outHTML() 无扩展名模板无警告/弃用通知；收到: ' . implode('; ', array_unique($errs)));
+
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
+     * 测试 outHTML() - tplDir 不带尾斜杠时正常工作
+     * 
+     * 历史缺陷：tplDir 无尾分隔符时拼出 '/path/tplt.htm'，is_file 失败静默返回 false。
+     */
+    public function testOutHtmlTplDirWithoutTrailingSlash() {
+        // 刻意使用不带尾斜杠的模板目录（与 README/docs 配置示例一致）
+        $tmpTplDir = rtrim(sys_get_temp_dir(), '/') . '/zte_notr_' . uniqid();
+        mkdir($tmpTplDir, 0777, true);
+        file_put_contents($tmpTplDir . '/t.htm', 'NOSLASH-TPLDIR');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 注意第三个参数传不带尾斜杠的模板目录
+        $out = Zandy_Template::outHTML('t.htm', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(is_string($out) && strpos($out, 'NOSLASH-TPLDIR') !== false, 'outHTML() tplDir 无尾斜杠时正常渲染；实际: ' . var_export($out, true));
+
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
+     * 测试 outHTML() - 不同子目录同名模板不互相覆盖
+     * 
+     * 历史缺陷：显式 cacheDir 时缓存名取 basename，sub/a.htm 与 other/a.htm 共用缓存，
+     * mtime 判定下后渲染者读到前者的内容。
+     */
+    public function testOutHtmlSubdirTemplatesNoCollision() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_col2_' . uniqid() . '/';
+        mkdir($tmpTplDir . 'sub', 0777, true);
+        mkdir($tmpTplDir . 'other', 0777, true);
+        file_put_contents($tmpTplDir . 'sub/a.htm', 'AAA');
+        file_put_contents($tmpTplDir . 'other/a.htm', 'BBB');
+
+        // 固定 mtime 关系：other/a.htm 早于首次渲染产生的缓存（确定性触发 mtime 判定路径）
+        touch($tmpTplDir . 'other/a.htm', time() - 10);
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 不强制刷新（走真实的 mtime 失效判断路径）
+        Zandy_Template::outHTML('sub/a.htm', $tmpTplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $cacheFile = Zandy_Template::outHTML('other/a.htm', $tmpTplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $content = is_string($cacheFile) && is_file($cacheFile) ? file_get_contents($cacheFile) : '';
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert($content === 'BBB', '不同子目录同名模板缓存不得互相覆盖；实际: ' . var_export($content, true));
+
+        $this->rmdir($tmpTplDir . 'sub');
+        $this->rmdir($tmpTplDir . 'other');
+    }
+    
+    /**
+     * 测试 outCache() - 恶意 Host 头不得把缓存写出到缓存目录之外
+     *
      * HTTP_HOST 会拼入编译缓存子目录路径。历史上仅替换 ':'，
      * 攻击者可构造 Host: a/../../../ATTACK 让 mkdir 在缓存目录之外创建目录。
      * 修复后 Host 白名单清洗（非法字符剔除、.. 折叠），缓存只能落在缓存目录内部。
@@ -803,6 +901,9 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testInternalCompiledFileVarNotOverridable();
         $this->testHostHeaderInjectionCannotEscapeCacheBase();
         $this->testTplDirEqualToBaseDirWorks();
+        $this->testOutHtmlNoExtensionTemplateName();
+        $this->testOutHtmlTplDirWithoutTrailingSlash();
+        $this->testOutHtmlSubdirTemplatesNoCollision();
         $this->testTraversalTemplateRejectedInOutHtmlAndEval();
         $this->testOutCacheTraversalTemplateHalted();
         $this->testOutCacheBasic();
