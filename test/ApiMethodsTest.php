@@ -402,6 +402,41 @@ echo "OK:" . $r;
     }
     
     /**
+     * 测试 parse() - 未注册过滤器给出可诊断错误（评审 I7）
+     * 
+     * 历史缺陷：{$var|filter} 在过滤器插件未加载（或过滤器名写错）时，
+     * 标签原样落入 heredoc → PHP Parse error（语法地雷，无任何诊断信息）。
+     * 修复后 parse 阶段直接 halt 并点名缺失的过滤器（对标 主流模板引擎 编译期错误）。
+     * 独立子进程验证（不加载任何过滤器插件，且 halt 会中止进程）。
+     */
+    public function testUnknownFilterGivesDiagnosableError() {
+        $script = sys_get_temp_dir() . '/zte_ufilter_' . uniqid() . '.php';
+        $probe = sys_get_temp_dir() . '/zte_ufilter_probe_' . uniqid() . '.txt';
+        file_put_contents($script, '<?php
+error_reporting(E_ALL);
+require ' . var_export(__DIR__ . '/../Template.php', true) . ';
+$GLOBALS["siteConf"] = array(
+    "tplBaseDir" => "/x",
+    "tplCacheBaseDir" => "/x/c",
+    "tplDir" => "/x/tpl",
+);
+$code = Zandy_Template::parse(\'X{$v|nope_filter}Y\', "/x/tpl", "/x/c", "t.htm");
+file_put_contents(' . var_export($probe, true) . ', "PARSE-OK:" . var_export($code, true));
+');
+
+        if (is_file($probe)) { unlink($probe); }
+        $output = '';
+        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
+        $output = implode("\n", $outputLines);
+
+        $parseOk = is_file($probe);
+        if ($parseOk) { unlink($probe); }
+
+        $this->assert(!$parseOk, '未注册过滤器不得通过编译（历史行为落入 heredoc）');
+        $this->assert(strpos($output, '未注册的过滤器') !== false && strpos($output, 'nope_filter') !== false, '应 halt 并点名缺失的过滤器；实际输出: ' . substr($output, 0, 160));
+    }
+    
+    /**
      * 测试 outCache() - 缓存命中路径不再执行语法检查（性能回归护栏）
      * 
      * 历史缺陷：check_syntax 放在 mtime 判断之外，每次请求（含缓存命中）
@@ -1121,6 +1156,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testOutHtmlSubdirTemplatesNoCollision();
         $this->testTraversalTemplateRejectedInOutHtmlAndEval();
         $this->testCacheHitDoesNotRunSyntaxCheck();
+        $this->testUnknownFilterGivesDiagnosableError();
         $this->testOutCacheTraversalTemplateHalted();
         $this->testOutCacheMissingBaseConfigHalts();
         $this->testOutCacheNonexistentCacheDirNoSlash();
