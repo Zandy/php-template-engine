@@ -23,6 +23,10 @@ echo "运行 Zandy_Template 单元测试套件"
 echo "=========================================="
 echo ""
 
+# 运行交叉嵌套矩阵测试（Phase 0：格式间交互盲区）
+echo "0. 运行交叉嵌套矩阵测试..."
+run_test CrossNestedMatrixTest.php
+
 # 运行基本功能测试
 echo "1. 运行基本功能测试..."
 run_test BasicFeaturesTest.php

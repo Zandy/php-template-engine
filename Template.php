@@ -1531,8 +1531,13 @@ class Zandy_Template
         //   - 按从具体到抽象的顺序匹配，确保正确解析
         //
 
+        // N1 修复（评审批次 Phase 0）：格式 1/3/4/6 的表达式捕获段加 tempered 断言
+        // （禁止捕获中出现指令开始标记），否则 /siU 修饰符使 (.+?) 变贪婪，
+        // 嵌套场景外层指令会吞并内层指令的开头（产物 foreach 数错误/括号错配）。
+        // 格式 2/5 的 [^<]+? 天然不跨越 '<'（不吞内层指令原文），但外层编译后的
+        // PHP 代码不含 '<' 仍可被贪婪跨越——同样加 tempered（2026-11-29 Phase 0）。
         // 格式1: <!--{loop $arr AS $key => $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(.+?)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+((?:(?!" . $delimiterLeft . ").)+?)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
             $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
             $expr = self::extractLoopExpression($m[0], $exprStart);
             if ($expr === null) {
@@ -1542,7 +1547,7 @@ class Zandy_Template
             return self::processLoopDirective($newMatches, true, $EOB, $loopStackVar);
         }, $s);
         // 格式2: <!--{loop $arr AS $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+([^<]+?)\\s+AS\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+((?:(?!" . $delimiterLeft . ")[^<])+?)\\s+AS\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
             $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
             $expr = self::extractLoopExpression($m[0], $exprStart);
             if ($expr === null) {
@@ -1552,7 +1557,7 @@ class Zandy_Template
             return self::processLoopDirective($newMatches, false, $EOB, $loopStackVar);
         }, $s);
         // 格式3: <!--{loop $arr AS $key $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(.+?)\\s+AS\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+((?:(?!" . $delimiterLeft . ").)+?)\\s+AS\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
             $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
             $expr = self::extractLoopExpression($m[0], $exprStart);
             if ($expr === null) {
@@ -1562,7 +1567,7 @@ class Zandy_Template
             return self::processLoopDirective($newMatches, true, $EOB, $loopStackVar);
         }, $s);
         // 格式4: <!--{loop $arr $key => $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+(.+?)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+((?:(?!" . $delimiterLeft . ").)+?)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
             $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
             $expr = self::extractLoopExpression($m[0], $exprStart);
             if ($expr === null) {
@@ -1572,7 +1577,7 @@ class Zandy_Template
             return self::processLoopDirective($newMatches, true, $EOB, $loopStackVar);
         }, $s);
         // 格式5: <!--{loop $arr $key $value}-->
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+([^<]+?)\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+((?:(?!" . $delimiterLeft . ")[^<])+?)\\s+(\\S+)\\s+(\\S+)\\s*" . $delimiterRight . "/siU", function ($m) use ($EOB, $loopStackVar) {
             $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
             $expr = self::extractLoopExpression($m[0], $exprStart);
             if ($expr === null) {
@@ -1588,7 +1593,7 @@ class Zandy_Template
         }, $s);
         // 格式6: <!--{loop $arr $value}-->
         // 使用 [^\n] 代替 . 避免匹配换行符，确保只匹配单行
-        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+([^\n]+?)\\s+(\\S+)\\s*" . $delimiterRight . "/iU", function ($m) use ($EOB, $loopStackVar) {
+        $s = preg_replace_callback("/" . $delimiterLeft . "(loop)\\s+((?:(?!" . $delimiterLeft . ")[^\n])+?)\\s+(\\S+)\\s*" . $delimiterRight . "/iU", function ($m) use ($EOB, $loopStackVar) {
             $exprStart = strpos($m[0], $m[1]) + strlen($m[1]) + 1;
             $expr = self::extractLoopExpression($m[0], $exprStart);
             if ($expr === null) {
@@ -1958,13 +1963,30 @@ class Zandy_Template
                     $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
                 }
                 
+                // N3 修复（评审批次 Phase 0）：两态统一 echo(expr)——
+                // 旧实现 off 态保持 {$expr} 依赖 heredoc 插值，而插值复杂语法
+                // 不支持算术/函数调用（{$a+1} 直接 ParseError、
+                // {strtoupper($s)} 字面原样输出），表达式能力随 auto_escape
+                // 开关漂移；统一后两态能力一致（差异仅在是否转义）。
+                // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）。
+                //
+                // 【防护】正则流水线的阶段互污染：本阶段在循环/条件等代码生成
+                // 之后运行，引擎自身生成的 PHP 代码（如循环栈的 {$_zte_loop=...）
+                // 也会被本正则匹配到——此类"非模板输出形态"（含赋值 =、语句 ;、
+                // 引擎内部变量 $_zte）必须保持原样，否则 echo() 包裹会损坏产物。
+                // （on 态历史上一直潜伏同样的污染，只是从未被单侧验证暴露。）
+                // 根治需 Phase 2 指令层结构扫描器。
+                if (strpos($varExpr, '=') !== false || strpos($varExpr, ';') !== false
+                    || strpos($varExpr, '$_zte') !== false) {
+                    return $m[0]; // 引擎内部代码形态，保持原样
+                }
                 if ($autoEscape) {
-                    // 自动转义：转换为 echo htmlspecialchars($var, ENT_QUOTES, 'UTF-8');
-                    return self::wrapCodeBlock($EOB, 
-                        "echo htmlspecialchars($varExpr, ENT_QUOTES, 'UTF-8');");
+                    // 自动转义：echo htmlspecialchars(expr)
+                    return self::wrapCodeBlock($EOB,
+                        "echo htmlspecialchars($varExpr, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');");
                 } else {
-                    // 不自动转义：保持 {$var} 不变（在 heredoc 中会被 PHP 解析）
-                    return $m[0]; // 保持原样
+                    // 不自动转义：echo (expr)（脱离 heredoc 插值的表达式能力限制）
+                    return self::wrapCodeBlock($EOB, "echo ($varExpr);");
                 }
             },
             $s
@@ -3435,7 +3457,8 @@ class Zandy_Template
                         $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
                     }
                     if ($autoEscape) {
-                        $result = "htmlspecialchars($result, ENT_QUOTES, 'UTF-8')";
+                        // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）
+                        $result = "htmlspecialchars($result, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
                     }
                 }
 
