@@ -405,21 +405,41 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
         $fragmentHasPhpCode = (strpos($parsedContent, 'echo <<<') !== false)
             || preg_match('/Z_[^_]+_Y;/', $parsedContent);
         if ($fragmentHasPhpCode) {
-            $contentCode = $parsedContent;
-            // 混合段的框架修补：
-            // ① 首段为静态文本时补 heredoc 开始标记（parse() 的外层包装在剥离时被去掉）
-            // ② 末尾悬空的 heredoc 开始标记（parse() 输出以开始标记收尾）必须闭合，
-            //    否则后续生成的缓存写入代码会被当作 heredoc 字面文本
-            $startsInHeredoc = !preg_match('/^Z_[^_]+_Y;/', $contentCode);
-            if ($startsInHeredoc) {
-                // 复用内容自身第一个 heredoc 结束标记的 id 作为开始标记——
-                // 内容的首段静态文本正是由这个 id 的结束标记闭合的（同一 parse 的 EOB 哈希一致）
-                if (preg_match('/(Z_[^_]+_Y);/', $contentCode, $fragHeadIdMatches)) {
-                    $contentCode = "echo <<<" . $fragHeadIdMatches[1] . "\n" . $contentCode;
+            // 混合段框架化：剥离外层 heredoc 后的主体是"静态文本与 PHP 代码"交替的混合体，
+            // 用状态机扫描标记序列，精确补齐首/尾框架：
+            // ① 首段为静态文本（首个标记是结束标记，或无标记）→ 补 echo <<<内层ID 开始标记
+            // ② 尾段处于 heredoc 内（最后标记是开始标记，或无标记）→ 补 内层ID; 结束标记
+            // 历史实现一律二次包装 heredoc，混合段被当作字面文本，编译必然 Parse error
+            if (preg_match('/(Z_[a-f0-9]+_Y);/', $parsedContent, $fragIdMatches)) {
+                $innerId = $fragIdMatches[1];
+                $fragParts = preg_split(
+                    '/(echo\\s+<<<' . $innerId . '\\s*\\r?\\n|\\r?\\n' . $innerId . ';)/s',
+                    $parsedContent,
+                    -1,
+                    PREG_SPLIT_DELIM_CAPTURE
+                );
+                $fragCount = count($fragParts);
+                $framed = '';
+                // ① 开头框架：首段为静态文本且非空
+                $needHeadFrame = ($fragCount === 1)
+                    || ($fragCount >= 3 && strpos($fragParts[1], 'echo <<<') !== 0 && $fragParts[0] !== '');
+                if ($needHeadFrame) {
+                    $framed .= "echo <<<" . $innerId . "\n" . $fragParts[0];
                 }
-            }
-            if (preg_match('/(echo\s+<<<(Z_[^_]+_Y)\s*)$/s', $contentCode, $fragTailMatches)) {
-                $contentCode .= "\n" . $fragTailMatches[2] . ";\n";
+                // 中段：标记与其后文本交替拼接
+                for ($fi = 1; $fi < $fragCount; $fi++) {
+                    $framed .= $fragParts[$fi];
+                }
+                // ② 结尾框架：最后一个标记是开始标记（其后文本处于 heredoc 内）或无标记
+                $needTailFrame = ($fragCount === 1)
+                    || ($fragCount >= 3 && strpos($fragParts[$fragCount - 2], 'echo <<<') === 0);
+                if ($needTailFrame) {
+                    $framed .= "\n" . $innerId . ";\n";
+                }
+                $contentCode = $framed;
+            } else {
+                // 无内层标记（理论不发生）：保守原样嵌入
+                $contentCode = $parsedContent;
             }
         } else {
             $heredocId = 'Z_' . md5($parsedContent . microtime()) . '_Y';
