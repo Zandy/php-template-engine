@@ -348,6 +348,48 @@ echo "OK:" . $r;
     }
     
     /**
+     * 测试 outCache() - 缓存命中路径不再执行语法检查（性能回归护栏）
+     * 
+     * 历史缺陷：check_syntax 放在 mtime 判断之外，每次请求（含缓存命中）
+     * 都派生 php -l 子进程检查语法（约 40-60ms/模板），缓存命中与首次编译一样慢。
+     * 修复后仅真正编译时检查：命中均值应远低于编译耗时（8 倍余量断言，容忍环境抖动）。
+     */
+    public function testCacheHitDoesNotRunSyntaxCheck() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_cshit_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        // 较大模板放大 php -l 与纯 include 的差异
+        file_put_contents($tmpTplDir . 't.htm', '<h1>标题 {$v}</h1>' . str_repeat('<p>段落内容</p>', 300));
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 首次编译（含 php -l 子进程）
+        $t1 = microtime(true);
+        Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+        $t2 = microtime(true);
+        $compileMs = ($t2 - $t1) * 1000;
+
+        // 缓存命中 ×10 取均值
+        $t3 = microtime(true);
+        for ($i = 0; $i < 10; $i++) {
+            Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+        }
+        $t4 = microtime(true);
+        $hitAvgMs = ($t4 - $t3) * 100;
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert($hitAvgMs * 8 < max($compileMs, 30), '缓存命中均值应远低于编译耗时（命中不得执行 php -l 语法检查）'
+            . "；编译: " . round($compileMs, 2) . "ms，命中均值: " . round($hitAvgMs, 2) . "ms");
+
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
      * 测试 outCache() - 恶意 Host 头不得把缓存写出到缓存目录之外
      *
      * HTTP_HOST 会拼入编译缓存子目录路径。历史上仅替换 ':'，
@@ -1024,6 +1066,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testOutHtmlTplDirWithoutTrailingSlash();
         $this->testOutHtmlSubdirTemplatesNoCollision();
         $this->testTraversalTemplateRejectedInOutHtmlAndEval();
+        $this->testCacheHitDoesNotRunSyntaxCheck();
         $this->testOutCacheTraversalTemplateHalted();
         $this->testOutCacheMissingBaseConfigHalts();
         $this->testOutCacheNonexistentCacheDirNoSlash();
