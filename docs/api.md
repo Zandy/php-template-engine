@@ -364,7 +364,7 @@ public static function registerDirective(
 #### 参数
 
 - `$name` (string) - 指令名称（如 `when`, `custom-loop`）
-- `$handler` (callable) - 处理函数，接收参数：`($matches, $tplDir, $cacheDir, $EOB)`
+- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串
 - `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
 
 #### 返回值
@@ -445,9 +445,9 @@ public static function registerValidator(callable $validator): void
 Zandy_Template::registerValidator(function($template) {
     // 检查 when/else-when/end-when 结构
     $whenCount = preg_match_all('/<!--\{when\s+/i', $template);
-    $endWhenCount = preg_match_all('/<!--\{\/when\s*\}/i', $template);
+    $endWhenCount = preg_match_all('/<!--\{end-when\}/i', $template);
     if ($whenCount !== $endWhenCount) {
-        Zandy_Template::halt('when 指令结构不完整：when 和 /when 数量不匹配', true);
+        Zandy_Template::halt('when 指令结构不完整：when 和 end-when 数量不匹配', true);
     }
 });
 ```
@@ -510,7 +510,7 @@ if ($isEnabled) {
 #### 语法
 
 ```php
-public static function loadBuiltinPlugins(): void
+public static function loadBuiltinPlugins(): bool
 ```
 
 #### 参数
@@ -519,7 +519,7 @@ public static function loadBuiltinPlugins(): void
 
 #### 返回值
 
-无返回值。
+bool——插件文件存在并加载成功返回 true，否则返回 false。
 
 #### 使用示例
 

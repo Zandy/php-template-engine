@@ -424,7 +424,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 **转义策略**：
 - **默认行为**：不转义（保持向后兼容）
-- **转义方式**：需要转义时手动添加 `|escape` 修饰符
+- **转义方式 1**：全局开启 `$GLOBALS['siteConf']['auto_escape'] = true`——`{$var}` 输出自动转义（只对 `{$...}` 输出语法生效，CSS/JS 的 `{...}` 不受影响）
+- **转义方式 2**：需要转义时手动添加 `|escape` 修饰符（⚠️ 过滤器由 `plugins/filters.php` 提供，使用前必须加载该插件，否则 `{$var|escape}` 会编译失败）
 
 **使用场景**：
 
