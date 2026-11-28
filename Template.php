@@ -577,7 +577,10 @@ class Zandy_Template
             }
             // tplCacheMaxTime default is one day
             $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
-            if (!file_exists($cacheRealFilename) || filemtime($cacheRealFilename) + $tplCacheMaxTime < time() || filemtime($f) > filemtime($cacheRealFilename) || $forceRefreshCache || (isset($GLOBALS['siteConf']['forceRefreshCache']) && $GLOBALS['siteConf']['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE) || (isset($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > filemtime($cacheRealFilename))) {
+            // filemtime 取一次存变量：文件被并发删除时多次调用会产生告警（评审第 15 条）
+            $cacheMtime = file_exists($cacheRealFilename) ? filemtime($cacheRealFilename) : false;
+            $tplMtime = is_file($f) ? filemtime($f) : false;
+            if ($cacheMtime === false || $cacheMtime + $tplCacheMaxTime < time() || ($tplMtime !== false && $tplMtime > $cacheMtime) || $forceRefreshCache || (isset($GLOBALS['siteConf']['forceRefreshCache']) && $GLOBALS['siteConf']['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE) || (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime)) {
                 $s = file_get_contents($f);
                 if (function_exists('html_compress')) {
                     $s = html_compress($s);
@@ -1412,12 +1415,15 @@ class Zandy_Template
 
         // 处理模板片段缓存（如果片段缓存插件已加载）
         // 注意：片段缓存在模板解析之前处理，将 <!--{cache}-->...<!--{/cache}--> 转换为 PHP 代码结构
+        // 片段缓存键需要模板文件标识（防不同模板共用 key 时互相覆盖内容）。
+        // 所有权模型：仅提供文件名的 parse 层设置与恢复全局；
+        // 块内容的递归 parse（无文件名）既不覆盖也不清理，继承外层标识
+        $zteFragOwned = false;
         if (function_exists('zte_preprocess_fragment_cache')) {
-            // 片段缓存键需要模板文件标识（防不同模板共用 key 时互相覆盖内容）
-            // 注意：仅在本次 parse 提供了文件名时覆盖——块内容的递归 parse 不带文件名，
-            // 应继承外层模板的标识（块内容本就属于外层模板）
             if ('' !== $tplFileName) {
+                $GLOBALS['__zte_fragment_tpl_file_prev'] = isset($GLOBALS['__zte_fragment_tpl_file']) ? $GLOBALS['__zte_fragment_tpl_file'] : null;
                 $GLOBALS['__zte_fragment_tpl_file'] = $tplFileName;
+                $zteFragOwned = true;
             }
             $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
@@ -2024,9 +2030,11 @@ class Zandy_Template
             $langKey = $m[1];
             // key 拼入双引号字符串前转义（含引号的 key 会破坏生成代码）
             $langKeySafe = addslashes($langKey);
+            // 键文本进入 heredoc 静态段前转义 \ 与 $（含 $ 的 key 会触发插值警告，评审第 9 条）
+            $langKeyText = str_replace(array('\\', '$'), array('\\\\', '\\$'), $langKey);
             $end = self::getHeredocEnd($EOB);
             $start = self::getHeredocStart($EOB);
-            return $end . "\r\nif(isset(\$_LANG[\"$langKeySafe\"])){" . $start . "{\$_LANG[\"$langKeySafe\"]}" . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){" . $start . "#$langKey#" . $end . "\r\n}else{" . $start . "$langKey" . $end . "\r\n}" . $start;
+            return $end . "\r\nif(isset(\$_LANG[\"$langKeySafe\"])){" . $start . "{\$_LANG[\"$langKeySafe\"]}" . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){" . $start . "#$langKeyText#" . $end . "\r\n}else{" . $start . "$langKeyText" . $end . "\r\n}" . $start;
         }, $s);
         // }}}
 
@@ -2064,6 +2072,7 @@ class Zandy_Template
         // 指令生成的 PHP 代码段位于"结束标记 → 开始标记"之间，不受影响。
         // 注意：必须在片段缓存后处理之前执行——片段缓存标记（__FRAGMENT_CACHE_MARKER_*__）
         // 不含 $ 与 \，转义不影响其匹配。
+        // 清理片段缓存的模板标识全局（仅当前 parse 期间有效，避免跨请求/嵌套解析残留）
         $heredocEndMarker = self::getHeredocEnd($EOB);
         $heredocStartMarker = self::getHeredocStart($EOB);
         $heredocParts = preg_split(
@@ -2116,6 +2125,16 @@ class Zandy_Template
             $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
         // }}}
+
+        // 恢复/清理片段缓存模板标识（仅由设置它的 parse 层负责）
+        if ($zteFragOwned) {
+            if (isset($GLOBALS['__zte_fragment_tpl_file_prev'])) {
+                $GLOBALS['__zte_fragment_tpl_file'] = $GLOBALS['__zte_fragment_tpl_file_prev'];
+                unset($GLOBALS['__zte_fragment_tpl_file_prev']);
+            } else {
+                unset($GLOBALS['__zte_fragment_tpl_file']);
+            }
+        }
 
         return $s;
     }
