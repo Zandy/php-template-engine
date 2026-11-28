@@ -117,12 +117,24 @@ class ApiMethodsTest {
         $this->assert(strpos($html, 'EVIL-INCLUDED') === false, 'outString() 传 f 键不得劫持 include 目标');
         $this->assert(strpos($html, 'NORMAL') !== false, 'outString() 正常输出模板内容');
 
+        // 1.5 outString：vars 里带现行的内部变量名键，同样不得劫持（评审 S6：换名不换药不算闭环）
+        $html = Zandy_Template::outString('t.htm', $tmpTplDir, $this->cacheDir, true, array('__zte_compiled_file' => $evilFile));
+        $this->assert(strpos($html, 'EVIL-INCLUDED') === false, 'outString() 传 __zte_compiled_file 键不得劫持 include 目标');
+        $this->assert(strpos($html, 'NORMAL') !== false, 'outString()（内部变量名键）正常输出模板内容');
+
         // 2. includeTemplate：同样传入 f 键，捕获其直接输出判断
         ob_start();
         Zandy_Template::includeTemplate('t.htm', $tmpTplDir, $this->cacheDir, true, array('f' => $evilFile));
         $captured = ob_get_clean();
         $this->assert(strpos($captured, 'EVIL-INCLUDED') === false, 'includeTemplate() 传 f 键不得劫持 include 目标');
         $this->assert(strpos($captured, 'NORMAL') !== false, 'includeTemplate() 正常输出模板内容');
+
+        // 2.5 includeTemplate：现行内部变量名键
+        ob_start();
+        Zandy_Template::includeTemplate('t.htm', $tmpTplDir, $this->cacheDir, true, array('__zte_compiled_file' => $evilFile));
+        $captured = ob_get_clean();
+        $this->assert(strpos($captured, 'EVIL-INCLUDED') === false, 'includeTemplate() 传 __zte_compiled_file 键不得劫持 include 目标');
+        $this->assert(strpos($captured, 'NORMAL') !== false, 'includeTemplate()（内部变量名键）正常输出模板内容');
 
         // 恢复配置并清理
         $GLOBALS['siteConf'] = $originalSiteConf;
@@ -243,7 +255,7 @@ class ApiMethodsTest {
         $script = sys_get_temp_dir() . '/zte_nocfg_scenario_' . uniqid() . '.php';
         file_put_contents($script, '<?php
 error_reporting(E_ALL);
-require "/private/var/www/zandy/php-template-engine/Template.php";
+require ' . var_export(__DIR__ . '/../Template.php', true) . ';
 $GLOBALS["siteConf"] = array(); // 故意缺失 tplBaseDir / tplCacheBaseDir
 $tplDir = sys_get_temp_dir() . "/zte_nocfg_tpl_" . uniqid() . "/";
 mkdir($tplDir, 0777, true);
@@ -289,7 +301,7 @@ Zandy_Template::outCache("t.htm", $tplDir, "", true);
         $script = sys_get_temp_dir() . '/zte_newcache_scenario_' . uniqid() . '.php';
         file_put_contents($script, '<?php
 error_reporting(E_ALL);
-require "/private/var/www/zandy/php-template-engine/Template.php";
+require ' . var_export(__DIR__ . '/../Template.php', true) . ';
 $GLOBALS["siteConf"] = array(
     "tplBaseDir" => ' . var_export($root, true) . ',
     "tplCacheBaseDir" => ' . var_export($root . 'tpl/c', true) . ',
@@ -345,6 +357,48 @@ echo "OK:" . $r;
         $this->assert(is_string($r) && strpos($r, 'OK-X') !== false, 'out() HTML_CONTENTS 模式应返回内容字符串；实际: ' . var_export($r, true));
 
         $this->rmdir($tmpTplDir);
+    }
+    
+    /**
+     * 测试 outHTML() - vars 不得覆盖路径参数（评审 S7）
+     * 
+     * 历史缺陷：extract 在参数解析之前执行，vars 中的 tplDir/tplFileName/cacheDir 键
+     * 会覆盖方法参数——穿越校验以被篡改的目录为界，缓存可被写到任意可写目录。
+     */
+    public function testOutHtmlVarsCannotOverridePathParams() {
+        $root = sys_get_temp_dir() . '/zte_varp_' . uniqid() . '/';
+        mkdir($root . 'tpl/c', 0777, true);
+        mkdir($root . 'outside', 0777, true);
+        file_put_contents($root . 'tpl/t.htm', 'NORMAL');
+        file_put_contents($root . 'tpl/t2.htm', 'OK-{$x}');
+        file_put_contents($root . 'outside/secret.htm', '<!--{if 1}-->SECRET-EXEC<!--{/if}-->');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $root,
+            'tplCacheBaseDir' => $root . 'tpl/c',
+            'tplDir' => $root . 'tpl/',
+        );
+
+        // 场景 1：vars 覆盖 tplDir + tplFileName → 不得读取执行模板目录之外的文件
+        $out = Zandy_Template::outHTML('t.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS,
+            array('tplDir' => $root . 'outside/', 'tplFileName' => 'secret.htm'));
+        $this->assert(!is_string($out) || strpos($out, 'SECRET-EXEC') === false, 'vars 不得覆盖 tplDir/tplFileName 突破穿越校验');
+
+        // 场景 2：vars 覆盖 cacheDir → HTML 缓存不得写到配置目录之外
+        $evilCache = $root . 'outside/evilcache';
+        Zandy_Template::outHTML('t.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML,
+            array('cacheDir' => $evilCache));
+        $this->assert(!is_dir($evilCache), 'vars 不得覆盖 cacheDir 把缓存写到配置目录之外；实际: ' . var_export(is_dir($evilCache), true));
+
+        // 场景 3：正常 vars 注入仍然有效
+        $out = Zandy_Template::outHTML('t2.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS,
+            array('x' => 'VARS-OK'));
+        $this->assert(is_string($out) && strpos($out, 'VARS-OK') !== false, '正常 vars 注入不受影响');
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+        $this->rmdir($root . 'tpl');
+        $this->rmdir($root . 'outside');
     }
     
     /**
@@ -511,7 +565,7 @@ echo "OK:" . $r;
         $script = sys_get_temp_dir() . '/zte_travc_scenario_' . uniqid() . '.php';
         file_put_contents($script, '<?php
 error_reporting(E_ALL);
-require "/private/var/www/zandy/php-template-engine/Template.php";
+require ' . var_export(__DIR__ . '/../Template.php', true) . ';
 $GLOBALS["siteConf"] = array(
     "tplBaseDir" => ' . var_export($root, true) . ',
     "tplCacheBaseDir" => ' . var_export($root . 'tpl/c', true) . ',
@@ -1071,6 +1125,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testOutCacheMissingBaseConfigHalts();
         $this->testOutCacheNonexistentCacheDirNoSlash();
         $this->testOutHtmlContentsModeReturnsContent();
+        $this->testOutHtmlVarsCannotOverridePathParams();
         $this->testOutCacheBasic();
         $this->testOutCacheFileExists();
         $this->testIncludeTemplateBasic();

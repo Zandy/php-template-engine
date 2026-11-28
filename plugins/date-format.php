@@ -24,5 +24,7 @@ Zandy_Template::registerDirective('date-format', function($content, $params, $co
     $EOB = $context['EOB'];
     // $params 应该是日期格式，例如 "Y-m-d"
     $format = !empty($params) ? $params : 'Y-m-d H:i:s';
-    return "\r\n$EOB;\r\necho date('$format'); echo <<<$EOB\r\n";
+    // 格式串拼入单引号字符串前转义（含引号的格式会破坏生成代码）
+    $formatSafe = addslashes($format);
+    return "\r\n$EOB;\r\necho date('$formatSafe'); echo <<<$EOB\r\n";
 }, 'after');

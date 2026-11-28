@@ -20,6 +20,10 @@ class LoopTest {
         $this->oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
         $this->tplDir = __DIR__ . '/../examples/templates/';
         $this->cacheDir = __DIR__ . '/../examples/cacheztec/';
+        // 缓存目录被 git 忽略：干净检出时不存在，outCache 的路径校验会 halt
+        if (!is_dir($this->cacheDir)) {
+            mkdir($this->cacheDir, 0777, true);
+        }
         
         // 设置必要的配置
         $tplBaseDir = dirname($this->tplDir);
@@ -268,6 +272,26 @@ class LoopTest {
     }
     
     /**
+     * 测试8.7: 键/值变量名与数据源变量名前缀重合
+     * 
+     * 历史缺陷（评审 S5）：物化变量替换用文本 str_replace，
+     * $list AS $list_key => $list_val 时键/值变量名被一并替换，输出静默为空。
+     */
+    public function testLoopKeyValPrefixNames() {
+        $GLOBALS['list'] = array('k1' => 'v1', 'k2' => 'v2');
+        
+        $tempFile = $this->tplDir . 'test_prefix_keys.htm';
+        file_put_contents($tempFile, '<!--{loop $list AS $list_key => $list_val}-->{$list_key}={$list_val};<!--{/loop}-->');
+        $html = Zandy_Template::outString('test_prefix_keys.htm', $this->tplDir, $this->cacheDir, true);
+        unlink($tempFile);
+        
+        assert(strpos($html, 'k1=v1;k2=v2;') !== false, '前缀重合的键/值变量名应正常输出，实际: ' . var_export($html, true));
+        
+        unset($GLOBALS['list']);
+        echo "✓ 测试8.7通过：键/值变量名前缀重合\n";
+    }
+    
+    /**
      * 测试9: 函数调用表达式
      */
     public function testFunctionCall() {
@@ -426,6 +450,7 @@ class LoopTest {
             $this->testNestedLoop();
             $this->testNestedLoopIndexMetadata();
             $this->testTraversableSupport();
+            $this->testLoopKeyValPrefixNames();
             $this->testFunctionCall();
             $this->testBreak();
             $this->testThreeLevelNested();

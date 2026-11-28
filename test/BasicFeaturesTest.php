@@ -33,7 +33,12 @@ class BasicFeaturesTest {
     public function __construct() {
         // 使用 realpath 规范化路径，避免相对路径问题
         $this->tplDir = realpath(__DIR__ . '/../examples/templates/') . '/';
-        $this->cacheDir = realpath(__DIR__ . '/../examples/cacheztec/') . '/';
+        // 缓存目录被 git 忽略：干净检出时不存在，realpath 会返回 false 导致缓存写到 '/'
+        $cacheDirRaw = __DIR__ . '/../examples/cacheztec/';
+        if (!is_dir($cacheDirRaw)) {
+            mkdir($cacheDirRaw, 0777, true);
+        }
+        $this->cacheDir = realpath($cacheDirRaw) . '/';
         
         // 设置必要的配置
         $tplBaseDir = dirname($this->tplDir);
@@ -863,6 +868,82 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试 foreach-else - 非空数组（循环栈不得被 foreach 触碰）
+     * 
+     * 历史缺陷（评审 S2）：foreach-else 复用了 loop-else 的弹栈代码，
+     * 但 foreach 从不压栈——非空数组触发 array_pop(null) TypeError（PHP 8 致命）。
+     */
+    public function testForeachElseNonEmpty() {
+        $GLOBALS['feItems'] = array('a', 'b');
+        $template = '<!--{foreach $feItems AS $fi}-->[{$fi}]<!--{foreach-else}-->EMPTY<!--{/foreach}-->';
+        $result = $this->parseTemplate($template);
+        
+        $this->assert($result === '[a][b]', 'foreach-else 非空数组正常遍历；实际: ' . var_export($result, true));
+        unset($GLOBALS['feItems']);
+    }
+    
+    /**
+     * 测试宏 - 变量参数在输出位置 {$param} 正常插值
+     * 
+     * 历史缺陷（评审 S3）：变量参数拼进输出位置时多加了一个 $（{$$user}），编译 ParseError。
+     */
+    public function testMacroVariableParamOutput() {
+        require_once __DIR__ . '/../plugins/macros.php';
+        
+        $GLOBALS['testTom'] = 'Tom';
+        $template = '<!--{macro name="mv" user="$testTom"}-->Hello {$user}<!--{/macro}--><!--{call name="mv" user="$testTom"}-->';
+        $result = $this->parseTemplate($template);
+        
+        $this->assert($result === 'Hello Tom', '宏定义：变量参数输出位置正常插值；实际: ' . var_export($result, true));
+        unset($GLOBALS['testTom']);
+    }
+    
+    /**
+     * 测试片段缓存 - 块后紧跟指令时正常渲染
+     * 
+     * 历史缺陷（评审 S4）：静态文本转义发生在片段缓存后处理之后，
+     * 后处理替换出的运行时代码被当作静态文本转义，编译 ParseError。
+     */
+    public function testFragmentCacheFollowedByDirective() {
+        require_once __DIR__ . '/../plugins/fragment-cache.php';
+        
+        $testCacheDir = sys_get_temp_dir() . '/zte_frag_s4_' . uniqid() . '/';
+        mkdir($testCacheDir, 0777, true);
+        
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $testCacheDir,
+            'tplDir' => $this->tplDir,
+        );
+        
+        $template = '<!--{cache key="s4" time="60"}-->FRAG<!--{/cache}--><!--{if true}-->A<!--{/if}-->';
+        $code = Zandy_Template::parse($template, $this->tplDir, $testCacheDir);
+        
+        $parseOk = true;
+        $out = '';
+        try {
+            ob_start();
+            eval($code);
+            $out = ob_get_clean();
+        } catch (Throwable $e) {
+            $parseOk = false;
+            ob_end_clean();
+        }
+        
+        $this->assert($parseOk, '片段缓存：块后紧跟指令编译产物语法合法');
+        $this->assert(strpos($out, 'FRAG') !== false && strpos($out, 'A') !== false, '片段缓存：块后指令正常渲染；实际: ' . var_export($out, true));
+        
+        if ($originalSiteConf !== null) {
+            $GLOBALS['siteConf'] = $originalSiteConf;
+        } else {
+            unset($GLOBALS['siteConf']);
+        }
+        $this->rmdir($testCacheDir . 'fragments');
+        $this->rmdir($testCacheDir);
+    }
+    
+    /**
      * 测试模板片段缓存功能
      * 需要加载 fragment-cache 插件
      */
@@ -1230,6 +1311,9 @@ class BasicFeaturesTest {
         $this->testLoopElse();
         $this->testStaticTextDollarAndBackslashPreserved();
         $this->testForeachElse();
+        $this->testForeachElseNonEmpty();
+        $this->testMacroVariableParamOutput();
+        $this->testFragmentCacheFollowedByDirective();
         $this->testBreakCase();
         $this->testContinue();
         $this->testSwitchWithExpression();
