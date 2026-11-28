@@ -1542,8 +1542,9 @@ class Zandy_Template
         $s = preg_replace("/" . $delimiterLeft . "(loop-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(loop)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
         // foreach-else：由于 foreach 已经包含数组检查，这里只需要添加 else 分支
         $s = preg_replace("/" . $delimiterLeft . "(foreach-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(foreach)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}}else{") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
-        // for-else：for 循环不支持 else，但为了语法一致性，提供空实现
-        $s = preg_replace("/" . $delimiterLeft . "(for-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(for)" . $delimiterRight . "/siU", self::wrapCodeBlock($EOB, "}") . "\\2" . self::getHeredocEnd($EOB) . "\r\n}echo <<<$EOB\r\n", $s);
+        // for-else：for 循环不支持 else 语义，<!--{for-else}--> 视为循环结束，
+        // 其后内容在循环结束后输出（历史实现生成多余的右花括号导致编译失败）
+        $s = preg_replace("/" . $delimiterLeft . "(for-else)" . $delimiterRight . "(.*)" . $delimiterLeft . "\\/(for)" . $delimiterRight . "/siU", self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB) . "\\2", $s);
 
         // --- 5.5 循环结束标签 ---
         // 语法：<!--{/loop}-->, <!--{/for}-->, <!--{/foreach}-->
