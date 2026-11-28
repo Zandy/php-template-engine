@@ -397,7 +397,12 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
         $parentCallPattern = "/" . $delimiterLeft . "parent" . $delimiterRight . "/i";
         if (preg_match($parentCallPattern, $blockContent)) {
             // 替换 parent 调用为父模板的 block 内容
-            $blockContent = preg_replace($parentCallPattern, $blocks[$blockName]['parent'], $blockContent);
+            // 使用回调返回父块内容：preg_replace 的 replacement 参数会解释 $数字/\数字 反向引用，
+            // 父块内容含 $100、\1 之类的文本会被反向引用机制吞掉（历史缺陷）
+            $parentBlockContent = $blocks[$blockName]['parent'];
+            $blockContent = preg_replace_callback($parentCallPattern, function ($m) use ($parentBlockContent) {
+                return $parentBlockContent;
+            }, $blockContent);
         }
         
         // 根据模式合并内容
