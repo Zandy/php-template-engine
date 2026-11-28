@@ -40,9 +40,12 @@ Zandy_Template::registerFunction('escape', function($value, $params = '') {
     return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
 }, 'after');
 
-// 注册 truncate 过滤器：截断字符串
+// 注册 truncate 过滤器：截断字符串（优先 mb_substr 按字符截断，避免 UTF-8 多字节截断产生非法字节序列）
 Zandy_Template::registerFunction('truncate', function($value, $params = '') {
     $length = !empty($params) ? (int)$params : 50;
+    if (function_exists('mb_substr')) {
+        return "mb_substr($value, 0, $length, 'UTF-8')";
+    }
     return "substr($value, 0, $length)";
 }, 'after');
 

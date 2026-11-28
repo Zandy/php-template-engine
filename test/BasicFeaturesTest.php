@@ -575,6 +575,25 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试 truncate 过滤器 - 中文按字符截断（不产生非法 UTF-8 字节序列）
+     * 
+     * 历史缺陷：substr 按字节截断，多字节中文被拦腰截断产生乱码。
+     */
+    public function testTruncateUtf8() {
+        // 过滤器由插件提供（与过滤器链测试一致）
+        require_once __DIR__ . '/../plugins/builtin.php';
+        
+        $GLOBALS['cnTitle'] = '五个中文字符测试';
+        $template = '{$cnTitle|truncate:5}';
+        $result = $this->parseTemplate($template);
+        
+        $this->assert($result === '五个中文字', 'truncate 中文按字符截断；实际: ' . var_export($result, true));
+        $this->assert(preg_match('//u', $result) === 1, 'truncate 截断结果必须是合法 UTF-8');
+        
+        unset($GLOBALS['cnTitle']);
+    }
+    
+    /**
      * 测试过滤器链（filter_chain_demo 场景）
      * 需要加载 builtin 插件
      */
@@ -1220,6 +1239,7 @@ class BasicFeaturesTest {
         $this->testSwitchCaseOnly();
         $this->testSwitchDefaultOnly();
         $this->testContinueInLoop();
+        $this->testTruncateUtf8();
         $this->testFilterChain();
         $this->testTemplateTests();
         $this->testMacros();
