@@ -924,6 +924,88 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试片段缓存 - 编译器世代失效（评审 #12 落地）
+     *
+     * 编译缓存有世代盐（引擎升级自动失效），片段缓存此前没有：升级引擎后
+     * 片段缓存的渲染输出可能是旧编译逻辑生成的，只能靠 TTL 自然过期。
+     * 现在片段缓存数据嵌入 compiler_version 字段：
+     * - 世代不匹配（引擎升级）→ 失效重渲染并写入新世代
+     * - 旧格式（无字段，升级前产物）→ 失效重渲染补齐
+     * - 世代匹配 → 正常命中，不重渲染
+     */
+    public function testFragmentCacheGenerationInvalidation() {
+        require_once __DIR__ . '/../plugins/fragment-cache.php';
+
+        $testCacheDir = sys_get_temp_dir() . '/zte_frag_gen_' . uniqid() . '/';
+        mkdir($testCacheDir, 0777, true);
+
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $testCacheDir,
+            'tplDir' => $this->tplDir,
+        );
+
+        $template = '<!--{cache key="gen1" time="60"}-->G1<!--{/cache}-->';
+        $code = Zandy_Template::parse($template, $this->tplDir, $testCacheDir);
+
+        // 首次渲染：miss，写入缓存
+        ob_start();
+        eval($code);
+        ob_get_clean();
+
+        // 找到片段缓存文件
+        $fragDir = $testCacheDir . 'fragments/';
+        $fragFiles = glob($fragDir . '*.cache');
+        if (empty($fragFiles)) {
+            $fragFiles = glob($fragDir . '*');
+        }
+        $this->assert(!empty($fragFiles), '片段缓存文件应已生成');
+        $fragFile = $fragFiles[0];
+
+        // 断言 1：缓存数据嵌入 compiler_version 字段且为当前世代
+        $data = zte_fragment_unserialize(file_get_contents($fragFile));
+        $this->assert(is_array($data) && isset($data['compiler_version']) && $data['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+            '片段缓存数据应嵌入当前编译器世代');
+
+        // 二次渲染：世代匹配，正常命中
+        ob_start();
+        eval($code);
+        ob_get_clean();
+
+        // 断言 2：模拟引擎升级（世代改为旧值）→ 应失效重渲染并写入当前世代
+        $data = zte_fragment_unserialize(file_get_contents($fragFile));
+        $data['compiler_version'] = '0.0.0-legacy';
+        file_put_contents($fragFile, serialize($data));
+        ob_start();
+        eval($code);
+        $out = ob_get_clean();
+        $this->assert(strpos($out, 'G1') !== false, '世代不匹配时应失效重渲染（输出正确内容）');
+        $data2 = zte_fragment_unserialize(file_get_contents($fragFile));
+        $this->assert(isset($data2['compiler_version']) && $data2['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+            '失效重渲染后应写入当前世代');
+
+        // 断言 3：模拟升级前旧格式（无 compiler_version 字段）→ 应失效重渲染补齐
+        $data3 = zte_fragment_unserialize(file_get_contents($fragFile));
+        unset($data3['compiler_version']);
+        file_put_contents($fragFile, serialize($data3));
+        ob_start();
+        eval($code);
+        ob_get_clean();
+        $data4 = zte_fragment_unserialize(file_get_contents($fragFile));
+        $this->assert(isset($data4['compiler_version']) && $data4['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+            '旧格式缓存（无世代字段）应失效重渲染并补齐世代字段');
+
+        if ($originalSiteConf !== null) {
+            $GLOBALS['siteConf'] = $originalSiteConf;
+        } else {
+            unset($GLOBALS['siteConf']);
+        }
+        $this->rmdir($testCacheDir . 'fragments');
+        $this->rmdir($testCacheDir);
+    }
+
+    /**
      * 测试片段缓存 - 块后紧跟指令时正常渲染
      * 
      * 历史缺陷（评审 S4）：静态文本转义发生在片段缓存后处理之后，
@@ -1340,6 +1422,7 @@ class BasicFeaturesTest {
         $this->testForeachElseNonEmpty();
         $this->testMacroVariableParamOutput();
         $this->testFragmentCacheFollowedByDirective();
+        $this->testFragmentCacheGenerationInvalidation();
         $this->testBreakCase();
         $this->testContinue();
         $this->testSwitchWithExpression();
