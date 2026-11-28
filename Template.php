@@ -300,6 +300,11 @@ class Zandy_Template
      */
     public static function out($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC, $vars = null)
     {
+        // HTML_CONTENTS(8) 不在下方 $mods 位掩码内（7 & 8 = 0），
+        // 必须先于 switch 判断，否则该模式永远落入 default 返回 PHP 缓存路径
+        if ($cacheMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) {
+            return Zandy_Template::outHTML($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, $vars);
+        }
         $mods = ZANDY_TEMPLATE_CACHE_MOD_PHPC | ZANDY_TEMPLATE_CACHE_MOD_HTML | ZANDY_TEMPLATE_CACHE_MOD_EVAL;
         switch ($mods & $cacheMod) {
             case ZANDY_TEMPLATE_CACHE_MOD_PHPC:
@@ -495,6 +500,9 @@ class Zandy_Template
         $cacheDir2 = '' != $cacheDir ? $cacheDir : $siteConf['tplCacheBaseDir'];
         $cacheDir2 = self::validateAndResolvePath($cacheDir2, null, false);
         $cacheDir2 = self::normalizePathInternal($cacheDir2);
+        // 补齐尾分隔符：required=false 分支对尚不存在的目录返回原样（无尾分隔符），
+        // 直接拼接会生成 <目录名>ztec 同级目录（首次部署即失败并留下垃圾目录）
+        $cacheDir2 = self::appendDirSeparator($cacheDir2);
         // {{{ check
         if (empty($tplDir2) || empty($cacheDir2)) {
             self::halt('lost parameter "$tplDir" or "$cacheDir"', true);
@@ -2451,6 +2459,14 @@ class Zandy_Template
      */
     private static function validateAndResolvePath($path, $errorMessage = null, $required = true)
     {
+        // 空值/非字符串不得进入 realpath：realpath('') 返回当前工作目录，
+        // 会静默把缓存写进进程 CWD（可能是 webroot），且路径校验对 CWD 下的一切都放行
+        if (!is_string($path) || '' === $path) {
+            if ($required) {
+                self::halt($errorMessage !== null ? $errorMessage : 'Path is not valid: not set', true);
+            }
+            return $path;
+        }
         $normalizedPath = self::normalizePathInternal($path);
         $resolvedPath = realpath($normalizedPath);
         
@@ -2458,6 +2474,12 @@ class Zandy_Template
             if ($required) {
                 $errorMsg = $errorMessage ?: 'Path is not valid: ' . $path;
                 self::halt($errorMsg, true);
+            }
+            // 目录尚不存在：锚定到最近的已存在父目录再拼接（处理 /var → /private 等符号链接形态），
+            // 保证返回路径与配置 base 的 realpath 形态一致，否则前缀校验会误判
+            $parentReal = realpath(dirname($normalizedPath));
+            if ($parentReal !== false) {
+                return rtrim($parentReal, '/\\') . DIRECTORY_SEPARATOR . basename($normalizedPath);
             }
             return $normalizedPath;
         }
