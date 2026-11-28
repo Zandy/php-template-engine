@@ -1,7 +1,22 @@
 #!/bin/bash
 # 运行所有单元测试
+# 逐脚本聚合退出码：任一套件失败则整体以非 0 退出（CI 可靠红灯的前提；
+# 历史实现不收集退出码，任何失败都"永远绿灯"）
 
 cd "$(dirname "$0")"
+
+FAILED=0
+
+run_test() {
+    local name="$1"
+    if php "$name"; then
+        echo "✓ $name 通过"
+    else
+        echo "✗ $name 失败"
+        FAILED=1
+    fi
+    echo ""
+}
 
 echo "=========================================="
 echo "运行 Zandy_Template 单元测试套件"
@@ -10,55 +25,50 @@ echo ""
 
 # 运行基本功能测试
 echo "1. 运行基本功能测试..."
-php BasicFeaturesTest.php
-echo ""
+run_test BasicFeaturesTest.php
 
 # 运行 Loop 功能测试
 echo "2. 运行 Loop 功能测试..."
-php LoopTest.php
-echo ""
+run_test LoopTest.php
 
 # 运行语法检查测试
 echo "3. 运行语法检查测试..."
-php CheckSyntaxTest.php
-echo ""
+run_test CheckSyntaxTest.php
 
 # 运行 API 方法测试
 echo "4. 运行 API 方法测试..."
-php ApiMethodsTest.php
-echo ""
+run_test ApiMethodsTest.php
 
 # 运行变量访问控制测试
 echo "5. 运行变量访问控制测试..."
-php VariableAccessControlTest.php
-echo ""
+run_test VariableAccessControlTest.php
 
 # 运行边界情况测试
 echo "6. 运行边界情况测试..."
-php EdgeCasesTest.php
-echo ""
+run_test EdgeCasesTest.php
 
 # 运行链式测试语法测试
 echo "7. 运行链式测试语法测试..."
-php ChainedTestSyntaxTest.php
-echo ""
+run_test ChainedTestSyntaxTest.php
 
 # 运行插件系统测试
 echo "8. 运行插件系统测试..."
-php PluginSystemTest.php
-echo ""
+run_test PluginSystemTest.php
 
 # 运行模板继承测试
 echo "9. 运行模板继承测试..."
-php TemplateInheritanceTest.php
-echo ""
+run_test TemplateInheritanceTest.php
 
 # 运行性能测试
 echo "10. 运行性能测试..."
-php PerformanceTest.php
-echo ""
+run_test PerformanceTest.php
 
 echo "=========================================="
-echo "所有测试完成"
+if [ $FAILED -eq 0 ]; then
+    echo "所有测试完成：全部通过"
+else
+    echo "所有测试完成：存在失败套件"
+fi
 echo "=========================================="
 
+exit $FAILED

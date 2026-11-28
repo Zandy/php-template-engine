@@ -80,6 +80,9 @@ class TemplateInheritanceTest
         echo "通过: " . self::$passCount . "\n";
         echo "失败: " . self::$failCount . "\n";
         echo "========================================\n";
+        
+        // 退出码传递失败状态（run_tests.sh 依赖它聚合 CI 结果；历史实现失败也退出 0）
+        exit(self::$failCount > 0 ? 1 : 0);
     }
 
     private static function test($name, $callback)
