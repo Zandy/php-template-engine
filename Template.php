@@ -185,7 +185,7 @@ class Zandy_Template
         @header('HTTP/1.1 503 Service Temporarily Unavailable');
         @header('Status: 503 Service Temporarily Unavailable');
         if ($send_email) {
-            self::sendAlarmEmail($msg);
+            self::sendAlarmEmail($msg, E_ERROR);
         }
         echo $msg;
         // 退出码 255：halt 语义为"模板渲染失败"。
@@ -460,7 +460,7 @@ class Zandy_Template
                 );
                 $log_error = join("\n", $data) . "\n----\n";
                 if ($serious) {
-                    Zandy_Template::sendAlarmEmail($log_error);
+                    Zandy_Template::sendAlarmEmail($log_error, $errno);
                 }
                 @file_put_contents($filename, $log_error, FILE_APPEND);
             }
@@ -2842,8 +2842,13 @@ class Zandy_Template
      * // 通常在 halt() 方法中调用
      * Zandy_Template::sendAlarmEmail('模板编译失败: ' . $error);
      */
-    public static function sendAlarmEmail($msg)
+    public static function sendAlarmEmail($msg, $level = E_USER_ERROR)
     {
+        // 分级门控：仅严重错误发邮件（E_ERROR/E_USER_ERROR/E_PARSE 及 halt 的显式调用），
+        // notice/warning 级别只记日志不发邮件（防高频告警邮件轰炸）
+        if (!(($level & (E_ERROR | E_USER_ERROR | E_PARSE)) !== 0)) {
+            return;
+        }
         if (function_exists('send_mail')) {
             $title = '<title>[Sev-2]Template Engine Error</title>';
             $alarm_email = 'alarm2@example.com';
