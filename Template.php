@@ -2068,12 +2068,25 @@ class Zandy_Template
         );
         if (count($heredocParts) > 1) {
             $segmentState = 'static'; // 首段必为静态文本
+            $unknownFilters = array();
             foreach ($heredocParts as $pi => $part) {
                 if ($part === $heredocEndMarker) {
                     $segmentState = 'code'; // 结束标记之后是指令生成的 PHP 代码
                 } elseif ($part === $heredocStartMarker) {
                     $segmentState = 'static'; // 开始标记之后重新进入静态文本
                 } elseif ('static' === $segmentState && '' !== $part) {
+                    // 遗留的 {$var|filter}：阶段 12 未消费 = 过滤器未注册（插件未加载或名称错误）。
+                    // 给出可诊断错误而非语法地雷（对标 主流模板引擎 的编译期未知过滤器错误）
+                    if (preg_match_all('/\{\\$[^{}]*\|([^{}]+)\}/', $part, $fm)) {
+                        foreach ($fm[1] as $fchain) {
+                            foreach (explode('|', $fchain) as $fname) {
+                                $fname = trim($fname);
+                                if ($fname !== '') {
+                                    $unknownFilters[$fname] = true;
+                                }
+                            }
+                        }
+                    }
                     // 逐字保真转义：先转义反斜杠再转义 $。
                     // 例外：引擎的变量输出语法 {$var} 依赖 heredoc 插值，
                     // 紧跟 { 之后的 $ 不转义（lookbehind 判定），其余 $ 一律转义。
@@ -2082,6 +2095,10 @@ class Zandy_Template
                 }
             }
             $s = implode('', $heredocParts);
+            if (!empty($unknownFilters)) {
+                $firstName = htmlspecialchars((string)key($unknownFilters), ENT_QUOTES, 'UTF-8');
+                self::halt('未注册的过滤器: "' . $firstName . '"——需要加载 plugins/filters.php 或注册对应函数插件', true);
+            }
         }
         // }}}
         // {{{ 阶段 13: 处理模板片段缓存（如果片段缓存插件已加载）
