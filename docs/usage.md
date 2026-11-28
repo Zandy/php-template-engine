@@ -22,7 +22,7 @@ composer require zandy/php-template-engine
 
 **注意**：
 - Composer 2.x 本身要求 PHP 7.2.5+，如果您的项目使用 PHP 5.6 - 7.2.4，请使用 Composer 1.x 或手动安装方式
-- 模板引擎本身支持 PHP 5.6 - 8.5
+- 模板引擎本身支持 PHP 5.6 - 8.6
 
 #### 方式2：手动安装
 
@@ -37,7 +37,8 @@ composer require zandy/php-template-engine
 ```php
 $GLOBALS['siteConf'] = array(
     'tplBaseDir' => '/path/to/templates/base',      // 模板基础目录
-    'tplCacheBaseDir' => '/path/to/cache',          // 缓存基础目录
+    'tplCacheBaseDir' => '/path/to/cache',          // 缓存基础目录（HTML 缓存缺省也写入此目录；带不带尾斜杠均可）
+    'cacheHTMLDir' => '/path/to/cache/html',        // 可选：HTML 缓存专用目录，未配置时回退到 tplCacheBaseDir
     'tplDir' => '/path/to/templates',               // 当前模板目录
 );
 ```
@@ -45,7 +46,8 @@ $GLOBALS['siteConf'] = array(
 ### 配置说明
 
 - `tplBaseDir` - 模板基础目录，用于路径验证
-- `tplCacheBaseDir` - 缓存基础目录，用于路径验证
+- `tplCacheBaseDir` - 缓存基础目录，用于路径验证（HTML 缓存缺省也写入此目录；带不带尾斜杠均可）
+- `cacheHTMLDir` - 可选，HTML 缓存专用目录（仅非空字符串视为有效配置；未配置时回退到 `tplCacheBaseDir`）
 - `tplDir` - 当前模板目录，模板文件的查找路径
 - `tplCacheMaxTime` - 缓存过期时间（秒），默认 3 小时
 

@@ -193,7 +193,7 @@ php test/PerformanceTest.php
 
 **总计**: 约 13-15 个测试用例（根据环境不同可能跳过部分测试）
 
-### 7. API 方法测试（16个）
+### 7. API 方法测试（24个）
 - ✅ outString() 基本用法
 - ✅ outString() 显式传递变量
 - ✅ outString() 强制刷新缓存
@@ -209,7 +209,15 @@ php test/PerformanceTest.php
 - ✅ outHTML() 返回文件路径
 - ✅ outHTML() 返回内容
 - ✅ outHTML() 显式传递变量
-- ✅ outEval() 基本用法和执行结果
+- ✅ outHTML() 缓存目录缺省回退（cacheHTMLDir → tplCacheBaseDir）
+- ✅ outHTML() 显式配置 cacheHTMLDir 仍优先
+- ✅ outHTML() 参数 '0' 按字符串目录名语义处理
+- ✅ outHTML() 非字符串参数（0/false/null）回退
+- ✅ outHTML() 无尾斜杠缓存目录归一化
+- ✅ outHTML() 非法 cacheHTMLDir 配置回退
+- ✅ outHTML() tplDir 缺失时干净失败
+- ✅ outEval() 基本用法
+- ✅ outEval() 执行结果
 
 ### 8. 变量访问控制测试（10个）
 - ✅ open 模式（完全开放）
@@ -249,7 +257,7 @@ php test/PerformanceTest.php
 
 ### 支持的 PHP 版本
 
-**完全支持**: PHP 5.6, 7.0, 7.1, 7.2, 7.3, 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5
+**完全支持**: PHP 5.6, 7.0, 7.1, 7.2, 7.3, 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6
 
 **不支持**: PHP 5.3-5.5（旧镜像格式，新 Docker 不支持）
 

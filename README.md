@@ -26,7 +26,7 @@ composer require zandy/php-template-engine
 
 **注意**：
 - Composer 2.x 本身要求 PHP 7.2.5+，如果您的项目使用 PHP 5.6 - 7.2.4，请使用 Composer 1.x 或手动安装方式
-- 模板引擎本身支持 PHP 5.6 - 8.5
+- 模板引擎本身支持 PHP 5.6 - 8.6
 
 #### 方式2：手动安装
 
@@ -46,7 +46,8 @@ require_once 'Template.php';
 // 配置
 $GLOBALS['siteConf'] = array(
     'tplBaseDir' => '/path/to/templates/base',
-    'tplCacheBaseDir' => '/path/to/cache',
+    'tplCacheBaseDir' => '/path/to/cache',           // 缓存基础目录（HTML 缓存缺省也写入此目录；带不带尾斜杠均可）
+    'cacheHTMLDir' => '/path/to/cache/html',         // 可选：HTML 缓存专用目录，未配置时回退到 tplCacheBaseDir
     'tplDir' => '/path/to/templates',
 );
 
@@ -82,7 +83,7 @@ $GLOBALS['siteConf'] = array(
 - ✅ **模板继承**，支持 extends、block、parent 等语法
 - ✅ **宏定义**，支持定义可重复使用的代码块
 - ✅ **片段缓存**，支持模板片段缓存，提高性能
-- ✅ **兼容 PHP 5.6 - PHP 8.5**
+- ✅ **兼容 PHP 5.6 - PHP 8.6**
 
 ## 基本使用
 

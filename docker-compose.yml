@@ -105,3 +105,10 @@ services:
       - .:/app
     working_dir: /app
     command: bash test/run_tests.sh
+
+  php86:
+    image: php:8.6-cli
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: bash test/run_tests.sh

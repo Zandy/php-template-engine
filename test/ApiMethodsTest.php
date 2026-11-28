@@ -240,6 +240,308 @@ class ApiMethodsTest {
     }
     
     /**
+     * 测试 outHTML() - 缓存目录缺省回退到 tplCacheBaseDir
+     * 
+     * 不传 $cacheDir 且 siteConf 未配置 cacheHTMLDir 时，应回退到
+     * 通用的 tplCacheBaseDir（与 outCache 等方法保持一致），且全程
+     * 不产生任何 PHP 警告/弃用通知（此前会产生
+     * "Undefined array key cacheHTMLDir" 警告和 null 传参弃用通知）。
+     */
+    public function testOutHtmlFallbackCacheDir() {
+        // 用独立的临时模板，避免示例模板中无关警告干扰错误收集
+        $tmpTplDir = sys_get_temp_dir() . '/zte_fallback_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $tmpTplName = 'fallback_' . uniqid() . '.htm';
+        file_put_contents($tmpTplDir . $tmpTplName, '<!--{if $ok}-->{$msg}<!--{else}-->empty<!--{/if}-->');
+
+        // 临时替换 siteConf：故意不含 cacheHTMLDir，只含标准的 tplCacheBaseDir
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 开启最大错误级别并收集所有警告/弃用通知
+        $GLOBALS['ok'] = true;
+        $GLOBALS['msg'] = 'hello';
+        $oldReporting = error_reporting(E_ALL);
+        $collectedErrors = array();
+        set_error_handler(function ($errno, $errstr) use (&$collectedErrors) {
+            $collectedErrors[] = $errstr;
+            return true;
+        });
+
+        $result = Zandy_Template::outHTML($tmpTplName, $tmpTplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+
+        restore_error_handler();
+        error_reporting($oldReporting);
+
+        // 恢复原配置
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(empty($collectedErrors), 'outHTML() 缺省缓存目录时无警告/弃用通知'
+            . (!empty($collectedErrors) ? '（收到: ' . implode('; ', array_unique($collectedErrors)) . '）' : ''));
+        $this->assert(!empty($result) && is_string($result), 'outHTML() 缺省缓存目录时仍能正常工作');
+        $this->assert(strpos((string)$result, $this->cacheDir) === 0, 'outHTML() 回退路径位于 tplCacheBaseDir 内');
+
+        // 兜底清理：若缓存目录回退逻辑回归为旧行为（缓存散落到当前目录），避免污染仓库
+        $this->rmdir($tmpTplDir);
+        unset($GLOBALS['ok'], $GLOBALS['msg']);
+        $stray = getcwd() . '/' . substr($tmpTplName, 0, -4) . '.htm';
+        if (is_file($stray)) {
+            unlink($stray);
+        }
+    }
+    
+    /**
+     * 测试 outHTML() - 显式配置 cacheHTMLDir 时仍优先使用（回归保护）
+     * 
+     * 回退逻辑不得改变已有行为：配置了 cacheHTMLDir 的用户，
+     * HTML 缓存仍应写入 cacheHTMLDir。
+     */
+    public function testOutHtmlCacheHtmlDirStillHonored() {
+        $customHtmlDir = sys_get_temp_dir() . '/zte_custom_html_' . uniqid() . '/';
+        mkdir($customHtmlDir, 0777, true);
+
+        // 用独立的临时模板，避免干扰
+        $tmpTplDir = sys_get_temp_dir() . '/zte_custom_tpl_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $tmpTplName = 'custom_' . uniqid() . '.htm';
+        file_put_contents($tmpTplDir . $tmpTplName, 'hello');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplCacheBaseDir' => $this->cacheDir,
+            'cacheHTMLDir' => $customHtmlDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        $result = Zandy_Template::outHTML($tmpTplName, $tmpTplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+
+        // 恢复原配置
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(!empty($result) && is_string($result), 'outHTML() 显式配置 cacheHTMLDir 时仍能正常工作');
+        $this->assert(strpos((string)$result, $customHtmlDir) === 0, 'outHTML() 显式配置 cacheHTMLDir 时优先使用该目录');
+
+        $this->rmdir($customHtmlDir);
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
+     * 测试 outHTML() - 参数 '0' 按字符串语义处理
+     * 
+     * '0' 是非空字符串（合法的相对目录名），应作为提供的缓存目录使用：
+     * 缓存文件应写入 '0' 目录内部（路径以 '0' + 目录分隔符开头），
+     * 而不是拼接成 '0xxx.htm' 前缀文件。测试在独立的临时工作目录中运行，
+     * 避免在真实 CWD 读写文件。
+     */
+    public function testOutHtmlStringZeroParamTreatedAsString() {
+        $oldCwd = getcwd();
+        $privateCwd = sys_get_temp_dir() . '/zte_zero_cwd_' . uniqid() . '/';
+        mkdir($privateCwd, 0777, true);
+        chdir($privateCwd);
+
+        try {
+            $tmpTplDir = sys_get_temp_dir() . '/zte_zero_tpl_' . uniqid() . '/';
+            mkdir($tmpTplDir, 0777, true);
+            $tmpTplName = 'zero_' . uniqid() . '.htm';
+            file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
+
+            $result = Zandy_Template::outHTML($tmpTplName, $tmpTplDir, '0', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+
+            // '0' 应作为目录名使用：路径以 '0' + 目录分隔符开头，且文件真实存在于目录内
+            $this->assert(!empty($result) && is_string($result), "outHTML() 参数 '0' 返回结果正常");
+            $this->assert(strpos((string)$result, '0' . DIRECTORY_SEPARATOR) === 0, "'0' 应作为目录名使用（路径以 '0" . DIRECTORY_SEPARATOR . "' 开头，而非 '0xxx.htm' 前缀）");
+            $this->assert(is_file((string)$result), "'0' 目录内的缓存文件真实存在");
+            $this->assert(!is_file('0' . substr($tmpTplName, 0, -4) . '.htm'), "不应产生 '0xxx.htm' 前缀散落文件");
+
+            // 清理临时模板目录
+            $this->rmdir($tmpTplDir);
+        } finally {
+            chdir($oldCwd);
+            $this->rmdir($privateCwd);
+        }
+    }
+    
+    /**
+     * 测试 outHTML() - 非字符串类型参数按"未提供"处理
+     * 
+     * 参数声明类型为 string；传入 0/false/null 等非字符串值不应被
+     * 松散比较伪装成目录名，而应视为未提供，走配置回退链，且无警告。
+     */
+    public function testOutHtmlNonStringCacheDirFallsBack() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_nonstr_tpl_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $tmpTplName = 'nonstr_' . uniqid() . '.htm';
+        file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+        );
+
+        // 收集所有警告/弃用通知
+        $oldReporting = error_reporting(E_ALL);
+        $collectedErrors = array();
+        set_error_handler(function ($errno, $errstr) use (&$collectedErrors) {
+            $collectedErrors[] = $errstr;
+            return true;
+        });
+
+        $allLandedInCacheDir = true;
+        foreach (array(0, false, null) as $badParam) {
+            $result = Zandy_Template::outHTML($tmpTplName, $tmpTplDir, $badParam, true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+            if (strpos((string)$result, $this->cacheDir) !== 0) {
+                $allLandedInCacheDir = false;
+            }
+        }
+
+        restore_error_handler();
+        error_reporting($oldReporting);
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert($allLandedInCacheDir, '非字符串参数（0/false/null）应回退到 tplCacheBaseDir');
+        $this->assert(empty($collectedErrors), '非字符串参数回退过程无警告/弃用通知'
+            . (!empty($collectedErrors) ? '（收到: ' . implode('; ', array_unique($collectedErrors)) . '）' : ''));
+
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
+     * 测试 outHTML() - 配置不带尾斜杠时缓存仍写入目录内部
+     * 
+     * 官方文档示例中 tplCacheBaseDir 不带尾斜杠（如 '/path/to/cache'），
+     * 回退到该目录时必须补齐目录分隔符，缓存文件应位于目录内部
+     * （'/path/to/cache/p.htm'），而不是拼接成同级文件名（'/path/to/cachep.htm'）。
+     */
+    public function testOutHtmlCacheDirWithoutTrailingSlash() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_noslash_tpl_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $tmpTplName = 'noslash_' . uniqid() . '.htm';
+        file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
+
+        // 刻意使用不带尾斜杠的缓存目录（与 README/docs 示例一致）
+        $tmpCacheBase = sys_get_temp_dir() . '/zte_noslash_cache_' . uniqid();
+        mkdir($tmpCacheBase, 0777, true);
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplCacheBaseDir' => $tmpCacheBase,
+            'tplDir' => $tmpTplDir,
+        );
+
+        $result = Zandy_Template::outHTML($tmpTplName, $tmpTplDir, '', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+
+        // 恢复原配置
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(!empty($result) && is_string($result), 'outHTML() 无尾斜杠配置返回结果正常');
+        $this->assert(strpos((string)$result, $tmpCacheBase . DIRECTORY_SEPARATOR) === 0, '无尾斜杠配置时缓存文件应写入目录内部');
+        $this->assert(is_file((string)$result), '无尾斜杠配置时缓存文件真实存在');
+
+        // 清理临时目录
+        @unlink((string)$result);
+        @rmdir($tmpCacheBase);
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
+     * 测试 outHTML() - 非法 cacheHTMLDir 配置按"未配置"处理
+     * 
+     * 仅非空字符串视为有效配置：cacheHTMLDir 为空字符串或非字符串（如整数 0）
+     * 时应视为未配置，回退到 tplCacheBaseDir，且不产生任何警告。
+     */
+    public function testOutHtmlInvalidCacheHtmlDirConfigFallsBack() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_badcfg_tpl_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $tmpTplName = 'badcfg_' . uniqid() . '.htm';
+        file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
+
+        // 收集所有警告/弃用通知
+        $oldReporting = error_reporting(E_ALL);
+        $collectedErrors = array();
+        set_error_handler(function ($errno, $errstr) use (&$collectedErrors) {
+            $collectedErrors[] = $errstr;
+            return true;
+        });
+
+        $allLandedInCacheDir = true;
+        foreach (array('', 0) as $badCfg) {
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => $GLOBALS['siteConf']['tplBaseDir'],
+                'tplCacheBaseDir' => $this->cacheDir,
+                'cacheHTMLDir' => $badCfg,
+                'tplDir' => $tmpTplDir,
+            );
+
+            $result = Zandy_Template::outHTML($tmpTplName, $tmpTplDir, '', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+            if (strpos((string)$result, $this->cacheDir) !== 0) {
+                $allLandedInCacheDir = false;
+            }
+        }
+
+        restore_error_handler();
+        error_reporting($oldReporting);
+        // 恢复原配置
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $GLOBALS['siteConf']['tplBaseDir'],
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $GLOBALS['siteConf']['tplDir'],
+        );
+
+        $this->assert($allLandedInCacheDir, "非法 cacheHTMLDir（''/0）应回退到 tplCacheBaseDir");
+        $this->assert(empty($collectedErrors), '非法 cacheHTMLDir 回退过程无警告/弃用通知'
+            . (!empty($collectedErrors) ? '（收到: ' . implode('; ', array_unique($collectedErrors)) . '）' : ''));
+
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
+     * 测试 outHTML() - tplDir 缺失时干净失败
+     * 
+     * 参数与配置均未提供 tplDir 时，应返回 false（文档定义的失败行为），
+     * 且不产生 Undefined array key 警告或 null 传参弃用通知。
+     */
+    public function testOutHtmlMissingTplDirReturnsFalseCleanly() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_notpl_tpl_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $tmpTplName = 'notpl_' . uniqid() . '.htm';
+        file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        // 故意不配置 tplDir
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplCacheBaseDir' => $this->cacheDir,
+        );
+
+        $oldReporting = error_reporting(E_ALL);
+        $collectedErrors = array();
+        set_error_handler(function ($errno, $errstr) use (&$collectedErrors) {
+            $collectedErrors[] = $errstr;
+            return true;
+        });
+
+        $result = Zandy_Template::outHTML($tmpTplName, '', true, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+
+        restore_error_handler();
+        error_reporting($oldReporting);
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        $this->assert(false === $result, 'tplDir 缺失时应返回 false');
+        $this->assert(empty($collectedErrors), 'tplDir 缺失时无警告/弃用通知'
+            . (!empty($collectedErrors) ? '（收到: ' . implode('; ', array_unique($collectedErrors)) . '）' : ''));
+
+        $this->rmdir($tmpTplDir);
+    }
+    
+    /**
      * 测试 outEval() - 基本用法
      */
     public function testOutEvalBasic() {
@@ -323,6 +625,13 @@ class ApiMethodsTest {
         $this->testOutHtmlFile();
         $this->testOutHtmlContents();
         $this->testOutHtmlWithVars();
+        $this->testOutHtmlFallbackCacheDir();
+        $this->testOutHtmlCacheHtmlDirStillHonored();
+        $this->testOutHtmlStringZeroParamTreatedAsString();
+        $this->testOutHtmlNonStringCacheDirFallsBack();
+        $this->testOutHtmlCacheDirWithoutTrailingSlash();
+        $this->testOutHtmlInvalidCacheHtmlDirConfigFallsBack();
+        $this->testOutHtmlMissingTplDirReturnsFalseCleanly();
         $this->testOutEvalBasic();
         $this->testOutEvalExecute();
         

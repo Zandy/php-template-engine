@@ -257,8 +257,8 @@ public static function outHTML(
 ### 参数
 
 - `$tplFileName` (string) - 模板文件名
-- `$tplDir` (string) - 模板目录（可选）
-- `$cacheDir` (string) - 缓存目录（可选）
+- `$tplDir` (string) - 模板目录（可选，缺省使用 `siteConf['tplDir']`；仅非空字符串视为有效值）
+- `$cacheDir` (string) - 缓存目录（可选，仅非空字符串视为有效目录，带或不带尾斜杠均可；缺省时依次回退 `siteConf['cacheHTMLDir']` → `siteConf['tplCacheBaseDir']`）
 - `$forceRefreshCache` (bool) - 是否强制刷新缓存（默认 false）
 - `$outMod` (int) - 输出模式（见缓存模式常量）
 - `$vars` (array|null) - 显式传递的变量数组（可选）
