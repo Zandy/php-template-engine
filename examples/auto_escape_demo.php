@@ -14,6 +14,17 @@ require_once __DIR__ . '/../plugins/builtin.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cacheztec/';
 
+// 路径配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
+// 历史实现缺失此配置会静默回退 CWD，现会明确报错）
+if (!is_dir($cacheDir)) {
+    mkdir($cacheDir, 0777, true);
+}
+$GLOBALS['siteConf'] = array_merge(isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array(), array(
+    'tplBaseDir' => dirname($tplDir),
+    'tplCacheBaseDir' => $cacheDir,
+    'tplDir' => $tplDir,
+));
+
 // 准备测试数据
 $testData = array(
     'title' => '<h1>标题</h1>',

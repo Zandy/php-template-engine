@@ -40,13 +40,13 @@ Zandy_Template::registerFunction('escape', function($value, $params = '') {
     return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
 }, 'after');
 
-// 注册 truncate 过滤器：截断字符串（优先 mb_substr 按字符截断，避免 UTF-8 多字节截断产生非法字节序列）
+// 注册 truncate 过滤器：截断字符串。
+// 按 UTF-8 字符截断，纯正则实现（/s 让 . 匹配换行、/u 保证按字符且拒绝非法 UTF-8），
+// 无 mbstring 扩展依赖——所有环境行为一致（历史实现按环境分叉：有 mbstring 按字符、
+// 无则 substr 按字节截断中文产生乱码，同一模板跨环境输出不一致）
 Zandy_Template::registerFunction('truncate', function($value, $params = '') {
     $length = !empty($params) ? (int)$params : 50;
-    if (function_exists('mb_substr')) {
-        return "mb_substr($value, 0, $length, 'UTF-8')";
-    }
-    return "substr($value, 0, $length)";
+    return "preg_replace('/^(.{0," . $length . "}).*/su', '\\\\1', $value)";
 }, 'after');
 
 // 注册 default 过滤器：默认值
