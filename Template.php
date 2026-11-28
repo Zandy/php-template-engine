@@ -1351,6 +1351,12 @@ class Zandy_Template
         // 处理模板片段缓存（如果片段缓存插件已加载）
         // 注意：片段缓存在模板解析之前处理，将 <!--{cache}-->...<!--{/cache}--> 转换为 PHP 代码结构
         if (function_exists('zte_preprocess_fragment_cache')) {
+            // 片段缓存键需要模板文件标识（防不同模板共用 key 时互相覆盖内容）
+            // 注意：仅在本次 parse 提供了文件名时覆盖——块内容的递归 parse 不带文件名，
+            // 应继承外层模板的标识（块内容本就属于外层模板）
+            if ('' !== $tplFileName) {
+                $GLOBALS['__zte_fragment_tpl_file'] = $tplFileName;
+            }
             $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
 

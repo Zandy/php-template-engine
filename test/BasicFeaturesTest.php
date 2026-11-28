@@ -959,6 +959,155 @@ class BasicFeaturesTest {
     }
     
     /**
+     * 测试片段缓存 - 不同模板共用 key 不得串内容
+     * 
+     * 历史缺陷：缓存键只含 md5($tplDir) 不含模板标识，
+     * 两个模板用相同 key="shared" 时 B 页面会渲染出 A 页面的片段内容。
+     */
+    public function testFragmentCacheKeyIsolatedPerTemplate() {
+        require_once __DIR__ . '/../plugins/fragment-cache.php';
+        
+        $testCacheDir = sys_get_temp_dir() . '/zte_frag_iso_' . uniqid() . '/';
+        mkdir($testCacheDir, 0777, true);
+        
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $testCacheDir,
+            'tplDir' => $this->tplDir,
+        );
+        
+        $renderOne = function ($tpl) use ($testCacheDir) {
+            $tempFile = tempnam(sys_get_temp_dir(), 'zte_frag_') . '.htm';
+            file_put_contents($tempFile, $tpl);
+            $tplDir = realpath(dirname($tempFile)) . '/';
+            $GLOBALS['siteConf']['tplDir'] = $tplDir;
+            $GLOBALS['siteConf']['tplBaseDir'] = dirname($tplDir);
+            $code = Zandy_Template::parse($tpl, $tplDir, $testCacheDir, basename($tempFile));
+            ob_start();
+            eval($code);
+            $out = ob_get_clean();
+            unlink($tempFile);
+            return $out;
+        };
+        
+        $outA = $renderOne('A<!--{cache key="shared" time="60"}-->内容A<!--{/cache}-->');
+        $outB = $renderOne('B<!--{cache key="shared" time="60"}-->内容B<!--{/cache}-->');
+        
+        $this->assert(strpos($outB, '内容B') !== false, '片段缓存：不同模板共用 key 不得串内容（B 应输出自己的内容）；实际: ' . var_export($outB, true));
+        
+        // 清理
+        if ($originalSiteConf !== null) {
+            $GLOBALS['siteConf'] = $originalSiteConf;
+        } else {
+            unset($GLOBALS['siteConf']);
+        }
+        $this->rmdir($testCacheDir . 'fragments');
+        $this->rmdir($testCacheDir);
+    }
+    
+    /**
+     * 测试片段缓存 - 前置文本含大写 Z 时运行时代码仍作为 PHP 执行
+     * 
+     * 历史缺陷：后处理定位 heredoc 的正则用 [^Z]*? 限制跨段，
+     * 同一 heredoc 段内标记之前出现大写字母 Z（如 "Zandy"）时匹配失败，
+     * 回退为在 heredoc 内部直接替换标记——运行时缓存代码变成字面文本输出，
+     * 片段缓存完全不工作（缓存文件永远不会生成）。
+     * 行为断言：渲染后 fragments 目录必须出现缓存文件。
+     */
+    public function testFragmentCacheContentWithUppercaseZ() {
+        require_once __DIR__ . '/../plugins/fragment-cache.php';
+        
+        $testCacheDir = sys_get_temp_dir() . '/zte_frag_z_' . uniqid() . '/';
+        mkdir($testCacheDir, 0777, true);
+        
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $testCacheDir,
+            'tplDir' => $this->tplDir,
+        );
+        
+        // 缓存块之前的静态文本含大写 Z（同一 heredoc 段内）
+        $template = 'Zandy 站点标题<!--{cache key="ztest" time="60"}-->片段X内容<!--{/cache}-->';
+        $code = Zandy_Template::parse($template, $this->tplDir, $testCacheDir);
+        
+        $out = '';
+        try {
+            ob_start();
+            eval($code);
+            $out = ob_get_clean();
+        } catch (Throwable $e) {
+            ob_end_clean();
+            $this->assert(false, '片段缓存：含 Z 文本编译产物语法合法；异常: ' . $e->getMessage());
+        }
+        
+        $this->assert(strpos($out, 'Zandy 站点标题') !== false && strpos($out, '片段X内容') !== false, '片段缓存：含 Z 文本完整渲染；实际: ' . var_export($out, true));
+        
+        // 行为断言：片段缓存运行时代码必须作为 PHP 执行（生成缓存文件），而不是字面输出
+        $fragFiles = glob($testCacheDir . 'fragments/*');
+        $this->assert(!empty($fragFiles), '片段缓存：渲染后必须生成缓存文件（运行时代码不得沦为字面文本）；实际生成: ' . count($fragFiles) . ' 个');
+        
+        // 清理
+        if ($originalSiteConf !== null) {
+            $GLOBALS['siteConf'] = $originalSiteConf;
+        } else {
+            unset($GLOBALS['siteConf']);
+        }
+        foreach ($fragFiles as $ff) { unlink($ff); }
+        $this->rmdir($testCacheDir . 'fragments');
+        $this->rmdir($testCacheDir);
+    }
+    
+    /**
+     * 测试片段缓存 - 块内含 loop 等指令时正常编译渲染
+     * 
+     * 历史缺陷：块内容解析后是"静态文本 + PHP 代码"混合段，
+     * 后处理对非 echo <<< 开头的内容二次包装 heredoc，导致编译必然 Parse error（整页 halt）。
+     */
+    public function testFragmentCacheWithDirectiveInside() {
+        require_once __DIR__ . '/../plugins/fragment-cache.php';
+        
+        $testCacheDir = sys_get_temp_dir() . '/zte_frag_loop_' . uniqid() . '/';
+        mkdir($testCacheDir, 0777, true);
+        
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $testCacheDir,
+            'tplDir' => $this->tplDir,
+        );
+        
+        $GLOBALS['fragItems'] = array('1', '2');
+        $template = 'Y<!--{cache key="k1" time="60"}-->Z<!--{loop $fragItems AS $fi}-->[{$fi}]<!--{/loop}--><!--{/cache}-->';
+        $code = Zandy_Template::parse($template, $this->tplDir, $testCacheDir);
+        
+        $parseOk = true;
+        $out = '';
+        try {
+            ob_start();
+            extract($this->extractTemplateVarsForTest());
+            eval($code);
+            $out = ob_get_clean();
+        } catch (Throwable $e) {
+            $parseOk = false;
+            ob_end_clean();
+        }
+        
+        $this->assert($parseOk, '片段缓存：块内含指令时编译产物语法合法');
+        $this->assert(strpos($out, '[1]') !== false && strpos($out, '[2]') !== false, '片段缓存：块内 loop 正常渲染；实际: ' . var_export($out, true));
+        
+        unset($GLOBALS['fragItems']);
+        if ($originalSiteConf !== null) {
+            $GLOBALS['siteConf'] = $originalSiteConf;
+        } else {
+            unset($GLOBALS['siteConf']);
+        }
+        $this->rmdir($testCacheDir . 'fragments');
+        $this->rmdir($testCacheDir);
+    }
+    
+    /**
      * 辅助方法：提取测试用的模板变量
      */
     private function extractTemplateVarsForTest() {
@@ -1052,6 +1201,9 @@ class BasicFeaturesTest {
         $this->testTemplateTests();
         $this->testMacros();
         $this->testFragmentCache();
+        $this->testFragmentCacheKeyIsolatedPerTemplate();
+        $this->testFragmentCacheContentWithUppercaseZ();
+        $this->testFragmentCacheWithDirectiveInside();
         
         echo "\n========================================\n";
         echo "测试结果汇总\n";
