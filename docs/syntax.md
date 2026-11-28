@@ -431,22 +431,27 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 
 #### 注意事项
 
-1. **不支持混合写法**：不能在 `is` 测试语法中直接使用 PHP 函数调用
+1. **`is` 测试之后可直接拼接普通 PHP 表达式（含函数调用）**
    ```html
-   <!-- ❌ 错误：不支持 -->
+   <!-- ✅ 正确：is 测试在句首，其后任意表达式原样拼接 -->
    <!--{if $var is array && !empty($var)}-->
-   
-   <!-- ✅ 正确：使用链式语法 -->
-   <!--{if $var is array and is not empty}-->
+   <!--{if $var is empty or ($other > 1 and $other < 9)}-->
    ```
 
 2. **编译时转换**：`is` 测试语法会在编译时转换为标准的 PHP 表达式，运行时零开销
 
-3. **与标准表达式兼容**：可以与标准 PHP 表达式混合使用
+3. **与标准 PHP 表达式混合**：`is` 测试必须位于语句开头，其后可用 `and`/`or`/`&&`/`||` 连接任意普通表达式（含括号组合）
    ```html
+   <!-- ✅ 正确：is 测试在句首 + 任意连接符 -->
+   <!--{if $var is empty or $other > 1}-->
    <!--{if $var is array && count($var) > 0}-->
-       <p>数组且长度大于 0</p>
-   <!--{/if}-->
+   <!--{if $var is not empty or ($status == 1 and $level < 9)}-->
+   
+   <!-- ❌ 错误：is 测试不在句首（普通条件在前）——不支持，
+        该写法整句原样保留，由编译期语法检查明确报错 -->
+   <!--{if $other > 1 and $var is empty}-->
+   <!-- ✅ 正确：改写为 is 测试在句首 -->
+   <!--{if $var is empty and $other > 1}-->
    ```
 
 ## Switch 语句

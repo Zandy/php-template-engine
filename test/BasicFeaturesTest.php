@@ -807,12 +807,11 @@ class BasicFeaturesTest {
         $result = $this->parseTemplate($template);
         $this->assert(strpos($result, 'CHAIN_OR2') !== false, '链式语法 || 测试');
         
-        // 测试混合写法不支持（应该不处理 is 测试）
-        // 注意：这种写法会导致 PHP 语法错误，但这是预期的，因为我们明确不支持
+        // 测试混合写法：is 测试 + 函数调用（守卫修复后正确转换，rest 原样拼接）
+        // 历史行为：整句放弃原样保留 → 非法 PHP；现应转换为 is_array(...) && !empty(...)
         $template = '<!--{if $arrayVar is array && !empty($arrayVar)}-->MIXED<!--{/if}-->';
         $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
-        // 应该包含未处理的 "is array"，导致语法错误
-        $this->assert(strpos($code, '$arrayVar is array') !== false, '混合写法不支持测试（不处理 is 测试）');
+        $this->assert(strpos($code, 'is_array($arrayVar) && !empty($arrayVar)') !== false, '混合写法（is 测试 + 函数调用）应正确转换');
         
         // 清理
         foreach (array('emptyVar', 'nullVar', 'arrayVar', 'nonEmptyVar', 'nonNullVar', 'nonArrayVar', 'emptyArray', 'objectVar', 'stringVar') as $key) {
