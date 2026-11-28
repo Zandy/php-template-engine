@@ -1149,13 +1149,23 @@ class Zandy_Template
         if (!is_string($tplDir) || '' === $tplDir) {
             $tplDir = isset($siteConf['tplDir']) && is_string($siteConf['tplDir']) && '' !== $siteConf['tplDir'] ? $siteConf['tplDir'] : '';
         }
+        // tplDir 补齐尾分隔符（与 outCache 路径约定一致；
+        // 无尾斜杠配置曾拼出 /path/tplt.htm 导致 is_file 失败静默返回 false）
+        if (is_string($tplDir) && '' !== $tplDir) {
+            $tplDir = self::appendDirSeparator($tplDir);
+        }
+        // 无扩展名模板名：原样文件不存在时尝试补 .htm（与 outCache 自动补 .htm 的语义对齐）。
+        // 历史缺陷：缓存文件名计算访问 pathinfo 的 extension 键，
+        // 无扩展名模板产生 Undefined array key 警告 + strlen(null) 弃用，且文件名被截断 noext → noex.htm
+        if (is_string($tplFileName) && substr($tplFileName, -4) != '.htm' && substr($tplFileName, -5) != '.html'
+            && !is_file($tplDir . $tplFileName) && is_file($tplDir . $tplFileName . '.htm')) {
+            $tplFileName .= '.htm';
+        }
         // 严格按类型判断：参数声明为 string，仅非空字符串视为有效缓存目录
         // '' 为默认值表示未提供；null/0/false 等非字符串类型不应被松散比较伪装成目录名
         if (is_string($cacheDir) && '' !== $cacheDir) {
             // 归一化尾部分隔符，保证缓存文件写入目录内部而非与目录名拼成同级文件名
             $cacheDir = self::appendDirSeparator($cacheDir);
-            $a = pathinfo($tplFileName);
-            $cacheRealFilename = substr($cacheDir . $a['basename'], 0, -1 * (strlen($a['extension']) + 1)) . '.htm';
         } else {
             // 缓存目录回退：优先 cacheHTMLDir，未配置时回退到通用的 tplCacheBaseDir
             // （与 outCache 等方法一致；仅非空字符串视为有效配置，避免缺键警告与 null 传参）
@@ -1167,9 +1177,13 @@ class Zandy_Template
             }
             // 归一化尾部分隔符（空字符串保持原样）
             $cacheDir = self::appendDirSeparator($cacheDir);
-            $a = pathinfo($cacheDir . $tplFileName);
-            $cacheRealFilename = substr($cacheDir . $tplFileName, 0, -1 * (strlen($a['extension']) + 1)) . '.htm';
         }
+        // 统一计算缓存文件名：模板名（含子目录）的 md5 作后缀。
+        // 历史实现两个分支不一致（参数分支取 basename），
+        // 不同子目录同名模板（sub/a.htm 与 other/a.htm）会共用缓存互相覆盖
+        $a = pathinfo($tplFileName);
+        $tplBase = isset($a['filename']) ? $a['filename'] : $tplFileName;
+        $cacheRealFilename = $cacheDir . $tplBase . '.' . md5($tplFileName) . '.htm';
         $f = $tplDir . $tplFileName;
         if (is_file($f)) {
             // 模板名穿越校验：模板目录之外的文件不得读取或执行（模板名可能来自路由参数）
@@ -1269,6 +1283,10 @@ class Zandy_Template
         // 模板目录：参数为空字符串（或非字符串）时回退到配置；仅非空字符串视为有效配置
         if (!is_string($tplDir) || '' === $tplDir) {
             $tplDir = isset($siteConf['tplDir']) && is_string($siteConf['tplDir']) && '' !== $siteConf['tplDir'] ? $siteConf['tplDir'] : '';
+        }
+        // tplDir 补齐尾分隔符（无尾斜杠配置曾拼出 /path/tplt.htm 静默失败）
+        if (is_string($tplDir) && '' !== $tplDir) {
+            $tplDir = self::appendDirSeparator($tplDir);
         }
         $f = $tplDir . $tplFileName;
         if (is_file($f)) {
