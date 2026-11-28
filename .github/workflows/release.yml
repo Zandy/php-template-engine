@@ -1,0 +1,62 @@
+name: Release
+
+# 推送 v* 标签时自动创建 Release，说明文字自动提取自 CHANGELOG.md 对应段落
+on:
+  push:
+    tags: ["v*"]
+  # 手动触发：补建已存在 tag 的 Release（网页 Actions → Release → Run workflow → 输入 tag 名）
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要创建 Release 的标签名（如 v1.7.1）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: 创建 GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 创建 Release（说明取自 CHANGELOG 对应版本段落）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # API base：GitHub=api.github.com；其他=<server_url>/api/v1
+          # （github.api_url 由 runner 注入正确值，无需按平台分支）
+          API_URL: ${{ github.api_url }}
+        run: |
+          # push tags 触发时用标签名；workflow_dispatch 触发时用输入的 tag 名
+          TAG="${{ inputs.tag || github.ref_name }}"
+          # 从 CHANGELOG.md 提取 "## <tag>" 到下一个 "## " 之间的段落作为 release 说明
+          awk -v ver="$TAG" '$0 ~ ("^## " ver) {flag=1; next} /^## / && flag {exit} flag' CHANGELOG.md > release_notes.md
+          if [ ! -s release_notes.md ]; then
+            echo "CHANGELOG 中未找到 $TAG 段落，使用默认说明"
+            echo "发布 $TAG，详见 CHANGELOG.md" > release_notes.md
+          fi
+          # runner 镜像无 gh CLI（run#27 实测 exit 127）：
+          # 用 node（checkout 步骤已验证存在）构造 JSON、curl 调 releases 端点
+          # （github.api_url 已含正确的 API base：GitHub=api.github.com、其他=api/v1）
+          NOTES_JSON=$(node -e "console.log(JSON.stringify(require('fs').readFileSync('release_notes.md','utf8')))")
+          BODY="{\"tag_name\":\"$TAG\",\"name\":\"$TAG\",\"body\":$NOTES_JSON,\"draft\":false,\"prerelease\":false}"
+          HTTP_CODE=$(curl -sS -D create_release_headers.txt -o create_release_response.json -w "%{http_code}" -X POST \
+            -H "Authorization: token $GH_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "$BODY" \
+            "${API_URL}/repos/${GH_REPO}/releases")
+          echo "HTTP $HTTP_CODE"
+          echo "=== 响应头（临时诊断：301 的 Location 会指向真实目标）==="
+          cat create_release_headers.txt
+          echo "=== 响应体 ==="
+          cat create_release_response.json
+          # 201/200=创建成功；409/422=Release 已存在（幂等重跑视为成功：部分平台返回 409，GitHub 返回 422 already_exists）
+          if [ "$HTTP_CODE" != "201" ] && [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "409" ] && [ "$HTTP_CODE" != "422" ]; then
+            echo "::error::Release 创建失败（HTTP $HTTP_CODE）"
+            exit 1
+          fi
