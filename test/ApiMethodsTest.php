@@ -725,6 +725,97 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
     }
 
     /**
+     * 测试 TPL_CONTENT_INTEGRITY_CHECK 常量开启方式（覆盖常量入口分支）
+     *
+     * contentIntegrityCheck 有两种开启入口：siteConf 键（已有测试覆盖）与
+     * define('TPL_CONTENT_INTEGRITY_CHECK', true) 常量。两者判断代码独立，
+     * 常量分支需独立覆盖。常量不可重复定义，须子进程隔离验证。
+     */
+    public function testContentIntegrityCheckViaConstant() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_ciconst_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        $cacheDir = sys_get_temp_dir() . '/zte_ciconst_c_' . uniqid() . '/';
+        mkdir($cacheDir, 0777, true);
+
+        $enginePath = realpath(__DIR__ . '/../Template.php');
+        $script = sys_get_temp_dir() . '/zte_ciconst_run_' . uniqid() . '.php';
+        $code = '<?php
+define("TPL_CONTENT_INTEGRITY_CHECK", true);
+require ' . var_export($enginePath, true) . ';
+$tplDir = ' . var_export($tmpTplDir, true) . ';
+$cacheDir = ' . var_export($cacheDir, true) . ';
+$GLOBALS["siteConf"] = array("tplBaseDir" => dirname($tplDir), "tplCacheBaseDir" => $cacheDir, "tplDir" => $tplDir);
+file_put_contents($tplDir . "/t.htm", "版本E");
+$cacheFile = Zandy_Template::outCache("t.htm", $tplDir, $cacheDir, true);
+$cm = filemtime($cacheFile);
+// mtime 回拨 + 内容修改（现 mtime 语义下的漏网场景，常量开启应仍失效）
+file_put_contents($tplDir . "/t.htm", "版本F");
+touch($tplDir . "/t.htm", $cm - 100);
+$htmlFile = Zandy_Template::outCache("t.htm", $tplDir, $cacheDir, false);
+echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_OK" : "CONST_MODE_FAIL";
+';
+        file_put_contents($script, $code);
+        $outputLines = array();
+        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines, $exitCode);
+        $output = implode("\n", $outputLines);
+        $this->assert(strpos($output, 'CONST_MODE_OK') !== false,
+            '常量方式开启 contentIntegrityCheck 应同样免疫 mtime 回拨；子进程输出: ' . var_export($output, true));
+
+        unlink($script);
+        $this->rmdir($tmpTplDir);
+        $this->rmdir($cacheDir);
+    }
+
+    /**
+     * 测试 contentIntegrityCheck 开启态的命中开销护栏（性能回归防线）
+     *
+     * 校验命中路径新增 md5_file 比对（实测约 34µs，15KB 模板）。本测试锁定
+     * 开启态命中均值远低于编译耗时——若将来校验逻辑被改慢（如误加多次文件
+     * 读取/循环校验），命中均值数量级上涨，此测试变红。
+     */
+    public function testContentIntegrityCheckHitOverhead() {
+        $tmpTplDir = sys_get_temp_dir() . '/zte_ciperf_' . uniqid() . '/';
+        mkdir($tmpTplDir, 0777, true);
+        // 较大模板与既有性能护栏同口径
+        file_put_contents($tmpTplDir . 't.htm', '<h1>标题 {$v}</h1>' . str_repeat('<p>段落内容</p>', 300));
+
+        $originalSiteConf = $GLOBALS['siteConf'];
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tmpTplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $tmpTplDir,
+            'contentIntegrityCheck' => true,
+        );
+
+        // 首次编译 + 预热（同秒边界保守语义下编译后首次访问必重编译）
+        $t1 = microtime(true);
+        Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
+        $t2 = microtime(true);
+        $compileMs = ($t2 - $t1) * 1000;
+        Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+
+        // 生产时序：模板 mtime 早于缓存，避免同秒相等被保守语义判定失效
+        touch($tmpTplDir . 't.htm', time() - 10);
+
+        // 开启校验的命中 ×10 取均值
+        $t3 = microtime(true);
+        for ($i = 0; $i < 10; $i++) {
+            Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+        }
+        $t4 = microtime(true);
+        $hitAvgMs = ($t4 - $t3) * 100;
+
+        $GLOBALS['siteConf'] = $originalSiteConf;
+
+        // 与既有性能护栏同口径（8 倍余量），另设 3ms 绝对上限抓数量级退化
+        $this->assert($hitAvgMs < max($compileMs / 8, 3),
+            '开启内容校验的命中均值应远低于编译耗时（34µs 校验不得退化）；'
+            . "编译: " . round($compileMs, 2) . "ms，开启态命中均值: " . round($hitAvgMs, 2) . "ms");
+
+        $this->rmdir($tmpTplDir);
+    }
+
+    /**
      * 测试编译缓存键包含编译器世代盐（评审升级安全性）
      *
      * 键 = md5(模板绝对路径 . '|' . ZANDY_TEMPLATE_COMPILER_VERSION)。
@@ -1514,6 +1605,8 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testSameSecondTemplateEditStillInvalidates();
         $this->testContentIntegrityCheckDetectsRewoundMtime();
         $this->testContentIntegrityCheckDisabledKeepsLegacyBehavior();
+        $this->testContentIntegrityCheckViaConstant();
+        $this->testContentIntegrityCheckHitOverhead();
         $this->testUnknownFilterGivesDiagnosableError();
         $this->testHostHeaderDotRunsCollapsed();
         $this->testOutCacheTraversalTemplateHalted();
