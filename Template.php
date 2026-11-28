@@ -520,10 +520,11 @@ class Zandy_Template
             $host = strtolower(PROJECT_NAME);
         } else {
             $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
-            // Host 头来自外部输入，白名单清洗：仅保留 [A-Za-z0-9._-] 并折叠 '..'
-            // （历史实现仅替换 ':'，攻击者可构造 Host: a/../../../ATTACK 注入目录穿越分量）
+            // Host 头来自外部输入，白名单清洗：仅保留 [A-Za-z0-9._-] 并把任意长度点串折叠为单点
+            // （历史实现仅替换 ':'；str_replace('..','.') 对 .... 这类偶数点串折叠不完全，
+            //   仍会残留 '..' 目录穿越分量）
             $host = preg_replace('/[^A-Za-z0-9._-]/', '', $host);
-            $host = str_replace('..', '.', $host);
+            $host = preg_replace('/\.{2,}/', '.', $host);
         }
         $host = 'ztec/' . ($host == '' ? 'cli' : $host);
 
