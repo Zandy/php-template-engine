@@ -194,6 +194,28 @@ class LoopTest {
     }
     
     /**
+     * 测试8.5: 嵌套循环 - 外层循环的 $_zte_loop 元数据不被内层循环破坏
+     * 
+     * 历史缺陷：所有循环共享同一内部"当前循环对象"变量，内层循环初始化会覆盖它，
+     * 导致外层循环后续迭代的 index/iteration 静默错乱。
+     */
+    public function testNestedLoopIndexMetadata() {
+        $GLOBALS['outerItems'] = array('a', 'b');
+        $GLOBALS['innerItems'] = array('1', '2');
+        
+        $tempFile = $this->tplDir . 'test_nested_idx.htm';
+        file_put_contents($tempFile, '<!--{loop $outerItems AS $o}-->O{$_zte_loop->iteration}:<!--{loop $innerItems AS $i}-->{$_zte_loop->iteration}<!--{/loop}-->|<!--{/loop}-->');
+        $html = Zandy_Template::outString('test_nested_idx.htm', $this->tplDir, $this->cacheDir, true);
+        unlink($tempFile);
+        
+        assert(strpos($html, 'O1:12|') !== false, '第一轮外层应输出 O1:12|，实际: ' . var_export($html, true));
+        assert(strpos($html, 'O2:12|') !== false, '第二轮外层应输出 O2:12|（外层元数据不被内层破坏），实际: ' . var_export($html, true));
+        
+        unset($GLOBALS['outerItems'], $GLOBALS['innerItems']);
+        echo "✓ 测试8.5通过：嵌套循环外层元数据\n";
+    }
+    
+    /**
      * 测试9: 函数调用表达式
      */
     public function testFunctionCall() {
@@ -349,6 +371,7 @@ class LoopTest {
             $this->testLoopRemaining();
             $this->testLoopElse();
             $this->testNestedLoop();
+            $this->testNestedLoopIndexMetadata();
             $this->testFunctionCall();
             $this->testBreak();
             $this->testThreeLevelNested();
