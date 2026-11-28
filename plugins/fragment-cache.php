@@ -523,7 +523,10 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                                "        \$fragmentCacheData = array(\n" .
                                "            'content' => \$fragmentCacheContent,\n" .
                                "            'expire' => \$fragmentCacheExpire,\n" .
-                               "            'key' => " . $cacheKeyExpr . ",\n";
+                               "            'key' => " . $cacheKeyExpr . ",\n" .
+                               // 编译器世代：引擎升级（bump 世代）后片段缓存自动失效重渲染，
+                               // 杜绝升级后片段输出仍为旧编译逻辑产物（与编译缓存世代盐同一语义）
+                               "            'compiler_version' => ZANDY_TEMPLATE_COMPILER_VERSION,\n";
             
             if ($enableCompress) {
                 $generateCacheCode .= "            'compressed' => \$fragmentCacheCompressed,\n";
@@ -604,7 +607,7 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                   (PHP_VERSION_ID >= 70000
                       ? "    \$fragmentCacheData = @unserialize(\$fragmentCacheRaw, array('allowed_classes' => false));\n"
                       : "    \$fragmentCacheData = @unserialize(\$fragmentCacheRaw);\n") .
-                  "    if (\$fragmentCacheData && is_array(\$fragmentCacheData) && isset(\$fragmentCacheData['expire']) && \$fragmentCacheData['expire'] > time()) {\n" .
+                  "    if (\$fragmentCacheData && is_array(\$fragmentCacheData) && isset(\$fragmentCacheData['expire']) && \$fragmentCacheData['expire'] > time() && isset(\$fragmentCacheData['compiler_version']) && \$fragmentCacheData['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION) {\n" .
                   "        \$fragmentCacheValid = true;\n" .
                   "        // 如果内容被压缩，需要解压\n";
         
