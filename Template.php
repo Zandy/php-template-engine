@@ -1348,7 +1348,38 @@ class Zandy_Template
     }
 
     /**
-     * 核心解析方法：将模板内容解析为 PHP 代码
+     * 模板编译入口（v1.9 起默认 token 编译器）
+     *
+     * 编排：前置阶段（继承/宏/片段缓存/before 插件）→ 结构扫描 →
+     * token 编译核心（三态词法 + 单遍走查）→ after 插件/保真转义 →
+     * 后置阶段（片段缓存）。旧正则流水线整体保留为 parseViaLegacyRegex()
+     * 退役路径（保留 2 个 MINOR 后删除）。
+     *
+     * @param string $s 模板内容
+     * @param string $tplDir 模板目录
+     * @param string $cacheDir 缓存目录
+     * @param string $tplFileName 模板文件名
+     * @return string 编译产物 PHP 代码
+     * @access public
+     * @static
+     */
+    public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
+    {
+        self::initCompiledPatterns();
+        $EOB = self::generateEOB();
+        $zteFragOwned = false;
+        $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
+        if (self::$enableValidation) {
+            self::scanDirectiveStructure($s);
+        }
+        $tplDir = self::normalizePath($tplDir);
+        $cacheDir = self::normalizePath($cacheDir);
+        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB);
+        return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
+    }
+
+    /**
+     * 【退役保留路径】旧正则流水线 parse 主体（v1.9 起由 token 编译器接管）
      *
      * 这是模板引擎的核心方法，将模板语法转换为可执行的 PHP 代码。
      * 支持所有模板语法特性：
@@ -1371,7 +1402,7 @@ class Zandy_Template
      * extract(['var' => 'value', 'condition' => true]);
      * eval($phpCode);
      */
-    public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
+    private static function parseViaLegacyRegex($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
         // {{{ 阶段 0: 初始化预编译模式和 EOB（插件需要）
         // 初始化预编译的正则表达式模式（只执行一次）
@@ -2866,7 +2897,12 @@ class Zandy_Template
                 $bodyStart = $lPos + $leftLen;
                 $end = strpos($s, $right, $bodyStart);
                 if ($end === false) {
-                    self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
+                    if (self::$enableValidation) {
+                        self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
+                    }
+                    // 验证关闭：与旧正则流水线同语义——残缺标签连同余文按字面渲染
+                    $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                    return $tokens;
                 }
                 $body = trim(substr($s, $bodyStart, $end - $bodyStart));
                 $tagName = '';
@@ -2880,7 +2916,12 @@ class Zandy_Template
                     // flush 时从静态文本剔除，相邻静态合并为一段
                     $commentEnd = strpos($s, '*}-->', $bodyStart);
                     if ($commentEnd === false) {
-                        self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'<!--{*' 后未找到 '*}-->'）", true);
+                        if (self::$enableValidation) {
+                            self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'<!--{*' 后未找到 '*}-->'）", true);
+                        }
+                        // 验证关闭：注释头连同余文按字面渲染（旧正则不匹配 → 字面）
+                        $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                        return $tokens;
                     }
                     $afterTag = $commentEnd + 5;
                     $cuts[] = array($lPos, $afterTag - $lPos);
@@ -3040,8 +3081,30 @@ class Zandy_Template
         // 前置阶段：继承/宏/片段缓存/before 插件（原始目录，与 parse 原顺序一致）
         $zteFragOwned = false;
         $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
+        // 结构扫描（与 parse 同位：前置之后、核心编译之前）
+        if (self::$enableValidation) {
+            self::scanDirectiveStructure($s);
+        }
         $tplDir = self::normalizePath($tplDir);
         $cacheDir = self::normalizePath($cacheDir);
+        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB);
+        return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
+    }
+
+    /**
+     * token 编译核心：三态词法 + 单遍走查（前置/后置/扫描由调用方编排）
+     *
+     * @param string $s 已过前置阶段的模板内容
+     * @param string $tplDir 模板目录（规范化后）
+     * @param string $cacheDir 缓存目录（规范化后）
+     * @param string $tplFileName 模板文件名
+     * @param string $EOB End Of Block 标识符
+     * @return string 编译产物 PHP 代码
+     * @access private
+     * @static
+     */
+    private static function compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB)
+    {
         // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
         $loopStackVar = '__zte_loop_stack_' . str_replace('.', '_', uniqid('', true)) . '__';
         // 块栈镜像：循环 else 挂靠与闭合形态需要知道当前嵌套的循环家族
@@ -3206,8 +3269,7 @@ class Zandy_Template
             $firstName = htmlspecialchars((string)key($unknownFilters), ENT_QUOTES, 'UTF-8');
             self::halt('未注册的过滤器: "' . $firstName . '"——需要加载 plugins/filters.php 或注册对应函数插件', true);
         }
-        // 片段缓存后处理与全局清理（阶段 13.5）
-        $out = self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
+        // 片段缓存后处理由调用方编排（applyPostStages），此处返回核心产物
         return $out;
     }
 
