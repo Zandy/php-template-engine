@@ -346,6 +346,32 @@ class ShadowCompileTest
         $this->shadowCase('LANG 调试模式缺失键', '{LANG miss_me}', array(), null, true, null, array('tpl_debug' => true));
     }
 
+    /** corpus IS：模板测试语法（旧阶段 6.0 三类转换的表达式级接入） */
+    private function shadowCorpusIsTests()
+    {
+        // 八种单式
+        $this->shadowCase('is not empty', '<!--{if $a is not empty}-->NE<!--{/if}-->', array('a' => 1));
+        $this->shadowCase('is empty 假', '<!--{if $a is empty}-->E<!--{/if}-->', array('a' => 1));
+        $this->shadowCase('is empty 真', '<!--{if $a is empty}-->E<!--{/if}-->');
+        $this->shadowCase('is null', '<!--{if $a is null}-->N<!--{/if}-->', array('a' => null));
+        $this->shadowCase('is not null', '<!--{if $a is not null}-->NN<!--{/if}-->', array('a' => 3));
+        $this->shadowCase('is array', '<!--{if $a is array}-->AR<!--{/if}-->', array('a' => array(1)));
+        $this->shadowCase('is not object', '<!--{if $a is not object}-->NO<!--{/if}-->', array('a' => 1));
+        $this->shadowCase('is object', '<!--{if $a is object}-->OB<!--{/if}-->', array('a' => new stdClass()));
+        // 下标变量形态
+        $this->shadowCase('is 下标变量', '<!--{if $u["n"] is not empty}-->SUB<!--{/if}-->', array('u' => array('n' => 'x')));
+        // elseif 携带 is 测试
+        $this->shadowCase('elseif 携带 is', '<!--{if $x}-->A<!--{elseif $a is empty}-->B<!--{else}-->C<!--{/if}-->', array('a' => null));
+        // 链式（显式变量）
+        $this->shadowCase('链式 显式变量', '<!--{if $a is not empty and $b is empty}-->CH<!--{/if}-->', array('a' => 1, 'b' => 0));
+        // 链式（省略变量 + or）
+        $this->shadowCase('链式 省略变量', '<!--{if $a is not empty or is null}-->OM<!--{/if}-->', array('a' => 5));
+        // 对称双测试
+        $this->shadowCase('对称 is empty or is null', '<!--{if $a is empty or is null}-->SY<!--{/if}-->', array('a' => ''));
+        // is 与普通表达式混合（rest 拼接）
+        $this->shadowCase('is 混合 rest', '<!--{if $a is not empty && $b > 2}-->MX<!--{/if}-->', array('a' => 1, 'b' => 3));
+    }
+
     /**
      * corpus 文件全量：examples/templates/*.htm 逐个影子比对
      *
@@ -396,10 +422,6 @@ class ShadowCompileTest
         if (preg_match('/\{\$[^{}]*\|[^{}]*\}/', $content)) {
             return '过滤器管道';
         }
-        // is 测试语法（阶段 6.0）
-        if (preg_match('/\b(?:if|elseif)\s+[^}]*\bis\s+(not\s+)?(?:empty|null|array|object)\b/is', $content)) {
-            return 'is 测试';
-        }
         return '';
     }
 
@@ -446,6 +468,7 @@ class ShadowCompileTest
         $this->shadowCorpusB();
         $this->shadowCorpusKnownDiff();
         $this->shadowCorpusC();
+        $this->shadowCorpusIsTests();
         $this->shadowCorpusFiles();
         $this->shadowPerfBaseline();
     }
