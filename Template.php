@@ -1387,51 +1387,9 @@ class Zandy_Template
         $EOB = self::generateEOB();
         // }}}
 
-        // {{{ 阶段 1: 处理模板继承（如果存在 extends 指令）
-        // 说明：模板继承需要在其他处理之前完成，因为它需要读取父模板并合并
-        // 注意：extends 指令必须在模板第一行
-        $delimiterLeft = self::getDelimiterPattern('logic_left');
-        $delimiterRight = self::getDelimiterPattern('logic_right');
-        $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
-        if (preg_match($extendsPattern, $s)) {
-            // 检测是否有模板继承插件
-            if (function_exists('zte_preprocess_inheritance')) {
-                $s = zte_preprocess_inheritance($s, $tplDir, $cacheDir);
-            }
-        }
-        // }}}
-
-        // {{{ 阶段 1.5: 处理"之前"插件（可选，仅在注册了插件时执行）
-        // 说明：在核心功能之前执行用户注册的插件
-        // 适用于：预处理、模板转换、语法扩展等
-        // 注意：函数插件（过滤器）在阶段 12 处理，直接生成最终 PHP 代码
-
-        // 处理宏定义（如果宏定义插件已加载）
-        if (function_exists('zte_preprocess_macros')) {
-            $s = zte_preprocess_macros($s, $tplDir, $cacheDir);
-        }
-
-        // 处理模板片段缓存（如果片段缓存插件已加载）
-        // 注意：片段缓存在模板解析之前处理，将 <!--{cache}-->...<!--{/cache}--> 转换为 PHP 代码结构
-        // 片段缓存键需要模板文件标识（防不同模板共用 key 时互相覆盖内容）。
-        // 所有权模型：仅提供文件名的 parse 层设置与恢复全局；
-        // 块内容的递归 parse（无文件名）既不覆盖也不清理，继承外层标识
+        // {{{ 阶段 1/1.5: 前置阶段（继承/宏/片段缓存/before 插件）——共用 applyPreStages
         $zteFragOwned = false;
-        if (function_exists('zte_preprocess_fragment_cache')) {
-            if ('' !== $tplFileName) {
-                $GLOBALS['__zte_fragment_tpl_file_prev'] = isset($GLOBALS['__zte_fragment_tpl_file']) ? $GLOBALS['__zte_fragment_tpl_file'] : null;
-                $GLOBALS['__zte_fragment_tpl_file'] = $tplFileName;
-                $zteFragOwned = true;
-            }
-            $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
-        }
-
-        if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
-            $s = self::parsePlugins($s, [
-                'directives' => self::$plugins['directives_before'],
-                'functions' => self::$plugins['functions_before']
-            ], $tplDir, $cacheDir, $EOB, $tplFileName);
-        }
+        $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
         // }}}
 
         // {{{ 阶段 2: 初始化解析上下文
@@ -1888,25 +1846,9 @@ class Zandy_Template
             }
         }
         // }}}
-        // {{{ 阶段 13: 处理模板片段缓存（如果片段缓存插件已加载）
-        // 说明：模板片段缓存在预处理阶段用标记包裹块内容，需要在模板解析完成后替换标记为运行时缓存检查代码
-        // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
-        // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
-        if (function_exists('zte_postprocess_fragment_cache') &&
-            (!isset($GLOBALS['__zte_skip_postprocess_fragment_cache']) || !$GLOBALS['__zte_skip_postprocess_fragment_cache'])) {
-            $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
-        }
+        // {{{ 阶段 13: 片段缓存后处理与全局清理——共用 applyPostStages
+        $s = self::applyPostStages($s, $tplDir, $cacheDir, $zteFragOwned);
         // }}}
-
-        // 恢复/清理片段缓存模板标识（仅由设置它的 parse 层负责）
-        if ($zteFragOwned) {
-            if (isset($GLOBALS['__zte_fragment_tpl_file_prev'])) {
-                $GLOBALS['__zte_fragment_tpl_file'] = $GLOBALS['__zte_fragment_tpl_file_prev'];
-                unset($GLOBALS['__zte_fragment_tpl_file_prev']);
-            } else {
-                unset($GLOBALS['__zte_fragment_tpl_file']);
-            }
-        }
 
         return $s;
     }
@@ -3095,6 +3037,9 @@ class Zandy_Template
     private static function compileViaTokens($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
         $EOB = self::generateEOB();
+        // 前置阶段：继承/宏/片段缓存/before 插件（原始目录，与 parse 原顺序一致）
+        $zteFragOwned = false;
+        $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
         $tplDir = self::normalizePath($tplDir);
         $cacheDir = self::normalizePath($cacheDir);
         // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
@@ -3113,34 +3058,11 @@ class Zandy_Template
                     continue;
                 }
                 $awaitSwitchCase = false;
-                $out .= self::escapeStaticForHeredoc($t['text']);
-                if (preg_match_all('/\{\$[^{}]*\|([^{}]+)\}/', $t['text'], $fm)) {
-                    foreach ($fm[1] as $fchain) {
-                        foreach (explode('|', $fchain) as $fname) {
-                            $fname = trim($fname);
-                            if ($fname !== '') {
-                                $unknownFilters[$fname] = true;
-                            }
-                        }
-                    }
-                }
+                // 原始文本直出（含终审后的守卫形态）——转义统一在阶段 13 收尾
+                $out .= $t['text'];
             } elseif ($t['type'] === 'output') {
                 $awaitSwitchCase = false;
-                $piece = self::compileOutputToken($t, $EOB);
-                $out .= $piece;
-                if ($t['kind'] === 'pipe') {
-                    // 未匹配已注册链的管道：走阶段 13 同款收尾诊断（点名未注册过滤器）
-                    if (preg_match_all('/\{\$[^{}]*\|([^{}]+)\}/', $piece, $fm)) {
-                        foreach ($fm[1] as $fchain) {
-                            foreach (explode('|', $fchain) as $fname) {
-                                $fname = trim($fname);
-                                if ($fname !== '') {
-                                    $unknownFilters[$fname] = true;
-                                }
-                            }
-                        }
-                    }
-                }
+                $out .= self::compileOutputToken($t, $EOB);
             } else {
                 if ($awaitSwitchCase && in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
                     // 首个 case/default：旧清理正则把其 heredoc 结束标记一并吃掉，
@@ -3162,7 +3084,7 @@ class Zandy_Template
                     if ($code === null) {
                         // 六格式都不匹配：旧流水线原样保留
                         $awaitSwitchCase = false;
-                        $out .= self::escapeStaticForHeredoc($t['raw']);
+                        $out .= $t['raw'];
                         continue;
                     }
                     $out .= $code;
@@ -3229,24 +3151,64 @@ class Zandy_Template
                 $out .= self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
             }
         }
+        // 产物收尾（旧 wrapContentWithHeredoc 尾部结束标记——终止最后一段 heredoc，
+        // 且旧路径在阶段 12/13 之前它已存在于产物）
+        $out .= self::getHeredocEnd($EOB) . "\r\n";
+        // 阶段 12: after 插件（产物字符串级编译，与旧流水线同一 parsePlugins 代码
+        // 路径；未知指令 verbatim 后由插件处理器在产物上接管——插件 validators
+        // 亦在此执行，执行点/次数与 parse 一致）
+        if (!empty(self::$plugins['directives_after']) || !empty(self::$plugins['functions_after'])) {
+            $out = self::parsePlugins($out, array(
+                'directives' => self::$plugins['directives_after'],
+                'functions' => self::$plugins['functions_after']
+            ), $tplDir, $cacheDir, $EOB, $tplFileName);
+        }
+        // 阶段 13: 静态文本段逐字保真转义 + 未注册过滤器收尾诊断（旧代码原样）。
+        // 必须在 after 插件之后：旧顺序是 12 插件（匹配未转义标签）→ 13 转义，
+        // 走查期转义会破坏插件正则对标签内 $ 的匹配
+        $heredocEndMarker = self::getHeredocEnd($EOB);
+        $heredocStartMarker = self::getHeredocStart($EOB);
+        $heredocParts = preg_split(
+            '/(' . preg_quote($heredocEndMarker, '/') . '|' . preg_quote($heredocStartMarker, '/') . ')/',
+            $out,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE
+        );
+        if (count($heredocParts) > 1) {
+            $segmentState = 'static'; // 首段必为静态文本
+            foreach ($heredocParts as $pi => $part) {
+                if ($part === $heredocEndMarker) {
+                    $segmentState = 'code'; // 结束标记之后是指令生成的 PHP 代码
+                } elseif ($part === $heredocStartMarker) {
+                    $segmentState = 'static'; // 开始标记之后重新进入静态文本
+                } elseif ('static' === $segmentState && '' !== $part) {
+                    // 遗留的 {$var|filter}：未注册过滤器 → 编译期点名诊断
+                    if (preg_match_all('/\{\$[^{}]*\|([^{}]+)\}/', $part, $fm)) {
+                        foreach ($fm[1] as $fchain) {
+                            foreach (explode('|', $fchain) as $fname) {
+                                $fname = trim($fname);
+                                if ($fname !== '') {
+                                    $unknownFilters[$fname] = true;
+                                }
+                            }
+                        }
+                    }
+                    // 逐字保真转义：先转义反斜杠再转义 $。
+                    // 例外：引擎的变量输出语法 {$var} 依赖 heredoc 插值，
+                    // 紧跟 { 之后的 $ 不转义（lookbehind 判定），其余 $ 一律转义。
+                    $escapedPart = str_replace('\\', '\\\\', $part);
+                    $heredocParts[$pi] = preg_replace('/(?<!\{)\$/', '\\\\$', $escapedPart);
+                }
+            }
+            $out = implode('', $heredocParts);
+        }
         if (!empty($unknownFilters)) {
             $firstName = htmlspecialchars((string)key($unknownFilters), ENT_QUOTES, 'UTF-8');
             self::halt('未注册的过滤器: "' . $firstName . '"——需要加载 plugins/filters.php 或注册对应函数插件', true);
         }
-        return $out . self::getHeredocEnd($EOB) . "\r\n";
-    }
-
-    /**
-     * 静态段逐字保真转义（旧阶段 13 同款）：先转义反斜杠再转义 $，
-     * 紧跟 { 之后的 $ 不转义（引擎输出语法 {$var 依赖 heredoc 插值）
-     */
-    private static function escapeStaticForHeredoc($text)
-    {
-        if ('' === $text) {
-            return '';
-        }
-        $escaped = str_replace('\\', '\\\\', $text);
-        return preg_replace('/(?<!\{)\$/', '\\\\$', $escaped);
+        // 片段缓存后处理与全局清理（阶段 13.5）
+        $out = self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
+        return $out;
     }
 
     /**
@@ -3504,8 +3466,9 @@ class Zandy_Template
             case '/switch':
                 return self::wrapCodeBlock($EOB, '}');
         }
-        // 未知/不匹配形态：原样静态保留（旧流水线不匹配时同样留在 heredoc）
-        return self::escapeStaticForHeredoc($t['raw']);
+        // 未知/不匹配形态：原样静态保留（旧流水线不匹配时同样留在 heredoc；
+        // 转义由阶段 13 收尾统一处理）
+        return $t['raw'];
     }
 
     /**
@@ -3519,7 +3482,7 @@ class Zandy_Template
             // 互污染守卫：含赋值/语句/引擎内部变量形态的"输出"原样保留
             //（token 模型从源码取 token，引擎自产代码不再污染，守卫仅为源码级形态保真）
             if (strpos($expr, '=') !== false || strpos($expr, ';') !== false || strpos($expr, '$_zte') !== false) {
-                return self::escapeStaticForHeredoc($t['raw']);
+                return $t['raw'];
             }
             $autoEscape = false;
             if (isset($GLOBALS['siteConf']['auto_escape'])) {
@@ -3536,8 +3499,8 @@ class Zandy_Template
             if ($matched) {
                 return $code;
             }
-            // 无插件/未注册：原样保留（编译收尾按阶段 13 语义点名未注册过滤器）
-            return self::escapeStaticForHeredoc($t['raw']);
+            // 无插件/未注册：原样保留（阶段 13 收尾逐字转义并点名未注册过滤器）
+            return $t['raw'];
         }
         if ($kind === 'time') {
             return self::wrapCodeBlock($EOB, 'echo time();');
@@ -3798,6 +3761,109 @@ class Zandy_Template
             },
             $s
         );
+
+        return $s;
+    }
+
+    /**
+     * 前置阶段（解析现代化 2b 提取，parse 与 token 编译器共用）：
+     * 阶段 1 继承 → 1.5a 宏 → 1.5b 片段缓存（含全局标识管理）→ 1.5c before 插件。
+     * 注意：$tplDir/$cacheDir 传原始值（与 parse 原顺序一致——规范化在其后）。
+     *
+     * @param string $s 模板内容
+     * @param string $tplDir 模板目录（原始值）
+     * @param string $cacheDir 缓存目录（原始值）
+     * @param string $tplFileName 模板文件名
+     * @param string $EOB End Of Block 标识符
+     * @param bool &$zteFragOwned 输出：本层是否拥有片段缓存全局标识（配对 post 清理）
+     * @return string 处理后的模板内容
+     * @access private
+     * @static
+     */
+    private static function applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, &$zteFragOwned)
+    {
+        // 说明：模板继承需要在其他处理之前完成，因为它需要读取父模板并合并
+        // 注意：extends 指令必须在模板第一行
+        $delimiterLeft = self::getDelimiterPattern('logic_left');
+        $delimiterRight = self::getDelimiterPattern('logic_right');
+        $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
+        if (preg_match($extendsPattern, $s)) {
+            // 检测是否有模板继承插件
+            if (function_exists('zte_preprocess_inheritance')) {
+                $s = zte_preprocess_inheritance($s, $tplDir, $cacheDir);
+            }
+        }
+        // }}}
+
+        // {{{ 阶段 1.5: 处理"之前"插件（可选，仅在注册了插件时执行）
+        // 说明：在核心功能之前执行用户注册的插件
+        // 适用于：预处理、模板转换、语法扩展等
+        // 注意：函数插件（过滤器）在阶段 12 处理，直接生成最终 PHP 代码
+
+        // 处理宏定义（如果宏定义插件已加载）
+        if (function_exists('zte_preprocess_macros')) {
+            $s = zte_preprocess_macros($s, $tplDir, $cacheDir);
+        }
+
+        // 处理模板片段缓存（如果片段缓存插件已加载）
+        // 注意：片段缓存在模板解析之前处理，将 <!--{cache}-->...<!--{/cache}--> 转换为 PHP 代码结构
+        // 片段缓存键需要模板文件标识（防不同模板共用 key 时互相覆盖内容）。
+        // 所有权模型：仅提供文件名的 parse 层设置与恢复全局；
+        // 块内容的递归 parse（无文件名）既不覆盖也不清理，继承外层标识
+        $zteFragOwned = false;
+        if (function_exists('zte_preprocess_fragment_cache')) {
+            if ('' !== $tplFileName) {
+                $GLOBALS['__zte_fragment_tpl_file_prev'] = isset($GLOBALS['__zte_fragment_tpl_file']) ? $GLOBALS['__zte_fragment_tpl_file'] : null;
+                $GLOBALS['__zte_fragment_tpl_file'] = $tplFileName;
+                $zteFragOwned = true;
+            }
+            $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
+        }
+
+        if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
+            $s = self::parsePlugins($s, [
+                'directives' => self::$plugins['directives_before'],
+                'functions' => self::$plugins['functions_before']
+            ], $tplDir, $cacheDir, $EOB, $tplFileName);
+        }
+        // }}}
+
+        return $s;
+    }
+
+    /**
+     * 后置阶段（解析现代化 2b 提取，parse 与 token 编译器共用）：
+     * 阶段 13 片段缓存后处理 → 片段缓存全局标识恢复/清理。
+     *
+     * @param string $s 编译产物
+     * @param string $tplDir 模板目录（规范化后）
+     * @param string $cacheDir 缓存目录（规范化后）
+     * @param bool $zteFragOwned 本层是否拥有片段缓存全局标识
+     * @return string 处理后的产物
+     * @access private
+     * @static
+     */
+    private static function applyPostStages($s, $tplDir, $cacheDir, $zteFragOwned)
+    {
+        // {{{ 阶段 13: 处理模板片段缓存（如果片段缓存插件已加载）
+        // 说明：模板片段缓存在预处理阶段用标记包裹块内容，需要在模板解析完成后替换标记为运行时缓存检查代码
+        // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
+        // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
+        if (function_exists('zte_postprocess_fragment_cache') &&
+            (!isset($GLOBALS['__zte_skip_postprocess_fragment_cache']) || !$GLOBALS['__zte_skip_postprocess_fragment_cache'])) {
+            $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
+        }
+        // }}}
+
+        // 恢复/清理片段缓存模板标识（仅由设置它的 parse 层负责）
+        if ($zteFragOwned) {
+            if (isset($GLOBALS['__zte_fragment_tpl_file_prev'])) {
+                $GLOBALS['__zte_fragment_tpl_file'] = $GLOBALS['__zte_fragment_tpl_file_prev'];
+                unset($GLOBALS['__zte_fragment_tpl_file_prev']);
+            } else {
+                unset($GLOBALS['__zte_fragment_tpl_file']);
+            }
+        }
 
         return $s;
     }

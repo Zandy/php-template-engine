@@ -157,13 +157,19 @@ class ShadowCompileTest
     private function shadowCase($label, $template, $vars = array(), $autoEscape = null, $expectLint = true, $tplDirOverride = null, $siteConfExtra = array())
     {
         $tplDir = $tplDirOverride !== null ? $tplDirOverride : (realpath(__DIR__ . '/templates') . '/');
-        $cacheDir = sys_get_temp_dir() . '/zte_shadow_' . uniqid() . '/';
-        if (!is_dir($cacheDir)) {
-            mkdir($cacheDir, 0777, true);
+        // 每条路径独立的冷缓存目录：片段缓存等运行期有状态插件的渲染结果
+        // 依赖冷/热状态（实测同一产物冷热两次渲染即不一致），影子比对必须
+        // 对齐"两个独立冷态渲染一致"这一等价主张
+        $oldCache = sys_get_temp_dir() . '/zte_shadow_old_' . uniqid() . '/';
+        $newCache = sys_get_temp_dir() . '/zte_shadow_new_' . uniqid() . '/';
+        foreach (array($oldCache, $newCache) as $d) {
+            if (!is_dir($d)) {
+                mkdir($d, 0777, true);
+            }
         }
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => dirname($tplDir),
-            'tplCacheBaseDir' => $cacheDir,
+            'tplCacheBaseDir' => $oldCache,
             'tplDir' => $tplDir,
         );
         foreach ($siteConfExtra as $sk => $sv) {
@@ -177,10 +183,14 @@ class ShadowCompileTest
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        $oldCode = Zandy_Template::parse($template, $tplDir, $cacheDir);
-        $newCode = self::invokePrivate('compileViaTokens', $template, $tplDir, $cacheDir);
+        $oldCode = Zandy_Template::parse($template, $tplDir, $oldCache);
+        // 新路径：切到独立冷缓存目录后编译与渲染（运行期状态隔离）
+        $GLOBALS['siteConf']['tplCacheBaseDir'] = $newCache;
+        $newCode = self::invokePrivate('compileViaTokens', $template, $tplDir, $newCache);
 
+        $GLOBALS['siteConf']['tplCacheBaseDir'] = $oldCache;
         $oldOut = self::renderProduct($oldCode);
+        $GLOBALS['siteConf']['tplCacheBaseDir'] = $newCache;
         $newOut = self::renderProduct($newCode);
         $same = $oldOut === $newOut;
         $lintOld = self::lintProduct($oldCode);
@@ -442,13 +452,42 @@ class ShadowCompileTest
             if ($content === false || $content === '') {
                 continue;
             }
+            // 损坏资产预检：沿 extends 链行走——父模板缺失或循环继承的示例文件
+            // （双路径同样 halt，但 halt 会终止进程——跳过并计数，不参与逐字节比对）
+            if (preg_match('/<!--\{\s*extends\s+([^\s}]+)/i', $content, $em)) {
+                $cur = dirname($f) . '/' . trim($em[1], "'\"");
+                $seenPaths = array($f);
+                $broken = '';
+                for ($hop = 0; $hop < 12; $hop++) {
+                    if (!is_file($cur)) {
+                        $broken = '父模板缺失(损坏资产)';
+                        break;
+                    }
+                    if (in_array($cur, $seenPaths, true)) {
+                        $broken = '循环继承(损坏资产)';
+                        break;
+                    }
+                    $seenPaths[] = $cur;
+                    $pc = file_get_contents($cur);
+                    if (preg_match('/<!--\{\s*extends\s+([^\s}]+)/i', $pc, $pm)) {
+                        $cur = dirname($cur) . '/' . trim($pm[1], "'\"");
+                    } else {
+                        break;
+                    }
+                }
+                if ($broken !== '') {
+                    $skipped[$broken][] = basename($f);
+                    continue;
+                }
+            }
             $reason = self::unsupportedReason($content);
             if ($reason !== '') {
                 $skipped[$reason][] = basename($f);
                 continue;
             }
             $supported++;
-            $this->shadowCase('文件 ' . basename($f), $content, array(), null, true, dirname(__DIR__) . '/examples/templates/');
+            // 模板目录 = 文件所在目录（继承等相对引用按各自目录解析）
+            $this->shadowCase('文件 ' . basename($f), $content, array(), null, true, dirname($f) . '/');
         }
         echo "  [语料覆盖] 支持类文件: {$supported}；跳过 " . count($skipped) . " 类: ";
         foreach ($skipped as $r => $list) {
@@ -457,15 +496,37 @@ class ShadowCompileTest
         echo "\n";
     }
 
+    /** corpus D：插件前置/后置阶段共享（继承/宏/片段缓存/when/custom-loop） */
+    private function shadowCorpusD()
+    {
+        require_once dirname(__DIR__) . '/plugins/template-inheritance.php';
+        require_once dirname(__DIR__) . '/plugins/macros.php';
+        require_once dirname(__DIR__) . '/plugins/fragment-cache.php';
+        require_once dirname(__DIR__) . '/plugins/when-directive.php';
+        require_once dirname(__DIR__) . '/plugins/custom-loop.php';
+
+        // 继承：page.htm extends base.htm（块覆盖）
+        $inhDir = dirname(__DIR__) . '/examples/templates/inheritance/';
+        $page = file_get_contents($inhDir . 'page.htm');
+        $this->shadowCase('继承 extends+block', $page, array(), null, true, $inhDir);
+        // 片段缓存：块内容递归旧编译，标记替换为运行时缓存检查
+        $this->shadowCase('片段缓存块', 'A<!--{cache key="sc1" time="60"}-->F[{$v}]G<!--{/cache}-->B', array('v' => 'vv'));
+        // 宏：定义 + call 调用（语法取自 macros_demo.htm）
+        $this->shadowCase('宏定义与调用', '<!--{macro name="formatDate" date="" format="Y-m-d"}--><span>{echo date($format, strtotime($date))}</span><!--{/macro}--><!--{call name="formatDate" date="2026-01-15" format="Y-m-d"}-->');
+        // when 条件指令（registerDirective，after 插件在产物上编译）
+        $this->shadowCase('when 命中首支', '<!--{when $a > 1}-->W1<!--{else-when $a > 0}-->W2<!--{end-when}-->', array('a' => 2));
+        $this->shadowCase('when 命中次支', '<!--{when $a > 1}-->W1<!--{else-when $a > 0}-->W2<!--{end-when}-->', array('a' => 0));
+        // custom-loop 自定义循环
+        $this->shadowCase('custom-loop', '<!--{custom-loop $rows as $r}-->[{$r}]<!--{/custom-loop}-->', array('rows' => array('c1', 'c2')));
+    }
+
     /**
      * 判定模板是否含 token 编译器尚未支持的语法，返回原因（空串=支持）
      */
     private static function unsupportedReason($content)
     {
-        // 插件/继承/宏/片段缓存类指令
-        if (preg_match('/<!--\{\s*(cache|macro|when|else-when|end-when|custom-loop|extends|block|parent)\b/i', $content)) {
-            return '插件指令';
-        }
+        // 插件前置/后置阶段共享后，插件指令双侧行为一致（同代码路径），
+        // 不再按指令名豁免——出现分歧即真缺陷
         return '';
     }
 
@@ -515,6 +576,7 @@ class ShadowCompileTest
         $this->shadowCorpusIsTests();
         $this->shadowCorpusFilters();
         $this->shadowUnknownFilterHalt();
+        $this->shadowCorpusD();
         $this->shadowCorpusFiles();
         $this->shadowPerfBaseline();
     }
