@@ -1,5 +1,24 @@
 # 更新日志
 
+## v1.8.0（解析现代化 + DX 与安全）
+
+- **新增：指令层结构扫描器（编译期结构校验）**——统一块栈（if/loop/foreach/for/switch/php/literal 全家族），跨家族交错嵌套（如 if→loop→/if→/loop 旧三栈两边都判配对成功、放行后产物损坏）编译期拦截；未闭合指令标签/注释、多余闭合标签、家族不匹配全部带模板行号诊断；顺序规则：elseif-after-else 拒绝、loop 内裸 else 定向提示 loop-else、case 必须 switch 直接子块、default 唯一、循环 else 挂靠家族匹配与唯一
+- **新增：literal 块**——`<!--{literal}-->...<!--{/literal}-->` 字面输出：模板语法不解析不插值、nowdoc 隔离零转义损耗（主流模板引擎 同款能力补齐）
+- **新增：token 编译内核（编译内核翻转）**——三态词法（static/directive/output）+ 单遍走查取代 17 阶段全文正则流水线；旧正则流水线整体退役保留（2 个 MINOR 后删除）。编译性能净提升（139KB 中位数 0.83-0.96×，此前旧验证器路径为 2 倍耗时）；产物与旧路径渲染逐字节一致（59 文件影子语料硬比对验收）
+- **根治：loop-else 体嵌套 loop**——旧实现捕获错位静默产出损坏 PHP，token 走查按嵌套配对自然修复
+- **新增：source map**——编译期收集 产物行→模板行 映射（`Zandy_Template::getLastSourceMap()`），literal 体逐行映射
+- **新增：validate() 诊断数组**——结构错误收集模式不中断，一次返回全部诊断（对标 主流模板引擎 编译期 lint）
+- **新增：沙箱模式**（siteConf `tpl_sandbox`）——编译期禁用 php/include/include_once 指令与超全局访问（$_GET 等 8 项），诊断含模板行号
+- **新增：strict_variables**（siteConf `tpl_strict_variables`，P5-1）——简单变量输出编译 isset 检查，未定义变量运行期告警不中断渲染（默认关闭，静默哲学不变）
+- **防护：registerDirective 内置名冲突拒绝**——插件指令与内置指令同名时拒绝注册并告警（此前会静默注册永不执行的处理器）
+- **修复：验证开关语义收紧**——setValidationEnabled(false) 时残缺标签按字面渲染（与 v1.8 语义一致），验证开启时编译期 halt
+
+**升级须知**：
+- ⚠️ **曾按字面渲染的坏模板现在编译期 503**：未闭合指令标签/注释、多余或错配的闭合标签、跨家族交错嵌套（if→loop→/if→/loop）此前静默通过（产物损坏或字面残留），现在编译期 halt 并报模板行号。升级前建议用 `Zandy_Template::validate($template)` 批量预检存量模板
+- loop 内裸 else（`<!--{else}-->` 写在 loop 里）从"产物乱嵌 if 链"变为编译期 halt 并定向提示改用 `<!--{loop-else}-->`
+- 沙箱与 strict_variables 均默认关闭，开启方式见 docs/syntax.md；literal 块为新增语法，存量模板不受影响
+- 编译内核已切换为 token 编译器：模板编译产物形状不同（EOB/内部变量名），任何对产物字符串做正则匹配的下游代码需改用渲染输出对比；渲染输出与 v1.8 逐字节一致（59 文件影子语料验收）
+
 ## v1.7.2（正确性与缓存）
 
 > 编号沿革：本批为修复与收敛（N1-N4/表达式统一/ENT_SUBSTITUTE/error handler），按 SemVer 语义属 PATCH，定名 v1.7.2；v1.8.0 版本号由解析现代化批次使用。

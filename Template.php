@@ -2740,6 +2740,20 @@ class Zandy_Template
             $position = 'after'; // 默认值
         }
 
+        // 内置名冲突防护：插件指令若与内置指令同名，会在核心阶段被结构扫描/编译
+        // 接管（插件处理器永不执行）——拒绝注册并告警，防潜伏期误配
+        $reserved = array(
+            'if', 'elseif', 'else', '/if', 'loop', 'loop-else', '/loop',
+            'foreach', 'foreach-else', '/foreach', 'for', 'for-else', '/for',
+            'switch', 'case', 'default', 'break-case', 'break-default', '/switch',
+            'php', '/php', 'literal', '/literal', 'set', 'template',
+            'include', 'include_once', 'break', 'continue',
+        );
+        if (in_array(strtolower($name), $reserved, true)) {
+            trigger_error("Plugin directive name '{$name}' conflicts with a built-in directive and was rejected", E_USER_WARNING);
+            return;
+        }
+
         $key = $position === 'before' ? 'directives_before' : 'directives_after';
 
         // 防重复注册：如果插件已注册，则跳过
