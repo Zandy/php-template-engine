@@ -181,6 +181,31 @@
 - 🔒 **推荐启用自动转义**：`$GLOBALS['siteConf']['auto_escape'] = true`
 - 📖 更多安全建议请参考 [安全指南](security.md)
 
+## literal 字面块
+
+### 语法
+
+```html
+<!--{literal}-->
+    此处内容逐字呈现：{$var}、<!--{if $x}-->、{$a|filter} 等模板语法
+    一律不解析、不插值，适合展示模板语法本身或嵌入 JS 模板字符串。
+<!--{/literal}-->
+```
+
+### 说明
+
+- 字面内容经 nowdoc 隔离输出，零转义损耗（`$`、反斜杠、`{` 原样呈现）
+- 块栈配对校验覆盖 literal//literal（缺失闭合编译期报模板行号）
+- 沙箱模式与 strict_variables 等编译开关见下文"编译开关"
+
+## 编译开关
+
+| 开关 | 配置（siteConf） | 说明 |
+|---|---|---|
+| 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
+| 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
+| 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
+
 ## 循环
 
 > 📖 **详细文档**：查看 [Loop 指令完整特性文档](loop.md) 获取完整的功能说明、25个使用示例和边界测试用例。
