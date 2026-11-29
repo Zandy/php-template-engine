@@ -76,6 +76,11 @@ class StructureScannerTest
         $this->testBareElseInLoopTargetsLoopElse();
         $this->testCaseMustBeDirectChildOfSwitch();
         $this->testDuplicateDefaultHalts();
+        $this->testLoopElseWrongFamilyHalts();
+        $this->testLoopElseMustBeDirectChild();
+        $this->testDuplicateLoopElseHalts();
+        $this->testLoopElseWithNestedIfStillParses();
+        $this->testForeachForElseGuards();
 
         echo "\n===== 结构扫描器测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -192,6 +197,50 @@ class StructureScannerTest
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '重复') !== false;
         $this->assert($ok, '同一 switch 内重复 default 编译期 halt');
+    }
+
+    /** 循环 else 家族不匹配：foreach-else 出现在 loop 内 */
+    private function testLoopElseWrongFamilyHalts()
+    {
+        $t = '<!--{loop $a AS $v}-->X<!--{foreach-else}-->E<!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, 'foreach-else') !== false;
+        $this->assert($ok, '循环 else 家族不匹配（foreach-else 挂在 loop 上）编译期 halt');
+    }
+
+    /** loop-else 被块隔开（不是 loop 的直接子块） */
+    private function testLoopElseMustBeDirectChild()
+    {
+        $t = '<!--{loop $a AS $v}--><!--{if $x}-->Y<!--{loop-else}-->E<!--{/if}--><!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '直接位于') !== false;
+        $this->assert($ok, 'loop-else 被 if 隔开（非直接子块）编译期 halt');
+    }
+
+    /** 同一 loop 内重复 loop-else */
+    private function testDuplicateLoopElseHalts()
+    {
+        $t = '<!--{loop $a AS $v}-->A<!--{loop-else}-->E<!--{loop-else}-->F<!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '重复') !== false;
+        $this->assert($ok, '同一 loop 内重复 loop-else 编译期 halt');
+    }
+
+    /** 红线守卫（交叉矩阵契约）：loop-else 体含嵌套 if 必须照常编译 */
+    private function testLoopElseWithNestedIfStillParses()
+    {
+        $t = '<!--{loop $empty AS $k => $v}-->X<!--{loop-else}--><!--{if true}-->Y<!--{/if}--><!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $this->assert(self::parsedOk($out), 'loop-else 体含嵌套 if 结构合法、照常编译（交叉矩阵红线）');
+    }
+
+    /** 守卫：foreach-else / for-else 挂靠正确时照常编译 */
+    private function testForeachForElseGuards()
+    {
+        $t1 = '<!--{foreach $items as $item}-->A<!--{foreach-else}-->E<!--{/foreach}-->';
+        $t2 = '<!--{for $i = 0; $i < 3; $i++}-->B<!--{for-else}-->Z<!--{/for}-->';
+        $ok = self::parsedOk(self::parseInSubprocess($t1)) && self::parsedOk(self::parseInSubprocess($t2));
+        $this->assert($ok, 'foreach-else / for-else 挂靠正确时照常编译');
     }
 }
 
