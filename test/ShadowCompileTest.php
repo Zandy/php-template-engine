@@ -183,7 +183,9 @@ class ShadowCompileTest
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        $oldCode = Zandy_Template::parse($template, $tplDir, $oldCache);
+        // 翻转后 parse() 即 token 路径；影子对照方切换为退役保留的旧正则流水线
+        //（退役窗口内持续守卫"旧路径 == 新路径"，2 个 MINOR 后随退役路径一同移除）
+        $oldCode = self::invokePrivate('parseViaLegacyRegex', $template, $tplDir, $oldCache);
         // 新路径：切到独立冷缓存目录后编译与渲染（运行期状态隔离）
         $GLOBALS['siteConf']['tplCacheBaseDir'] = $newCache;
         $newCode = self::invokePrivate('compileViaTokens', $template, $tplDir, $newCache);
@@ -545,14 +547,18 @@ class ShadowCompileTest
         );
         $unit = '<div class="row"><!--{if $ok}-->A<!--{/if}--><!--{loop $items AS $v}--><span>{$v}</span><!--{/loop}--></div>' . "\n";
         $tpl = str_repeat($unit, 1300);
+        $rm = new ReflectionMethod('Zandy_Template', 'parseViaLegacyRegex');
+        if (PHP_VERSION_ID < 80100) {
+            $rm->setAccessible(true);
+        }
         $oldTimes = array();
         $newTimes = array();
         for ($i = 0; $i < 7; $i++) {
             $t0 = microtime(true);
-            Zandy_Template::parse($tpl, $tplDir, $cacheDir);
+            $rm->invoke(null, $tpl, $tplDir, $cacheDir);
             $oldTimes[] = microtime(true) - $t0;
             $t0 = microtime(true);
-            self::invokePrivate('compileViaTokens', $tpl, $tplDir, $cacheDir);
+            Zandy_Template::parse($tpl, $tplDir, $cacheDir);
             $newTimes[] = microtime(true) - $t0;
         }
         sort($oldTimes);
@@ -560,8 +566,8 @@ class ShadowCompileTest
         $oldMed = $oldTimes[3] * 1000;
         $newMed = $newTimes[3] * 1000;
         $ratio = $newMed / max($oldMed, 0.001);
-        echo "  [性能基线] 旧流水线 {$oldMed}ms / token 编译器 {$newMed}ms（139KB 中位数，比值 " . round($ratio, 3) . "）\n";
-        $this->assert($ratio <= 1.2, 'token 编译器编译时间 ≤1.2× 旧流水线（切换门槛）');
+        echo "  [性能基线] 退役正则路径 {$oldMed}ms / token 编译器（默认） {$newMed}ms（139KB 中位数，比值 " . round($ratio, 3) . "）\n";
+        $this->assert($ratio <= 1.2, 'token 编译器编译时间 ≤1.2× 退役正则路径（切换门槛）');
     }
 
     public function runShadowComparison()
