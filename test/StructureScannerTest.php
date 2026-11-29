@@ -81,6 +81,7 @@ class StructureScannerTest
         $this->testDuplicateLoopElseHalts();
         $this->testLoopElseWithNestedIfStillParses();
         $this->testForeachForElseGuards();
+        $this->testValidationToggleBypassesScanner();
 
         echo "\n===== 结构扫描器测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -241,6 +242,31 @@ class StructureScannerTest
         $t2 = '<!--{for $i = 0; $i < 3; $i++}-->B<!--{for-else}-->Z<!--{/for}-->';
         $ok = self::parsedOk(self::parseInSubprocess($t1)) && self::parsedOk(self::parseInSubprocess($t2));
         $this->assert($ok, 'foreach-else / for-else 挂靠正确时照常编译');
+    }
+
+    /**
+     * 守卫（行为契约）：setValidationEnabled(false) 必须完全绕过结构扫描
+     * ——性能开关语义，扫描器挂在该开关之下
+     */
+    private function testValidationToggleBypassesScanner()
+    {
+        $baseDir = dirname(__DIR__);
+        $testCode = '<?php' . "\n"
+            . 'chdir(' . var_export($baseDir, true) . ");\n"
+            . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            . 'Zandy_Template::setValidationEnabled(false);' . "\n"
+            . '$template = ' . var_export('<!--{if $a', true) . ";\n"
+            . 'ob_start();' . "\n"
+            . '$code = Zandy_Template::parse($template);' . "\n"
+            . 'ob_end_clean();' . "\n"
+            . 'echo "PARSE_OK:" . strlen($code);' . "\n";
+        $testFile = sys_get_temp_dir() . '/zte_scan_' . uniqid() . '.php';
+        file_put_contents($testFile, $testCode);
+        $output = array();
+        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
+        @unlink($testFile);
+        $out = implode("\n", $output);
+        $this->assert(strpos($out, 'PARSE_OK:') !== false, 'setValidationEnabled(false) 完全绕过结构扫描（验证开关语义不变）');
     }
 }
 
