@@ -1,8 +1,13 @@
 {
     "name": "zandy/php-template-engine",
-    "description": "Zandy Template Engine - 编译型 PHP 模板引擎，支持 PHP 5.6 - 8.6。兼容 Composer 1.x 和 Composer 2.x。注意：Composer 2.x 本身要求 PHP 7.2.5+，如果您的项目使用 PHP 5.6 - 7.2.4，请使用 Composer 1.x 或手动安装方式",
+    "description": "Zandy Template Engine - 编译型 PHP 模板引擎，支持 PHP 5.6 - 8.6。兼容 Composer 1.x 和 Composer 2.x。注意：Composer 2.x 本身要求 PHP 7.2.5+，如果您的项目使用 PHP 5.6 - 7.2.4，请使用 Composer 1.x 或手动安装方式。官方测试范围为 PHP 5.6 - 8.6（CI 矩阵），更新版本的 PHP 发布后纳入测试",
     "type": "library",
-    "keywords": ["template", "engine", "php", "compiled"],
+    "keywords": [
+        "template",
+        "engine",
+        "php",
+        "compiled"
+    ],
     "license": "MIT",
     "authors": [
         {
@@ -11,7 +16,7 @@
         }
     ],
     "require": {
-        "php": ">=5.6.0 <8.7.0"
+        "php": ">=5.6.0"
     },
     "autoload": {
         "classmap": [
