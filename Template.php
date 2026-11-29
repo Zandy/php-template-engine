@@ -3106,13 +3106,13 @@ class Zandy_Template
         $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
         $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
         $leftLen = strlen($left);
+        $rightLen = strlen($right);
         $tokens = array();
         $pos = 0;
         $line = 1;
 
         while (($start = strpos($s, $left, $pos)) !== false) {
-            // 行号增量：上一扫描位置到本指令起点之间的换行数
-            //（$pos 位于上一个 '}-->' 之后，故指令体内的换行也已计入）
+            // 行号增量：静态区间（上一标签结束 → 本标签开始）的换行数
             if ($start > $pos) {
                 $line += substr_count($s, "\n", $pos, $start - $pos);
             }
@@ -3122,10 +3122,24 @@ class Zandy_Template
                 self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
             }
             $body = trim(substr($s, $bodyStart, $end - $bodyStart));
-            if (preg_match('/^\S+/', $body, $nameMatch)) {
-                $tokens[] = array('name' => $nameMatch[0], 'offset' => $start, 'line' => $line);
+            $pos = $end + $rightLen;
+            if ($body !== '' && $body[0] === '*') {
+                // 模板注释（<!--{* ... *}-->）：注释体对结构扫描不可见，与阶段 3
+                // 的注释剥离语义一致——注释掉一段指令块是合法编辑动作，其内部
+                // 的配对残缺不构成模板结构错误（终审 Critical 修复）
+                $commentEnd = strpos($s, '*}-->', $bodyStart);
+                if ($commentEnd === false) {
+                    self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'<!--{*' 后未找到 '*}-->'）", true);
+                }
+                $pos = $commentEnd + 5;
+            } elseif (preg_match('/^\S+/', $body, $nameMatch)) {
+                // 指令名与流水线同语义（正则 /si 大小写不敏感）：统一小写后查表
+                //（终审 Important 修复：大写 IF/LOOP 等不得脱离块栈校验）
+                $tokens[] = array('name' => strtolower($nameMatch[0]), 'offset' => $start, 'line' => $line);
             }
-            $pos = $end + strlen($right);
+            // 标签/注释体（含定界符与多行指令参数）内的换行计入行号——
+            // 每个换行恰在此处或循环顶部的静态区间被计入一次（终审 Important 修复）
+            $line += substr_count($s, "\n", $start, $pos - $start);
         }
         self::validateBlockStack($tokens);
         return $tokens;
