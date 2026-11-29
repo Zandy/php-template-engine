@@ -82,6 +82,9 @@ class StructureScannerTest
         $this->testLoopElseWithNestedIfStillParses();
         $this->testForeachForElseGuards();
         $this->testValidationToggleBypassesScanner();
+        $this->testCommentedOutDirectiveBlockParses();
+        $this->testMultilineTagLineAccuracy();
+        $this->testUppercaseInterleavingHalts();
 
         echo "\n===== 结构扫描器测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -267,6 +270,32 @@ class StructureScannerTest
         @unlink($testFile);
         $out = implode("\n", $output);
         $this->assert(strpos($out, 'PARSE_OK:') !== false, 'setValidationEnabled(false) 完全绕过结构扫描（验证开关语义不变）');
+    }
+
+    /** 终审 Critical 修复回归：模板注释内配对完整的指令块必须照常编译（v1.7.2 合法模板类） */
+    private function testCommentedOutDirectiveBlockParses()
+    {
+        $t = '<!--{* <!--{if $a}--> hi <!--{/if}--> *}-->OK';
+        $out = self::parseInSubprocess($t);
+        $this->assert(self::parsedOk($out), '模板注释内注释掉的指令块照常编译（注释体对结构扫描不可见）');
+    }
+
+    /** 终审 Important 修复回归：多行指令标签体内的换行必须计入行号 */
+    private function testMultilineTagLineAccuracy()
+    {
+        $t = '<!--{if $a' . "\n" . '&& $b}-->' . "\n" . 'X<!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '第 3 行') !== false;
+        $this->assert($ok, '多行指令标签之后的诊断行号精确（孤儿 /loop 在第 3 行）');
+    }
+
+    /** 终审 Important 修复回归：大写指令名与流水线 /si 语义一致，纳入结构校验 */
+    private function testUppercaseInterleavingHalts()
+    {
+        $t = '<!--{IF $a}--><!--{loop $b AS $v}--><!--{/IF}--><!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '不匹配') !== false;
+        $this->assert($ok, '大写指令名（IF/LOOP）同样纳入块栈校验（流水线 /si 大小写不敏感）');
     }
 }
 
