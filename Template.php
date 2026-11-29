@@ -1456,6 +1456,9 @@ class Zandy_Template
         // 注意：可以通过 setValidationEnabled(false) 关闭验证以提高性能
         if (self::$enableValidation) {
             self::validateBuiltinDirectives($s);
+            // 指令层结构扫描器：词法定位 + 未闭合指令的行号级诊断
+            // （统一块栈校验由 scanBlockStructure 承担，见各任务落地）
+            self::scanDirectiveStructure($s);
         }
         // }}}
 
@@ -3085,6 +3088,54 @@ class Zandy_Template
             }
         }
         self::$plugins['validators'][] = $validator;
+    }
+
+    /**
+     * 指令层结构扫描器：指令态词法定位（解析现代化）
+     *
+     * 以指令定界符（默认 <!--{ ... }-->）为锚点做词法扫描，定位全部指令
+     * 标签并记录模板行号。产物生成仍走既有正则流水线，扫描器只承担
+     * 结构校验职责（校验先行，零 codegen 风险）。
+     *
+     * 当前校验：未闭合指令（'<!--{' 后无 '}-->'）编译期 halt，诊断精确到
+     * 模板行号——旧行为是正则不匹配、按字面渲染静默通过，残缺模板无提示。
+     *
+     * 指令名 = 标签体 trim 后的首个空白分隔词（如 if/loop/loop-else/
+     * break-case）；与流水线一样不认识的指令名一律视为不透明单 token，
+     * 插件指令契约不受影响。
+     *
+     * @param string $s 模板内容
+     * @return array 指令 token 列表，每项 array('name' => string, 'offset' => int, 'line' => int)
+     * @access private
+     * @static
+     */
+    private static function scanDirectiveStructure($s)
+    {
+        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
+        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $leftLen = strlen($left);
+        $tokens = array();
+        $pos = 0;
+        $line = 1;
+
+        while (($start = strpos($s, $left, $pos)) !== false) {
+            // 行号增量：上一扫描位置到本指令起点之间的换行数
+            //（$pos 位于上一个 '}-->' 之后，故指令体内的换行也已计入）
+            if ($start > $pos) {
+                $line += substr_count($s, "\n", $pos, $start - $pos);
+            }
+            $bodyStart = $start + $leftLen;
+            $end = strpos($s, $right, $bodyStart);
+            if ($end === false) {
+                self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
+            }
+            $body = trim(substr($s, $bodyStart, $end - $bodyStart));
+            if (preg_match('/^\S+/', $body, $nameMatch)) {
+                $tokens[] = array('name' => $nameMatch[0], 'offset' => $start, 'line' => $line);
+            }
+            $pos = $end + strlen($right);
+        }
+        return $tokens;
     }
 
     /**
