@@ -372,6 +372,54 @@ class ShadowCompileTest
         $this->shadowCase('is 混合 rest', '<!--{if $a is not empty && $b > 2}-->MX<!--{/if}-->', array('a' => 1, 'b' => 3));
     }
 
+    /** corpus F：过滤器管道（阶段 12 函数插件，token 编译器接入） */
+    private function shadowCorpusFilters()
+    {
+        require_once dirname(__DIR__) . '/plugins/filters.php';
+        $this->shadowCase('upper', 'U={$a|upper};', array('a' => 'abc'));
+        $this->shadowCase('lower', 'L={$a|lower};', array('a' => 'ABC'));
+        $this->shadowCase('escape', 'E={$a|escape};', array('a' => '<b>&'));
+        $this->shadowCase('truncate 参数', 'T={$a|truncate:4};', array('a' => 'abcdef'));
+        $this->shadowCase('default 引号参数', 'D={$a|default:"fb"};', array('a' => ''));
+        $this->shadowCase('链式 upper|escape', 'C={$a|upper|escape};', array('a' => '<x>'));
+        $this->shadowCase('raw 免转义（on 态）', 'R={$a|raw};', array('a' => '<b>'), true);
+        $this->shadowCase('auto_escape 追加转义', 'A={$a|upper};', array('a' => '<i>'), true);
+        $this->shadowCase('nl2br', 'N={$a|nl2br};', array('a' => "l1\nl2"));
+        $this->shadowCase('date 过滤器', 'DT={$a|date:"Y"};', array('a' => '2026-01-01 00:00:00'));
+    }
+
+    /**
+     * 未注册过滤器：两条路径都必须编译期 halt 且点名同一过滤器
+     *（halt 会 die，双路径各起一个子进程捕获输出）
+     */
+    private function shadowUnknownFilterHalt()
+    {
+        $baseDir = dirname(__DIR__);
+        $tplDir = realpath(__DIR__ . '/templates') . '/';
+        foreach (array('old', 'new') as $mode) {
+            $code = '<?php' . "\n"
+                . 'chdir(' . var_export($baseDir, true) . ");\n"
+                . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+                . 'require_once ' . var_export($baseDir . '/plugins/filters.php', true) . ";\n"
+                . '$GLOBALS["siteConf"] = array("tplDir" => ' . var_export($tplDir, true) . ');' . "\n"
+                . '$t = ' . var_export('X={$a|nope_filter};', true) . ";\n";
+            if ($mode === 'old') {
+                $code .= "Zandy_Template::parse(\$t);\n";
+            } else {
+                $code .= "\$rm = new ReflectionMethod('Zandy_Template', 'compileViaTokens');\n"
+                    . "if (PHP_VERSION_ID < 80100) { \$rm->setAccessible(true); }\n"
+                    . "\$rm->invoke(null, \$t);\n";
+            }
+            $f = sys_get_temp_dir() . '/zte_uf_' . uniqid() . '.php';
+            file_put_contents($f, $code);
+            $output = array();
+            exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+            @unlink($f);
+            $out = implode("\n", $output);
+            $this->assert(strpos($out, '未注册的过滤器') !== false && strpos($out, 'nope_filter') !== false, "未注册过滤器 {$mode} 路径编译期 halt 且点名过滤器");
+        }
+    }
+
     /**
      * corpus 文件全量：examples/templates/*.htm 逐个影子比对
      *
@@ -417,10 +465,6 @@ class ShadowCompileTest
         // 插件/继承/宏/片段缓存类指令
         if (preg_match('/<!--\{\s*(cache|macro|when|else-when|end-when|custom-loop|extends|block|parent)\b/i', $content)) {
             return '插件指令';
-        }
-        // 过滤器管道（阶段 12 函数插件）
-        if (preg_match('/\{\$[^{}]*\|[^{}]*\}/', $content)) {
-            return '过滤器管道';
         }
         return '';
     }
@@ -469,6 +513,8 @@ class ShadowCompileTest
         $this->shadowCorpusKnownDiff();
         $this->shadowCorpusC();
         $this->shadowCorpusIsTests();
+        $this->shadowCorpusFilters();
+        $this->shadowUnknownFilterHalt();
         $this->shadowCorpusFiles();
         $this->shadowPerfBaseline();
     }
