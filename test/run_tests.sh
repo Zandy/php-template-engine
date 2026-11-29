@@ -27,6 +27,10 @@ echo ""
 echo "0. 运行交叉嵌套矩阵测试..."
 run_test CrossNestedMatrixTest.php
 
+# 运行结构扫描器测试（解析现代化：块栈配对/交错/顺序规则）
+echo "0b. 运行结构扫描器测试..."
+run_test StructureScannerTest.php
+
 # 运行基本功能测试
 echo "1. 运行基本功能测试..."
 run_test BasicFeaturesTest.php
