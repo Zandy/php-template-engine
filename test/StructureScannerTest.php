@@ -72,6 +72,10 @@ class StructureScannerTest
         $this->testLoneCloserHalts();
         $this->testUnclosedBlockAtEofHalts();
         $this->testFamilyMismatchPopHalts();
+        $this->testElseifAfterElseHalts();
+        $this->testBareElseInLoopTargetsLoopElse();
+        $this->testCaseMustBeDirectChildOfSwitch();
+        $this->testDuplicateDefaultHalts();
 
         echo "\n===== 结构扫描器测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -152,6 +156,42 @@ class StructureScannerTest
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '不匹配') !== false;
         $this->assert($ok, '闭合标签与最近未闭合的开标签家族不匹配时 halt');
+    }
+
+    /** elseif 出现在 else 之后——旧校验放行，产物 if 链语义错乱 */
+    private function testElseifAfterElseHalts()
+    {
+        $t = '<!--{if $a}-->A<!--{else}-->B<!--{elseif $c}-->C<!--{/if}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, 'elseif') !== false;
+        $this->assert($ok, 'else 之后的 elseif 编译期 halt（旧行为：放行）');
+    }
+
+    /** loop 内的裸 else——定向诊断：应使用 loop-else 专用标记 */
+    private function testBareElseInLoopTargetsLoopElse()
+    {
+        $t = '<!--{loop $items AS $v}-->X<!--{else}-->E<!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, 'loop-else') !== false;
+        $this->assert($ok, 'loop 内的裸 else halt 并定向提示 loop-else（旧行为：产物乱嵌 if 链）');
+    }
+
+    /** case 必须是 switch 的直接子块（嵌在 if 里时产物是非法 PHP） */
+    private function testCaseMustBeDirectChildOfSwitch()
+    {
+        $t = '<!--{switch $x}--><!--{if $y}--><!--{case 1}-->A<!--{/if}--><!--{/switch}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, 'case') !== false;
+        $this->assert($ok, 'case 脱离 switch 直接子块位置时编译期 halt');
+    }
+
+    /** 同一 switch 内重复 default */
+    private function testDuplicateDefaultHalts()
+    {
+        $t = '<!--{switch $x}--><!--{default}-->A<!--{default}-->B<!--{/switch}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '重复') !== false;
+        $this->assert($ok, '同一 switch 内重复 default 编译期 halt');
     }
 }
 

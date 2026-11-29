@@ -3167,6 +3167,8 @@ class Zandy_Template
             '/php' => 'php',
         );
         $stack = array();
+        $loopFamilies = array('loop', 'foreach', 'for');
+        $switchMid = array('case', 'default', 'break-case', 'break-default');
         foreach ($tokens as $tok) {
             $name = $tok['name'];
             if (isset($openFamilies[$name])) {
@@ -3178,6 +3180,42 @@ class Zandy_Template
                 $top = array_pop($stack);
                 if ($top['family'] !== $closeFamilies[$name]) {
                     self::halt("模板语法错误：交错嵌套——'{$name}'（第 {$tok['line']} 行）与最近未闭合的 '{$top['name']}'（第 {$top['line']} 行）不匹配，块嵌套必须后开先闭", true);
+                }
+            } elseif ($name === 'elseif' || $name === 'else') {
+                // if 家族中间指令：必须挂在最近的未闭合 if 上，且 else 之后不得再分支
+                if (empty($stack)) {
+                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内", true);
+                }
+                $top = end($stack);
+                if ($top['family'] !== 'if') {
+                    if (in_array($top['family'], $loopFamilies, true)) {
+                        self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）位于 '{$top['name']}'（第 {$top['line']} 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 'if' 块内", true);
+                    }
+                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）", true);
+                }
+                if ($name === 'else') {
+                    if (!empty($top['elseSeen'])) {
+                        self::halt("模板语法错误：同一 if 块内重复的 'else'（第 {$tok['line']} 行）", true);
+                    }
+                    $stack[count($stack) - 1]['elseSeen'] = true;
+                } elseif (!empty($top['elseSeen'])) {
+                    self::halt("模板语法错误：'elseif'（第 {$tok['line']} 行）不得出现在 'else' 之后", true);
+                }
+            } elseif (in_array($name, $switchMid, true)) {
+                // switch 家族中间指令：必须是 switch 的直接子块（嵌在 if/loop 里时
+                // 产物是非法 PHP，旧实现只查"在 switch 之后"的宽松标记位）
+                if (empty($stack)) {
+                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 'switch' 块内", true);
+                }
+                $top = end($stack);
+                if ($top['family'] !== 'switch') {
+                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须是 'switch' 的直接子块（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）", true);
+                }
+                if ($name === 'default' || $name === 'break-default') {
+                    if (!empty($top['defaultSeen'])) {
+                        self::halt("模板语法错误：同一 switch 块内重复的 '{$name}'（第 {$tok['line']} 行）", true);
+                    }
+                    $stack[count($stack) - 1]['defaultSeen'] = true;
                 }
             }
         }
