@@ -200,11 +200,47 @@
 
 ## 编译开关
 
-| 开关 | 配置（siteConf） | 说明 |
+| 开关 | 配置（siteConf / Engine config） | 说明 |
 |---|---|---|
 | 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
+
+## 实例化 API（v1.10+）
+
+```php
+$engine = new Zandy_Template_Engine(array(
+    'tplDir' => './templates/',
+    'cacheDir' => './cache/',
+    'auto_escape' => true,
+    'tpl_sandbox' => true,
+));
+echo $engine->outString('hello.htm', array('name' => 'W'));  // 渲染（vars 显式传递）
+$code = $engine->parse('{$x}');                              // 编译
+$diags = $engine->validate($tpl);                            // 结构诊断
+```
+
+- 配置键与 siteConf 一致（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等）
+- 宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`
+- **静态 API 全保留兼容（双轨并存）**；实例配置叠加 siteConf 执行、退出自动还原
+
+## autoescape 上下文转义块
+
+```html
+<script>var s = <!--{autoescape js}-->{$userInput}<!--{/autoescape}-->;</script>
+<a href="?q=<!--{autoescape url}-->{$q}<!--{/autoescape}-->">
+```
+
+- 上下文：`js`（json_encode HEX 全套）/ `url`（rawurlencode）/ `css`（白名单字符过滤）/ `html`（htmlspecialchars）
+- 块内变量输出按上下文转义，优先于 auto_escape/strict_variables；上下文必须为四者之一（否则编译期报模板行号）
+
+## trans i18n 复数化块
+
+```html
+<!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->
+```
+
+- 语言包（$_LANG）键查找优先，命中时 `%d` 占位替换为 count；未命中回退 zero/one/other 三形态（count 表达式为任意 PHP 表达式）
 
 ## 循环
 
