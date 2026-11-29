@@ -3309,6 +3309,10 @@ class Zandy_Template
         $EOB = self::generateEOB();
         $tplDir = self::normalizePath($tplDir);
         $cacheDir = self::normalizePath($cacheDir);
+        // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
+        $loopStackVar = '__zte_loop_stack_' . str_replace('.', '_', uniqid('', true)) . '__';
+        // 块栈镜像：循环 else 挂靠与闭合形态需要知道当前嵌套的循环家族
+        $loopStack = array();
         $tokens = self::lexTokenStream($s);
         $heredocStart = self::getHeredocStart($EOB);
         $out = $heredocStart;
@@ -3347,6 +3351,76 @@ class Zandy_Template
                     $rest = self::directiveArg($t, 7);
                     $out .= "\r\n" . $EOB . ";\r\nswitch(" . $rest . "){\r\n";
                     $awaitSwitchCase = true;
+                    continue;
+                }
+                // 循环家族（旧阶段 5）：开标签物化+栈初始化、else 挂靠、闭合弹栈，
+                // 逐字对照旧流水线 5.2/5.3/5.4/5.5 的替换串
+                if ($t['name'] === 'loop') {
+                    $code = self::compileLoopOpen($t, $EOB, $loopStackVar);
+                    if ($code === null) {
+                        // 六格式都不匹配：旧流水线原样保留
+                        $awaitSwitchCase = false;
+                        $out .= self::escapeStaticForHeredoc($t['raw']);
+                        continue;
+                    }
+                    $out .= $code;
+                    $loopStack[] = array('family' => 'loop', 'elseSeen' => false, 'closed' => false);
+                    continue;
+                }
+                if ($t['name'] === 'loop-else') {
+                    // 旧 1629：关条件 + 弹栈 + else 开
+                    $out .= self::wrapCodeBlock($EOB, '}' . self::loopStackPopCode($loopStackVar) . '}else{');
+                    $loopStack[count($loopStack) - 1]['elseSeen'] = true;
+                    continue;
+                }
+                if ($t['name'] === '/loop') {
+                    $top = array_pop($loopStack);
+                    if ($top !== null && $top['elseSeen']) {
+                        // 旧 1629 尾形态：else 分支闭合后直接重开 heredoc
+                        $out .= self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n";
+                    } else {
+                        // 旧 1645：闭 foreach{，弹栈恢复父循环，闭 if(sizeof>0){
+                        $out .= self::getHeredocEnd($EOB) . "\r\n}" . self::loopStackPopCode($loopStackVar) . "}" . self::getHeredocStart($EOB);
+                    }
+                    continue;
+                }
+                if ($t['name'] === 'foreach') {
+                    $out .= self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
+                    $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false);
+                    continue;
+                }
+                if ($t['name'] === 'foreach-else') {
+                    // 旧 1633：foreach 不用循环栈（从不 push），直接 }}else{
+                    $out .= self::wrapCodeBlock($EOB, '}}else{');
+                    $loopStack[count($loopStack) - 1]['elseSeen'] = true;
+                    continue;
+                }
+                if ($t['name'] === '/foreach') {
+                    $top = array_pop($loopStack);
+                    if ($top !== null && $top['elseSeen']) {
+                        $out .= self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n";
+                    } else {
+                        $out .= self::wrapCodeBlock($EOB, '}}');
+                    }
+                    continue;
+                }
+                if ($t['name'] === 'for') {
+                    $out .= self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
+                    $loopStack[] = array('family' => 'for', 'elseSeen' => false, 'closed' => false);
+                    continue;
+                }
+                if ($t['name'] === 'for-else') {
+                    // 旧 1636：for-else 视为循环结束（历史语义），立即闭合，其后内容循环后输出
+                    $out .= self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB);
+                    $loopStack[count($loopStack) - 1]['closed'] = true;
+                    continue;
+                }
+                if ($t['name'] === '/for') {
+                    $top = array_pop($loopStack);
+                    if ($top !== null && $top['closed']) {
+                        continue; // for-else 已闭合，旧 1636 的替换串吞掉了 /for
+                    }
+                    $out .= self::wrapCodeBlock($EOB, '}');
                     continue;
                 }
                 $awaitSwitchCase = false;
@@ -3407,6 +3481,64 @@ class Zandy_Template
             return "\r\n" . $code;
         }
         return self::wrapCodeBlock($EOB, $code);
+    }
+
+    /**
+     * 循环栈弹栈恢复代码（旧阶段 5.4/5.5 同款）：
+     * 弹出当前循环对象并恢复父循环到 $_zte_loop
+     */
+    private static function loopStackPopCode($loopStackVar)
+    {
+        return 'array_pop($' . $loopStackVar . ');if(count($' . $loopStackVar . ')>0){$_zte_loop=end($' . $loopStackVar . ');}else{unset($_zte_loop);}';
+    }
+
+    /**
+     * loop 开标签编译：六格式探测 + 表达式提取 + 物化/栈初始化
+     *
+     * 格式探测正则与旧流水线 5.3 同形（捕获组、tempered 断言、字符类、
+     * 优先级顺序全部保留），仅去掉定界符骨架并加 $ 锚（token body 已在
+     * 标签边界内截断）；表达式提取复用 extractLoopExpression（旧同款
+     * exprStart 语义：'loop' 后 +1 空格）。
+     *
+     * @return string|null 生成的 PHP 代码；六格式都不匹配时 null（调用方原样保留）
+     */
+    private static function compileLoopOpen($t, $EOB, $loopStackVar)
+    {
+        $body = $t['body'];
+        $rest = self::directiveArg($t, 4);
+        $expr = self::extractLoopExpression($body, 5);
+        if ($expr === null) {
+            return null;
+        }
+        // 格式1: loop X AS $k => $v
+        if (preg_match('/^((?:(?!<!--{).)+?)\s+AS\s+(\S+)\s*=>\s*(\S+)$/si', $rest, $m)) {
+            return self::processLoopDirective(array($body, 'loop', $expr, $m[2], $m[3]), true, $EOB, $loopStackVar);
+        }
+        // 格式2: loop X AS $v
+        if (preg_match('/^((?:(?!<!--{)[^<])+?)\s+AS\s+(\S+)$/si', $rest, $m)) {
+            return self::processLoopDirective(array($body, 'loop', $expr, $m[2]), false, $EOB, $loopStackVar);
+        }
+        // 格式3: loop X AS $k $v
+        if (preg_match('/^((?:(?!<!--{).)+?)\s+AS\s+(\S+)\s+(\S+)$/si', $rest, $m)) {
+            return self::processLoopDirective(array($body, 'loop', $expr, $m[2], $m[3]), true, $EOB, $loopStackVar);
+        }
+        // 格式4: loop X $k => $v
+        if (preg_match('/^((?:(?!<!--{).)+?)\s+(\S+)\s*=>\s*(\S+)$/si', $rest, $m)) {
+            return self::processLoopDirective(array($body, 'loop', $expr, $m[2], $m[3]), true, $EOB, $loopStackVar);
+        }
+        // 格式5: loop X $k $v（键值必须是 $ 变量，旧同款校验）
+        if (preg_match('/^((?:(?!<!--{)[^<])+?)\s+(\S+)\s+(\S+)$/si', $rest, $m)) {
+            if (preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/i', $m[2]) && preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/i', $m[3])) {
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[2], $m[3]), true, $EOB, $loopStackVar);
+            }
+        }
+        // 格式6: loop X $v（值必须是 $ 变量，单行，旧同款校验）
+        if (preg_match('/^((?:(?!<!--{)[^\n])+?)\s+(\S+)$/i', $rest, $m)) {
+            if (preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[2])) {
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[2]), false, $EOB, $loopStackVar);
+            }
+        }
+        return null;
     }
 
     /**
