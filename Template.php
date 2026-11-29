@@ -1445,19 +1445,11 @@ class Zandy_Template
         $cacheDir = Zandy_Template::normalizePath($cacheDir);
         // }}}
 
-        // {{{ 阶段 2.5: 验证内置指令结构完整性（可选）
-        // 在预处理之前验证内置指令的结构完整性，提供友好的错误提示
-        // 验证规则：
-        // 1. if 和 /if 必须配对
-        // 2. elseif/else 必须在 if 之后、/if 之前
-        // 3. loop/for/foreach 和对应的结束标签必须配对
-        // 4. switch 和 /switch 必须配对
-        // 5. case/default 必须在 switch 之后、/switch 之前
+        // {{{ 阶段 2.5: 指令层结构扫描（可选）
+        // 结构扫描器统一承担块结构校验：配对、家族匹配、跨家族交错、
+        // EOF 未闭合、多余闭合标签、未闭合指令标签，全部诊断带模板行号
         // 注意：可以通过 setValidationEnabled(false) 关闭验证以提高性能
         if (self::$enableValidation) {
-            self::validateBuiltinDirectives($s);
-            // 指令层结构扫描器：词法定位 + 未闭合指令的行号级诊断
-            // （统一块栈校验由 scanBlockStructure 承担，见各任务落地）
             self::scanDirectiveStructure($s);
         }
         // }}}
@@ -3135,161 +3127,66 @@ class Zandy_Template
             }
             $pos = $end + strlen($right);
         }
+        self::validateBlockStack($tokens);
         return $tokens;
     }
 
     /**
-     * 验证内置指令的结构完整性
+     * 统一块栈校验：配对、家族匹配、跨家族交错
      *
-     * 验证规则：
-     * 1. if 和 /if 必须配对
-     * 2. elseif/else 必须在 if 之后、/if 之前
-     * 3. loop/for/foreach 和对应的结束标签必须配对
-     * 4. switch 和 /switch 必须配对
-     * 5. case/default 必须在 switch 之后、/switch 之前
+     * 旧实现用三个相互独立的栈分家族校验（if 家族 / loop 家族 / switch
+     * 家族各扫一遍），跨家族交错结构（如 if→loop→/if→/loop）两边都判
+     * "配对成功"，放行后产物 PHP 损坏。统一栈下任何闭合标签都必须与
+     * 最近一次未闭合的开标签家族一致（后开先闭），否则编译期 halt 并
+     * 报出开闭标签双方的模板行号。
      *
-     * @param string $s 模板内容
-     * @return void
-     * @throws void 如果结构不完整，调用 halt() 终止执行
+     * 块家族：if、loop、foreach、for、switch、php。其余指令（含插件
+     * 指令）一律为不透明单 token，不参与配对——插件指令契约不变。
+     *
+     * @param array $tokens scanDirectiveStructure 产出的指令 token 列表
+     * @return void 结构错误直接 halt
+     * @access private
+     * @static
      */
-    private static function validateBuiltinDirectives($s)
+    private static function validateBlockStack($tokens)
     {
-        $delimiterLeft = self::getDelimiterPattern('logic_left');
-        $delimiterRight = self::getDelimiterPattern('logic_right');
-
-        // 验证 if/elseif/else/end-if 结构
-        // 注意：需要匹配完整的指令标签，包括参数部分（如 if $condition）
-        $ifPattern = "/$delimiterLeft(if|elseif|else)(?:\\s+.*?)?$delimiterRight|$delimiterLeft\\/(if)$delimiterRight/si";
-        preg_match_all($ifPattern, $s, $ifMatches, PREG_OFFSET_CAPTURE);
-
-        if (!empty($ifMatches[0])) {
-            $ifStack = [];
-            $ifCount = 0;
-            $endIfCount = 0;
-
-            foreach ($ifMatches[0] as $index => $match) {
-                // 确定是开始标签还是结束标签
-                $isEndTag = !empty($ifMatches[2][$index][0]);
-                $directive = $isEndTag ? '/if' : trim($ifMatches[1][$index][0]);
-                $position = $match[1];
-                $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
-
-                if ($directive === 'if') {
-                    $ifCount++;
-                    $ifStack[] = ['type' => 'if', 'line' => $lineNumber];
-                } elseif ($directive === 'elseif' || $directive === 'else') {
-                    if (empty($ifStack) || $ifStack[count($ifStack) - 1]['type'] !== 'if') {
-                        self::halt("模板语法错误：'$directive' 指令必须在 'if' 指令之后（第 $lineNumber 行）", true);
-                    }
-                } elseif ($directive === '/if') {
-                    $endIfCount++;
-                    if (empty($ifStack)) {
-                        self::halt("模板语法错误：多余的 '/if' 指令（第 $lineNumber 行），没有对应的 'if' 指令", true);
-                    }
-                    array_pop($ifStack);
+        $openFamilies = array(
+            'if' => 'if',
+            'loop' => 'loop',
+            'foreach' => 'foreach',
+            'for' => 'for',
+            'switch' => 'switch',
+            'php' => 'php',
+        );
+        $closeFamilies = array(
+            '/if' => 'if',
+            '/loop' => 'loop',
+            '/foreach' => 'foreach',
+            '/for' => 'for',
+            '/switch' => 'switch',
+            '/php' => 'php',
+        );
+        $stack = array();
+        foreach ($tokens as $tok) {
+            $name = $tok['name'];
+            if (isset($openFamilies[$name])) {
+                $stack[] = array('family' => $openFamilies[$name], 'name' => $name, 'line' => $tok['line']);
+            } elseif (isset($closeFamilies[$name])) {
+                if (empty($stack)) {
+                    self::halt("模板语法错误：多余的 '{$name}' 指令（第 {$tok['line']} 行），没有对应的开启指令", true);
                 }
-            }
-
-            if ($ifCount !== $endIfCount) {
-                $unclosedLines = array_map(function($item) {
-                    return $item['line'];
-                }, $ifStack);
-                $linesStr = implode(', ', $unclosedLines);
-                self::halt("模板语法错误：'if' 和 '/if' 不配对（if: $ifCount 个，/if: $endIfCount 个）。未闭合的 'if' 在第 $linesStr 行", true);
-            }
-        }
-
-        // 验证 loop/for/foreach 和对应的结束标签
-        // 注意：需要匹配完整的指令标签，包括参数部分（如 loop $arr as $item）
-        $loopPattern = "/$delimiterLeft(loop|for|foreach)(?:\\s+.*?)?$delimiterRight|$delimiterLeft\\/(loop|for|foreach)$delimiterRight/si";
-        preg_match_all($loopPattern, $s, $loopMatches, PREG_OFFSET_CAPTURE);
-
-        if (!empty($loopMatches[0])) {
-            $loopStack = [];
-            $loopCounts = ['loop' => 0, 'for' => 0, 'foreach' => 0];
-            $endLoopCounts = ['loop' => 0, 'for' => 0, 'foreach' => 0];
-
-            foreach ($loopMatches[0] as $index => $match) {
-                // 确定是开始标签还是结束标签
-                $isEndTag = !empty($loopMatches[2][$index][0]);
-                $directive = $isEndTag ? '/' . trim($loopMatches[2][$index][0]) : trim($loopMatches[1][$index][0]);
-                $position = $match[1];
-                $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
-
-                if (in_array($directive, ['loop', 'for', 'foreach'])) {
-                    $loopCounts[$directive]++;
-                    $loopStack[] = ['type' => $directive, 'line' => $lineNumber];
-                } elseif (in_array($directive, ['/loop', '/for', '/foreach'])) {
-                    $type = substr($directive, 1); // 移除前导 /
-                    $endLoopCounts[$type]++;
-                    if (empty($loopStack)) {
-                        self::halt("模板语法错误：多余的 '$directive' 指令（第 $lineNumber 行），没有对应的 '$type' 指令", true);
-                    }
-                    $last = array_pop($loopStack);
-                    if ($last['type'] !== $type) {
-                        self::halt("模板语法错误：'$directive' 指令（第 $lineNumber 行）与 '$type' 指令（第 {$last['line']} 行）不匹配", true);
-                    }
-                }
-            }
-
-            foreach (['loop', 'for', 'foreach'] as $type) {
-                if ($loopCounts[$type] !== $endLoopCounts[$type]) {
-                    $unclosed = array_filter($loopStack, function($item) use ($type) {
-                        return $item['type'] === $type;
-                    });
-                    $unclosedLines = array_map(function($item) {
-                        return $item['line'];
-                    }, $unclosed);
-                    $linesStr = implode(', ', $unclosedLines);
-                    self::halt("模板语法错误：'$type' 和 '/$type' 不配对（$type: {$loopCounts[$type]} 个，/$type: {$endLoopCounts[$type]} 个）。未闭合的 '$type' 在第 $linesStr 行", true);
+                $top = array_pop($stack);
+                if ($top['family'] !== $closeFamilies[$name]) {
+                    self::halt("模板语法错误：交错嵌套——'{$name}'（第 {$tok['line']} 行）与最近未闭合的 '{$top['name']}'（第 {$top['line']} 行）不匹配，块嵌套必须后开先闭", true);
                 }
             }
         }
-
-        // 验证 switch/case/default/end-switch 结构
-        // 注意：需要匹配完整的指令标签，包括参数部分（如 switch $value, case $value）
-        // 注意：排除 break-case, break-default 等特殊指令（它们以 break- 开头）
-        $switchPattern = "/$delimiterLeft(switch|case|default)(?:\\s+(?!break)[^}]*?)?$delimiterRight|$delimiterLeft\\/(switch)$delimiterRight/si";
-        preg_match_all($switchPattern, $s, $switchMatches, PREG_OFFSET_CAPTURE);
-
-        if (!empty($switchMatches[0])) {
-            $switchStack = [];
-            $switchCount = 0;
-            $endSwitchCount = 0;
-            $inSwitch = false;
-
-            foreach ($switchMatches[0] as $index => $match) {
-                // 确定是开始标签还是结束标签
-                $isEndTag = !empty($switchMatches[2][$index][0]);
-                $directive = $isEndTag ? '/switch' : trim($switchMatches[1][$index][0]);
-                $position = $match[1];
-                $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
-
-                if ($directive === 'switch') {
-                    $switchCount++;
-                    $switchStack[] = ['type' => 'switch', 'line' => $lineNumber];
-                    $inSwitch = true;
-                } elseif ($directive === 'case' || $directive === 'default') {
-                    if (!$inSwitch) {
-                        self::halt("模板语法错误：'$directive' 指令必须在 'switch' 指令之后（第 $lineNumber 行）", true);
-                    }
-                } elseif ($directive === '/switch') {
-                    $endSwitchCount++;
-                    if (empty($switchStack)) {
-                        self::halt("模板语法错误：多余的 '/switch' 指令（第 $lineNumber 行），没有对应的 'switch' 指令", true);
-                    }
-                    array_pop($switchStack);
-                    $inSwitch = !empty($switchStack);
-                }
+        if (!empty($stack)) {
+            $parts = array();
+            foreach ($stack as $item) {
+                $parts[] = "'{$item['name']}'（第 {$item['line']} 行，缺少 /{$item['family']}）";
             }
-
-            if ($switchCount !== $endSwitchCount) {
-                $unclosedLines = array_map(function($item) {
-                    return $item['line'];
-                }, $switchStack);
-                $linesStr = implode(', ', $unclosedLines);
-                self::halt("模板语法错误：'switch' 和 '/switch' 不配对（switch: $switchCount 个，/switch: $endSwitchCount 个）。未闭合的 'switch' 在第 $linesStr 行", true);
-            }
+            self::halt('模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：' . implode('、', $parts), true);
         }
     }
 

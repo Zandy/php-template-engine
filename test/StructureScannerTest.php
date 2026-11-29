@@ -67,6 +67,11 @@ class StructureScannerTest
         $this->testValidMixedTemplateParses();
         $this->testUnterminatedDirectiveHalts();
         $this->testUnterminatedDirectiveLineAccuracy();
+        $this->testCrossFamilyInterleavingHalts();
+        $this->testProperNestingStillParses();
+        $this->testLoneCloserHalts();
+        $this->testUnclosedBlockAtEofHalts();
+        $this->testFamilyMismatchPopHalts();
 
         echo "\n===== 结构扫描器测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -102,6 +107,51 @@ class StructureScannerTest
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '第 3 行') !== false;
         $this->assert($ok, '未闭合指令的诊断报出模板行号（第 3 行）');
+    }
+
+    /** 跨家族交错：/if 落在未闭合的 loop 之上——旧三栈校验两边都判配对成功，产物 PHP 损坏 */
+    private function testCrossFamilyInterleavingHalts()
+    {
+        $t = '<!--{if $a}-->' . "\n" . '<!--{loop $b AS $v}-->' . "\n" . '<!--{/if}-->' . "\n" . '<!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '交错') !== false
+            && strpos($out, '第 2 行') !== false && strpos($out, '第 3 行') !== false;
+        $this->assert($ok, '跨家族交错嵌套编译期拦截，诊断含开闭标签双行号（旧行为：放行后产物损坏）');
+    }
+
+    /** 红线守卫：先开后闭的正确嵌套必须照常编译 */
+    private function testProperNestingStillParses()
+    {
+        $t = '<!--{if $a}-->' . "\n" . '<!--{loop $b AS $v}-->' . "\n" . '<!--{/loop}-->' . "\n" . '<!--{/if}-->';
+        $out = self::parseInSubprocess($t);
+        $this->assert(self::parsedOk($out), '先开后闭的正确跨家族嵌套照常编译');
+    }
+
+    /** 多余的闭合标签（无可配对的开标签） */
+    private function testLoneCloserHalts()
+    {
+        $t = '<p>正文</p><!--{/loop}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '多余的') !== false;
+        $this->assert($ok, '多余的闭合标签编译期 halt');
+    }
+
+    /** EOF 仍有未闭合的块指令 */
+    private function testUnclosedBlockAtEofHalts()
+    {
+        $t = '<!--{if $a}-->内容到此结束';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '/if') !== false;
+        $this->assert($ok, 'EOF 未闭合的块指令 halt 并指出缺失的闭合标签');
+    }
+
+    /** 闭合标签与栈顶开标签家族不匹配 */
+    private function testFamilyMismatchPopHalts()
+    {
+        $t = '<!--{loop $a AS $v}--><!--{/foreach}-->';
+        $out = self::parseInSubprocess($t);
+        $ok = !self::parsedOk($out) && strpos($out, '不匹配') !== false;
+        $this->assert($ok, '闭合标签与最近未闭合的开标签家族不匹配时 halt');
     }
 }
 
