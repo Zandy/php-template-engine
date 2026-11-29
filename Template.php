@@ -3169,6 +3169,9 @@ class Zandy_Template
         $stack = array();
         $loopFamilies = array('loop', 'foreach', 'for');
         $switchMid = array('case', 'default', 'break-case', 'break-default');
+        // 循环空态分支的专用标记 => 所属循环家族
+        //（for-else 为历史遗留：产物语义是"循环结束标记"而非 else，挂靠规则相同）
+        $loopElseMap = array('loop-else' => 'loop', 'foreach-else' => 'foreach', 'for-else' => 'for');
         foreach ($tokens as $tok) {
             $name = $tok['name'];
             if (isset($openFamilies[$name])) {
@@ -3217,6 +3220,21 @@ class Zandy_Template
                     }
                     $stack[count($stack) - 1]['defaultSeen'] = true;
                 }
+            } elseif (isset($loopElseMap[$name])) {
+                // 循环空态分支：必须直接挂在对应家族的循环上，且每个循环至多一个
+                // （被 if/loop 等块隔开时产物捕获错位，旧实现静默产出损坏 PHP）
+                $need = $loopElseMap[$name];
+                if (empty($stack)) {
+                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内", true);
+                }
+                $top = end($stack);
+                if ($top['family'] !== $need) {
+                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）", true);
+                }
+                if (!empty($top['loopElseSeen'])) {
+                    self::halt("模板语法错误：同一 '{$need}' 块内重复的 '{$name}'（第 {$tok['line']} 行）", true);
+                }
+                $stack[count($stack) - 1]['loopElseSeen'] = true;
             }
         }
         if (!empty($stack)) {
