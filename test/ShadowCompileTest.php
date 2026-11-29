@@ -65,6 +65,7 @@ class ShadowCompileTest
         $this->testPipeOutputVerbatim();
         $this->testConstAndLang();
         $this->testMultilineTagLineNumbers();
+        $this->runShadowComparison();
 
         echo "\n===== 影子编译测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -144,6 +145,114 @@ class ShadowCompileTest
         $last = $tokens[count($tokens) - 1];
         $ok = $last['type'] === 'directive' && $last['name'] === '/loop' && $last['line'] === 3;
         $this->assert($ok, '多行标签体内换行计入行号（孤儿 /loop 在第 3 行）');
+    }
+
+    // ==================== 影子比对（compileViaTokens vs 旧流水线）====================
+
+    /**
+     * 影子渲染：旧流水线（parse）与 token 编译器（compileViaTokens）各渲染一次，
+     * 断言输出逐字节一致 + 双方产物 php -l 通过（$expectLint=false 的故意损坏
+     * fixture 改为断言"双方 lint 结论一致"——裁决⑥错误分类一致）
+     */
+    private function shadowCase($label, $template, $vars = array(), $autoEscape = null, $expectLint = true)
+    {
+        $tplDir = realpath(__DIR__ . '/templates') . '/';
+        $cacheDir = sys_get_temp_dir() . '/zte_shadow_' . uniqid() . '/';
+        if (!is_dir($cacheDir)) {
+            mkdir($cacheDir, 0777, true);
+        }
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tplDir),
+            'tplCacheBaseDir' => $cacheDir,
+            'tplDir' => $tplDir,
+        );
+        if ($autoEscape !== null) {
+            $GLOBALS['siteConf']['auto_escape'] = $autoEscape;
+        } else {
+            unset($GLOBALS['siteConf']['auto_escape']);
+        }
+        foreach ($vars as $k => $v) {
+            $GLOBALS[$k] = $v;
+        }
+        $oldCode = Zandy_Template::parse($template, $tplDir, $cacheDir);
+        $newCode = self::invokePrivate('compileViaTokens', $template, $tplDir, $cacheDir);
+
+        $oldOut = self::renderProduct($oldCode);
+        $newOut = self::renderProduct($newCode);
+        $same = $oldOut === $newOut;
+        $lintOld = self::lintProduct($oldCode);
+        $lintNew = self::lintProduct($newCode);
+        $lintOk = $expectLint ? ($lintOld && $lintNew) : ($lintOld === $lintNew);
+        $ok = $same && $lintOk;
+        if (!$ok) {
+            echo "  [调试] {$label}\n    旧输出: " . var_export($oldOut, true) . "\n    新输出: " . var_export($newOut, true) . "\n    lint旧: " . var_export($lintOld, true) . " lint新: " . var_export($lintNew, true) . "\n";
+        }
+        $this->assert($ok, $label . '（影子逐字节 + 双产物 php -l）');
+        foreach ($vars as $k => $v) {
+            unset($GLOBALS[$k]);
+        }
+    }
+
+    /** 渲染编译产物（与交叉矩阵同款：无开标签，直接 eval 进 PHP 模式） */
+    private static function renderProduct($code)
+    {
+        ob_start();
+        try {
+            extract($GLOBALS, EXTR_SKIP);
+            eval($code);
+            $out = ob_get_clean();
+        } catch (ParseError $e) {
+            ob_end_clean();
+            return 'ParseError: ' . $e->getMessage();
+        }
+        return $out;
+    }
+
+    /** 产物 php -l（补 <?php 开标签后 lint） */
+    private static function lintProduct($code)
+    {
+        $f = sys_get_temp_dir() . '/zte_shadow_lint_' . uniqid() . '.php';
+        file_put_contents($f, '<?php ' . $code);
+        $output = array();
+        $rc = 0;
+        exec('php -l ' . escapeshellarg($f) . ' 2>&1', $output, $rc);
+        @unlink($f);
+        return $rc === 0;
+    }
+
+    private function shadowCorpusA()
+    {
+        // corpus A：静态 / if 家族 / 变量输出 / 时间常量 echo / set / php / 注释 / 未知指令 / CSS 花括号
+        $this->shadowCase('纯静态文本', 'Hello <b>World</b> 123');
+        $this->shadowCase('if 真分支', '<!--{if $flag}-->YES<!--{/if}-->', array('flag' => true));
+        $this->shadowCase('if 假分支', '<!--{if $flag}-->YES<!--{/if}-->', array('flag' => false));
+        $this->shadowCase('if/elseif/else 链', '<!--{if $n > 10}-->BIG<!--{elseif $n > 5}-->MID<!--{else}-->SMALL<!--{/if}-->', array('n' => 7));
+        $this->shadowCase('变量输出 off 态', 'V={$v};', array('v' => 'plain'));
+        $this->shadowCase('变量表达式 off 态', 'R={$a+1};', array('a' => 41));
+        $this->shadowCase('变量下标', 'K={$arr["key"]};', array('arr' => array('key' => 'kv')));
+        $this->shadowCase('变量输出 on 态转义', 'H={$html};', array('html' => '<b>&"\'</b>'), true);
+        $this->shadowCase('on 态表达式', 'E={$s . "!"};', array('s' => 'x'), true);
+        $this->shadowCase('互污染守卫形态原样', 'G={$a=b};', array('a' => 1), null, false);
+        $this->shadowCase('互污染守卫 $_zte 形态', 'Z={$_zte_x};');
+        $this->shadowCase('date 输出', 'Y={date "Y"};');
+        $this->shadowCase('常量输出', 'C={ZTE_SHADOW_CONST};');
+        $this->shadowCase('echo 表达式', 'E={echo strtoupper($w)};', array('w' => 'up'));
+        $this->shadowCase('set 赋值后输出', '<!--{set $sv = "SETV"}-->[{$sv}]');
+        $this->shadowCase('php 块', '<!--{php}-->$ppv = 9<!--{/php}-->p={$ppv}');
+        $this->shadowCase('注释剥离与相邻静态合并', 'A<!--{* 注释 <!--{if $x}--> *}-->B');
+        $this->shadowCase('未知指令原样保留', 'X<!--{custom-thing a=1}-->Y');
+        $this->shadowCase('CSS 花括号不误吞', '<style>.a{color:red}</style>{GRID}');
+        $this->shadowCase('多行指令标签', '<!--{if $a' . "\n" . '&& $b}-->ML<!--{/if}-->', array('a' => true, 'b' => true));
+        $this->shadowCase('LANG 存在键', '{LANG hi}', array('_LANG' => array('hi' => '你好')));
+        $this->shadowCase('LANG 缺失键默认输出键名', '{LANG no_such_key}');
+    }
+
+    public function runShadowComparison()
+    {
+        if (!defined('ZTE_SHADOW_CONST')) {
+            define('ZTE_SHADOW_CONST', 'CV77');
+        }
+        $this->shadowCorpusA();
     }
 }
 

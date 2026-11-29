@@ -3172,14 +3172,15 @@ class Zandy_Template
                     if ($closer !== false) {
                         $afterTag = $closer + strlen($phpCloser);
                         $rawBody = substr($s, $tagEnd, $closer - $tagEnd);
-                        $tokens[] = array('type' => 'directive', 'name' => 'php', 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine);
-                        $tokens[] = array('type' => 'directive', 'name' => '/php', 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + substr_count($rawBody, "\n"));
+                        $rawSpan = substr($s, $lPos, $afterTag - $lPos);
+                        $tokens[] = array('type' => 'directive', 'name' => 'php', 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan);
+                        $tokens[] = array('type' => 'directive', 'name' => '/php', 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + substr_count($rawBody, "\n"), 'raw' => '');
                     } else {
                         // 无闭合：只出开 token，块栈按 EOF 未闭合拦截（验证开启时）
-                        $tokens[] = array('type' => 'directive', 'name' => 'php', 'body' => '', 'offset' => $lPos, 'line' => $staticLine);
+                        $tokens[] = array('type' => 'directive', 'name' => 'php', 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
                     }
                 } elseif ($tagName !== '') {
-                    $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine);
+                    $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos));
                 }
                 $line += substr_count($s, "\n", $lPos, $afterTag - $lPos);
                 $scan = $afterTag;
@@ -3192,7 +3193,7 @@ class Zandy_Template
             $kind = '';
             $m = array();
             $endPos = -1;
-            if (preg_match('/\G\{\$([^|}]+)\}/', $s, $m, 0, $vPos)) {
+            if (preg_match('/\G\{(\$[^|}]+)\}/', $s, $m, 0, $vPos)) {
                 $kind = 'var';
             } elseif (preg_match('/\G\{time\}/i', $s, $m, 0, $vPos)) {
                 $kind = 'time';
@@ -3278,6 +3279,312 @@ class Zandy_Template
         }
         return $text;
     }
+
+    // }}}
+
+    // {{{ token 编译器（解析现代化 2b，离线影子模式）
+
+    /**
+     * token 编译器：单遍 token 走查生成产物
+     *
+     * 与旧正则流水线并行（裁决⑦离线影子模式）：对影子语料渲染逐字节
+     * 比对，差异清零后才切换默认路径。当前覆盖：static / if 家族 /
+     * switch 家族 / php / set / template / include / include_once /
+     * LANG / 输出语法（var 守卫两态、pipe 原样、time/now/date/echo/const）。
+     * 循环家族（Task 3）与 is 测试、插件/过滤器（独立后续任务）未接入。
+     *
+     * 前置假设：阶段 1/1.5（继承、宏、片段缓存、before 插件）不涉及——
+     * 影子语料不含插件；接入时与旧路径共享同段前置代码。
+     *
+     * @param string $s 模板内容
+     * @param string $tplDir 模板目录
+     * @param string $cacheDir 缓存目录
+     * @param string $tplFileName 模板文件名
+     * @return string 编译产物 PHP 代码
+     * @access private
+     * @static
+     */
+    private static function compileViaTokens($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
+    {
+        $EOB = self::generateEOB();
+        $tplDir = self::normalizePath($tplDir);
+        $cacheDir = self::normalizePath($cacheDir);
+        $tokens = self::lexTokenStream($s);
+        $heredocStart = self::getHeredocStart($EOB);
+        $out = $heredocStart;
+        $unknownFilters = array();
+        // switch 开标签之后、首个 case/default 之前：空白杂质删除语义（旧阶段 7 清理正则）
+        $awaitSwitchCase = false;
+        foreach ($tokens as $t) {
+            if ($t['type'] === 'static') {
+                if ($awaitSwitchCase && trim($t['text']) === '') {
+                    continue;
+                }
+                $awaitSwitchCase = false;
+                $out .= self::escapeStaticForHeredoc($t['text']);
+                if (preg_match_all('/\{\$[^{}]*\|([^{}]+)\}/', $t['text'], $fm)) {
+                    foreach ($fm[1] as $fchain) {
+                        foreach (explode('|', $fchain) as $fname) {
+                            $fname = trim($fname);
+                            if ($fname !== '') {
+                                $unknownFilters[$fname] = true;
+                            }
+                        }
+                    }
+                }
+            } elseif ($t['type'] === 'output') {
+                $awaitSwitchCase = false;
+                $out .= self::compileOutputToken($t, $EOB);
+            } else {
+                if ($awaitSwitchCase && in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
+                    // 首个 case/default：旧清理正则把其 heredoc 结束标记一并吃掉，
+                    // 净效果 = opener（已以 \r\n 结尾）后直接跟 case 代码 + heredoc 重开
+                    $out .= self::switchFamilyCode($t, $EOB, true) . $heredocStart;
+                    $awaitSwitchCase = false;
+                    continue;
+                }
+                if ($t['name'] === 'switch') {
+                    $rest = self::directiveArg($t, 7);
+                    $out .= "\r\n" . $EOB . ";\r\nswitch(" . $rest . "){\r\n";
+                    $awaitSwitchCase = true;
+                    continue;
+                }
+                $awaitSwitchCase = false;
+                $out .= self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
+            }
+        }
+        if (!empty($unknownFilters)) {
+            $firstName = htmlspecialchars((string)key($unknownFilters), ENT_QUOTES, 'UTF-8');
+            self::halt('未注册的过滤器: "' . $firstName . '"——需要加载 plugins/filters.php 或注册对应函数插件', true);
+        }
+        return $out . self::getHeredocEnd($EOB) . "\r\n";
+    }
+
+    /**
+     * 静态段逐字保真转义（旧阶段 13 同款）：先转义反斜杠再转义 $，
+     * 紧跟 { 之后的 $ 不转义（引擎输出语法 {$var 依赖 heredoc 插值）
+     */
+    private static function escapeStaticForHeredoc($text)
+    {
+        if ('' === $text) {
+            return '';
+        }
+        $escaped = str_replace('\\', '\\\\', $text);
+        return preg_replace('/(?<!\{)\$/', '\\\\$', $escaped);
+    }
+
+    /**
+     * 提取指令参数：跳过指令名与其后空白（旧流水线 \s+ 语义），保留其余原文
+     */
+    private static function directiveArg($t, $nameLen)
+    {
+        $body = $t['body'];
+        $rest = substr($body, $nameLen);
+        return ltrim($rest);
+    }
+
+    /**
+     * switch 家族代码：case/default/break-case/break-default
+     *
+     * @param array $t directive token
+     * @param string $EOB End Of Block 标识符
+     * @param bool $bare 首个 case 形态（不带 heredoc 结束标记前缀）
+     * @return string PHP 代码片段
+     */
+    private static function switchFamilyCode($t, $EOB, $bare = false)
+    {
+        $name = $t['name'];
+        if ($name === 'case') {
+            $code = 'case ' . self::directiveArg($t, 5) . ':';
+        } elseif ($name === 'default') {
+            $code = 'default:';
+        } elseif ($name === 'break-case') {
+            $code = 'break;case ' . self::directiveArg($t, 11) . ':';
+        } else {
+            $code = 'break;default:';
+        }
+        if ($bare) {
+            return "\r\n" . $code;
+        }
+        return self::wrapCodeBlock($EOB, $code);
+    }
+
+    /**
+     * 单个指令 token → PHP 代码（逐字对照旧流水线各阶段替换串）
+     *
+     * 未知指令（含插件指令）原样静态保留——旧流水线不匹配时同样留在
+     * heredoc 静态文本中，插件契约不受影响。
+     */
+    private static function compileDirectiveToken($t, $EOB, $tplDir, $cacheDir)
+    {
+        $name = $t['name'];
+        $body = $t['body'];
+        switch ($name) {
+            case 'if':
+                if (substr($body, 0, 3) === 'if ') {
+                    return self::wrapCodeBlock($EOB, 'if (' . substr($body, 3) . '){');
+                }
+                break;
+            case 'elseif':
+                if (substr($body, 0, 7) === 'elseif ') {
+                    return self::wrapCodeBlock($EOB, '}elseif (' . substr($body, 7) . '){');
+                }
+                break;
+            case 'else':
+                if ($body === 'else') {
+                    // 旧替换串 "}else{"（捕获组 \1 = else 字面量）
+                    return self::wrapCodeBlock($EOB, '}else{');
+                }
+                break;
+            case '/if':
+                return self::wrapCodeBlock($EOB, '}');
+            case 'for':
+                if (substr($body, 0, 4) === 'for ') {
+                    return self::wrapCodeBlock($EOB, 'for(' . substr($body, 4) . '){');
+                }
+                break;
+            case '/for':
+                return self::wrapCodeBlock($EOB, '}');
+            case 'foreach':
+                if (substr($body, 0, 8) === 'foreach ') {
+                    $foreachExpr = trim(substr($body, 8));
+                    if (preg_match('/^(\S+)\s+as\s+/i', $foreachExpr, $arrMatch)) {
+                        $arrVar = $arrMatch[1];
+                        return self::wrapCodeBlock($EOB, 'if ((is_array(' . $arrVar . ')&&sizeof(' . $arrVar . ')>0)||' . $arrVar . ' instanceof Traversable){foreach(' . $foreachExpr . '){');
+                    }
+                    return self::wrapCodeBlock($EOB, 'foreach(' . $foreachExpr . '){');
+                }
+                break;
+            case '/foreach':
+                return self::wrapCodeBlock($EOB, '}}');
+            case 'foreach-else':
+                // else 体嵌套 loop 的根治在 Task 3（块栈走查）；本版先按旧形态直译
+                return self::wrapCodeBlock($EOB, '}}else{');
+            case 'php':
+                return self::wrapCodeBlock($EOB, $t['body'] . ';');
+            case 'set':
+                if (substr($body, 0, 4) === 'set ') {
+                    return self::wrapCodeBlock($EOB, substr($body, 4) . ';');
+                }
+                break;
+            case 'template':
+                if (substr($body, 0, 9) === 'template ') {
+                    $rest = substr($body, 9);
+                    if (preg_match('/([^\}\s]+)/', $rest, $am)) {
+                        $arg = $am[1];
+                        $md5 = uniqid('zte') . mt_rand(1, 999999);
+                        $vExp = var_export($arg, true);
+                        $tplDirExp = var_export($tplDir, true);
+                        $cacheDirExp = var_export($cacheDir, true);
+                        $paramsMsg = var_export($arg . ', ' . $tplDir . ', ' . $cacheDir, true);
+                        $includeCode = "\$tpl_{$md5} = Zandy_Template::outCache({$vExp}, {$tplDirExp}, {$cacheDirExp});"
+                            . "if(empty(\$tpl_{$md5})){Zandy_Template::halt('template file: ' . \$tpl_{$md5} . '; gettype: ' . gettype(\$tpl_{$md5}) . '; params:' . {$paramsMsg});}"
+                            . "\${$md5} = require \$tpl_{$md5};"
+                            . "if(\${$md5}===false){Zandy_Template::halt('template file: ' . {$tplDirExp} . {$vExp} . '<br><br>include compiled file failed.', true);}";
+                        return self::wrapCodeBlock($EOB, $includeCode);
+                    }
+                }
+                break;
+            case 'include':
+                if (substr($body, 0, 8) === 'include ') {
+                    return self::wrapCodeBlock($EOB, 'include "' . addslashes($tplDir) . ltrim(substr($body, 8)) . '";');
+                }
+                break;
+            case 'include_once':
+                if (substr($body, 0, 13) === 'include_once ') {
+                    return self::wrapCodeBlock($EOB, 'include_once "' . addslashes($tplDir) . ltrim(substr($body, 13)) . '";');
+                }
+                break;
+            case 'case':
+                if (substr($body, 0, 5) === 'case ') {
+                    return self::wrapCodeBlock($EOB, 'case ' . substr($body, 5) . ':');
+                }
+                break;
+            case 'default':
+                if ($body === 'default') {
+                    return self::wrapCodeBlock($EOB, 'default:');
+                }
+                break;
+            case 'break-case':
+                if (substr($body, 0, 11) === 'break-case ') {
+                    return self::wrapCodeBlock($EOB, 'break;case ' . substr($body, 11) . ':');
+                }
+                break;
+            case 'break-default':
+                if ($body === 'break-default') {
+                    return self::wrapCodeBlock($EOB, 'break;default:');
+                }
+                break;
+            case 'break':
+                if ($body === 'break') {
+                    return self::wrapCodeBlock($EOB, 'break;');
+                }
+                break;
+            case 'continue':
+                if ($body === 'continue') {
+                    return self::wrapCodeBlock($EOB, 'continue;');
+                }
+                break;
+            case '/switch':
+                return self::wrapCodeBlock($EOB, '}');
+        }
+        // 未知/不匹配形态：原样静态保留（旧流水线不匹配时同样留在 heredoc）
+        return self::escapeStaticForHeredoc($t['raw']);
+    }
+
+    /**
+     * 输出 token → PHP 代码（逐字对照旧流水线阶段 8/9）
+     */
+    private static function compileOutputToken($t, $EOB)
+    {
+        $kind = $t['kind'];
+        if ($kind === 'var') {
+            $expr = $t['expr'];
+            // 互污染守卫：含赋值/语句/引擎内部变量形态的"输出"原样保留
+            //（token 模型从源码取 token，引擎自产代码不再污染，守卫仅为源码级形态保真）
+            if (strpos($expr, '=') !== false || strpos($expr, ';') !== false || strpos($expr, '$_zte') !== false) {
+                return self::escapeStaticForHeredoc($t['raw']);
+            }
+            $autoEscape = false;
+            if (isset($GLOBALS['siteConf']['auto_escape'])) {
+                $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
+            }
+            if ($autoEscape) {
+                return self::wrapCodeBlock($EOB, 'echo htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\');');
+            }
+            return self::wrapCodeBlock($EOB, 'echo (' . $expr . ');');
+        }
+        if ($kind === 'pipe') {
+            // 无插件路径：原样保留（编译收尾按阶段 13 语义点名未注册过滤器）
+            return self::escapeStaticForHeredoc($t['raw']);
+        }
+        if ($kind === 'time') {
+            return self::wrapCodeBlock($EOB, 'echo time();');
+        }
+        if ($kind === 'now') {
+            return self::wrapCodeBlock($EOB, 'echo date("Y-m-d H:i:s");');
+        }
+        if ($kind === 'date') {
+            return self::wrapCodeBlock($EOB, 'echo date(' . $t['quote'] . addslashes($t['format']) . $t['quote'] . ');');
+        }
+        if ($kind === 'echo') {
+            return self::wrapCodeBlock($EOB, 'echo ' . $t['expr'] . ';');
+        }
+        if ($kind === 'const') {
+            return self::wrapCodeBlock($EOB, "echo defined('" . $t['name'] . "') ? constant('" . $t['name'] . "') : '';");
+        }
+        if ($kind === 'lang') {
+            $langKey = $t['key'];
+            $langKeySafe = addslashes($langKey);
+            $langKeyText = str_replace(array('\\', '$'), array('\\\\', '\\$'), $langKey);
+            $end = self::getHeredocEnd($EOB);
+            $start = self::getHeredocStart($EOB);
+            return $end . "\r\nif(isset(\$_LANG[\"{$langKeySafe}\"])){" . $start . "{\$_LANG[\"{$langKeySafe}\"]}" . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){" . $start . "#{$langKeyText}#" . $end . "\r\n}else{" . $start . "{$langKeyText}" . $end . "\r\n}" . $start;
+        }
+        return '';
+    }
+
+    // }}}
 
     /**
      * 指令层结构扫描（解析现代化 2a/2b）：消费三态词法的指令 token 做块栈校验
