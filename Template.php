@@ -3126,7 +3126,21 @@ class Zandy_Template
                 }
             } elseif ($t['type'] === 'output') {
                 $awaitSwitchCase = false;
-                $out .= self::compileOutputToken($t, $EOB);
+                $piece = self::compileOutputToken($t, $EOB);
+                $out .= $piece;
+                if ($t['kind'] === 'pipe') {
+                    // 未匹配已注册链的管道：走阶段 13 同款收尾诊断（点名未注册过滤器）
+                    if (preg_match_all('/\{\$[^{}]*\|([^{}]+)\}/', $piece, $fm)) {
+                        foreach ($fm[1] as $fchain) {
+                            foreach (explode('|', $fchain) as $fname) {
+                                $fname = trim($fname);
+                                if ($fname !== '') {
+                                    $unknownFilters[$fname] = true;
+                                }
+                            }
+                        }
+                    }
+                }
             } else {
                 if ($awaitSwitchCase && in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
                     // 首个 case/default：旧清理正则把其 heredoc 结束标记一并吃掉，
@@ -3330,6 +3344,38 @@ class Zandy_Template
     }
 
     /**
+     * 过滤器管道 token 编译入口（token 编译器专用）
+     *
+     * @param string $raw 形如 {$var|filter} 的原始 token 文本
+     * @param string $EOB End Of Block 标识符
+     * @return array array(是否匹配已注册过滤器链, 编译代码)
+     * @access private
+     * @static
+     */
+    private static function compileFilterPipe($raw, $EOB)
+    {
+        $functions = self::$plugins['functions_after'];
+        if (empty($functions)) {
+            return array(false, '');
+        }
+        $functionNames = array_keys($functions);
+        $functionNamesPattern = implode('|', array_map('preg_quote', $functionNames));
+        // 与旧阶段 12 同形：注册名（不分大小写）+ 引号参数 + 链式
+        $pattern = "/" .
+                   self::getDelimiterPattern('var_left') .
+                   "([^|" . self::getDelimiterPattern('var_right') . "]+)" .
+                   "\\|" .
+                   "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
+                   "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
+                   self::getDelimiterPattern('var_right') .
+                   "/i";
+        if (!preg_match($pattern, $raw, $m)) {
+            return array(false, '');
+        }
+        return array(true, self::compileFilterMatch(trim($m[1]), $m[2], $EOB, array('functions' => $functions)));
+    }
+
+    /**
      * 单个指令 token → PHP 代码（逐字对照旧流水线各阶段替换串）
      *
      * 未知指令（含插件指令）原样静态保留——旧流水线不匹配时同样留在
@@ -3485,7 +3531,12 @@ class Zandy_Template
             return self::wrapCodeBlock($EOB, 'echo (' . $expr . ');');
         }
         if ($kind === 'pipe') {
-            // 无插件路径：原样保留（编译收尾按阶段 13 语义点名未注册过滤器）
+            // 已注册过滤器链：与旧阶段 12 同一编译代码路径
+            list($matched, $code) = self::compileFilterPipe($t['raw'], $EOB);
+            if ($matched) {
+                return $code;
+            }
+            // 无插件/未注册：原样保留（编译收尾按阶段 13 语义点名未注册过滤器）
             return self::escapeStaticForHeredoc($t['raw']);
         }
         if ($kind === 'time') {
@@ -3888,6 +3939,163 @@ class Zandy_Template
     }
 
     /**
+     * 过滤器链编译（旧阶段 12 函数插件闭包体原样提取）
+     *
+     * parsePlugins 的 preg_replace_callback 与 token 编译器的 pipe token
+     * 共用同一编译代码路径——影子逐字节一致的构造性保证。
+     * 处理：引号感知的链拆分 → raw 剔除 → 逐过滤器 handler 变换表达式 →
+     * auto_escape 追加（无 raw/escape 时）→ wrapCodeBlock("echo ...;")。
+     *
+     * @param string $varExpr 变量表达式（如 $var 或 $arr['key']，已 trim）
+     * @param string $filterChain 过滤器链（如 upper|truncate:10|escape）
+     * @param string $EOB End Of Block 标识符
+     * @param array $plugins 插件表（含 functions）
+     * @return string 编译产物 PHP 代码
+     * @access private
+     * @static
+     */
+    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins)
+    {
+
+        // 解析过滤器链：按 | 分割，但需要支持引号包裹的参数（引号内的 | 不应分割）
+        // 支持单引号和双引号：filterName:"param|value" 或 filterName:'param|value'
+        $filters = [];
+        $currentFilter = '';
+        $inQuotes = false;
+        $quoteChar = '';
+        $len = strlen($filterChain);
+
+        for ($i = 0; $i < $len; $i++) {
+            $char = $filterChain[$i];
+
+            if (!$inQuotes && ($char === '"' || $char === "'")) {
+                // 进入引号
+                $inQuotes = true;
+                $quoteChar = $char;
+                $currentFilter .= $char;
+            } elseif ($inQuotes && $char === $quoteChar) {
+                // 退出引号（检查是否是转义的引号）
+                if ($i > 0 && $filterChain[$i - 1] === '\\') {
+                    // 转义的引号，保留转义符
+                    $currentFilter .= $char;
+                } else {
+                    // 真正的结束引号
+                    $inQuotes = false;
+                    $quoteChar = '';
+                    $currentFilter .= $char;
+                }
+            } elseif (!$inQuotes && $char === '|') {
+                // 不在引号内，遇到 | 分隔符
+                if (!empty(trim($currentFilter))) {
+                    $filters[] = trim($currentFilter);
+                }
+                $currentFilter = '';
+            } else {
+                // 普通字符
+                $currentFilter .= $char;
+            }
+        }
+
+        // 添加最后一个过滤器
+        if (!empty(trim($currentFilter))) {
+            $filters[] = trim($currentFilter);
+        }
+
+        // 检查过滤器链中是否有 raw 或 escape
+        $hasRaw = false;
+        $hasEscape = false;
+        foreach ($filters as $filter) {
+            $filter = trim($filter);
+            if (empty($filter)) {
+                continue;
+            }
+            // 解析过滤器名称（不包含参数）
+            if (preg_match('/^([^:]+)/', $filter, $filterNameMatch)) {
+                $filterName = trim($filterNameMatch[1]);
+                if ($filterName === 'raw') {
+                    $hasRaw = true;
+                } elseif ($filterName === 'escape') {
+                    $hasEscape = true;
+                }
+            }
+        }
+
+        $result = $varExpr; // 从变量表达式开始
+
+        // 如果过滤器链中有 raw，移除 raw（不转义）
+        if ($hasRaw) {
+            $filters = array_filter($filters, function($f) {
+                $f = trim($f);
+                if (empty($f)) {
+                    return false;
+                }
+                if (preg_match('/^([^:]+)/', $f, $match)) {
+                    return trim($match[1]) !== 'raw';
+                }
+                return true;
+            });
+        }
+
+        // 按顺序应用所有过滤器（从左到右，排除 raw）
+        foreach ($filters as $filter) {
+            $filter = trim($filter);
+            if (empty($filter)) {
+                continue;
+            }
+
+            // 解析过滤器名称和参数
+            // 格式：filterName 或 filterName:param 或 filterName:"param|value" 或 filterName:'param|value'
+            if (preg_match('/^([^:]+)(?::(.+))?$/', $filter, $filterMatch)) {
+                $filterName = trim($filterMatch[1]);
+                $filterParams = isset($filterMatch[2]) ? trim($filterMatch[2]) : '';
+
+                // 移除参数两端的引号（如果存在）
+                if (!empty($filterParams)) {
+                    if (($filterParams[0] === '"' && substr($filterParams, -1) === '"') ||
+                        ($filterParams[0] === "'" && substr($filterParams, -1) === "'")) {
+                        $filterParams = substr($filterParams, 1, -1);
+                        // 处理转义的引号
+                        $filterParams = str_replace(['\\"', "\\'"], ['"', "'"], $filterParams);
+                    }
+                }
+
+                // 查找对应的函数插件处理器
+                if (isset($plugins['functions'][$filterName])) {
+                    $handler = $plugins['functions'][$filterName];
+                    // 防御性编程：检查 handler 是否为 callable
+                    if (!is_callable($handler)) {
+                        trigger_error("Filter handler for '$filterName' is not callable", E_USER_WARNING);
+                        continue;
+                    }
+                    // 调用函数插件处理，传入当前结果和参数
+                    $result = $handler($result, $filterParams);
+                } else {
+                    // 如果找不到对应的过滤器，保持原样（可能是未注册的过滤器）
+                    // 这种情况不应该发生，因为正则已经匹配了已注册的过滤器
+                    // 但为了安全，我们跳过这个过滤器
+                    continue;
+                }
+            }
+        }
+
+        // 检查是否需要自动转义
+        // 如果没有 raw 也没有 escape，且 auto_escape=true，自动添加 escape
+        if (!$hasRaw && !$hasEscape) {
+            $autoEscape = false; // 默认值（不自动转义）
+            if (isset($GLOBALS['siteConf']['auto_escape'])) {
+                $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
+            }
+            if ($autoEscape) {
+                // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）
+                $result = "htmlspecialchars($result, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
+            }
+        }
+
+        // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
+        return self::wrapCodeBlock($EOB, "echo $result;");
+    }
+
+    /**
      * 处理用户自定义插件
      *
      * 内部方法，用于处理注册的插件。
@@ -3984,145 +4192,7 @@ class Zandy_Template
                        "/i";
 
             $s = preg_replace_callback($pattern, function($m) use ($plugins, $EOB) {
-                $varExpr = trim($m[1]); // 变量表达式，如 $var 或 $arr['key']
-                $filterChain = $m[2]; // 过滤器链，如 "upper|escape" 或 "truncate:50|escape" 或 "truncate:\"10|20\"|escape"
-
-                // 解析过滤器链：按 | 分割，但需要支持引号包裹的参数（引号内的 | 不应分割）
-                // 支持单引号和双引号：filterName:"param|value" 或 filterName:'param|value'
-                $filters = [];
-                $currentFilter = '';
-                $inQuotes = false;
-                $quoteChar = '';
-                $len = strlen($filterChain);
-
-                for ($i = 0; $i < $len; $i++) {
-                    $char = $filterChain[$i];
-
-                    if (!$inQuotes && ($char === '"' || $char === "'")) {
-                        // 进入引号
-                        $inQuotes = true;
-                        $quoteChar = $char;
-                        $currentFilter .= $char;
-                    } elseif ($inQuotes && $char === $quoteChar) {
-                        // 退出引号（检查是否是转义的引号）
-                        if ($i > 0 && $filterChain[$i - 1] === '\\') {
-                            // 转义的引号，保留转义符
-                            $currentFilter .= $char;
-                        } else {
-                            // 真正的结束引号
-                            $inQuotes = false;
-                            $quoteChar = '';
-                            $currentFilter .= $char;
-                        }
-                    } elseif (!$inQuotes && $char === '|') {
-                        // 不在引号内，遇到 | 分隔符
-                        if (!empty(trim($currentFilter))) {
-                            $filters[] = trim($currentFilter);
-                        }
-                        $currentFilter = '';
-                    } else {
-                        // 普通字符
-                        $currentFilter .= $char;
-                    }
-                }
-
-                // 添加最后一个过滤器
-                if (!empty(trim($currentFilter))) {
-                    $filters[] = trim($currentFilter);
-                }
-
-                // 检查过滤器链中是否有 raw 或 escape
-                $hasRaw = false;
-                $hasEscape = false;
-                foreach ($filters as $filter) {
-                    $filter = trim($filter);
-                    if (empty($filter)) {
-                        continue;
-                    }
-                    // 解析过滤器名称（不包含参数）
-                    if (preg_match('/^([^:]+)/', $filter, $filterNameMatch)) {
-                        $filterName = trim($filterNameMatch[1]);
-                        if ($filterName === 'raw') {
-                            $hasRaw = true;
-                        } elseif ($filterName === 'escape') {
-                            $hasEscape = true;
-                        }
-                    }
-                }
-
-                $result = $varExpr; // 从变量表达式开始
-
-                // 如果过滤器链中有 raw，移除 raw（不转义）
-                if ($hasRaw) {
-                    $filters = array_filter($filters, function($f) {
-                        $f = trim($f);
-                        if (empty($f)) {
-                            return false;
-                        }
-                        if (preg_match('/^([^:]+)/', $f, $match)) {
-                            return trim($match[1]) !== 'raw';
-                        }
-                        return true;
-                    });
-                }
-
-                // 按顺序应用所有过滤器（从左到右，排除 raw）
-                foreach ($filters as $filter) {
-                    $filter = trim($filter);
-                    if (empty($filter)) {
-                        continue;
-                    }
-
-                    // 解析过滤器名称和参数
-                    // 格式：filterName 或 filterName:param 或 filterName:"param|value" 或 filterName:'param|value'
-                    if (preg_match('/^([^:]+)(?::(.+))?$/', $filter, $filterMatch)) {
-                        $filterName = trim($filterMatch[1]);
-                        $filterParams = isset($filterMatch[2]) ? trim($filterMatch[2]) : '';
-
-                        // 移除参数两端的引号（如果存在）
-                        if (!empty($filterParams)) {
-                            if (($filterParams[0] === '"' && substr($filterParams, -1) === '"') ||
-                                ($filterParams[0] === "'" && substr($filterParams, -1) === "'")) {
-                                $filterParams = substr($filterParams, 1, -1);
-                                // 处理转义的引号
-                                $filterParams = str_replace(['\\"', "\\'"], ['"', "'"], $filterParams);
-                            }
-                        }
-
-                        // 查找对应的函数插件处理器
-                        if (isset($plugins['functions'][$filterName])) {
-                            $handler = $plugins['functions'][$filterName];
-                            // 防御性编程：检查 handler 是否为 callable
-                            if (!is_callable($handler)) {
-                                trigger_error("Filter handler for '$filterName' is not callable", E_USER_WARNING);
-                                continue;
-                            }
-                            // 调用函数插件处理，传入当前结果和参数
-                            $result = $handler($result, $filterParams);
-                        } else {
-                            // 如果找不到对应的过滤器，保持原样（可能是未注册的过滤器）
-                            // 这种情况不应该发生，因为正则已经匹配了已注册的过滤器
-                            // 但为了安全，我们跳过这个过滤器
-                            continue;
-                        }
-                    }
-                }
-
-                // 检查是否需要自动转义
-                // 如果没有 raw 也没有 escape，且 auto_escape=true，自动添加 escape
-                if (!$hasRaw && !$hasEscape) {
-                    $autoEscape = false; // 默认值（不自动转义）
-                    if (isset($GLOBALS['siteConf']['auto_escape'])) {
-                        $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
-                    }
-                    if ($autoEscape) {
-                        // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）
-                        $result = "htmlspecialchars($result, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
-                    }
-                }
-
-                // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
-                return self::wrapCodeBlock($EOB, "echo $result;");
+                return self::compileFilterMatch(trim($m[1]), $m[2], $EOB, $plugins);
             }, $s);
         }
 
