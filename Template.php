@@ -2748,6 +2748,7 @@ class Zandy_Template
             'switch', 'case', 'default', 'break-case', 'break-default', '/switch',
             'php', '/php', 'literal', '/literal', 'set', 'template',
             'include', 'include_once', 'break', 'continue',
+            'autoescape', '/autoescape', 'trans',
         );
         if (in_array(strtolower($name), $reserved, true)) {
             trigger_error("Plugin directive name '{$name}' conflicts with a built-in directive and was rejected", E_USER_WARNING);
@@ -3160,6 +3161,8 @@ class Zandy_Template
         $prodLine = 1;
         $sourceMap = array();
         $sandbox = isset($GLOBALS['siteConf']['tpl_sandbox']) && $GLOBALS['siteConf']['tpl_sandbox'];
+        // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义
+        $escCtx = array();
         $emit = function ($chunk, $tplLine = null) use (&$out, &$prodLine, &$sourceMap) {
             if ($tplLine !== null) {
                 $codeLine = (strncmp($chunk, "\r\n", 2) === 0) ? $prodLine + 1 : $prodLine;
@@ -3185,7 +3188,8 @@ class Zandy_Template
                 if ($sandbox && in_array($t['kind'], array('var', 'echo'), true) && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['raw'])) {
                     self::halt('沙箱模式：禁用超全局变量访问（第 ' . $t['line'] . ' 行）', true);
                 }
-                $emit(self::compileOutputToken($t, $EOB), $t['line']);
+                $topCtx = !empty($escCtx) ? $escCtx[count($escCtx) - 1] : null;
+                $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
             } else {
                 if ($awaitSwitchCase && in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
                     // 首个 case/default：旧清理正则把其 heredoc 结束标记一并吃掉，
@@ -3198,6 +3202,35 @@ class Zandy_Template
                     $rest = self::directiveArg($t, 7);
                     $emit("\r\n" . $EOB . ";\r\nswitch(" . $rest . "){\r\n", $t['line']);
                     $awaitSwitchCase = true;
+                    continue;
+                }
+                // P5-2 autoescape 上下文块：块内变量输出按 js/url/css/html 转义
+                if ($t['name'] === 'autoescape') {
+                    $ctxParam = strtolower(trim(self::directiveArg($t, 11), "\"' "));
+                    if (!in_array($ctxParam, array('js', 'url', 'css', 'html'), true)) {
+                        self::halt('autoescape 上下文必须是 js/url/css/html（第 ' . $t['line'] . ' 行）', true);
+                    }
+                    $escCtx[] = $ctxParam;
+                    continue;
+                }
+                if ($t['name'] === '/autoescape') {
+                    array_pop($escCtx);
+                    continue;
+                }
+                // P5-3 trans：键查找 + 复数化（%d 占位）
+                if ($t['name'] === 'trans') {
+                    $tBody = $t['body'];
+                    $gk = preg_match('/key\s*=\s*"([^"]*)"/', $tBody, $km) ? $km[1] : '';
+                    $gc = preg_match('/count\s*=\s*"([^"]*)"/', $tBody, $cm) ? $cm[1] : '0';
+                    $gz = preg_match('/zero\s*=\s*"([^"]*)"/', $tBody, $zm) ? $zm[1] : '';
+                    $go = preg_match('/one\s*=\s*"([^"]*)"/', $tBody, $om) ? $om[1] : '';
+                    $gt = preg_match('/other\s*=\s*"([^"]*)"/', $tBody, $tm) ? $tm[1] : '';
+                    $tv = '__zte_trans_' . str_replace('.', '_', uniqid('', true)) . '__';
+                    $tCode = '$' . $tv . ' = isset($_LANG[' . var_export($gk, true) . ']) ? $_LANG[' . var_export($gk, true) . '] : "";'
+                        . '$' . $tv . 'n = (' . $gc . ');'
+                        . '$' . $tv . 's = ($' . $tv . 'n == 0 ? ' . var_export($gz, true) . ' : ($' . $tv . 'n == 1 ? ' . var_export($go, true) . ' : ' . var_export($gt, true) . '));'
+                        . 'echo ($' . $tv . ' !== "" ? str_replace("%d", $' . $tv . 'n, $' . $tv . ') : $' . $tv . 's);';
+                    $emit(self::wrapCodeBlock($EOB, $tCode), $t['line']);
                     continue;
                 }
                 // 沙箱：编译期禁用危险指令（诊断含模板行号）
@@ -3222,7 +3255,7 @@ class Zandy_Template
                     continue;
                 }
                 // 表达式承载指令：沙箱下禁用超全局访问
-                if ($sandbox && in_array($t['name'], array('if', 'elseif', 'for', 'foreach', 'loop', 'set', 'switch', 'case', 'break-case'), true) && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['body'])) {
+                if ($sandbox && in_array($t['name'], array('if', 'elseif', 'for', 'foreach', 'loop', 'set', 'switch', 'case', 'break-case', 'trans'), true) && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['body'])) {
                     self::halt('沙箱模式：禁用超全局变量访问（第 ' . $t['line'] . ' 行）', true);
                 }
                 // 循环家族（旧阶段 5）：开标签物化+栈初始化、else 挂靠、闭合弹栈，
@@ -3623,7 +3656,7 @@ class Zandy_Template
     /**
      * 输出 token → PHP 代码（逐字对照旧流水线阶段 8/9）
      */
-    private static function compileOutputToken($t, $EOB)
+    private static function compileOutputToken($t, $EOB, $escCtx = null)
     {
         $kind = $t['kind'];
         if ($kind === 'var') {
@@ -3632,6 +3665,19 @@ class Zandy_Template
             //（token 模型从源码取 token，引擎自产代码不再污染，守卫仅为源码级形态保真）
             if (strpos($expr, '=') !== false || strpos($expr, ';') !== false || strpos($expr, '$_zte') !== false) {
                 return $t['raw'];
+            }
+            // P5-2 上下文感知转义：autoescape 块上下文优先于 auto_escape/strict
+            if ($escCtx !== null && $escCtx !== '') {
+                if ($escCtx === 'js') {
+                    return self::wrapCodeBlock($EOB, 'echo json_encode(' . $expr . ', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);');
+                }
+                if ($escCtx === 'url') {
+                    return self::wrapCodeBlock($EOB, 'echo rawurlencode((string)(' . $expr . '));');
+                }
+                if ($escCtx === 'css') {
+                    return self::wrapCodeBlock($EOB, 'echo preg_replace(\'/[^a-zA-Z0-9_#%,.\\s-]/\', \'\', (string)(' . $expr . '));');
+                }
+                return self::wrapCodeBlock($EOB, 'echo htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\');');
             }
             $autoEscape = false;
             if (isset($GLOBALS['siteConf']['auto_escape'])) {
@@ -4104,6 +4150,7 @@ class Zandy_Template
             'switch' => 'switch',
             'php' => 'php',
             'literal' => 'literal',
+            'autoescape' => 'autoescape',
         );
         $closeFamilies = array(
             '/if' => 'if',
@@ -4113,6 +4160,7 @@ class Zandy_Template
             '/switch' => 'switch',
             '/php' => 'php',
             '/literal' => 'literal',
+            '/autoescape' => 'autoescape',
         );
         // 诊断收集模式（validate()）：$diagnostics 非 null 时收集不 halt
         $collecting = $diagnostics !== null;
@@ -4515,3 +4563,128 @@ class Zandy_Template
     // }}}
 
 } // End class
+
+/**
+ * 实例化 API 薄包装（v1.10.0，共存期开始）
+ *
+ * 配置对象化 + 委托既有静态实现：实例配置叠加到 siteConf（保存/恢复）
+ * 后调用静态入口，退出时还原——静态 API 全保留兼容，本类不替代任何
+ * 静态入口。配置项与 siteConf 键一致：tplDir / cacheDir / auto_escape /
+ * tpl_sandbox / tpl_strict_variables 等。
+ *
+ * 兼容别名：宿主未占用 Engine 类名时自动注册 class_alias，
+ * 可直接 `new Engine([...])`。
+ *
+ * @access public
+ */
+class Zandy_Template_Engine
+{
+    /** @var array 实例配置（键与 siteConf 一致） */
+    private $config = array();
+
+    /**
+     * @param array $config 配置：tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables 等
+     */
+    public function __construct($config = array())
+    {
+        $this->config = is_array($config) ? $config : array();
+        if (!class_exists('Engine', false) && !interface_exists('Engine', false)) {
+            class_alias('Zandy_Template_Engine', 'Engine');
+        }
+    }
+
+    /**
+     * 实例配置叠加 siteConf 执行回调，退出时还原
+     */
+    private function withSiteConf($callback)
+    {
+        $prev = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $sc = is_array($prev) ? $prev : array();
+        foreach ($this->config as $k => $v) {
+            $sc[$k] = $v;
+        }
+        // 便捷键映射：tplDir/cacheDir 联动 tplBaseDir/tplCacheBaseDir
+        //（静态实现的路径校验以 tplBaseDir 为界——取 tplDir 父目录，与
+        //  手工配置 siteConf 的惯用法一致）
+        if (isset($this->config['tplDir']) && !isset($this->config['tplBaseDir'])) {
+            $sc['tplBaseDir'] = dirname(rtrim($this->config['tplDir'], '/'));
+        }
+        if (isset($this->config['cacheDir']) && !isset($this->config['tplCacheBaseDir'])) {
+            $sc['tplCacheBaseDir'] = rtrim($this->config['cacheDir'], '/') . '/';
+        }
+        $GLOBALS['siteConf'] = $sc;
+        try {
+            return $callback();
+        } finally {
+            if ($prev === null) {
+                unset($GLOBALS['siteConf']);
+            } else {
+                $GLOBALS['siteConf'] = $prev;
+            }
+        }
+    }
+
+    /** 读取配置项（带默认值） */
+    public function getConfig($key = null, $default = null)
+    {
+        if ($key === null) {
+            return $this->config;
+        }
+        return isset($this->config[$key]) ? $this->config[$key] : $default;
+    }
+
+    /** 编译模板（token 编译内核，含结构校验） */
+    public function parse($template)
+    {
+        return $this->withSiteConf(function () use ($template) {
+            return Zandy_Template::parse($template, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''));
+        });
+    }
+
+    /** 渲染模板文件（委托 outString，实例配置叠加）；
+     *  参数序对用户友好：vars 在前，forceRefreshCache 极少用居后 */
+    public function outString($tplFileName, $vars = null, $forceRefreshCache = false)
+    {
+        return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $vars) {
+            return Zandy_Template::outString($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $vars);
+        });
+    }
+
+    /** 编译模板文件为缓存 PHP（委托 outCache，实例配置叠加） */
+    public function outCache($tplFileName, $forceRefreshCache = false)
+    {
+        return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache) {
+            return Zandy_Template::outCache($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache);
+        });
+    }
+
+    /** 结构诊断（委托 validate，实例配置叠加） */
+    public function validate($template)
+    {
+        return $this->withSiteConf(function () use ($template) {
+            return Zandy_Template::validate($template);
+        });
+    }
+
+    /** 读取最近一次编译的 source map（委托静态） */
+    public function getLastSourceMap()
+    {
+        return Zandy_Template::getLastSourceMap();
+    }
+
+    /** 注册自定义指令（委托静态注册表） */
+    public function registerDirective($name, callable $handler, $position = 'after')
+    {
+        return Zandy_Template::registerDirective($name, $handler, $position);
+    }
+
+    /** 注册自定义函数/过滤器（委托静态注册表） */
+    public function registerFunction($name, callable $handler, $position = 'after')
+    {
+        return Zandy_Template::registerFunction($name, $handler, $position);
+    }
+}
+
+if (!class_exists('Engine', false)) {
+    class_alias('Zandy_Template_Engine', 'Engine');
+}

@@ -1,5 +1,12 @@
 # 更新日志
 
+## v1.9.0（实例化 API 上线，共存期开始）
+
+- **新增：实例化 API 薄包装**（Phase 4 非破坏部分，#30）——`new Zandy_Template_Engine([...])`（宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`）：配置对象化（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等，键与 siteConf 一致），委托既有静态实现；parse/outString/outCache/validate/getLastSourceMap/registerDirective/registerFunction 全套实例入口；**静态 API 全保留兼容——双轨并存，本类不替代任何静态入口**
+- **新增：autoescape 上下文感知转义块**（P5-2）——`<!--{autoescape js|url|css|html}-->...<!--{/autoescape}-->`：块内变量输出按上下文转义（js=json_encode HEX 全套/url=rawurlencode/css=白名单字符过滤/html=htmlspecialchars），上下文优先于 auto_escape/strict_variables
+- **新增：trans i18n 复数化块**（P5-3）——`<!--{trans key="键" count="表达式" zero=".." one=".." other=".."}-->`：语言包键查找（$_LANG）优先，缺失回退 zero/one/other 三形态，`%d` 占位替换
+- **配套：literal//autoescape 纳入块栈配对校验；trans 的 count 表达式纳入沙箱超全局检测；registerDirective 保留名单同步扩充**
+
 ## v1.8.0（解析现代化 + DX 与安全）
 
 - **新增：指令层结构扫描器（编译期结构校验）**——统一块栈（if/loop/foreach/for/switch/php/literal 全家族），跨家族交错嵌套（如 if→loop→/if→/loop 旧三栈两边都判配对成功、放行后产物损坏）编译期拦截；未闭合指令标签/注释、多余闭合标签、家族不匹配全部带模板行号诊断；顺序规则：elseif-after-else 拒绝、loop 内裸 else 定向提示 loop-else、case 必须 switch 直接子块、default 唯一、循环 else 挂靠家族匹配与唯一

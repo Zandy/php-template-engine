@@ -39,6 +39,10 @@ run_test ShadowCompileTest.php
 echo "0d. 运行 Phase 3 测试..."
 run_test Phase3Test.php
 
+# 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
+echo "0e. 运行 v1.9 测试..."
+run_test V19Test.php
+
 # 运行基本功能测试
 echo "1. 运行基本功能测试..."
 run_test BasicFeaturesTest.php
