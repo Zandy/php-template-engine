@@ -163,6 +163,23 @@ class Zandy_Template
     private static $enableValidation = true;
 
     /**
+     * 最近一次 token 编译的 source map（产物行号 → 模板行号）
+     *
+     * 每次核心编译（compileViaTokensCore）覆盖写入；
+     * 通过 getLastSourceMap() 读取，供调试与产物行回溯定位。
+     *
+     * @var array
+     * @access public
+     * @static
+     */
+    public static $lastSourceMap = array();
+
+    /**
+     * 超全局变量访问的编译期检测模式（沙箱模式使用）
+     */
+    const ZTE_SUPERGLOBAL_PATTERN = '/\$_(GET|POST|REQUEST|SERVER|COOKIE|FILES|ENV|SESSION)\b/';
+
+    /**
      * 预编译的正则表达式模式缓存
      *
      * 用于缓存所有预编译的正则表达式模式，避免重复编译。
@@ -2863,14 +2880,14 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function lexTokenStream($s)
+    private static function lexTokenStream($s, &$diagnostics = null)
     {
+        $collecting = $diagnostics !== null;
         $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
         $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
         $vLeft = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
         $leftLen = strlen($left);
         $rightLen = strlen($right);
-        $phpCloser = $left . '/php' . $right;
         $tokens = array();
         $len = strlen($s);
         $scan = 0;          // 扫描指针（已判定区域之后）
@@ -2898,6 +2915,11 @@ class Zandy_Template
                 $end = strpos($s, $right, $bodyStart);
                 if ($end === false) {
                     if (self::$enableValidation) {
+                    if ($collecting) {
+                        $diagnostics[] = "模板语法错误：第 {$line} 行存在未闭合的指令标签";
+                        $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                        return $tokens;
+                    }
                         self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
                     }
                     // 验证关闭：与旧正则流水线同语义——残缺标签连同余文按字面渲染
@@ -2917,6 +2939,11 @@ class Zandy_Template
                     $commentEnd = strpos($s, '*}-->', $bodyStart);
                     if ($commentEnd === false) {
                         if (self::$enableValidation) {
+                        if ($collecting) {
+                            $diagnostics[] = "模板语法错误：第 {$line} 行的模板注释未闭合";
+                            $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                            return $tokens;
+                        }
                             self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'<!--{*' 后未找到 '*}-->'）", true);
                         }
                         // 验证关闭：注释头连同余文按字面渲染（旧正则不匹配 → 字面）
@@ -2935,20 +2962,22 @@ class Zandy_Template
                 }
                 $cuts = array();
                 $staticLine = $line;
-                if ($tagName === 'php') {
-                    // php 块体原始捕获到首个 <!--{/php}-->（与旧 (.*?) 语义一致）；
-                    // 块栈配对需要成对 token：php 开 + /php 闭，原始体挂在开 token 上
+                if ($tagName === 'php' || $tagName === 'literal') {
+                    // 原始捕获家族：php 块体（原始 PHP）与 literal 块体（字面文本）
+                    // 均捕获到首个对应闭合标签——内部语法不 token 化（与旧 (.*?) 语义一致）；
+                    // 块栈配对需要成对 token，闭合 token 一并发出
+                    $closerSeq = $left . ($tagName === 'php' ? '/php' : '/literal') . $right;
                     $tagEnd = $end + $rightLen;
-                    $closer = strpos($s, $phpCloser, $tagEnd);
+                    $closer = strpos($s, $closerSeq, $tagEnd);
                     if ($closer !== false) {
-                        $afterTag = $closer + strlen($phpCloser);
+                        $afterTag = $closer + strlen($closerSeq);
                         $rawBody = substr($s, $tagEnd, $closer - $tagEnd);
                         $rawSpan = substr($s, $lPos, $afterTag - $lPos);
-                        $tokens[] = array('type' => 'directive', 'name' => 'php', 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan);
-                        $tokens[] = array('type' => 'directive', 'name' => '/php', 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + substr_count($rawBody, "\n"), 'raw' => '');
+                        $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan);
+                        $tokens[] = array('type' => 'directive', 'name' => '/' . $tagName, 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + substr_count($rawBody, "\n"), 'raw' => '');
                     } else {
                         // 无闭合：只出开 token，块栈按 EOF 未闭合拦截（验证开启时）
-                        $tokens[] = array('type' => 'directive', 'name' => 'php', 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
+                        $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
                     }
                 } elseif ($tagName !== '') {
                     $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos));
@@ -3113,6 +3142,20 @@ class Zandy_Template
         $heredocStart = self::getHeredocStart($EOB);
         $out = $heredocStart;
         $unknownFilters = array();
+        // source map 记账（产物行 → 模板行）与沙箱开关（编译期禁用面）
+        $prodLine = 1;
+        $sourceMap = array();
+        $sandbox = isset($GLOBALS['siteConf']['tpl_sandbox']) && $GLOBALS['siteConf']['tpl_sandbox'];
+        $emit = function ($chunk, $tplLine = null) use (&$out, &$prodLine, &$sourceMap) {
+            if ($tplLine !== null) {
+                $codeLine = (strncmp($chunk, "\r\n", 2) === 0) ? $prodLine + 1 : $prodLine;
+                if (!isset($sourceMap[$codeLine])) {
+                    $sourceMap[$codeLine] = $tplLine;
+                }
+            }
+            $out .= $chunk;
+            $prodLine += substr_count($chunk, "\n");
+        };
         // switch 开标签之后、首个 case/default 之前：空白杂质删除语义（旧阶段 7 清理正则）
         $awaitSwitchCase = false;
         foreach ($tokens as $t) {
@@ -3122,23 +3165,51 @@ class Zandy_Template
                 }
                 $awaitSwitchCase = false;
                 // 原始文本直出（含终审后的守卫形态）——转义统一在阶段 13 收尾
-                $out .= $t['text'];
+                $emit($t['text']);
             } elseif ($t['type'] === 'output') {
                 $awaitSwitchCase = false;
-                $out .= self::compileOutputToken($t, $EOB);
+                if ($sandbox && in_array($t['kind'], array('var', 'echo'), true) && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['raw'])) {
+                    self::halt('沙箱模式：禁用超全局变量访问（第 ' . $t['line'] . ' 行）', true);
+                }
+                $emit(self::compileOutputToken($t, $EOB), $t['line']);
             } else {
                 if ($awaitSwitchCase && in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
                     // 首个 case/default：旧清理正则把其 heredoc 结束标记一并吃掉，
                     // 净效果 = opener（已以 \r\n 结尾）后直接跟 case 代码 + heredoc 重开
-                    $out .= self::switchFamilyCode($t, $EOB, true) . $heredocStart;
+                    $emit(self::switchFamilyCode($t, $EOB, true) . $heredocStart, $t['line']);
                     $awaitSwitchCase = false;
                     continue;
                 }
                 if ($t['name'] === 'switch') {
                     $rest = self::directiveArg($t, 7);
-                    $out .= "\r\n" . $EOB . ";\r\nswitch(" . $rest . "){\r\n";
+                    $emit("\r\n" . $EOB . ";\r\nswitch(" . $rest . "){\r\n", $t['line']);
                     $awaitSwitchCase = true;
                     continue;
+                }
+                // 沙箱：编译期禁用危险指令（诊断含模板行号）
+                if ($sandbox && in_array($t['name'], array('php', 'include', 'include_once'), true)) {
+                    self::halt('沙箱模式：禁用 ' . $t['name'] . ' 指令（第 ' . $t['line'] . ' 行）', true);
+                }
+                // literal 块：nowdoc 隔离——字面内容零转义损耗、不插值、不参与阶段 13
+                if ($t['name'] === 'literal') {
+                    // nowdoc 隔离：字面内容零转义损耗、不插值、不参与阶段 13
+                    //（nowdoc 闭合标识符不带引号——引号仅在开头 <<<<'ID' 形态）
+                    $chunk = "\r\n" . $EOB . ";\r\necho <<<'" . $EOB . "'\r\n" . $t['body'] . "\r\n" . $EOB . ";\r\necho <<<" . $EOB . "\r\n";
+                    $emit($chunk, $t['line']);
+                    $bl = substr_count($t['body'], "\n");
+                    for ($k = 1; $k <= $bl; $k++) {
+                        if (!isset($sourceMap[$prodLine + 1 + $k])) {
+                            $sourceMap[$prodLine + 1 + $k] = $t['line'] + $k;
+                        }
+                    }
+                    continue;
+                }
+                if ($t['name'] === '/literal') {
+                    continue;
+                }
+                // 表达式承载指令：沙箱下禁用超全局访问
+                if ($sandbox && in_array($t['name'], array('if', 'elseif', 'for', 'foreach', 'loop', 'set', 'switch', 'case', 'break-case'), true) && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['body'])) {
+                    self::halt('沙箱模式：禁用超全局变量访问（第 ' . $t['line'] . ' 行）', true);
                 }
                 // 循环家族（旧阶段 5）：开标签物化+栈初始化、else 挂靠、闭合弹栈，
                 // 逐字对照旧流水线 5.2/5.3/5.4/5.5 的替换串
@@ -3147,16 +3218,16 @@ class Zandy_Template
                     if ($code === null) {
                         // 六格式都不匹配：旧流水线原样保留
                         $awaitSwitchCase = false;
-                        $out .= $t['raw'];
+                        $emit($t['raw']);
                         continue;
                     }
-                    $out .= $code;
+                    $emit($code, $t['line']);
                     $loopStack[] = array('family' => 'loop', 'elseSeen' => false, 'closed' => false);
                     continue;
                 }
                 if ($t['name'] === 'loop-else') {
                     // 旧 1629：关条件 + 弹栈 + else 开
-                    $out .= self::wrapCodeBlock($EOB, '}' . self::loopStackPopCode($loopStackVar) . '}else{');
+                    $emit(self::wrapCodeBlock($EOB, '}' . self::loopStackPopCode($loopStackVar) . '}else{'), $t['line']);
                     $loopStack[count($loopStack) - 1]['elseSeen'] = true;
                     continue;
                 }
@@ -3164,41 +3235,41 @@ class Zandy_Template
                     $top = array_pop($loopStack);
                     if ($top !== null && $top['elseSeen']) {
                         // 旧 1629 尾形态：else 分支闭合后直接重开 heredoc
-                        $out .= self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n";
+                        $emit(self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n", $t['line']);
                     } else {
                         // 旧 1645：闭 foreach{，弹栈恢复父循环，闭 if(sizeof>0){
-                        $out .= self::getHeredocEnd($EOB) . "\r\n}" . self::loopStackPopCode($loopStackVar) . "}" . self::getHeredocStart($EOB);
+                        $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::loopStackPopCode($loopStackVar) . "}" . self::getHeredocStart($EOB), $t['line']);
                     }
                     continue;
                 }
                 if ($t['name'] === 'foreach') {
-                    $out .= self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
+                    $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
                     $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false);
                     continue;
                 }
                 if ($t['name'] === 'foreach-else') {
                     // 旧 1633：foreach 不用循环栈（从不 push），直接 }}else{
-                    $out .= self::wrapCodeBlock($EOB, '}}else{');
+                    $emit(self::wrapCodeBlock($EOB, '}}else{'), $t['line']);
                     $loopStack[count($loopStack) - 1]['elseSeen'] = true;
                     continue;
                 }
                 if ($t['name'] === '/foreach') {
                     $top = array_pop($loopStack);
                     if ($top !== null && $top['elseSeen']) {
-                        $out .= self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n";
+                        $emit(self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n", $t['line']);
                     } else {
-                        $out .= self::wrapCodeBlock($EOB, '}}');
+                        $emit(self::wrapCodeBlock($EOB, '}}'), $t['line']);
                     }
                     continue;
                 }
                 if ($t['name'] === 'for') {
-                    $out .= self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
+                    $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
                     $loopStack[] = array('family' => 'for', 'elseSeen' => false, 'closed' => false);
                     continue;
                 }
                 if ($t['name'] === 'for-else') {
                     // 旧 1636：for-else 视为循环结束（历史语义），立即闭合，其后内容循环后输出
-                    $out .= self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB);
+                    $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB), $t['line']);
                     $loopStack[count($loopStack) - 1]['closed'] = true;
                     continue;
                 }
@@ -3207,16 +3278,18 @@ class Zandy_Template
                     if ($top !== null && $top['closed']) {
                         continue; // for-else 已闭合，旧 1636 的替换串吞掉了 /for
                     }
-                    $out .= self::wrapCodeBlock($EOB, '}');
+                    $emit(self::wrapCodeBlock($EOB, '}'), $t['line']);
                     continue;
                 }
                 $awaitSwitchCase = false;
-                $out .= self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
+                $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
             }
         }
+        self::$lastSourceMap = $sourceMap;
         // 产物收尾（旧 wrapContentWithHeredoc 尾部结束标记——终止最后一段 heredoc，
         // 且旧路径在阶段 12/13 之前它已存在于产物）
         $out .= self::getHeredocEnd($EOB) . "\r\n";
+        $prodLine += 1;
         // 阶段 12: after 插件（产物字符串级编译，与旧流水线同一 parsePlugins 代码
         // 路径；未知指令 verbatim 后由插件处理器在产物上接管——插件 validators
         // 亦在此执行，执行点/次数与 parse 一致）
@@ -3549,6 +3622,15 @@ class Zandy_Template
             $autoEscape = false;
             if (isset($GLOBALS['siteConf']['auto_escape'])) {
                 $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
+            }
+            // P5-1 strict_variables：简单变量输出编译 isset 检查——未定义时运行期
+            // 告警（不中断渲染），与"未定义变量静默输出空"的默认哲学可选切换
+            $strict = isset($GLOBALS['siteConf']['tpl_strict_variables']) && $GLOBALS['siteConf']['tpl_strict_variables'];
+            if ($strict && preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $expr)) {
+                if ($autoEscape) {
+                    return self::wrapCodeBlock($EOB, 'if (!isset(' . $expr . ')) { trigger_error(\'strict_variables: 未定义变量 ' . $expr . '\', E_USER_WARNING); } else { echo htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\'); }');
+                }
+                return self::wrapCodeBlock($EOB, 'if (!isset(' . $expr . ')) { trigger_error(\'strict_variables: 未定义变量 ' . $expr . '\', E_USER_WARNING); } else { echo ' . $expr . '; }');
             }
             if ($autoEscape) {
                 return self::wrapCodeBlock($EOB, 'echo htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\');');
@@ -3938,17 +4020,47 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function scanDirectiveStructure($s)
+    private static function scanDirectiveStructure($s, &$diagnostics = null)
     {
-        $tokens = self::lexTokenStream($s);
+        $tokens = self::lexTokenStream($s, $diagnostics);
         $dirs = array();
         foreach ($tokens as $t) {
             if ($t['type'] === 'directive') {
                 $dirs[] = array('name' => $t['name'], 'offset' => $t['offset'], 'line' => $t['line']);
             }
         }
-        self::validateBlockStack($dirs);
+        self::validateBlockStack($dirs, $diagnostics);
         return $dirs;
+    }
+
+    /**
+     * 模板结构诊断（validate）：收集全部结构错误而不中断
+     *
+     * 与编译期结构扫描同一分析代码路径；诊断内容 = 扫描器 halt 消息
+     * （未闭合标签/多余闭合/交错嵌套/顺序违规/循环 else 挂靠）。
+     *
+     * @param string $template 模板内容
+     * @return array 诊断消息列表（合法模板返回空数组）
+     * @access public
+     * @static
+     */
+    public static function validate($template)
+    {
+        $diagnostics = array();
+        self::scanDirectiveStructure($template, $diagnostics);
+        return $diagnostics;
+    }
+
+    /**
+     * 读取最近一次 token 编译的 source map（产物行号 → 模板行号）
+     *
+     * @return array
+     * @access public
+     * @static
+     */
+    public static function getLastSourceMap()
+    {
+        return self::$lastSourceMap;
     }
 
     /**
@@ -3968,7 +4080,7 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function validateBlockStack($tokens)
+    private static function validateBlockStack($tokens, &$diagnostics = null)
     {
         $openFamilies = array(
             'if' => 'if',
@@ -3977,6 +4089,7 @@ class Zandy_Template
             'for' => 'for',
             'switch' => 'switch',
             'php' => 'php',
+            'literal' => 'literal',
         );
         $closeFamilies = array(
             '/if' => 'if',
@@ -3985,7 +4098,18 @@ class Zandy_Template
             '/for' => 'for',
             '/switch' => 'switch',
             '/php' => 'php',
+            '/literal' => 'literal',
         );
+        // 诊断收集模式（validate()）：$diagnostics 非 null 时收集不 halt
+        $collecting = $diagnostics !== null;
+        $structureFail = function ($message) use (&$diagnostics, $collecting) {
+            if ($collecting) {
+                $diagnostics[] = $message;
+                return;
+            }
+            self::halt($message, true);
+        };
+        $stack = array();
         $stack = array();
         $loopFamilies = array('loop', 'foreach', 'for');
         $switchMid = array('case', 'default', 'break-case', 'break-default');
@@ -3998,45 +4122,55 @@ class Zandy_Template
                 $stack[] = array('family' => $openFamilies[$name], 'name' => $name, 'line' => $tok['line']);
             } elseif (isset($closeFamilies[$name])) {
                 if (empty($stack)) {
-                    self::halt("模板语法错误：多余的 '{$name}' 指令（第 {$tok['line']} 行），没有对应的开启指令", true);
+                    $structureFail("模板语法错误：多余的 '{$name}' 指令（第 {$tok['line']} 行），没有对应的开启指令");
+                    if ($collecting) { continue; }
                 }
                 $top = array_pop($stack);
                 if ($top['family'] !== $closeFamilies[$name]) {
-                    self::halt("模板语法错误：交错嵌套——'{$name}'（第 {$tok['line']} 行）与最近未闭合的 '{$top['name']}'（第 {$top['line']} 行）不匹配，块嵌套必须后开先闭", true);
+                    $structureFail("模板语法错误：交错嵌套——'{$name}'（第 {$tok['line']} 行）与最近未闭合的 '{$top['name']}'（第 {$top['line']} 行）不匹配，块嵌套必须后开先闭");
+                    if ($collecting) { continue; }
                 }
             } elseif ($name === 'elseif' || $name === 'else') {
                 // if 家族中间指令：必须挂在最近的未闭合 if 上，且 else 之后不得再分支
                 if (empty($stack)) {
-                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内", true);
+                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内");
+                    if ($collecting) { continue; }
                 }
                 $top = end($stack);
                 if ($top['family'] !== 'if') {
                     if (in_array($top['family'], $loopFamilies, true)) {
-                        self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）位于 '{$top['name']}'（第 {$top['line']} 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 'if' 块内", true);
+                        $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）位于 '{$top['name']}'（第 {$top['line']} 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 'if' 块内");
+                        if ($collecting) { continue; }
                     }
-                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）", true);
+                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
+                    if ($collecting) { continue; }
                 }
                 if ($name === 'else') {
                     if (!empty($top['elseSeen'])) {
-                        self::halt("模板语法错误：同一 if 块内重复的 'else'（第 {$tok['line']} 行）", true);
+                        $structureFail("模板语法错误：同一 if 块内重复的 'else'（第 {$tok['line']} 行）");
+                        if ($collecting) { continue; }
                     }
                     $stack[count($stack) - 1]['elseSeen'] = true;
                 } elseif (!empty($top['elseSeen'])) {
-                    self::halt("模板语法错误：'elseif'（第 {$tok['line']} 行）不得出现在 'else' 之后", true);
+                    $structureFail("模板语法错误：'elseif'（第 {$tok['line']} 行）不得出现在 'else' 之后");
+                    if ($collecting) { continue; }
                 }
             } elseif (in_array($name, $switchMid, true)) {
                 // switch 家族中间指令：必须是 switch 的直接子块（嵌在 if/loop 里时
                 // 产物是非法 PHP，旧实现只查"在 switch 之后"的宽松标记位）
                 if (empty($stack)) {
-                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 'switch' 块内", true);
+                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 'switch' 块内");
+                    if ($collecting) { continue; }
                 }
                 $top = end($stack);
                 if ($top['family'] !== 'switch') {
-                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须是 'switch' 的直接子块（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）", true);
+                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须是 'switch' 的直接子块（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
+                    if ($collecting) { continue; }
                 }
                 if ($name === 'default' || $name === 'break-default') {
                     if (!empty($top['defaultSeen'])) {
-                        self::halt("模板语法错误：同一 switch 块内重复的 '{$name}'（第 {$tok['line']} 行）", true);
+                        $structureFail("模板语法错误：同一 switch 块内重复的 '{$name}'（第 {$tok['line']} 行）");
+                        if ($collecting) { continue; }
                     }
                     $stack[count($stack) - 1]['defaultSeen'] = true;
                 }
@@ -4045,14 +4179,16 @@ class Zandy_Template
                 // （被 if/loop 等块隔开时产物捕获错位，旧实现静默产出损坏 PHP）
                 $need = $loopElseMap[$name];
                 if (empty($stack)) {
-                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内", true);
+                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内");
+                    if ($collecting) { continue; }
                 }
                 $top = end($stack);
                 if ($top['family'] !== $need) {
-                    self::halt("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）", true);
+                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
+                    if ($collecting) { continue; }
                 }
                 if (!empty($top['loopElseSeen'])) {
-                    self::halt("模板语法错误：同一 '{$need}' 块内重复的 '{$name}'（第 {$tok['line']} 行）", true);
+                    $structureFail("模板语法错误：同一 '{$need}' 块内重复的 '{$name}'（第 {$tok['line']} 行）");
                 }
                 $stack[count($stack) - 1]['loopElseSeen'] = true;
             }
@@ -4062,7 +4198,12 @@ class Zandy_Template
             foreach ($stack as $item) {
                 $parts[] = "'{$item['name']}'（第 {$item['line']} 行，缺少 /{$item['family']}）";
             }
-            self::halt('模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：' . implode('、', $parts), true);
+            $message = '模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：' . implode('、', $parts);
+            if ($collecting) {
+                $diagnostics[] = $message;
+                return $diagnostics; // EOF：全部诊断收集完毕
+            }
+            self::halt($message, true);
         }
     }
 
