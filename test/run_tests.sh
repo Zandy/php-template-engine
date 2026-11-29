@@ -35,6 +35,10 @@ run_test StructureScannerTest.php
 echo "0c. 运行影子编译测试..."
 run_test ShadowCompileTest.php
 
+# 运行 Phase 3 测试（v1.9：literal/source map/validate/沙箱/strict_variables）
+echo "0d. 运行 Phase 3 测试..."
+run_test Phase3Test.php
+
 # 运行基本功能测试
 echo "1. 运行基本功能测试..."
 run_test BasicFeaturesTest.php
