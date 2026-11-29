@@ -1,5 +1,24 @@
 # 更新日志
 
+## v1.7.2（正确性与缓存）
+
+> 编号沿革：本批为修复与收敛（N1-N4/表达式统一/ENT_SUBSTITUTE/error handler），按 SemVer 语义属 PATCH，定名 v1.7.2；v1.8.0 版本号由解析现代化批次使用。
+
+- **修复：嵌套 loop 吞并**——嵌套场景外层指令跨越内层指令边界配对（产物 foreach 数错误/括号错配/内层指令字面输出）。loop 格式 1/3/4/6 捕获段加 tempered 断言，格式 2/5 同加（外层编译后的 PHP 代码不含 '<' 仍可被贪婪跨越）
+- **修复：{$expr} 表达式两态统一 echo(expr)**——off 态旧实现保持 {$expr} 依赖 heredoc 插值，而插值复杂语法不支持算术/函数调用（{$a+1} 直接 ParseError、{strtoupper($s)} 字面原样输出），表达式能力随 auto_escape 开关漂移；统一后两态一致（差异仅在是否转义）
+- **修复：ENT_SUBSTITUTE 三调用点补齐**——变量输出 on 态、过滤器链 auto_escape、escape 过滤器。非法 UTF-8 用替代符而非吞成空串
+- **新增：opcache_invalidate**——编译分支主动失效产物字节码。opcache.validate_timestamps=0 的生产环境不自动检测文件更新，缺失则"模板改了也不生效"（生产事故级）
+- **收敛：error handler 返回 false**——历史实现吞掉 error_level 范围内的全部 warning（只进引擎私有日志），与框架将 warning 转异常的做法直接冲突；收敛后标准错误处理继续（display_errors/error_log 生效），引擎日志/邮件保留为叠加告警
+- **新增：阶段互污染防护**——变量输出阶段会匹配引擎自产代码（循环栈形态），echo 包裹损坏产物；含赋值/语句/内部变量形态保持原样（根治需结构扫描器，见改进方案 Phase 2）
+- **新增：交叉嵌套矩阵测试**（26 断言）——单层 6 格式基线、嵌套格式交叉、loop-else else 体、表达式两态一致性、UTF-8 转义完整性，覆盖格式间交互盲区
+- **澄清：loop-else 专用标记**——loop 的 else 为 <!--{loop-else}-->（与 foreach-else/for-else 对称），与 if 的 <!--{else}--> 是两种语法；else 体含 if 正常渲染；已知限制：else 体内嵌套 loop 暂不支持（结构扫描器规划中）
+- **配套：PluginSystemTest 产物形态断言更新 + 过滤器注册依赖修复**
+
+**升级须知**：
+- off 态（auto_escape 未开启）下 {$expr} 的产物从 heredoc 插值改为 echo(expr)——**渲染输出等价**（简单变量/访问链行为不变），算术/函数调用表达式从报错/字面输出变为正确求值
+- ENT_SUBSTITUTE 生效后非法 UTF-8 输出替代符（U+FFFD）而非吞空
+- composer php 约束放开为 >=5.6.0（无上限）：官方测试范围 PHP 5.6-8.6，更新版本发布后纳入测试
+
 ## v1.7.1（2026-11-28）
 
 本批次包含大量安全与正确性修复。以下为**破坏性变更 / 行为变更**，升级前请逐条确认：
