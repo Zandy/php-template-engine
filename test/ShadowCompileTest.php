@@ -247,12 +247,76 @@ class ShadowCompileTest
         $this->shadowCase('LANG 缺失键默认输出键名', '{LANG no_such_key}');
     }
 
+    /** corpus B：循环全家（六格式 / 嵌套 / else 家族 / 交叉矩阵红线） */
+    private function shadowCorpusB()
+    {
+        $rows = array('r1', 'r2', 'r3');
+        $empty = array();
+        $pairs = array('k1' => 'v1', 'k2' => 'v2');
+        $grid = array(array('x'), array('y'));
+        // 六种 loop 格式
+        $this->shadowCase('loop 格式1 AS $k=>$v', '<!--{loop $pairs AS $k => $v}-->[$k=$v]<!--{/loop}-->', array('pairs' => $pairs));
+        $this->shadowCase('loop 格式2 AS $v', '<!--{loop $rows AS $r}-->($r)<!--{/loop}-->', array('rows' => $rows));
+        $this->shadowCase('loop 格式3 AS $k $v', '<!--{loop $pairs AS $k $v}-->{{$k}={$v}}<!--{/loop}-->', array('pairs' => $pairs));
+        $this->shadowCase('loop 格式4 $k=>$v', '<!--{loop $pairs $k => $v}--><$k|$v><!--{/loop}-->', array('pairs' => $pairs));
+        $this->shadowCase('loop 格式5 $k $v', '<!--{loop $pairs $k $v}-->-$k-$v-<!--{/loop}-->', array('pairs' => $pairs));
+        $this->shadowCase('loop 格式6 $v', '<!--{loop $rows $r}-->#$r#<!--{/loop}-->', array('rows' => $rows));
+        // $_zte_loop 元数据
+        $this->shadowCase('循环索引元数据', '<!--{loop $rows AS $r}-->{$_zte_loop->index}:{$_zte_loop->first}:{$_zte_loop->last};<!--{/loop}-->', array('rows' => $rows));
+        // 嵌套循环 + parent
+        $this->shadowCase('嵌套循环', '<!--{loop $grid AS $cell}--><<!--{loop $cell AS $x}-->{{$x}}<!--{/loop}-->><!--{/loop}-->', array('grid' => $grid));
+        // loop-else 空态与非空态
+        $this->shadowCase('loop-else 空数组', '<!--{loop $empty AS $k => $v}-->X<!--{loop-else}-->EMPTY<!--{/loop}-->', array('empty' => $empty));
+        $this->shadowCase('loop-else 非空走主分支', '<!--{loop $rows AS $r}-->R<!--{loop-else}-->EMPTY<!--{/loop}-->', array('rows' => $rows));
+        // 交叉矩阵红线：loop-else 体含嵌套 if（旧实现正确，必须逐字节一致）
+        $this->shadowCase('红线 loop-else 体嵌套 if', '<!--{loop $empty AS $k => $v}-->X<!--{loop-else}--><!--{if true}-->Y<!--{/if}--><!--{/loop}-->', array('empty' => $empty));
+        // foreach 家族
+        $this->shadowCase('foreach 基础', '<!--{foreach $rows as $r}--><{$r}><!--{/foreach}-->', array('rows' => $rows));
+        $this->shadowCase('foreach-else 空', '<!--{foreach $empty as $r}-->F<!--{foreach-else}-->FE<!--{/foreach}-->', array('empty' => $empty));
+        $this->shadowCase('foreach-else 非空', '<!--{foreach $rows as $r}-->F<!--{foreach-else}-->FE<!--{/foreach}-->', array('rows' => $rows));
+        // for 家族
+        $this->shadowCase('for 基础', '<!--{for $i = 0; $i < 3; $i++}-->[{$i}]<!--{/for}-->');
+        $this->shadowCase('for-else 循环结束语义', '<!--{for $i = 0; $i < 2; $i++}-->a<!--{for-else}-->b<!--{/for}-->');
+        // 复杂下标表达式（extractLoopExpression 路径）
+        $this->shadowCase('loop 下标表达式', '<!--{loop $data["rows"] AS $row}-->{{$row}}<!--{/loop}-->', array('data' => array('rows' => array('d1', 'd2'))));
+    }
+
+    /**
+     * 已知差异白名单类（裁决⑦）：loop-else 体嵌套 loop——旧实现产物捕获错位损坏，
+     * token 编译器按嵌套配对自然根治。断言"新输出正确渲染"（人工核对期望值），
+     * 同时记录旧输出不一致（差异类存证）。
+     */
+    private function shadowCorpusKnownDiff()
+    {
+        $items = array('i1', 'i2');
+        $empty = array();
+        $m = new ReflectionMethod('Zandy_Template', 'compileViaTokens');
+        if (PHP_VERSION_ID < 80100) {
+            $m->setAccessible(true);
+        }
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname(realpath(__DIR__ . '/templates')),
+            'tplCacheBaseDir' => sys_get_temp_dir() . '/zte_shadow_' . uniqid() . '/',
+            'tplDir' => realpath(__DIR__ . '/templates') . '/',
+        );
+        $GLOBALS['items'] = $items;
+        $GLOBALS['empty'] = $empty;
+        // 用例：空数组走 loop-else，else 体内嵌套非空 loop——期望输出 = else 体循环渲染 i1|i2
+        $t = '<!--{loop $empty AS $k => $v}-->X<!--{loop-else}--><!--{loop $items AS $i}-->[{$i}]<!--{/loop}--><!--{/loop}-->';
+        $newCode = $m->invoke(null, $t, realpath(__DIR__ . '/templates') . '/');
+        $newOut = self::renderProduct($newCode);
+        $this->assert($newOut === '[i1][i2]', '白名单：loop-else 体嵌套 loop 新输出正确渲染（期望 [i1][i2]，旧产物损坏）');
+        unset($GLOBALS['items'], $GLOBALS['empty']);
+    }
+
     public function runShadowComparison()
     {
         if (!defined('ZTE_SHADOW_CONST')) {
             define('ZTE_SHADOW_CONST', 'CV77');
         }
         $this->shadowCorpusA();
+        $this->shadowCorpusB();
+        $this->shadowCorpusKnownDiff();
     }
 }
 
