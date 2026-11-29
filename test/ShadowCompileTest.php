@@ -477,9 +477,9 @@ class ShadowCompileTest
             if ($content === false || $content === '') {
                 continue;
             }
-            // 时间敏感输出预检：{time}/{now}/{date} 两次渲染必然不同，
-            // 逐字节比对无意义——跳过并计数
-            if (preg_match('/\{(?:time|now)\}|\{date\s+["\']/i', $content)) {
+            // 时间敏感输出预检（递归跟随 template/include）：{time}/{now}/
+            // {date}/echo date(...)/|date: 过滤器——两次渲染必然不同
+            if (self::hasVolatileTimeOutput($content, dirname($f) . '/', 0)) {
                 $skipped['时间敏感输出'][] = basename($f);
                 continue;
             }
@@ -529,6 +529,32 @@ class ShadowCompileTest
     }
 
     /**
+     * 内容或其传递包含的模板是否含时间敏感输出
+     *（{time}/{now}/{date}/echo date(...)/|date: 过滤器——两次渲染必然不同）
+     */
+    private static function hasVolatileTimeOutput($content, $tplDir, $depth)
+    {
+        if (preg_match('/\{(?:time|now)\}|\{date\s+["\']|\{echo\s+[^}]*\bdate\s*\(|\|[a-z_]*date\:/i', $content)) {
+            return true;
+        }
+        if ($depth >= 5) {
+            return false;
+        }
+        if (preg_match_all('/<!--\{\s*(?:template|include|include_once)\s+([^\s}]+)/i', $content, $im)) {
+            foreach ($im[1] as $inc) {
+                $f = $tplDir . $inc;
+                if (is_file($f)) {
+                    $c = file_get_contents($f);
+                    if ($c !== false && self::hasVolatileTimeOutput($c, $tplDir, $depth + 1)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * 单文件影子比对（子进程隔离版）：旧/新两条路径各起一个子进程完成
      * 编译与渲染，输出 base64（渲染结果 + lint 结论），父进程比对。
      * 与进程内 shadowCase 同主张：渲染输出逐字节一致 + 双产物 php -l 通过。
@@ -554,7 +580,17 @@ class ShadowCompileTest
         $lintNew = strpos($newOut, '|LINT:ok') !== false;
         $ok = $same && $lintOld && $lintNew;
         if (!$ok) {
-            echo "  [调试] 文件 {$name}\n    旧输出: " . var_export(substr($oldOut, 0, 160), true) . "\n    新输出: " . var_export(substr($newOut, 0, 160), true) . "\n";
+            $n = max(strlen($oldOut), strlen($newOut));
+            $diffPos = 0;
+            while ($diffPos < $n) {
+                $a = $diffPos < strlen($oldOut) ? $oldOut[$diffPos] : "\0";
+                $b = $diffPos < strlen($newOut) ? $newOut[$diffPos] : "\0";
+                if ($a !== $b) {
+                    break;
+                }
+                $diffPos++;
+            }
+            echo "  [调试] 文件 {$name} 长度旧" . strlen($oldOut) . "/新" . strlen($newOut) . " 首差@$diffPos\n    旧[" . var_export(substr($oldOut, max(0, $diffPos - 60), 110), true) . "]\n    新[" . var_export(substr($newOut, max(0, $diffPos - 60), 110), true) . "]\n";
         }
         $this->assert($ok, '文件 ' . $name . '（子进程影子逐字节 + 双产物 php -l）');
     }
