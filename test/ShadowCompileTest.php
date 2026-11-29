@@ -154,9 +154,9 @@ class ShadowCompileTest
      * 断言输出逐字节一致 + 双方产物 php -l 通过（$expectLint=false 的故意损坏
      * fixture 改为断言"双方 lint 结论一致"——裁决⑥错误分类一致）
      */
-    private function shadowCase($label, $template, $vars = array(), $autoEscape = null, $expectLint = true)
+    private function shadowCase($label, $template, $vars = array(), $autoEscape = null, $expectLint = true, $tplDirOverride = null, $siteConfExtra = array())
     {
-        $tplDir = realpath(__DIR__ . '/templates') . '/';
+        $tplDir = $tplDirOverride !== null ? $tplDirOverride : (realpath(__DIR__ . '/templates') . '/');
         $cacheDir = sys_get_temp_dir() . '/zte_shadow_' . uniqid() . '/';
         if (!is_dir($cacheDir)) {
             mkdir($cacheDir, 0777, true);
@@ -166,6 +166,9 @@ class ShadowCompileTest
             'tplCacheBaseDir' => $cacheDir,
             'tplDir' => $tplDir,
         );
+        foreach ($siteConfExtra as $sk => $sv) {
+            $GLOBALS['siteConf'][$sk] = $sv;
+        }
         if ($autoEscape !== null) {
             $GLOBALS['siteConf']['auto_escape'] = $autoEscape;
         } else {
@@ -193,9 +196,13 @@ class ShadowCompileTest
         }
     }
 
-    /** 渲染编译产物（与交叉矩阵同款：无开标签，直接 eval 进 PHP 模式） */
+    /** 渲染编译产物（与交叉矩阵同款：无开标签，直接 eval 进 PHP 模式）。
+     * 渲染期压制 E_WARNING/E_NOTICE——warning 文本内嵌 eval 行号，两个形状
+     * 不同的产物行号必然不同，属装置噪音；ParseError 不受影响仍正常抛出 */
     private static function renderProduct($code)
     {
+        $level = error_reporting();
+        error_reporting($level & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED);
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
@@ -203,8 +210,16 @@ class ShadowCompileTest
             $out = ob_get_clean();
         } catch (ParseError $e) {
             ob_end_clean();
+            error_reporting($level);
             return 'ParseError: ' . $e->getMessage();
+        } catch (Throwable $e) {
+            // 运行期错误（如未定义变量上调方法）按裁决⑥做错误分类比对：
+            // 取异常类名 + 消息本体（不含 eval 行号——行号随产物形状漂移）
+            ob_end_clean();
+            error_reporting($level);
+            return get_class($e) . ': ' . $e->getMessage();
         }
+        error_reporting($level);
         return $out;
     }
 
@@ -309,6 +324,119 @@ class ShadowCompileTest
         unset($GLOBALS['items'], $GLOBALS['empty']);
     }
 
+    /** corpus C：switch 家族扩展 / template / include / LANG 调试态 / continue-break */
+    private function shadowCorpusC()
+    {
+        $this->shadowCase('switch 精确命中', '<!--{switch $x}--><!--{case "a"}-->A<!--{break-case "b"}-->B<!--{default}-->D<!--{/switch}-->', array('x' => 'b'));
+        $this->shadowCase('switch 函数表达式', '<!--{switch strtolower($X)}--><!--{case "b"}-->BB<!--{default}-->DD<!--{/switch}-->', array('X' => 'B'));
+        $this->shadowCase('switch 空白杂质删除', '<!--{switch $x}-->' . "\n" . '    ' . "\n" . '<!--{case "b"}-->C<!--{/switch}-->', array('x' => 'b'));
+        $this->shadowCase('switch 非空白杂质同损', '<!--{switch $x}-->JUNK<!--{case "b"}-->C<!--{/switch}-->', array('x' => 'b'), null, false);
+        $this->shadowCase('switch case 体嵌 if', '<!--{switch $x}--><!--{case "b"}--><!--{if $f}-->Y<!--{/if}--><!--{/switch}-->', array('x' => 'b', 'f' => true));
+        $this->shadowCase('continue 跳过迭代', '<!--{loop $rows AS $r}--><!--{if $r == "r2"}--><!--{continue}--><!--{/if}-->[{$r}]<!--{/loop}-->', array('rows' => array('r1', 'r2', 'r3')));
+        $this->shadowCase('break 跳出循环', '<!--{loop $rows AS $r}--><!--{if $r == "r2"}--><!--{break}--><!--{/if}-->[{$r}]<!--{/loop}-->', array('rows' => array('r1', 'r2', 'r3')));
+
+        // template / include / LANG 调试态：独立临时模板目录
+        $tmpTpl = sys_get_temp_dir() . '/zte_shadow_tpl_' . uniqid() . '/';
+        mkdir($tmpTpl, 0777, true);
+        file_put_contents($tmpTpl . 'inc_target.htm', '<P><!--{loop $rows AS $r}-->{{$r}}<!--{/loop}--></P>');
+        file_put_contents($tmpTpl . 'raw.php', '<?php echo "RAWECHO";');
+        $this->shadowCase('template 指令嵌套编译', '<!--{template inc_target.htm}-->', array('rows' => array('t1', 't2')), null, true, $tmpTpl);
+        $this->shadowCase('include 指令原始 PHP', '<!--{include raw.php}-->', array(), null, true, $tmpTpl);
+        $this->shadowCase('include_once 指令', '<!--{include_once raw.php}-->', array(), null, true, $tmpTpl);
+        $this->shadowCase('LANG 调试模式缺失键', '{LANG miss_me}', array(), null, true, null, array('tpl_debug' => true));
+    }
+
+    /**
+     * corpus 文件全量：examples/templates/*.htm 逐个影子比对
+     *
+     * 含不支持语法的文件（is 测试/过滤器管道/插件指令/继承/宏/片段缓存）
+     * 跳过并计数上报；支持类文件必须逐字节一致，出现分歧即真缺陷。
+     */
+    private function shadowCorpusFiles()
+    {
+        $files = array_merge(
+            glob(dirname(__DIR__) . '/examples/templates/*.htm*'),
+            glob(dirname(__DIR__) . '/examples/templates/*/*.htm*'),
+            glob(dirname(__DIR__) . '/test/templates/*/*.htm*')
+        );
+        $files = array_unique($files);
+        sort($files);
+        $supported = 0;
+        $skipped = array();
+        foreach ($files as $f) {
+            $content = file_get_contents($f);
+            if ($content === false || $content === '') {
+                continue;
+            }
+            $reason = self::unsupportedReason($content);
+            if ($reason !== '') {
+                $skipped[$reason][] = basename($f);
+                continue;
+            }
+            $supported++;
+            $this->shadowCase('文件 ' . basename($f), $content, array(), null, true, dirname(__DIR__) . '/examples/templates/');
+        }
+        echo "  [语料覆盖] 支持类文件: {$supported}；跳过 " . count($skipped) . " 类: ";
+        foreach ($skipped as $r => $list) {
+            echo "{$r}(" . count($list) . ") ";
+        }
+        echo "\n";
+    }
+
+    /**
+     * 判定模板是否含 token 编译器尚未支持的语法，返回原因（空串=支持）
+     */
+    private static function unsupportedReason($content)
+    {
+        // 插件/继承/宏/片段缓存类指令
+        if (preg_match('/<!--\{\s*(cache|macro|when|else-when|end-when|custom-loop|extends|block|parent)\b/i', $content)) {
+            return '插件指令';
+        }
+        // 过滤器管道（阶段 12 函数插件）
+        if (preg_match('/\{\$[^{}]*\|[^{}]*\}/', $content)) {
+            return '过滤器管道';
+        }
+        // is 测试语法（阶段 6.0）
+        if (preg_match('/\b(?:if|elseif)\s+[^}]*\bis\s+(not\s+)?(?:empty|null|array|object)\b/is', $content)) {
+            return 'is 测试';
+        }
+        return '';
+    }
+
+    /** 编译性能基线：token 编译器 vs 旧流水线，中位数比值 ≤1.2（切换门槛） */
+    private function shadowPerfBaseline()
+    {
+        $tplDir = realpath(__DIR__ . '/templates') . '/';
+        $cacheDir = sys_get_temp_dir() . '/zte_shadow_' . uniqid() . '/';
+        if (!is_dir($cacheDir)) {
+            mkdir($cacheDir, 0777, true);
+        }
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tplDir),
+            'tplCacheBaseDir' => $cacheDir,
+            'tplDir' => $tplDir,
+        );
+        $unit = '<div class="row"><!--{if $ok}-->A<!--{/if}--><!--{loop $items AS $v}--><span>{$v}</span><!--{/loop}--></div>' . "\n";
+        $tpl = str_repeat($unit, 1300);
+        $oldTimes = array();
+        $newTimes = array();
+        for ($i = 0; $i < 7; $i++) {
+            $t0 = microtime(true);
+            Zandy_Template::parse($tpl, $tplDir, $cacheDir);
+            $oldTimes[] = microtime(true) - $t0;
+            $t0 = microtime(true);
+            self::invokePrivate('compileViaTokens', $tpl, $tplDir, $cacheDir);
+            $newTimes[] = microtime(true) - $t0;
+        }
+        sort($oldTimes);
+        sort($newTimes);
+        $oldMed = $oldTimes[3] * 1000;
+        $newMed = $newTimes[3] * 1000;
+        $ratio = $newMed / max($oldMed, 0.001);
+        echo "  [性能基线] 旧流水线 {$oldMed}ms / token 编译器 {$newMed}ms（139KB 中位数，比值 " . round($ratio, 3) . "）\n";
+        $this->assert($ratio <= 1.2, 'token 编译器编译时间 ≤1.2× 旧流水线（切换门槛）');
+    }
+
     public function runShadowComparison()
     {
         if (!defined('ZTE_SHADOW_CONST')) {
@@ -317,6 +445,9 @@ class ShadowCompileTest
         $this->shadowCorpusA();
         $this->shadowCorpusB();
         $this->shadowCorpusKnownDiff();
+        $this->shadowCorpusC();
+        $this->shadowCorpusFiles();
+        $this->shadowPerfBaseline();
     }
 }
 
