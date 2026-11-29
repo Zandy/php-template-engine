@@ -3083,18 +3083,204 @@ class Zandy_Template
     }
 
     /**
-     * 指令层结构扫描器：指令态词法定位（解析现代化）
+     * 三态词法：static / directive / output token 流（解析现代化 2b）
      *
-     * 以指令定界符（默认 <!--{ ... }-->）为锚点做词法扫描，定位全部指令
-     * 标签并记录模板行号。产物生成仍走既有正则流水线，扫描器只承担
-     * 结构校验职责（校验先行，零 codegen 风险）。
+     * 三种 token：
+     *   - static：静态文本段。模板注释（<!--{* ... *}-->）在词法层透明剥离
+     *     （复刻阶段 3 先剥离语义），相邻静态不被注释劈开
+     *   - directive：指令标签（名字统一小写、标签体、偏移、模板行号）；
+     *     php 块体原始捕获（内部语法不 token 化，与旧流水线 (.*?) 语义一致）
+     *   - output：输出语法 var/pipe/time/now/date/echo/const/lang——分类
+     *     优先级与大小写语义同旧流水线阶段 8/9（time/now/date/echo 不分
+     *     大小写，CONSTANT 仅大写，{$var} 不含管道、管道形态单独分类）
      *
-     * 当前校验：未闭合指令（'<!--{' 后无 '}-->'）编译期 halt，诊断精确到
-     * 模板行号——旧行为是正则不匹配、按字面渲染静默通过，残缺模板无提示。
+     * 输出形态用 \G 锚定正则在候选位置直接判定，全程 O(n)。
+     * 未闭合指令标签/注释的 halt 诊断与 2a 行为逐字一致。
      *
-     * 指令名 = 标签体 trim 后的首个空白分隔词（如 if/loop/loop-else/
-     * break-case）；与流水线一样不认识的指令名一律视为不透明单 token，
-     * 插件指令契约不受影响。
+     * @param string $s 模板内容
+     * @return array token 列表
+     * @access private
+     * @static
+     */
+    private static function lexTokenStream($s)
+    {
+        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
+        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $vLeft = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
+        $leftLen = strlen($left);
+        $rightLen = strlen($right);
+        $phpCloser = $left . '/php' . $right;
+        $tokens = array();
+        $len = strlen($s);
+        $scan = 0;          // 扫描指针（已判定区域之后）
+        $staticStart = 0;   // 待刷新静态段的起点
+        $staticLine = 1;    // 静态段起点所在行
+        $line = 1;          // 当前扫描位置的行号
+        $cuts = array();    // 待剥离区间（模板注释），flush 时从静态文本剔除
+
+        while ($scan < $len) {
+            $lPos = strpos($s, $left, $scan);
+            $vPos = strpos($s, $vLeft, $scan);
+            if ($lPos === false && $vPos === false) {
+                break;
+            }
+            // 指令标签起点总是早于其内部的花括号（<!--{ 含 {），取更靠前候选
+            $useLogic = ($lPos !== false && ($vPos === false || $lPos <= $vPos));
+
+            if ($useLogic) {
+                // 静态段行号预结算（未闭合诊断也要用到标签处的最新行号）
+                if ($lPos > $staticStart) {
+                    $line += substr_count($s, "\n", $staticStart, $lPos - $staticStart);
+                }
+                $staticText = ($lPos > $staticStart) ? self::buildStaticText($s, $staticStart, $lPos, $cuts) : '';
+                $bodyStart = $lPos + $leftLen;
+                $end = strpos($s, $right, $bodyStart);
+                if ($end === false) {
+                    self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
+                }
+                $body = trim(substr($s, $bodyStart, $end - $bodyStart));
+                $tagName = '';
+                if ($body !== '' && preg_match('/^\S+/', $body, $nm)) {
+                    // 指令名与流水线同语义（/si 大小写不敏感）：统一小写
+                    $tagName = strtolower($nm[0]);
+                }
+                $afterTag = $end + $rightLen;
+                if ($body !== '' && $body[0] === '*') {
+                    // 模板注释：透明剥离（与阶段 3 剥离语义一致）——记为切口，
+                    // flush 时从静态文本剔除，相邻静态合并为一段
+                    $commentEnd = strpos($s, '*}-->', $bodyStart);
+                    if ($commentEnd === false) {
+                        self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'<!--{*' 后未找到 '*}-->'）", true);
+                    }
+                    $afterTag = $commentEnd + 5;
+                    $cuts[] = array($lPos, $afterTag - $lPos);
+                    $line += substr_count($s, "\n", $lPos, $afterTag - $lPos);
+                    $scan = $afterTag;
+                    continue;
+                }
+                // 真指令：刷新其前静态段（行号已预结算，这里只出 token）
+                if ($staticText !== '') {
+                    $tokens[] = array('type' => 'static', 'text' => $staticText, 'line' => $staticLine);
+                }
+                $cuts = array();
+                $staticLine = $line;
+                if ($tagName === 'php') {
+                    // php 块体原始捕获到首个 <!--{/php}-->（与旧 (.*?) 语义一致）；
+                    // 块栈配对需要成对 token：php 开 + /php 闭，原始体挂在开 token 上
+                    $tagEnd = $end + $rightLen;
+                    $closer = strpos($s, $phpCloser, $tagEnd);
+                    if ($closer !== false) {
+                        $afterTag = $closer + strlen($phpCloser);
+                        $rawBody = substr($s, $tagEnd, $closer - $tagEnd);
+                        $tokens[] = array('type' => 'directive', 'name' => 'php', 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine);
+                        $tokens[] = array('type' => 'directive', 'name' => '/php', 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + substr_count($rawBody, "\n"));
+                    } else {
+                        // 无闭合：只出开 token，块栈按 EOF 未闭合拦截（验证开启时）
+                        $tokens[] = array('type' => 'directive', 'name' => 'php', 'body' => '', 'offset' => $lPos, 'line' => $staticLine);
+                    }
+                } elseif ($tagName !== '') {
+                    $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine);
+                }
+                $line += substr_count($s, "\n", $lPos, $afterTag - $lPos);
+                $scan = $afterTag;
+                $staticStart = $afterTag;
+                $staticLine = $line;
+                continue;
+            }
+
+            // 输出语法分类（\G 锚定在候选位置）
+            $kind = '';
+            $m = array();
+            $endPos = -1;
+            if (preg_match('/\G\{\$([^|}]+)\}/', $s, $m, 0, $vPos)) {
+                $kind = 'var';
+            } elseif (preg_match('/\G\{time\}/i', $s, $m, 0, $vPos)) {
+                $kind = 'time';
+            } elseif (preg_match('/\G\{now\}/i', $s, $m, 0, $vPos)) {
+                $kind = 'now';
+            } elseif (preg_match('/\G\{date ([\"\'])([^\'\"\}]+)\1\}/i', $s, $m, 0, $vPos)) {
+                $kind = 'date';
+            } elseif (preg_match('/\G\{echo +([^\r\n}]+)\}/i', $s, $m, 0, $vPos)) {
+                $kind = 'echo';
+            } elseif (preg_match('/\G\{([A-Z_]+)\}/', $s, $m, 0, $vPos)) {
+                $kind = 'const';
+            } elseif (preg_match('/\G\{LANG (.+?)\}/si', $s, $m, 0, $vPos)) {
+                $kind = 'lang';
+            } elseif (preg_match('/\G\{\$[^{}]*\|[^{}]*\}/', $s, $m, 0, $vPos)) {
+                $kind = 'pipe';
+            }
+            if ($kind === '') {
+                // 非输出形态的花括号：静态文本继续（CSS/JS 等任意花括号）
+                $scan = $vPos + 1;
+                continue;
+            }
+            $raw = $m[0];
+            $endPos = $vPos + strlen($raw);
+            if ($vPos > $staticStart) {
+                $line += substr_count($s, "\n", $staticStart, $vPos - $staticStart);
+                $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $vPos, $cuts), 'line' => $staticLine);
+                $staticLine = $line;
+            }
+            $cuts = array();
+            $tok = array('type' => 'output', 'kind' => $kind, 'raw' => $raw, 'offset' => $vPos, 'line' => $staticLine);
+            if ($kind === 'date') {
+                $tok['quote'] = $m[1];
+                $tok['format'] = $m[2];
+            } elseif ($kind === 'echo') {
+                $tok['expr'] = $m[1];
+            } elseif ($kind === 'var') {
+                $tok['expr'] = trim($m[1]);
+            } elseif ($kind === 'const') {
+                $tok['name'] = $m[1];
+            } elseif ($kind === 'lang') {
+                $tok['key'] = $m[1];
+            }
+            $tokens[] = $tok;
+            $line += substr_count($s, "\n", $vPos, $endPos - $vPos);
+            $scan = $endPos;
+            $staticStart = $endPos;
+            $staticLine = $line;
+        }
+        // 尾部静态段
+        if ($staticStart < $len) {
+            $line += substr_count($s, "\n", $staticStart, $len - $staticStart);
+            $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+        }
+        return $tokens;
+    }
+
+    /**
+     * 构建静态段文本：拼接 [start, end) 区间并剔除其中的注释切口
+     *
+     * @param string $s 模板内容
+     * @param int $start 静态段起点
+     * @param int $end 静态段终点
+     * @param array $cuts 待剥离区间列表，每项 array(起点, 长度)
+     * @return string 剔除注释后的静态文本
+     * @access private
+     * @static
+     */
+    private static function buildStaticText($s, $start, $end, $cuts)
+    {
+        if (empty($cuts)) {
+            return substr($s, $start, $end - $start);
+        }
+        $text = '';
+        $cursor = $start;
+        foreach ($cuts as $c) {
+            if ($c[0] > $cursor) {
+                $text .= substr($s, $cursor, $c[0] - $cursor);
+            }
+            $cursor = $c[0] + $c[1];
+        }
+        if ($end > $cursor) {
+            $text .= substr($s, $cursor, $end - $cursor);
+        }
+        return $text;
+    }
+
+    /**
+     * 指令层结构扫描（解析现代化 2a/2b）：消费三态词法的指令 token 做块栈校验
      *
      * @param string $s 模板内容
      * @return array 指令 token 列表，每项 array('name' => string, 'offset' => int, 'line' => int)
@@ -3103,46 +3289,15 @@ class Zandy_Template
      */
     private static function scanDirectiveStructure($s)
     {
-        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-        $leftLen = strlen($left);
-        $rightLen = strlen($right);
-        $tokens = array();
-        $pos = 0;
-        $line = 1;
-
-        while (($start = strpos($s, $left, $pos)) !== false) {
-            // 行号增量：静态区间（上一标签结束 → 本标签开始）的换行数
-            if ($start > $pos) {
-                $line += substr_count($s, "\n", $pos, $start - $pos);
+        $tokens = self::lexTokenStream($s);
+        $dirs = array();
+        foreach ($tokens as $t) {
+            if ($t['type'] === 'directive') {
+                $dirs[] = array('name' => $t['name'], 'offset' => $t['offset'], 'line' => $t['line']);
             }
-            $bodyStart = $start + $leftLen;
-            $end = strpos($s, $right, $bodyStart);
-            if ($end === false) {
-                self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
-            }
-            $body = trim(substr($s, $bodyStart, $end - $bodyStart));
-            $pos = $end + $rightLen;
-            if ($body !== '' && $body[0] === '*') {
-                // 模板注释（<!--{* ... *}-->）：注释体对结构扫描不可见，与阶段 3
-                // 的注释剥离语义一致——注释掉一段指令块是合法编辑动作，其内部
-                // 的配对残缺不构成模板结构错误（终审 Critical 修复）
-                $commentEnd = strpos($s, '*}-->', $bodyStart);
-                if ($commentEnd === false) {
-                    self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'<!--{*' 后未找到 '*}-->'）", true);
-                }
-                $pos = $commentEnd + 5;
-            } elseif (preg_match('/^\S+/', $body, $nameMatch)) {
-                // 指令名与流水线同语义（正则 /si 大小写不敏感）：统一小写后查表
-                //（终审 Important 修复：大写 IF/LOOP 等不得脱离块栈校验）
-                $tokens[] = array('name' => strtolower($nameMatch[0]), 'offset' => $start, 'line' => $line);
-            }
-            // 标签/注释体（含定界符与多行指令参数）内的换行计入行号——
-            // 每个换行恰在此处或循环顶部的静态区间被计入一次（终审 Important 修复）
-            $line += substr_count($s, "\n", $start, $pos - $start);
         }
-        self::validateBlockStack($tokens);
-        return $tokens;
+        self::validateBlockStack($dirs);
+        return $dirs;
     }
 
     /**

@@ -31,6 +31,10 @@ run_test CrossNestedMatrixTest.php
 echo "0b. 运行结构扫描器测试..."
 run_test StructureScannerTest.php
 
+# 运行影子编译测试（解析现代化 2b：token 词法与影子比对）
+echo "0c. 运行影子编译测试..."
+run_test ShadowCompileTest.php
+
 # 运行基本功能测试
 echo "1. 运行基本功能测试..."
 run_test BasicFeaturesTest.php
