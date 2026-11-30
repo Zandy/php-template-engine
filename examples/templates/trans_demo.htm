@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>trans i18n 复数化演示</title>
+</head>
+<body>
+    <h1>trans i18n 复数化块（v1.10+）</h1>
+    <!--{loop $products AS $p}-->
+    <div class="product">
+        <h2><!--{trans key="product_title" count="$p['stock']" zero="暂时无货" one="仅剩 1 件" other="%d 件在库"}--></h2>
+        <p><!--{trans key="view_product" count="1" zero="查看" one="查看" other="查看"}--></p>
+    </div>
+    <!--{/loop}-->
+    <p><!--{trans key="page_total" count="$total" zero="空列表" one="共 1 项" other="共 %d 项"}--></p>
+</body>
+</html>

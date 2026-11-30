@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>literal 字面块演示</title>
+</head>
+<body>
+    <h1>literal 字面块</h1>
+    <p>以下内容逐字呈现，模板语法不解析：</p>
+    <pre><!--{literal}-->
+    示例代码（原样展示）：
+    <!--{if $user}-->欢迎, {$user['name']}<!--{/if}-->
+    <script>var tpl = "值: {$value}";</script>
+    <!--{/literal}--></pre>
+    <p>块外正常解析：{$message}</p>
+</body>
+</html>
