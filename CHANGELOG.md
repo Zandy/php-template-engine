@@ -2,6 +2,9 @@
 
 ## v1.11.0（退役期满清理：旧正则流水线删除）
 
+- **新增：eval 兜底开关**（`tpl_eval_fallback`，默认开）——eval 语法兜底会
+  完整执行一次编译产物（与 include 副作用等价），含写操作的模板每编译周期
+  双触发；关闭后 exec+opcache 双缺环境降级为无法校验 + error_log 告警
 - **新增：扩展协议化**（P5-6/T2）——三个扩展点（指令/过滤器/校验器）
   成文契约 docs/extensions.md（签名/参数/生命周期/挂点/稳定承诺）+
   协议版本常量 ZTE_EXTENSION_PROTOCOL_VERSION + 内省 API
