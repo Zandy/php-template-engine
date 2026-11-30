@@ -619,99 +619,94 @@ class Zandy_Template
             if (!file_exists($cacheRealDir)) {
                 Zandy_Template::mkdir($cacheRealDir, 0777, true);
             }
-            // tplCacheMaxTime default is one day
-            $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
-            // filemtime 取一次存变量：文件被并发删除时多次调用会产生告警（评审第 15 条）
-            $cacheMtime = file_exists($cacheRealFilename) ? filemtime($cacheRealFilename) : false;
+            // tplCacheMaxTime default is one day（新鲜度判定见 isCompiledCacheStale）
             $tplMtime = is_file($f) ? filemtime($f) : false;
-            // 新鲜度判定：
-            //  - contentIntegrityCheck 开启（siteConf 或 TPL_CONTENT_INTEGRITY_CHECK 常量）：
-            //    以"编译时模板内容 md5"（产物头 ZTE-TPL-MD5）与当前模板内容比对为准，
-            //    mtime 回拨/丢失/秒级精度边界全部免疫（实测开销约 34µs/请求，15KB 模板）；
-            //    产物无校验头（升级前旧产物）视为失效重编译补齐
-            //  - 默认关闭：维持既有 mtime 语义（tplMtime >= cacheMtime 即失效，保守对齐）
-            $contentIntegrityCheck = (isset($GLOBALS['siteConf']['contentIntegrityCheck']) && $GLOBALS['siteConf']['contentIntegrityCheck']) || (defined('TPL_CONTENT_INTEGRITY_CHECK') && TPL_CONTENT_INTEGRITY_CHECK);
-            $contentStale = false;
-            if ($contentIntegrityCheck && $cacheMtime !== false) {
-                $artifactHead = (string) @file_get_contents($cacheRealFilename, false, null, 0, 256);
-                if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteMd5Match)) {
-                    $contentStale = ($zteMd5Match[1] !== md5_file($f));
-                } else {
-                    $contentStale = true;
-                }
-            }
-            if ($cacheMtime === false || $contentStale || $cacheMtime + $tplCacheMaxTime < time() || (!$contentIntegrityCheck && ($tplMtime !== false && $tplMtime >= $cacheMtime)) || $forceRefreshCache || (isset($GLOBALS['siteConf']['forceRefreshCache']) && $GLOBALS['siteConf']['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE) || (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime)) {
-                $s = file_get_contents($f);
-                $tplMd5 = md5($s); // 原始模板内容指纹（compress 之前），嵌入产物头供命中校验
-                if (function_exists('html_compress')) {
-                    $s = html_compress($s);
-                }
-                //$r = Zandy_Template::parse($s, $tplDir, $cacheDir);
-                $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
-                $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
-                /*
-                $fw = file_put_contents($cacheRealFilename, $r, LOCK_EX);
-                if (false === $fw)
-                {
-                    self::halt("save compiled file failed: $cacheRealFilename", true);
-                }
-                @chmod($cacheRealFilename, 0777);
-                */
+            // 新鲜度判定：contentIntegrityCheck 开启时以产物头 ZTE-TPL-MD5 与当前
+            // 模板内容比对为准（mtime 回拨/丢失/秒级精度边界免疫）；默认 mtime 语义
+            if (self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)) {
+                // 编译锁（#29）：同一缓存文件的并发编译串行化——获锁后双重检查，
+                // 等待期间其他进程已完成编译则直接复用（惊群消解）；
+                // flock 不可用时优雅降级为无锁编译（既有行为）
+                $compileLock = self::acquireCompileLock($cacheRealFilename);
+                $stillStale = $compileLock === null
+                    ? true
+                    : self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache);
+                if ($stillStale) {
+                    $s = file_get_contents($f);
+                    $tplMd5 = md5($s); // 原始模板内容指纹（compress 之前），嵌入产物头供命中校验
+                    if (function_exists('html_compress')) {
+                        $s = html_compress($s);
+                    }
+                    //$r = Zandy_Template::parse($s, $tplDir, $cacheDir);
+                    $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
+                    $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
+                    /*
+                    $fw = file_put_contents($cacheRealFilename, $r, LOCK_EX);
+                    if (false === $fw)
+                    {
+                        self::halt("save compiled file failed: $cacheRealFilename", true);
+                    }
+                    @chmod($cacheRealFilename, 0777);
+                    */
 
 
-                // write to tmp file, then move to overt file lock race condition
-                $_tmp_file = $cacheRealFilename . uniqid('wrt', true);
-                if (!file_put_contents($_tmp_file, $r, LOCK_EX)) {
-                    self::halt("unable to write tmp file " . htmlspecialchars($_tmp_file, ENT_QUOTES, 'UTF-8'), true);
-                    return false;
-                }
+                    // write to tmp file, then move to overt file lock race condition
+                    $_tmp_file = $cacheRealFilename . uniqid('wrt', true);
+                    if (!file_put_contents($_tmp_file, $r, LOCK_EX)) {
+                        self::halt("unable to write tmp file " . htmlspecialchars($_tmp_file, ENT_QUOTES, 'UTF-8'), true);
+                        return false;
+                    }
 
-                /**
-                 * Windows' rename() fails if the destination exists,
-                 * Linux' rename() properly handles the overwrite.
-                 * Simply unlink()ing a file might cause other processes
-                 * currently reading that file to fail, but linux' rename()
-                 * seems to be smart enough to handle that for us.
-                 */
-                if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-                    // remove original file
-                    unlink($cacheRealFilename);
-                    // rename tmp file
-                    $success = rename($_tmp_file, $cacheRealFilename);
-                } else {
-                    // rename tmp file
-                    $success = rename($_tmp_file, $cacheRealFilename);
-                    if (!$success) {
+                    /**
+                     * Windows' rename() fails if the destination exists,
+                     * Linux' rename() properly handles the overwrite.
+                     * Simply unlink()ing a file might cause other processes
+                     * currently reading that file to fail, but linux' rename()
+                     * seems to be smart enough to handle that for us.
+                     */
+                    if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
                         // remove original file
                         unlink($cacheRealFilename);
                         // rename tmp file
                         $success = rename($_tmp_file, $cacheRealFilename);
+                    } else {
+                        // rename tmp file
+                        $success = rename($_tmp_file, $cacheRealFilename);
+                        if (!$success) {
+                            // remove original file
+                            unlink($cacheRealFilename);
+                            // rename tmp file
+                            $success = rename($_tmp_file, $cacheRealFilename);
+                        }
+                    }
+
+
+                    // rename 失败（磁盘满/权限/文件被锁）：清理临时文件并按失败契约中止，
+                    // 不得返回一个不存在的缓存路径（调用方 include 会告警且页面空白）。
+                    // 必须位于编译分支内部且先于语法检查——缓存命中路径 $success 未定义，
+                    // 对不存在（rename 失败）的文件先 check_syntax 会得到误导性的 "File not found"
+                    if (!$success) {
+                        @unlink($_tmp_file);
+                        restore_error_handler();
+                        self::halt('unable to move tmp file to ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+                        return false;
+                    }
+
+                    // 语法检查仅在真正发生编译时执行（本分支内）。
+                    // 历史实现放在 mtime 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
+                    // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，且是 DoS 放大器
+                    self::check_syntax($cacheRealFilename, $f);
+
+                    // OPcache 一致性（评审批次 Phase 1）：opcache.validate_timestamps=0
+                    // 的生产环境不会自动检测文件更新，模板改了也无法生效——主动失效
+                    // 编译产物的字节码缓存。check_syntax 之后调用：语法检查若经
+                    // opcache 路径塞入的字节码也一并失效。
+                    if (function_exists('opcache_invalidate')) {
+                        @opcache_invalidate($cacheRealFilename, true);
                     }
                 }
-
-
-                // rename 失败（磁盘满/权限/文件被锁）：清理临时文件并按失败契约中止，
-                // 不得返回一个不存在的缓存路径（调用方 include 会告警且页面空白）。
-                // 必须位于编译分支内部且先于语法检查——缓存命中路径 $success 未定义，
-                // 对不存在（rename 失败）的文件先 check_syntax 会得到误导性的 "File not found"
-                if (!$success) {
-                    @unlink($_tmp_file);
-                    restore_error_handler();
-                    self::halt('unable to move tmp file to ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
-                    return false;
-                }
-
-                // 语法检查仅在真正发生编译时执行（本分支内）。
-                // 历史实现放在 mtime 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
-                // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，且是 DoS 放大器
-                self::check_syntax($cacheRealFilename, $f);
-
-                // OPcache 一致性（评审批次 Phase 1）：opcache.validate_timestamps=0
-                // 的生产环境不会自动检测文件更新，模板改了也无法生效——主动失效
-                // 编译产物的字节码缓存。check_syntax 之后调用：语法检查若经
-                // opcache 路径塞入的字节码也一并失效。
-                if (function_exists('opcache_invalidate')) {
-                    @opcache_invalidate($cacheRealFilename, true);
+                if ($compileLock !== null) {
+                    self::releaseCompileLock($compileLock);
                 }
             }
 
@@ -724,6 +719,96 @@ class Zandy_Template
             //return false;
         }
     }
+
+    /**
+     * 编译缓存新鲜度判定（outCache 编译分支与编译锁双重检查共用）
+     *
+     * contentIntegrityCheck 开启（siteConf 或 TPL_CONTENT_INTEGRITY_CHECK 常量）：
+     * 以"编译时模板内容 md5"（产物头 ZTE-TPL-MD5）与当前模板内容比对为准，
+     * mtime 回拨/丢失/秒级精度边界全部免疫；产物无校验头视为失效重编译补齐。
+     * 默认关闭：维持既有 mtime 语义（tplMtime >= cacheMtime 即失效）。
+     *
+     * @param string $cacheRealFilename 编译产物路径
+     * @param string $f 模板文件路径
+     * @param int|false $tplMtime 模板 mtime
+     * @param bool $forceRefreshCache 强制刷新
+     * @return bool 需要重新编译
+     * @access private
+     * @static
+     */
+    private static function isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)
+    {
+        clearstatcache(true, $cacheRealFilename);
+        $cacheMtime = file_exists($cacheRealFilename) ? filemtime($cacheRealFilename) : false;
+        if ($cacheMtime === false) {
+            return true;
+        }
+        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
+        $contentIntegrityCheck = (isset($siteConf['contentIntegrityCheck']) && $siteConf['contentIntegrityCheck']) || (defined('TPL_CONTENT_INTEGRITY_CHECK') && TPL_CONTENT_INTEGRITY_CHECK);
+        if ($contentIntegrityCheck) {
+            $artifactHead = (string) @file_get_contents($cacheRealFilename, false, null, 0, 256);
+            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteMd5Match)) {
+                if ($zteMd5Match[1] !== md5_file($f)) {
+                    return true;
+                }
+            } else {
+                return true;
+            }
+        }
+        if ($cacheMtime + $tplCacheMaxTime < time()) {
+            return true;
+        }
+        if (!$contentIntegrityCheck && $tplMtime !== false && $tplMtime >= $cacheMtime) {
+            return true;
+        }
+        if ($forceRefreshCache || (isset($siteConf['forceRefreshCache']) && $siteConf['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE)) {
+            return true;
+        }
+        if (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * 获取编译锁（#29）：同一缓存文件的并发编译串行化
+     *
+     * 锁文件为 <产物路径>.lock（0 字节常驻不删除——删除会与等待方产生
+     * inode 竞态）。flock 不可用时返回 null，调用方降级为无锁编译（既有行为）。
+     *
+     * @param string $cacheRealFilename 编译产物路径
+     * @return resource|null 锁句柄（null = 锁不可用）
+     * @access private
+     * @static
+     */
+    private static function acquireCompileLock($cacheRealFilename)
+    {
+        $fp = @fopen($cacheRealFilename . '.lock', 'c');
+        if ($fp === false) {
+            return null;
+        }
+        if (!flock($fp, LOCK_EX)) {
+            fclose($fp);
+            return null;
+        }
+        return $fp;
+    }
+
+    /**
+     * 释放编译锁
+     *
+     * @param resource $fp acquireCompileLock 返回的锁句柄
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function releaseCompileLock($fp)
+    {
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
+
 
     /**
      * 检查 PHP 文件的语法是否正确

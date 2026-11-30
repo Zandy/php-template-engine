@@ -43,6 +43,10 @@ run_test Phase3Test.php
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php
 
+# 运行并发编译锁测试（v1.10：#29）
+echo "0f. 运行并发编译锁测试..."
+run_test CompileLockTest.php
+
 # 运行基本功能测试
 echo "1. 运行基本功能测试..."
 run_test BasicFeaturesTest.php
