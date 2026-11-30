@@ -3238,7 +3238,7 @@ class Zandy_Template
                     $tCode = '$' . $tv . ' = isset($_LANG[' . var_export($gk, true) . ']) ? $_LANG[' . var_export($gk, true) . '] : "";'
                         . '$' . $tv . 'n = (' . $gc . ');'
                         . '$' . $tv . 's = ($' . $tv . 'n == 0 ? ' . var_export($gz, true) . ' : ($' . $tv . 'n == 1 ? ' . var_export($go, true) . ' : ' . var_export($gt, true) . '));'
-                        . 'echo ($' . $tv . ' !== "" ? str_replace("%d", $' . $tv . 'n, $' . $tv . ') : $' . $tv . 's);';
+                        . 'echo str_replace("%d", $' . $tv . 'n, ($' . $tv . ' !== "" ? $' . $tv . ' : $' . $tv . 's));';
                     $emit(self::wrapCodeBlock($EOB, $tCode), $t['line']);
                     continue;
                 }

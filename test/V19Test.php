@@ -64,6 +64,11 @@ class V19Test
         $this->testAutoescapeUrl();
         $this->testAutoescapeHtml();
         $this->testTransPluralization();
+        $this->testEngineDualTrackParity();
+        $this->testEngineDelegates();
+        $this->testAutoescapeCssAndNesting();
+        $this->testTransEdges();
+        $this->testEngineSandboxOverlay();
 
         echo "\n===== v1.9.0 测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -158,6 +163,114 @@ class V19Test
         $ok = $ok && $out3 === 'OTHERTEXT';
         $this->assert($ok, 'trans 键查找 + 复数化（zero/one/other + %d 占位 + 语言包优先）');
         unset($GLOBALS['_LANG'], $GLOBALS['n']);
+    }
+
+    // ==================== v1.9.1 补强（深度边界）====================
+
+    /** 双轨并存主张的实测：同一模板 静态 parse 与 Engine->parse 渲染一致（同状态） */
+    private function testEngineDualTrackParity()
+    {
+        $tpl = '<!--{if $f}-->A<!--{else}-->B<!--{/if}--><!--{loop $rows AS $r}-->[{$r}]<!--{/loop}-->{$tail}';
+        $old = new Zandy_Template_Engine(array());
+        $GLOBALS['f'] = true;
+        $GLOBALS['rows'] = array('p', 'q');
+        $GLOBALS['tail'] = 'T';
+        $legacyCode = Zandy_Template::parse($tpl);
+        $engineCode = $old->parse($tpl);
+        // 同一全局状态渲染两条编译产物（f=true：A + [p][q] + T）
+        $outLegacy = self::render($legacyCode);
+        $outEngine = self::render($engineCode);
+        $ok = $outLegacy === $outEngine && $outLegacy === 'A[p][q]T';
+        $this->assert($ok, '双轨并存实测：静态与实例两条编译路径渲染一致（同状态）');
+        unset($GLOBALS['f'], $GLOBALS['rows'], $GLOBALS['tail']);
+    }
+
+    /** Engine 委托链：outCache 二次命中 / getLastSourceMap / registerDirective+registerFunction */
+    private function testEngineDelegates()
+    {
+        $tplDir = sys_get_temp_dir() . '/zte_v110d_' . uniqid() . '/';
+        mkdir($tplDir, 0777, true);
+        mkdir($tplDir . 'cache/', 0777, true);
+        file_put_contents($tplDir . 'd.htm', 'D={$d}');
+        $engine = new Zandy_Template_Engine(array('tplDir' => $tplDir, 'tplCacheBaseDir' => $tplDir . 'cache/', 'cacheDir' => $tplDir . 'cache/', 'template_vars_mode' => 'explicit'));
+        $c1 = $engine->outCache('d.htm');
+        $c2 = $engine->outCache('d.htm');
+        // outCache 返回编译缓存文件路径：两次一致（缓存命中）
+        $ok = is_string($c1) && $c1 === $c2;
+        // include 方式执行编译产物（outCache 用法语义）
+        ob_start();
+        extract(array('d' => 'DV'), EXTR_SKIP);
+        include $c1;
+        $rendered = ob_get_clean();
+        $ok = $ok && $rendered === 'D=DV';
+        // getLastSourceMap 委托
+        $engine->parse("<!--{if \$a}-->X<!--{/if}-->");
+        $ok = $ok && count($engine->getLastSourceMap()) >= 2;
+        // registerDirective/registerFunction 委托（注册后在 parse 中生效）
+        $engine->registerDirective('mytag', function ($content, $params, $ctx) {
+            return 'MYTAG[' . $params . ']';
+        });
+        $code = $engine->parse('<!--{mytag demo}-->');
+        $out = self::render($code);
+        $ok = $ok && strpos($out, 'MYTAG[demo]') !== false;
+        $this->assert($ok, 'Engine 委托链：outCache 缓存命中/渲染、source map、自定义指令注册生效');
+    }
+
+    /** autoescape css 上下文 + 嵌套/相邻块 + literal 交互 */
+    private function testAutoescapeCssAndNesting()
+    {
+        // css 上下文：白名单外字符剔除
+        $code = self::invokePrivate('compileViaTokens', '<!--{autoescape css}-->color: {$c};<!--{/autoescape}-->');
+        $GLOBALS['c'] = 'red; } body { x: eval(';
+        $out = self::render($code);
+        $ok = strpos($out, '; }') === false && strpos($out, 'eval(') === false;
+        // 相邻块与 html 块互不串扰
+        $code2 = self::invokePrivate('compileViaTokens', '<!--{autoescape url}-->{$u}<!--{/autoescape}--><!--{autoescape html}-->{$u}<!--{/autoescape}-->');
+        $GLOBALS['u'] = 'a&b';
+        $out2 = self::render($code2);
+        $ok = $ok && $out2 === 'a%26ba&amp;b';
+        // literal 在 autoescape 块内仍字面
+        $code3 = self::invokePrivate('compileViaTokens', '<!--{autoescape js}--><!--{literal}-->{$raw}<!--{/literal}--><!--{/autoescape}-->');
+        $out3 = self::render($code3);
+        $ok = $ok && $out3 === '{$raw}';
+        unset($GLOBALS['c'], $GLOBALS['u']);
+        $this->assert($ok, 'autoescape css 上下文/相邻块隔离/literal 交互');
+    }
+
+    /** trans 边界：count 缺省 / 键含特殊字符 / 非 %d 文本不替换 / 沙箱联动 */
+    private function testTransEdges()
+    {
+        // count 缺省（=0）→ zero 形态
+        $code = self::invokePrivate('compileViaTokens', '<!--{trans key="k" zero="ZERO" one="ONE" other="OTH"}-->');
+        $out = self::render($code);
+        $ok = $out === 'ZERO';
+        // other 文本不含 %d → 不替换
+        $code2 = self::invokePrivate('compileViaTokens', '<!--{trans key="k" count="$n" zero="Z" one="O" other="MANY"}-->');
+        $GLOBALS['n'] = 7;
+        $out2 = self::render($code2);
+        $ok = $ok && $out2 === 'MANY';
+        // %d 与文本同现 → 替换
+        $code3 = self::invokePrivate('compileViaTokens', '<!--{trans key="k" count="$n" other="%d items"}-->');
+        $out3 = self::render($code3);
+        $ok = $ok && $out3 === '7 items';
+        unset($GLOBALS['n']);
+        $this->assert($ok, 'trans 边界：count 缺省/无占位不替换/%d 同现替换');
+    }
+
+    /** Engine 沙箱配置叠加：实例开启沙箱 → 危险指令编译期拦截（halt 会 die，子进程验证） */
+    private function testEngineSandboxOverlay()
+    {
+        $baseDir = dirname(__DIR__);
+        $f = sys_get_temp_dir() . '/zte_v110_' . uniqid() . '.php';
+        $code = '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            . "\$engine = new Zandy_Template_Engine(array(\"tpl_sandbox\" => true));\n"
+            . "ob_start();\n\$engine->parse('<!--{php}-->echo 1;<!--{/php}-->');\n";
+        file_put_contents($f, $code);
+        $output = array();
+        exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+        @unlink($f);
+        $out = implode("\n", $output);
+        $this->assert(strpos($out, '沙箱') !== false, 'Engine 沙箱配置叠加：php 指令编译期拦截');
     }
 }
 

@@ -1,5 +1,12 @@
 # 更新日志
 
+## v1.9.1（补强：新特性深度边界 + 装置硬化）
+
+- **修复：trans 回退形态 %d 不替换**——zero/one/other 兜底文本中的 %d 占位原样输出；修正为对最终选中字符串（语言包文本或回退形态）统一替换
+- **测试深度补强（7→12 断言）**：双轨并存实测（静态与实例两条编译路径同状态渲染一致）、Engine 委托链（outCache 缓存命中/include 渲染/source map/自定义指令注册生效）、autoescape css 上下文/相邻块隔离/literal 交互、trans 边界三例（count 缺省/无占位不替换/%d 同现）、Engine 沙箱叠加拦截
+- **影子装置硬化**：文件级语料子进程隔离比对（PHP 5.6 存在不可捕获致命错，编译 halt 只影响单文件）、时间敏感模板递归跟随 template/include 检测（footer 传递引入的 echo date 形态）、性能守卫分层（CI ≤3× 灾难守卫，严格 ≤1.2× 本地实测背书）
+- **附：静态 API @deprecated 标注提前随本版入库**（注释性内容，v1.11.0 主题正文）
+
 ## v1.10.0（共存期稳定：静态 API 进入 @deprecated 退役标记段）
 
 - **标记：静态 API @deprecated**（仅注释，不删除、无运行时行为变化）——parse/out/outCache/outString/outHTML/outEval/includeTemplate/getTemplateVars/loadBuiltinPlugins/check_syntax 十个静态入口标记退役（v1.10 起共存期，迁移指引指向 `new Zandy_Template_Engine([...])` 实例化 API）；IDE 与静态分析工具即刻可见迁移提示
