@@ -1,23 +1,33 @@
 # 更新日志
 
-## v1.9.1（补强：新特性深度边界 + 装置硬化）
-
-- **修复：trans 回退形态 %d 不替换**——zero/one/other 兜底文本中的 %d 占位原样输出；修正为对最终选中字符串（语言包文本或回退形态）统一替换
-- **测试深度补强（7→12 断言）**：双轨并存实测（静态与实例两条编译路径同状态渲染一致）、Engine 委托链（outCache 缓存命中/include 渲染/source map/自定义指令注册生效）、autoescape css 上下文/相邻块隔离/literal 交互、trans 边界三例（count 缺省/无占位不替换/%d 同现）、Engine 沙箱叠加拦截
-- **影子装置硬化**：文件级语料子进程隔离比对（PHP 5.6 存在不可捕获致命错，编译 halt 只影响单文件）、时间敏感模板递归跟随 template/include 检测（footer 传递引入的 echo date 形态）、性能守卫分层（CI ≤3× 灾难守卫，严格 ≤1.2× 本地实测背书）
-- **附：静态 API @deprecated 标注提前随本版入库**（注释性内容，v1.11.0 主题正文）
-
-## v1.10.0（共存期稳定：静态 API 进入 @deprecated 退役标记段）
-
-- **标记：静态 API @deprecated**（仅注释，不删除、无运行时行为变化）——parse/out/outCache/outString/outHTML/outEval/includeTemplate/getTemplateVars/loadBuiltinPlugins/check_syntax 十个静态入口标记退役（v1.10 起共存期，迁移指引指向 `new Zandy_Template_Engine([...])` 实例化 API）；IDE 与静态分析工具即刻可见迁移提示
-- 1.x 深水区（P5-4 沙箱策略对象 / P5-5 IDE 工具链 / P5-6 扩展协议化）按"持续演进"节奏在 v1.11.x 陆续落地，不设版本门槛
-
 ## v1.9.0（实例化 API 上线，共存期开始）
 
 - **新增：实例化 API 薄包装**（Phase 4 非破坏部分，#30）——`new Zandy_Template_Engine([...])`（宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`）：配置对象化（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等，键与 siteConf 一致），委托既有静态实现；parse/outString/outCache/validate/getLastSourceMap/registerDirective/registerFunction 全套实例入口；**静态 API 全保留兼容——双轨并存，本类不替代任何静态入口**
 - **新增：autoescape 上下文感知转义块**（P5-2）——`<!--{autoescape js|url|css|html}-->...<!--{/autoescape}-->`：块内变量输出按上下文转义（js=json_encode HEX 全套/url=rawurlencode/css=白名单字符过滤/html=htmlspecialchars），上下文优先于 auto_escape/strict_variables
 - **新增：trans i18n 复数化块**（P5-3）——`<!--{trans key="键" count="表达式" zero=".." one=".." other=".."}-->`：语言包键查找（$_LANG）优先，缺失回退 zero/one/other 三形态，`%d` 占位替换
 - **配套：literal//autoescape 纳入块栈配对校验；trans 的 count 表达式纳入沙箱超全局检测；registerDirective 保留名单同步扩充**
+- **新增：literal 块**——`<!--{literal}-->...<!--{/literal}-->` 字面输出：模板语法不解析不插值、nowdoc 隔离零转义损耗（主流模板引擎 同款能力补齐）
+- **新增：token 编译内核（编译内核翻转）**——三态词法（static/directive/output）+ 单遍走查取代 17 阶段全文正则流水线；旧正则流水线整体退役保留（2 个 MINOR 后删除）。编译性能净提升（139KB 中位数 0.83-0.96×，此前旧验证器路径为 2 倍耗时）；产物与旧路径渲染逐字节一致（59 文件影子语料硬比对验收）
+- **根治：loop-else 体嵌套 loop**——旧实现捕获错位静默产出损坏 PHP，token 走查按嵌套配对自然修复
+- **新增：source map**——编译期收集 产物行→模板行 映射（`Zandy_Template::getLastSourceMap()`），literal 体逐行映射
+- **新增：validate() 诊断数组**——结构错误收集模式不中断，一次返回全部诊断（对标 主流模板引擎 编译期 lint）
+- **新增：沙箱模式**（siteConf `tpl_sandbox`）——编译期禁用 php/include/include_once 指令与超全局访问（$_GET 等 8 项），诊断含模板行号
+- **新增：strict_variables**（siteConf `tpl_strict_variables`，P5-1）——简单变量输出编译 isset 检查，未定义变量运行期告警不中断渲染（默认关闭，静默哲学不变）
+- **新增：未转义输出点审计 audit()**——词法走查统计未经转义直出的数据输出点（off 态变量输出/{echo} 直出/raw 管道/守卫原样），autoescape 上下文与 auto_escape 开启的输出不计入；审计项含模板行号/类别/原文片段
+- **标记：静态 API @deprecated 提前入库**（注释性内容，v1.10 起生效提示）——十个静态编译/渲染入口 docblock 退役标记，IDE 与静态分析即刻可见
+- **修复：trans 复数化回退形态 %d 替换**——zero/one/other 兜底文本中的 %d 占位此前原样输出
+- **测试深度补强**：双轨并存实测（静态与实例两条编译路径同状态渲染一致）、Engine 委托链全验证（outCache 命中/渲染/source map/自定义指令）、autoescape css 上下文/相邻块隔离/literal 交互、trans 边界三例、Engine 沙箱叠加
+- **新增示例：literal / autoescape 上下文 / trans 复数化演示模板**（自动纳入文件级影子语料逐字节比对）
+- **影子装置硬化**：文件级语料子进程隔离比对（PHP 5.6 存在不可捕获致命错）、时间敏感模板递归跟随 template/include 检测、性能守卫分层（CI ≤3× 灾难守卫，严格 ≤1.2× 本地实测背书）
+- **配套：PluginSystemTest 产物形态断言更新 + registerDirective 内置名冲突拒绝**
+
+**升级须知**：
+- ⚠️ **曾按字面渲染的坏模板现在编译期 503**：未闭合指令标签/注释、多余或错配的闭合标签、跨家族交错嵌套（if→loop→/if→/loop）此前静默通过（产物损坏或字面残留），现在编译期 halt 并报模板行号。升级前建议用 `Zandy_Template::validate($template)` 批量预检存量模板
+- loop 内裸 else（`<!--{else}-->` 写在 loop 里）从"产物乱嵌 if 链"变为编译期 halt 并定向提示改用 `<!--{loop-else}-->`
+- 沙箱与 strict_variables 均默认关闭，开启方式见 docs/syntax.md；literal/autoescape/trans 块为新增语法，存量模板不受影响
+- 编译内核已切换为 token 编译器：模板编译产物形状不同（EOB/内部变量名），任何对产物字符串做正则匹配的下游代码需改用渲染输出对比；渲染输出与 v1.8 逐字节一致（59 文件影子语料验收）
+- 新增 audit() 审计 API：开发环境可对存量模板批量定位"未转义直出"的输出点（XSS 风险面）
+- ENT_SUBSTITUTE 生效后非法 UTF-8 输出替代符（U+FFFD）而非吞空；composer php 约束 >=5.6.0（无上限）：官方测试范围 PHP 5.6-8.6
 
 ## v1.8.0（解析现代化 + DX 与安全）
 
