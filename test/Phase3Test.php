@@ -211,7 +211,7 @@ class Phase3Test
             $f = sys_get_temp_dir() . '/zte_eval_' . uniqid() . '.php';
             file_put_contents($f, $code);
             $output = array();
-            exec('php -d disable_functions=exec,shell_exec,proc_open,popen ' . escapeshellarg($f) . ' 2>&1', $output);
+            exec('php -d opcache.enable=0 -d disable_functions=exec,shell_exec,proc_open,popen ' . escapeshellarg($f) . ' 2>&1', $output);
             @unlink($f);
             return implode("\n", $output);
         };
