@@ -1,20 +1,21 @@
 <?php
 /**
- * 影子编译测试（解析现代化 2b：token 编译器）
+ * token 编译器渲染与语料测试（原影子比对装置，v1.11.0 起单路径化）
  *
- * 裁决⑦离线影子模式：token 编译器 compileViaTokens 与旧正则流水线并行，
- * 对 fixture 语料做「渲染输出逐字节一致 + 双方产物 php -l 通过」比对，
- * 差异清零后才切换默认路径。已知差异白名单类（循环 else 体嵌套 loop——
- * 旧产物捕获错位损坏）单独断言"新输出正确渲染"。
- *
- * 本文件前半部分锁定三态词法（lexTokenStream）的分类契约：
- *   static / directive / output（var|pipe|time|now|date|echo|const|lang）
+ * 历史：裁决⑦离线影子模式（token 编译器 vs 旧正则流水线逐字节比对）
+ * 已完成使命——v1.8 翻转、v1.9/v1.10 保留期满，旧流水线已于 v1.11.0
+ * 删除。本文件转为单路径验证：
+ *   - 三态词法（lexTokenStream）分类契约
+ *   - fixture 语料渲染冒烟（编译不 halt + 产物 php -l + 渲染无致命错）
+ *   - 故意损坏 fixture 断言 lint 失败（错误分类保持）
+ *   - 语料文件子进程隔离渲染 + 性能基线
+ * 精确输出断言由 DocAsTest（syntax.md 可执行语法表）承担。
  *
  * 编写守则：模板片段一律单引号拼接；token 断言用反射调用私有词法器。
  */
 require_once __DIR__ . '/../Template.php';
 
-class ShadowCompileTest
+class TokenCompileTest
 {
     private $pass = 0;
     private $fail = 0;
@@ -67,7 +68,7 @@ class ShadowCompileTest
         $this->testMultilineTagLineNumbers();
         $this->runShadowComparison();
 
-        echo "\n===== 影子编译测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
+        echo "\n===== token 编译器测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
     }
 
@@ -189,26 +190,18 @@ class ShadowCompileTest
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        // 翻转后 parse() 即 token 路径；影子对照方切换为退役保留的旧正则流水线
-        //（退役窗口内持续守卫"旧路径 == 新路径"，2 个 MINOR 后随退役路径一同移除）
-        $oldCode = self::invokePrivate('parseViaLegacyRegex', $template, $tplDir, $oldCache);
-        // 新路径：切到独立冷缓存目录后编译与渲染（运行期状态隔离）
+        // v1.11.0 起单路径：token 编译器（parse 即 token 路径）
         $GLOBALS['siteConf']['tplCacheBaseDir'] = $newCache;
         $newCode = self::invokePrivate('compileViaTokens', $template, $tplDir, $newCache);
-
-        $GLOBALS['siteConf']['tplCacheBaseDir'] = $oldCache;
-        $oldOut = self::renderProduct($oldCode);
-        $GLOBALS['siteConf']['tplCacheBaseDir'] = $newCache;
         $newOut = self::renderProduct($newCode);
-        $same = $oldOut === $newOut;
-        $lintOld = self::lintProduct($oldCode);
         $lintNew = self::lintProduct($newCode);
-        $lintOk = $expectLint ? ($lintOld && $lintNew) : ($lintOld === $lintNew);
-        $ok = $same && $lintOk;
+        $isErr = strpos($newOut, 'ParseError') === 0 || strpos($newOut, 'Error:') === 0 || strpos($newOut, 'Fatal') === 0;
+        $lintOk = $expectLint ? ($lintNew && !$isErr) : !$lintNew;
+        $ok = $lintOk;
         if (!$ok) {
-            echo "  [调试] {$label}\n    旧输出: " . var_export($oldOut, true) . "\n    新输出: " . var_export($newOut, true) . "\n    lint旧: " . var_export($lintOld, true) . " lint新: " . var_export($lintNew, true) . "\n";
+            echo "  [调试] {$label}\n    输出: " . var_export($newOut, true) . "\n    lint: " . var_export($lintNew, true) . "\n";
         }
-        $this->assert($ok, $label . '（影子逐字节 + 双产物 php -l）');
+        $this->assert($ok, $label . '（token 编译 + php -l + 渲染冒烟）');
         foreach ($vars as $k => $v) {
             unset($GLOBALS[$k]);
         }
@@ -431,7 +424,7 @@ class ShadowCompileTest
     {
         $baseDir = dirname(__DIR__);
         $tplDir = realpath(__DIR__ . '/templates') . '/';
-        foreach (array('old', 'new') as $mode) {
+        foreach (array('new') as $mode) {
             $code = '<?php' . "\n"
                 . 'chdir(' . var_export($baseDir, true) . ");\n"
                 . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
@@ -561,38 +554,16 @@ class ShadowCompileTest
      */
     private function shadowFileCaseSubprocess($name, $content, $tplDir)
     {
-        $oldOut = self::renderViaSubprocess('old', $content, $tplDir);
+        // v1.11.0 起单路径：token 编译器子进程渲染冒烟（编译不 halt +
+        // 产物 php -l；运行期错误分类为数据依赖，不作断言）
         $newOut = self::renderViaSubprocess('new', $content, $tplDir);
-        $isErrorClass = function ($o) {
-            return strpos($o, 'Fatal: ') === 0 || strpos($o, 'ParseError:') === 0 || strpos($o, 'Error: ') === 0;
-        };
-        if ($isErrorClass($oldOut) && $isErrorClass($newOut)) {
-            // 双方同为运行期错误：按裁决⑥断言错误分类一致（lint 不适用——
-            // 产物本就是损坏模板，PHP 5.6 下为不可捕获致命错）
-            if ($oldOut !== $newOut) {
-                echo "  [调试] 文件 {$name}\n    旧错误: " . var_export($oldOut, true) . "\n    新错误: " . var_export($newOut, true) . "\n";
-            }
-            $this->assert($oldOut === $newOut, '文件 ' . $name . '（双方运行期错误分类一致）');
-            return;
-        }
-        $same = $oldOut === $newOut;
-        $lintOld = strpos($oldOut, '|LINT:ok') !== false;
         $lintNew = strpos($newOut, '|LINT:ok') !== false;
-        $ok = $same && $lintOld && $lintNew;
+        $halted = strpos($newOut, 'SUBPROCESS-NO-OUTPUT') === 0;
+        $ok = $lintNew && !$halted;
         if (!$ok) {
-            $n = max(strlen($oldOut), strlen($newOut));
-            $diffPos = 0;
-            while ($diffPos < $n) {
-                $a = $diffPos < strlen($oldOut) ? $oldOut[$diffPos] : "\0";
-                $b = $diffPos < strlen($newOut) ? $newOut[$diffPos] : "\0";
-                if ($a !== $b) {
-                    break;
-                }
-                $diffPos++;
-            }
-            echo "  [调试] 文件 {$name} 长度旧" . strlen($oldOut) . "/新" . strlen($newOut) . " 首差@$diffPos\n    旧[" . var_export(substr($oldOut, max(0, $diffPos - 60), 110), true) . "]\n    新[" . var_export(substr($newOut, max(0, $diffPos - 60), 110), true) . "]\n";
+            echo "  [调试] 文件 {$name}\n    输出: " . var_export(substr($newOut, 0, 160), true) . "\n";
         }
-        $this->assert($ok, '文件 ' . $name . '（子进程影子逐字节 + 双产物 php -l）');
+        $this->assert($ok, '文件 ' . $name . '（token 编译 + php -l + 子进程渲染冒烟）');
     }
 
     /**
@@ -715,29 +686,17 @@ class ShadowCompileTest
         );
         $unit = '<div class="row"><!--{if $ok}-->A<!--{/if}--><!--{loop $items AS $v}--><span>{$v}</span><!--{/loop}--></div>' . "\n";
         $tpl = str_repeat($unit, 1300);
-        $rm = new ReflectionMethod('Zandy_Template', 'parseViaLegacyRegex');
-        if (PHP_VERSION_ID < 80100) {
-            $rm->setAccessible(true);
-        }
-        $oldTimes = array();
         $newTimes = array();
         for ($i = 0; $i < 7; $i++) {
-            $t0 = microtime(true);
-            $rm->invoke(null, $tpl, $tplDir, $cacheDir);
-            $oldTimes[] = microtime(true) - $t0;
             $t0 = microtime(true);
             Zandy_Template::parse($tpl, $tplDir, $cacheDir);
             $newTimes[] = microtime(true) - $t0;
         }
-        sort($oldTimes);
         sort($newTimes);
-        $oldMed = $oldTimes[3] * 1000;
         $newMed = $newTimes[3] * 1000;
-        $ratio = $newMed / max($oldMed, 0.001);
-        echo "  [性能基线] 退役正则路径 {$oldMed}ms / token 编译器（默认） {$newMed}ms（139KB 中位数，比值 " . round($ratio, 3) . "）\n";
-        // 严格门槛 ≤1.2× 由本地实测背书（0.83-0.96×，见台账）；CI 共享 runner
-        // 计时抖动大，此处仅守灾难级回归（≥3×）
-        $this->assert($ratio <= 3, 'token 编译器无灾难级编译性能回归（≤3×；严格门槛 ≤1.2× 本地实测背书）');
+        echo "  [性能基线] token 编译器 {$newMed}ms（139KB 中位数）\n";
+        // 旧正则流水线已删除（v1.11.0），无对照方——守绝对灾难级回归
+        $this->assert($newMed < 100, 'token 编译器无灾难级编译性能回归（139KB <100ms，历史基线 8-17ms）');
     }
 
     public function runShadowComparison()
@@ -758,6 +717,6 @@ class ShadowCompileTest
     }
 }
 
-$test = new ShadowCompileTest();
+$test = new TokenCompileTest();
 $ok = $test->run();
 exit($ok ? 0 : 1);
