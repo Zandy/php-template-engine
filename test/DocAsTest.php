@@ -111,8 +111,24 @@ class DocAsTest
             }
         }
 
+        $this->testLlmsFullSync();
+
         echo "\n===== 文档即测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
+    }
+
+    /** llms-full.txt 与源文档同步（生成物禁止手工编辑，漂移即红灯） */
+    private function testLlmsFullSync()
+    {
+        $root = dirname(__DIR__);
+        $tmp = sys_get_temp_dir() . '/zte_llmsfull_' . uniqid() . '.txt';
+        $output = array();
+        $rc = 0;
+        exec('bash ' . escapeshellarg($root . '/scripts/build-llms-full.sh') . ' ' . escapeshellarg($tmp) . ' 2>&1', $output, $rc);
+        $generated = $rc === 0 && is_file($tmp) ? file_get_contents($tmp) : '';
+        @unlink($tmp);
+        $committed = is_file($root . '/llms-full.txt') ? file_get_contents($root . '/llms-full.txt') : '';
+        $this->assert($rc === 0 && $generated !== '' && $generated === $committed, 'llms-full.txt 与源文档同步（文档变更后须重新生成）');
     }
 }
 
