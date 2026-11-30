@@ -1,0 +1,62 @@
+# ZPTE Template Engine（Zandy_Template）
+
+> PHP 5.6-8.6 单文件模板引擎：HTML 注释定界语法（浏览器可直接预览未编译模板）、
+> token 编译内核（行号级结构诊断）、零外部依赖。
+
+## 核心事实
+
+- 单文件核心 `Template.php` + `plugins/` 目录，无 composer 依赖
+- 语法：`<!--{指令}-->` 逻辑控制 + `{$var}` 输出——模板是纯 HTML 超集
+- 编译产物为 heredoc 包装的 PHP，缓存在 `tplCacheBaseDir`，带并发编译锁
+- PHP 5.6-8.6 单代码库全兼容；实例化 API（v1.9+）与静态 API 双轨并存
+
+## 文档
+
+- [语法参考](docs/syntax.md)——含可执行语法表（36+ 条目，DocAsTest 逐字节验证）
+- [扩展协议](docs/extensions.md)——插件开发契约 v1.0（指令/过滤器/校验器）
+- [API 参考](docs/api.md)——含静态 API 退役时间线
+- [使用指南](docs/usage.md) / [安全指南](docs/security.md) / [性能指南](docs/performance.md)
+- [AI 助手技能文件](skills/zpte-templates.md)——装进 AI 编码助手即会写 ZPTE 模板
+
+## 关键 API
+
+```php
+Zandy_Template::parse($tplSource);                    // 编译模板源码
+Zandy_Template::outCache($file, $tplDir, $cacheDir);  // 编译文件→缓存路径
+Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // 渲染为字符串
+new Zandy_Template_Engine($config);                   // 实例化 API（配置对象化）
+Zandy_Template::validate($tplSource);                 // 结构诊断数组（不 halt）
+Zandy_Template::audit($tplSource);                    // 未转义输出点审计
+```
+
+## 指令速览
+
+`if/elseif/else`、`loop`（6 格式 + `$_zte_loop` 元数据 + `loop-else`）、
+`foreach/for`（+ else 形态）、`switch/case/default/break-case`、
+`literal`（字面输出）、`autoescape js|url|css|html`（上下文转义块）、
+`trans`（i18n 复数化 + 命名占位符）、`set`、`php`、`template/include/include_once`、
+`extends/block/parent`（继承，插件）、`cache`（片段缓存，插件）
+
+## 内置过滤器（22）
+
+upper / lower / escape / truncate / default / nl2br / date / raw /
+capitalize / title / trim / length / number_format / json / slice /
+first / last / reverse / merge / round / abs / url_encode
+
+链式：`{$v|truncate:50|upper|escape}`；数组类与 json 链用：`{$arr|reverse|json}`
+
+## 编译开关（siteConf）
+
+| 开关 | 说明 |
+|---|---|
+| `auto_escape` | 输出自动 HTML 转义（默认关） |
+| `tpl_sandbox` | 编译期沙箱（禁 php/include/超全局） |
+| `tpl_sandbox_policy` | 沙箱策略对象（函数/方法/属性/静态四级白名单） |
+| `tpl_strict_variables` | 未定义变量运行期告警 |
+| `tpl_eval_fallback` | eval 语法兜底（默认开；关闭防双执行副作用） |
+| `template_vars_mode` | 变量访问模式（open/explicit/whitelist） |
+
+## 工具
+
+- `scripts/precompile.php <模板目录> <缓存目录>`——部署期预编译全部模板
+- `test/run_tests.sh`——全量测试（600+ 断言）
