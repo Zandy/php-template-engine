@@ -1,5 +1,7 @@
 # 扩展协议（v1.11.0，协议版本 1.0）
 
+> [English](extensions.en.md) | 中文
+
 > 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
 > 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
 > 插件为逆向样本。协议版本常量：`Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION`。
