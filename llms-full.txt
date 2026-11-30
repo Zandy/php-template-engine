@@ -2095,6 +2095,27 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
 
 ### 方式3：显式传递模式（最安全）
 
+> **模板间传参（v1.12.0）**：template 指令支持 with= 传参与 only 隔离——
+> `<!--{template child.htm with=["k"=>$v]}-->`（继承上下文 + with 覆盖）、
+> `<!--{template child.htm with=[...] only}-->`（只传 with 不继承）、
+> `<!--{template child.htm only}-->`（空上下文隔离包含）。
+> 详见 syntax.md「template 传参」。
+
+### 方式3.1：按需插件（v1.12.0）
+
+六件功能插件**不进** builtin 自动加载链，按需显式引入：
+
+```php
+require_once 'plugins/pagination.php';  // 分页 page_links
+require_once 'plugins/asset.php';       // 资源版本号 asset
+require_once 'plugins/text.php';        // slug/excerpt/mask
+require_once 'plugins/number.php';      // filesize/money/percent
+require_once 'plugins/nav.php';         // nav_active/query_merge
+require_once 'plugins/seo.php';         // seo_meta/seo_og/seo_jsonld
+```
+
+
+
 ```php
 // 显式传递变量，完全控制变量访问
 $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
@@ -2569,6 +2590,44 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
    - 如果模板来源不可信，应禁用这些功能
    - 考虑在模板解析阶段过滤这些语法
 
+### 沙箱模式与策略对象（v1.11.0）
+
+**编译期沙箱**（`tpl_sandbox`）：开启后编译期拒绝 `php` 块、`include`
+系列指令与超全局变量访问：
+
+```php
+$GLOBALS['siteConf']['tpl_sandbox'] = true;
+```
+
+**沙箱策略对象**（`tpl_sandbox_policy`）：沙箱开启时的细粒度白名单——
+`Zandy_Template_SandboxPolicy` 提供函数/方法/属性/静态调用四级管控，
+字符串感知的调用面提取（字符串字面量内容不误判为调用）：
+
+```php
+$policy = new Zandy_Template_SandboxPolicy();
+$policy->allowFunction('strtoupper')->allowFunction('date');
+$policy->allowMethod('getName');        // 对象方法白名单
+$policy->allowProperty('name');         // 对象属性白名单
+$policy->allowStatic('MyClass::fmt');   // 静态调用白名单
+$GLOBALS['siteConf']['tpl_sandbox'] = true;
+$GLOBALS['siteConf']['tpl_sandbox_policy'] = $policy;
+```
+
+不在白名单内的调用面在**编译期**即被拒绝（带模板行号的诊断），
+不会进入产物。
+
+### eval 语法兜底开关（v1.11.0）
+
+编译产物默认经临时文件 + `php -l` 校验后 include 执行；当环境缺少
+exec 与 opcache 时，引擎回退 eval 执行编译产物。eval 会**完整执行**
+一次产物（与 include 副作用等价）——若模板含副作用操作（如 php 块
+写库），双执行环境需注意。可显式关闭：
+
+```php
+$GLOBALS['siteConf']['tpl_eval_fallback'] = false;
+// 关闭后双缺环境（无 exec 且无 opcache）降级为无法校验 + error_log 提示
+```
+
 ## 路径安全
 
 ### 保护机制
@@ -2931,6 +2990,25 @@ function cleanOldCache($cacheDir, $maxAge = 3600) {
 ---
 
 ## 编译优化
+
+### 0. 部署期预编译（v1.11.0，生产发布标配）
+
+`scripts/precompile.php` 在部署期递归预编译全部模板——首请求零编译延迟：
+
+```bash
+php scripts/precompile.php <模板目录> <缓存目录>
+# 输出逐文件结果 + 汇总；任一失败退出码 1（可接入发布流水线闸门）
+```
+
+递归扫描含子目录，相对路径作模板名；继承/宏/片段缓存等插件语法
+自动可用（内置加载 plugins/builtin.php）。已新鲜的缓存自动跳过
+（增量预热）。
+
+### 0.1 并发编译锁（内建）
+
+同一缓存文件的并发编译经锁文件串行化——高并发下多请求同时命中
+未编译模板时，仅一个请求执行编译，其余等待后复用产物，避免
+重复编译与产物写竞争。无需配置。
 
 ### 1. 模板文件大小
 

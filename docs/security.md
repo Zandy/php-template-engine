@@ -95,6 +95,44 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
    - 如果模板来源不可信，应禁用这些功能
    - 考虑在模板解析阶段过滤这些语法
 
+### 沙箱模式与策略对象（v1.11.0）
+
+**编译期沙箱**（`tpl_sandbox`）：开启后编译期拒绝 `php` 块、`include`
+系列指令与超全局变量访问：
+
+```php
+$GLOBALS['siteConf']['tpl_sandbox'] = true;
+```
+
+**沙箱策略对象**（`tpl_sandbox_policy`）：沙箱开启时的细粒度白名单——
+`Zandy_Template_SandboxPolicy` 提供函数/方法/属性/静态调用四级管控，
+字符串感知的调用面提取（字符串字面量内容不误判为调用）：
+
+```php
+$policy = new Zandy_Template_SandboxPolicy();
+$policy->allowFunction('strtoupper')->allowFunction('date');
+$policy->allowMethod('getName');        // 对象方法白名单
+$policy->allowProperty('name');         // 对象属性白名单
+$policy->allowStatic('MyClass::fmt');   // 静态调用白名单
+$GLOBALS['siteConf']['tpl_sandbox'] = true;
+$GLOBALS['siteConf']['tpl_sandbox_policy'] = $policy;
+```
+
+不在白名单内的调用面在**编译期**即被拒绝（带模板行号的诊断），
+不会进入产物。
+
+### eval 语法兜底开关（v1.11.0）
+
+编译产物默认经临时文件 + `php -l` 校验后 include 执行；当环境缺少
+exec 与 opcache 时，引擎回退 eval 执行编译产物。eval 会**完整执行**
+一次产物（与 include 副作用等价）——若模板含副作用操作（如 php 块
+写库），双执行环境需注意。可显式关闭：
+
+```php
+$GLOBALS['siteConf']['tpl_eval_fallback'] = false;
+// 关闭后双缺环境（无 exec 且无 opcache）降级为无法校验 + error_log 提示
+```
+
 ## 路径安全
 
 ### 保护机制
