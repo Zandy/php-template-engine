@@ -67,9 +67,9 @@ if (!function_exists('zte_query_merge')) {
 }
 
 // nav_active：导航命中，参数 "命中输出[:URI表达式]"（默认 active）
-Zandy_Template::registerFunction('nav_active', function($value, $params = '') {
+Zandy_Template::registerFunction('nav_active', function ($value, $params = '') {
     // 参数包装约定：$ 开头按表达式直通，其余按字符串字面量
-    $wrap = function($p) {
+    $wrap = function ($p) {
         $p = trim($p);
         if ($p === '') return "''";
         if ($p[0] === '$') return $p;
@@ -82,7 +82,7 @@ Zandy_Template::registerFunction('nav_active', function($value, $params = '') {
 }, 'after');
 
 // query_merge：query 合并，参数为并入数组表达式
-Zandy_Template::registerFunction('query_merge', function($value, $params = '') {
+Zandy_Template::registerFunction('query_merge', function ($value, $params = '') {
     $with = !empty($params) ? $params : 'array()';
     return "zte_query_merge($value, $with)";
 }, 'after');

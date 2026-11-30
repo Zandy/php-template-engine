@@ -1,7 +1,7 @@
 <?php
 /**
  * include 功能示例
- * 
+ *
  * 展示 <!--{include ...}--> 的用法（与 include_once 的区别）
  */
 

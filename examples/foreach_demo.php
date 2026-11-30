@@ -1,7 +1,7 @@
 <?php
 /**
  * foreach 循环示例
- * 
+ *
  * 展示 <!--{foreach ...}--> 和 <!--{foreach-else}--> 的用法
  */
 

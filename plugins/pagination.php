@@ -74,7 +74,7 @@ if (!function_exists('zte_pagination_links')) {
 }
 
 // 注册 page_links 过滤器：当前页 | page_links:总页数:URL模式[:窗口半径]
-Zandy_Template::registerFunction('page_links', function($value, $params = '') {
+Zandy_Template::registerFunction('page_links', function ($value, $params = '') {
     $parts = !empty($params) ? explode(',', $params) : array();
     $total = isset($parts[0]) && trim($parts[0]) !== '' ? trim($parts[0]) : '1';
     $window = isset($parts[2]) && trim($parts[2]) !== '' ? (int)$parts[2] : 2;

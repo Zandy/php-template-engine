@@ -1,7 +1,7 @@
 <?php
 /**
  * 时间函数和 PHP 常量示例
- * 
+ *
  * 展示 {time}, {now}, {date} 和 {CONSTANT_NAME} 的用法
  */
 

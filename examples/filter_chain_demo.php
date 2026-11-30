@@ -1,9 +1,9 @@
 <?php
 /**
  * 过滤器链功能演示
- * 
+ *
  * 本示例演示如何使用过滤器链语法：{$var|filter1|filter2|filter3}
- * 
+ *
  * @author Zandy
  * @date 2026-01
  */

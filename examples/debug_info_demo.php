@@ -1,7 +1,7 @@
 <?php
 /**
  * debug-info 插件使用示例
- * 
+ *
  * 演示 debug-info 插件的各种用法和功能。
  */
 

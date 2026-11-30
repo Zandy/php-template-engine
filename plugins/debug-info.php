@@ -1,30 +1,30 @@
 <?php
 /**
  * debug-info 插件
- * 
+ *
  * 调试信息指令插件，用于输出详细的调试信息。
- * 
+ *
  * 语法：
  *   <!--{debug-info}-->          <!-- 基础调试信息 -->
  *   <!--{debug-info full}-->      <!-- 完整调试信息（包括错误堆栈、变量等） -->
  *   <!--{debug-info vars}-->      <!-- 只显示变量信息 -->
  *   <!--{debug-info stack}-->     <!-- 只显示错误堆栈 -->
- * 
+ *
  * 使用方式：
  *   require_once 'plugins/debug-info.php';
- * 
+ *
  * 配置选项（通过 $GLOBALS['siteConf'] 设置）：
  *   $GLOBALS['siteConf']['tpl_debug'] = true;      // 启用调试模式（总门禁）
  *   $GLOBALS['siteConf']['tpl_debug_full'] = true;  // 启用完整调试信息（full/all 参数需要）
- * 
+ *
  * 安全语义（对标 主流模板引擎 dump()/主流框架 @dump 的环境门控）：
  *   - tpl_debug 未开启时零输出（fail-closed，生产环境信息泄露面为零）
  *   - 全部信息（时间/内存/变量/堆栈）为运行时求值——缓存命中后仍是实时值
  *   - full/all 参数在 tpl_debug_full 未开启时降级为基础信息
  *   - 变量显示按敏感键黑名单（子串匹配）过滤
- * 
+ *
  * 注意：生产环境的最佳实践是保持 tpl_debug 关闭。
- * 
+ *
  * @author Zandy
  * @date 2026-01
  */
@@ -34,37 +34,37 @@ if (!class_exists('Zandy_Template')) {
 }
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
-Zandy_Template::registerDirective('debug-info', function($content, $params, $context) {
+Zandy_Template::registerDirective('debug-info', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $tplDir = $context['tplDir'] ?: '(未设置)';
     $cacheDir = $context['cacheDir'] ?: '(未设置)';
     $tplFileName = isset($context['tplFileName']) ? $context['tplFileName'] : '(未知)';
-    
+
     // 解析参数（编译期常量，var_export 内嵌到生成代码）
     $params = trim($params);
     $paramsExp = var_export($params, true);
-    
+
     // 路径为编译期常量，同样内嵌
     $tplFileExp = var_export($tplFileName, true);
     $tplDirExp = var_export($tplDir, true);
     $cacheDirExp = var_export($cacheDir, true);
-    
+
     // 敏感键黑名单（变量显示时过滤）
     $sensitiveExp = var_export(array('password', 'passwd', 'pwd', 'secret', 'token', 'key', 'api_key'), true);
-    
+
     // 生成运行时门禁 + 运行时求值代码：
     // ① tpl_debug 未开启时零输出（fail-closed，生产环境信息泄露面为零）
     // ② 时间/内存/变量/堆栈均为运行时求值——缓存命中后仍是实时值（历史实现为编译期快照）
     // ③ full/all 参数额外要求 tpl_debug_full，未开启时降级为基础信息
-    // 
+    //
     // 注意：变量快照先入局部变量再遍历——foreach 头部表达式每轮迭代都会重新求值，
     // 直接调用 getTemplateVars() 会在循环中途反复重拍快照，
     // 把循环自身的残留变量（如 continue 时未清理的 $v）一并卷进输出（CI 8.0 腿实测泄漏）
     // 引擎内部变量统一 __zte_ 前缀，用后即清
-    // 
+    //
     // 生成行统一使用单引号 PHP 字符串：无插值、无转义歧义（双引号 + \\$GLOBALS 曾触发
     // PHP tokenizer 的 string content 解析异常，见 CI 排查记录）
-    
+
     $lines = array();
     $lines[] = 'if (empty($GLOBALS[\'siteConf\'][\'tpl_debug\'])) {';
     $lines[] = '    // fail-closed：调试模式未开启，零输出';
@@ -105,11 +105,11 @@ Zandy_Template::registerDirective('debug-info', function($content, $params, $con
     $lines[] = '    echo \'</div>\';';
     $lines[] = '    unset($__zte_di_params, $full, $showVars, $showStack, $__zte_di);';
     $lines[] = '}';
-    
+
     // 生成代码嵌入 heredoc 结构（与原实现一致的包装方式）
     $output = "\r\n$EOB;\r\n";
     $output .= implode("\n", $lines);
     $output .= "\r\necho <<<$EOB\r\n";
-    
+
     return $output;
 }, 'after');

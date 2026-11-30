@@ -1,7 +1,7 @@
 <?php
 /**
  * Switch 语句示例
- * 
+ *
  * 展示 switch、case、break-case、break-default、default、break、continue 的用法
  */
 

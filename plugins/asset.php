@@ -48,7 +48,7 @@ if (!function_exists('zte_asset_url')) {
 }
 
 // 注册 asset 过滤器：路径 | asset[:docroot表达式]
-Zandy_Template::registerFunction('asset', function($value, $params = '') {
+Zandy_Template::registerFunction('asset', function ($value, $params = '') {
     // 参数包装约定：$ 开头按表达式直通，其余按字符串字面量
     //（引擎会剥掉整体包裹参数的引号，裸值须由插件补引号）
     $root = trim($params);

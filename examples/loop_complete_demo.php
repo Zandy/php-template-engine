@@ -1,7 +1,7 @@
 <?php
 /**
  * Loop 指令完整特性演示
- * 
+ *
  * 展示所有支持的 loop 特性和格式
  */
 
@@ -83,18 +83,22 @@ $regions = array(
 );
 
 // 对象模拟数据（用于对象方法调用测试）
-class MockDataObject {
+class MockDataObject
+{
     public $items = array('obj_item1', 'obj_item2', 'obj_item3');
-    
-    public function getItems() {
+
+    public function getItems()
+    {
         return array('method_item1', 'method_item2');
     }
-    
-    public function getCategories() {
+
+    public function getCategories()
+    {
         return new MockCategoryObject();
     }
-    
-    public function getData() {
+
+    public function getData()
+    {
         $obj = new MockDataObject();
         // 为链式方法调用提供正确的数据结构（包含 'active' 和 'name' 键）
         $obj->items = array(
@@ -104,30 +108,35 @@ class MockDataObject {
         );
         return $obj;
     }
-    
-    public function filter($callback) {
+
+    public function filter($callback)
+    {
         $filtered = array_filter($this->items, $callback);
         $obj = new MockDataObject();
         $obj->items = $filtered;
         return $obj;
     }
-    
-    public function map($callback) {
+
+    public function map($callback)
+    {
         $mapped = array_map($callback, $this->items);
         $obj = new MockDataObject();
         $obj->items = $mapped;
         return $obj;
     }
-    
-    public function toArray() {
+
+    public function toArray()
+    {
         return $this->items;
     }
 }
 
-class MockCategoryObject implements ArrayAccess {
+class MockCategoryObject implements ArrayAccess
+{
     public $items = array();
-    
-    public function __construct($skipInit = false) {
+
+    public function __construct($skipInit = false)
+    {
         // 为链式方法调用提供正确的数据结构（包含 'active' 键）
         if (!$skipInit) {
             $this->items = array(
@@ -137,45 +146,52 @@ class MockCategoryObject implements ArrayAccess {
             );
         }
     }
-    
-    public function getItems() {
+
+    public function getItems()
+    {
         return array(
             array('name' => 'cat_item1'),
             array('name' => 'cat_item2'),
         );
     }
-    
-    public function filter($callback) {
+
+    public function filter($callback)
+    {
         $filtered = array_filter($this->items, $callback);
         // 创建新对象时跳过初始化，避免覆盖过滤后的结果
         $obj = new MockCategoryObject(true);
         $obj->items = array_values($filtered); // 重新索引数组
         return $obj;
     }
-    
-    public function toArray() {
+
+    public function toArray()
+    {
         return $this->items;
     }
-    
+
     // 实现 ArrayAccess 接口以支持数组访问语法：$obj->getCategories()['items']
-    public function offsetGet($offset) {
+    public function offsetGet($offset)
+    {
         if ($offset === 'items') {
             return $this->items;
         }
         return null;
     }
-    
-    public function offsetExists($offset) {
+
+    public function offsetExists($offset)
+    {
         return $offset === 'items';
     }
-    
-    public function offsetSet($offset, $value) {
+
+    public function offsetSet($offset, $value)
+    {
         if ($offset === 'items') {
             $this->items = $value;
         }
     }
-    
-    public function offsetUnset($offset) {
+
+    public function offsetUnset($offset)
+    {
         if ($offset === 'items') {
             $this->items = array();
         }
@@ -187,40 +203,47 @@ $obj = new MockDataObject();
 // 注意：PHP 中对象和数组不能同时使用，所以需要根据模板使用情况选择
 // 模板中同时使用了 $data->getCategories() 和 $data['items']
 // 我们创建一个支持数组访问的对象（实现 ArrayAccess 接口）
-class DataArrayAccess implements ArrayAccess {
+class DataArrayAccess implements ArrayAccess
+{
     public $items = array();
-    
-    public function __construct() {
+
+    public function __construct()
+    {
         $this->items = array(
             array('name' => 'DataItem1'),
             array('name' => 'DataItem2'),
             array('name' => 'DataItem3'),
         );
     }
-    
-    public function getCategories() {
+
+    public function getCategories()
+    {
         return new MockCategoryObject();
     }
-    
+
     // 实现 ArrayAccess 接口以支持数组访问语法
-    public function offsetGet($offset) {
+    public function offsetGet($offset)
+    {
         if ($offset === 'items') {
             return $this->items;
         }
         return null;
     }
-    
-    public function offsetExists($offset) {
+
+    public function offsetExists($offset)
+    {
         return $offset === 'items';
     }
-    
-    public function offsetSet($offset, $value) {
+
+    public function offsetSet($offset, $value)
+    {
         if ($offset === 'items') {
             $this->items = $value;
         }
     }
-    
-    public function offsetUnset($offset) {
+
+    public function offsetUnset($offset)
+    {
         if ($offset === 'items') {
             $this->items = array();
         }

@@ -1,7 +1,7 @@
 <?php
 /**
  * 边界情况示例
- * 
+ *
  * 展示 Zandy_Template 处理各种边界情况的能力：
  * - 空数组处理
  * - null 值处理
@@ -245,6 +245,6 @@ echo "所有示例执行完成！\n";
 echo "========================================\n";
 
 // 清理全局变量
-unset($GLOBALS['empty_array'], $GLOBALS['null_var'], $GLOBALS['empty_string'], 
-      $GLOBALS['special'], $GLOBALS['categories'], $GLOBALS['data'], 
-      $GLOBALS['large_array'], $GLOBALS['array']);
+unset($GLOBALS['empty_array'], $GLOBALS['null_var'], $GLOBALS['empty_string'],
+    $GLOBALS['special'], $GLOBALS['categories'], $GLOBALS['data'],
+    $GLOBALS['large_array'], $GLOBALS['array']);

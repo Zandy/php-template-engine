@@ -72,10 +72,14 @@ class ExtensionProtocolTest
     /** 内省 API：注册后可在对应桶中查到 */
     private function testIntrospectionAPIs()
     {
-        $h = function ($c, $p, $ctx) { return $c; };
+        $h = function ($c, $p, $ctx) {
+            return $c;
+        };
         Zandy_Template::registerDirective('proto-dir-after', $h, 'after');
         Zandy_Template::registerDirective('proto-dir-before', $h, 'before');
-        Zandy_Template::registerFunction('proto-fn', function ($v, $p) { return $v; });
+        Zandy_Template::registerFunction('proto-fn', function ($v, $p) {
+            return $v;
+        });
         $dirs = Zandy_Template::getRegisteredDirectives();
         $fns = Zandy_Template::getRegisteredFunctions();
         $vals = Zandy_Template::getRegisteredValidators();
@@ -99,8 +103,12 @@ class ExtensionProtocolTest
     /** 重复注册防护：同名第二次注册被忽略（先到先得） */
     private function testDuplicateRegistrationGuard()
     {
-        Zandy_Template::registerDirective('proto-dup', function ($c, $p, $ctx) { return 'FIRST'; });
-        Zandy_Template::registerDirective('proto-dup', function ($c, $p, $ctx) { return 'SECOND'; });
+        Zandy_Template::registerDirective('proto-dup', function ($c, $p, $ctx) {
+            return 'FIRST';
+        });
+        Zandy_Template::registerDirective('proto-dup', function ($c, $p, $ctx) {
+            return 'SECOND';
+        });
         $code = Zandy_Template::parse('<!--{proto-dup}-->');
         $out = self::render($code);
         $this->assert(strpos($out, 'FIRST') !== false && strpos($out, 'SECOND') === false, '重复注册防护：先到先得，第二个 handler 被忽略');
@@ -114,7 +122,9 @@ class ExtensionProtocolTest
             $warned = strpos($msg, 'conflicts with a built-in') !== false;
             return true;
         });
-        Zandy_Template::registerDirective('if', function ($c, $p, $ctx) { return 'HIJACK'; });
+        Zandy_Template::registerDirective('if', function ($c, $p, $ctx) {
+            return 'HIJACK';
+        });
         restore_error_handler();
         $dirs = Zandy_Template::getRegisteredDirectives();
         $notRegistered = !isset($dirs['after']['if']) && !isset($dirs['before']['if']);

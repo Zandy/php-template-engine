@@ -1,7 +1,7 @@
 <?php
 /**
  * API 方法示例
- * 
+ *
  * 展示所有 API 方法的使用：outString(), outCache(), out(), outHTML(), outEval()
  */
 

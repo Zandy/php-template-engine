@@ -1,7 +1,7 @@
 <?php
 /**
  * 模板包含示例
- * 
+ *
  * 展示如何使用 template 和 include 包含其他模板和 PHP 文件
  */
 

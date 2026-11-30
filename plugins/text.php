@@ -83,18 +83,18 @@ if (!function_exists('zte_text_mask')) {
 }
 
 // slug：URL 友好化
-Zandy_Template::registerFunction('slug', function($value, $params = '') {
+Zandy_Template::registerFunction('slug', function ($value, $params = '') {
     return "zte_text_slug($value)";
 }, 'after');
 
 // excerpt：摘要，参数 "长度"（默认 100）
-Zandy_Template::registerFunction('excerpt', function($value, $params = '') {
+Zandy_Template::registerFunction('excerpt', function ($value, $params = '') {
     $len = !empty($params) ? (int)$params : 100;
     return "zte_text_excerpt($value, $len)";
 }, 'after');
 
 // mask：打码，参数 "头部保留,尾部保留"（默认 3,4）
-Zandy_Template::registerFunction('mask', function($value, $params = '') {
+Zandy_Template::registerFunction('mask', function ($value, $params = '') {
     $parts = !empty($params) ? explode(',', $params) : array();
     $head = isset($parts[0]) && trim($parts[0]) !== '' ? (int)$parts[0] : 3;
     $tail = isset($parts[1]) && trim($parts[1]) !== '' ? (int)$parts[1] : 4;

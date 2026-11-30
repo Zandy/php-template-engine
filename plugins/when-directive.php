@@ -1,9 +1,9 @@
 <?php
 /**
  * when/else-when/end-when 指令插件
- * 
+ *
  * 自定义条件指令插件，功能类似于内置的 if/elseif/else，但语法更简洁。
- * 
+ *
  * 语法：
  *   <!--{when $score >= 90}-->
  *       <p>优秀！</p>
@@ -12,16 +12,16 @@
  *   <!--{else-when}-->
  *       <p>不及格</p>
  *   <!--{end-when}-->
- * 
+ *
  * 验证规则：
  * - when 和 end-when 必须配对
  * - else-when 必须在 when 之后、end-when 之前
  * - 支持嵌套结构
  * - 如果结构不完整，会在编译时提供友好的错误提示
- * 
+ *
  * 使用方式：
  *   require_once 'plugins/when-directive.php';
- * 
+ *
  * @author Zandy
  * @date 2026-01
  */
@@ -31,29 +31,29 @@ if (!class_exists('Zandy_Template')) {
 }
 
 // 注册验证回调（在插件处理之前执行）
-Zandy_Template::registerValidator(function($s) {
+Zandy_Template::registerValidator(function ($s) {
     $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
     $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
-    
+
     // 匹配所有 when/else-when/end-when 指令及其位置
     $pattern = "/$delimiterLeft(when|else-when|end-when)(?:\\s+(.*?))?$delimiterRight/si";
     preg_match_all($pattern, $s, $matches, PREG_OFFSET_CAPTURE);
-    
+
     if (empty($matches[0])) {
         return; // 没有 when 相关指令，无需验证
     }
-    
+
     $stack = []; // 用于跟踪嵌套的 when 块
     $whenCount = 0;
     $endWhenCount = 0;
-    
+
     foreach ($matches[0] as $index => $match) {
         $directive = trim($matches[1][$index][0]);
         $position = $match[1]; // 指令在模板中的位置
-        
+
         // 计算行号（用于错误提示）
         $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;
-        
+
         if ($directive === 'when') {
             $whenCount++;
             $stack[] = ['type' => 'when', 'line' => $lineNumber];
@@ -72,10 +72,10 @@ Zandy_Template::registerValidator(function($s) {
             array_pop($stack);
         }
     }
-    
+
     // 检查 when 和 end-when 是否配对
     if ($whenCount !== $endWhenCount) {
-        $unclosedLines = array_map(function($item) {
+        $unclosedLines = array_map(function ($item) {
             return $item['line'];
         }, $stack);
         $linesStr = implode(', ', $unclosedLines);
@@ -84,12 +84,12 @@ Zandy_Template::registerValidator(function($s) {
 });
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
-Zandy_Template::registerDirective('when', function($content, $params, $context) {
+Zandy_Template::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     return "\r\n$EOB;\r\nif ($params){echo <<<$EOB\r\n";
 }, 'after');
 
-Zandy_Template::registerDirective('else-when', function($content, $params, $context) {
+Zandy_Template::registerDirective('else-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     if (empty(trim($params))) {
         return "\r\n$EOB;\r\n}else{echo <<<$EOB\r\n";
@@ -97,7 +97,7 @@ Zandy_Template::registerDirective('else-when', function($content, $params, $cont
     return "\r\n$EOB;\r\n}elseif ($params){echo <<<$EOB\r\n";
 }, 'after');
 
-Zandy_Template::registerDirective('end-when', function($content, $params, $context) {
+Zandy_Template::registerDirective('end-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     return "\r\n$EOB;\r\n}echo <<<$EOB\r\n";
 }, 'after');

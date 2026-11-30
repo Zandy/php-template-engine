@@ -104,17 +104,17 @@ if (!function_exists('zte_seo_parse_attrs')) {
     }
 }
 
-Zandy_Template::registerDirective('seo_meta', function($content, $params, $context) {
+Zandy_Template::registerDirective('seo_meta', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     return "\r\n$EOB;\r\necho zte_seo_meta_tags(" . zte_seo_parse_attrs($params) . "); echo <<<$EOB\r\n";
 });
 
-Zandy_Template::registerDirective('seo_og', function($content, $params, $context) {
+Zandy_Template::registerDirective('seo_og', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     return "\r\n$EOB;\r\necho zte_seo_og_tags(" . zte_seo_parse_attrs($params) . "); echo <<<$EOB\r\n";
 });
 
-Zandy_Template::registerDirective('seo_jsonld', function($content, $params, $context) {
+Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $expr = trim($params);
     if ($expr === '') {
