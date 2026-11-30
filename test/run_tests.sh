@@ -55,6 +55,10 @@ run_test SandboxPolicyTest.php
 echo "0h. 运行文档即测试..."
 run_test DocAsTest.php
 
+# 运行扩展协议符合性测试（v1.11：P5-6/T2）
+echo "0i. 运行扩展协议符合性测试..."
+run_test ExtensionProtocolTest.php
+
 # 运行基本功能测试
 echo "1. 运行基本功能测试..."
 run_test BasicFeaturesTest.php

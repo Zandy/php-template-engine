@@ -1,0 +1,120 @@
+# 扩展协议（v1.11.0，协议版本 1.0）
+
+> 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
+> 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
+> 插件为逆向样本。协议版本常量：`Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION`。
+
+## 一、三个扩展点总览
+
+| 扩展点 | 注册方法 | 用途 | 挂点 |
+|---|---|---|---|
+| 指令插件 | `registerDirective($name, $handler, $position)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |
+| 过滤器插件 | `registerFunction($name, $handler, $position)` | 自定义 `{$var\|name:param}` 过滤器 | 同上 |
+| 校验器插件 | `registerValidator($validator)` | 编译期模板校验（可 halt） | 前置阶段（源模板）+ 插件阶段 |
+
+`$position`：`'before'`（默认 `'after'`）——before 插件在核心编译**之前**
+处理源模板（可做语法预处理/转换）；after 插件在核心编译**之后**的产物
+字符串上执行（自定义指令在此接管）。
+
+## 二、指令插件契约
+
+```php
+Zandy_Template::registerDirective('my-tag', function ($content, $params, $context) {
+    return '<div class="my">' . $content . '</div>';
+});
+```
+
+**handler 签名**：`function (string $content, string $params, array $context): string`
+
+| 参数 | 说明 |
+|---|---|
+| `$content` | 块级形态的标签体内容（`<!--{my-tag}-->内容<!--{/my-tag}-->` 的中间部分）；单行形态为空串 |
+| `$params` | 标签参数（`<!--{my-tag a=1}-->` 的 `a=1`，已 trim）；无参为空串 |
+| `$context` | 上下文数组，字段见下表 |
+| 返回值 | 替换标签（及块体）的字符串，原样进入产物 |
+
+**两种匹配形态**（同一 handler 都会收到）：
+- 块级：`<!--{name params}-->内容<!--{/name}-->` → `$content` = 中间内容
+- 单行：`<!--{name params}-->`（后面不跟 `<!--{/name}-->`）→ `$content` = `''`
+
+**context 字段**：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `tplDir` | string | 模板目录（规范化后） |
+| `cacheDir` | string | 缓存目录（规范化后） |
+| `EOB` | string | 本次编译的 heredoc 标识符（生成代码需要 heredoc 隔离时使用） |
+| `tplFileName` | string | 模板文件名（parse 层传入，可能为空串） |
+
+## 三、过滤器插件契约
+
+```php
+Zandy_Template::registerFunction('my-filter', function ($value, $params) {
+    return 'my_php_func(' . $value . ', ' . var_export($params, true) . ')';
+});
+```
+
+**handler 签名**：`function (string $value, string $params): string`
+
+| 参数 | 说明 |
+|---|---|
+| `$value` | 当前表达式串（链式调用时为前一过滤器的输出表达式） |
+| `$params` | 冒号后的参数原文（`{$v\|my-filter:50}` 的 `50`；引号参数已去引号）；无参为空串 |
+| 返回值 | **变换后的 PHP 表达式串**（不是最终输出——引擎包 `echo <返回值>;`） |
+
+**链式语义**：`{$v|f1|f2:p}` 按从左到右依次调用，`$value` 逐段传递。
+**特殊过滤器**：`raw`（移除自动转义）与 `escape`（显式转义）为协议保留名，
+自定义过滤器不得使用。
+
+## 四、校验器契约
+
+```php
+Zandy_Template::registerValidator(function ($templateSource) {
+    if (strpos($templateSource, 'FORBIDDEN') !== false) {
+        Zandy_Template::halt('模板含禁用内容', true);
+    }
+});
+```
+
+**签名**：`function (string $templateSource): void`
+- 入参为**源模板**（编译前）；发现问题调用 `Zandy_Template::halt($msg, true)`
+- 受 `setValidationEnabled(false)` 总开关控制
+- 仅注册校验器（无 before 插件）时也会独立执行（v1.11.0 协议修正）
+
+## 五、生命周期
+
+```
+注册（进程启动/插件文件加载）
+  → parse() 前置阶段：before 指令/函数插件处理源模板；校验器运行
+  → 结构扫描（块栈校验，含插件指令名豁免——未知指令不透明）
+  → token 编译核心：未知指令 verbatim 保留
+  → after 插件阶段：自定义指令/过滤器在产物上接管
+  → 阶段 13 保真转义 → 片段缓存后处理 → 产物
+```
+
+## 六、稳定承诺（协议 1.x）
+
+- handler 签名、context 字段名、挂点时机在 1.x 内**不破坏变更**
+- 新增 context 字段视为兼容变更（插件须用 `isset` 防御）
+- 保留名清单（内置指令/过滤器名）只增不减——插件不得依赖注册与内置同名的指令
+- 重复注册防护：同名先到先得（第二个 handler 静默忽略）
+- 协议版本号变更规则：破坏变更升主版本（2.0），兼容新增升次版本
+
+## 七、内省 API
+
+```php
+Zandy_Template::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
+Zandy_Template::getRegisteredFunctions();   // 同上
+Zandy_Template::getRegisteredValidators();  // array(callable, ...)
+Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+```
+
+## 八、插件骨架与最佳实践
+
+最小可运行骨架见 `plugins/skeleton.php`（复制改名即可起步）。最佳实践：
+
+1. **命名前缀**：插件指令/过滤器名加前缀（`mytag-`）防与内置及他插件冲突
+2. **输出转义**：handler 输出的用户数据必须 `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`
+3. **halt 诊断**：校验失败用 `halt($msg, true)` 并含足够定位信息
+4. **沙箱兼容**：插件生成的表达式会过沙箱策略检查（如启用），函数调用需可被策略放行
+5. **单文件分发**：插件为单 PHP 文件，require 即注册，无构造无状态

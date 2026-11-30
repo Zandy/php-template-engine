@@ -2,6 +2,12 @@
 
 ## v1.11.0（退役期满清理：旧正则流水线删除）
 
+- **新增：扩展协议化**（P5-6/T2）——三个扩展点（指令/过滤器/校验器）
+  成文契约 docs/extensions.md（签名/参数/生命周期/挂点/稳定承诺）+
+  协议版本常量 ZTE_EXTENSION_PROTOCOL_VERSION + 内省 API
+  （getRegisteredDirectives/Functions/Validators）+ 插件骨架
+  plugins/skeleton.php + 协议符合性测试 8 断言；协议修正：仅注册
+  校验器时校验器不再静默缺席（applyPreStages 独立执行兜底）
 - **新增：运行时沙箱策略对象**（P5-4/T1）——编译期沙箱从布尔开关升级为
   可配置策略：函数/方法/属性/静态调用四级白名单
   （`Zandy_Template_SandboxPolicy` 链式配置或数组形态），字符串感知的

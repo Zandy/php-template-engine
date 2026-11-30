@@ -192,6 +192,15 @@ class Zandy_Template
     const ZTE_SUPERGLOBAL_PATTERN = '/\$_(GET|POST|REQUEST|SERVER|COOKIE|FILES|ENV|SESSION)\b/';
 
     /**
+     * 扩展协议版本（v1.11.0，P5-6）
+     *
+     * 三个扩展点（registerDirective/registerFunction/registerValidator）
+     * 的契约版本：1.x 内向后兼容（handler 签名/context 字段/挂点语义
+     * 不破坏变更），插件可声明兼容的协议版本。
+     */
+    const ZTE_EXTENSION_PROTOCOL_VERSION = '1.0';
+
+    /**
      * 预编译的正则表达式模式缓存
      *
      * 用于缓存所有预编译的正则表达式模式，避免重复编译。
@@ -2590,6 +2599,48 @@ class Zandy_Template
      *     }
      * });
      */
+    /**
+     * 获取已注册的指令插件列表（扩展协议内省，v1.11.0）
+     *
+     * @return array array('before' => array(名称 => handler), 'after' => array(...))
+     * @access public
+     * @static
+     */
+    public static function getRegisteredDirectives()
+    {
+        return array(
+            'before' => self::$plugins['directives_before'],
+            'after' => self::$plugins['directives_after'],
+        );
+    }
+
+    /**
+     * 获取已注册的函数/过滤器插件列表（扩展协议内省，v1.11.0）
+     *
+     * @return array array('before' => array(名称 => handler), 'after' => array(...))
+     * @access public
+     * @static
+     */
+    public static function getRegisteredFunctions()
+    {
+        return array(
+            'before' => self::$plugins['functions_before'],
+            'after' => self::$plugins['functions_after'],
+        );
+    }
+
+    /**
+     * 获取已注册的校验器列表（扩展协议内省，v1.11.0）
+     *
+     * @return array 校验器 callable 列表
+     * @access public
+     * @static
+     */
+    public static function getRegisteredValidators()
+    {
+        return self::$plugins['validators'];
+    }
+
     public static function registerValidator(callable $validator)
     {
         // 确保 validators 数组存在
@@ -3776,6 +3827,12 @@ class Zandy_Template
                 'directives' => self::$plugins['directives_before'],
                 'functions' => self::$plugins['functions_before']
             ], $tplDir, $cacheDir, $EOB, $tplFileName);
+        } elseif (self::$enableValidation && !empty(self::$plugins['validators'])) {
+            // 校验器独立执行兜底（协议修正，v1.11.0）：仅注册校验器而无
+            // before 插件时 parsePlugins 不会被调用，校验器不得因此缺席
+            foreach (self::$plugins['validators'] as $validator) {
+                $validator($s);
+            }
         }
         // }}}
 
