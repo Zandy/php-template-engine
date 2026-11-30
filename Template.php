@@ -417,7 +417,7 @@ class Zandy_Template
     }
 
         /**
-     * 带显式变量包含编译产物（template with= 传参的运行时支撑，v1.12.0 E）
+     * 带显式变量包含编译产物（template with= 传参的运行时支撑，v1.12.0）
      *
      * 在独立作用域 extract 后 include——with 变量不泄漏到调用方作用域。
      * 传入变量集通常为 get_defined_vars() 与 with 表达式的合并（with 优先）。
@@ -2786,7 +2786,7 @@ class Zandy_Template
                     return $tokens;
                 }
                 $body = trim(substr($s, $bodyStart, $end - $bodyStart));
-                // 空白控制修饰符（v1.12.0 D）：<!--{- 修剪标签前空白、-}--> 修剪
+                // 空白控制修饰符（v1.12.0）：<!--{- 修剪标签前空白、-}--> 修剪
                 // 标签后空白（主流引擎 {%- -%} 能力的定界符适配版）——指令体两端紧邻
                 // 定界符的 '-' 剥离为修剪标记（表达式以 '-' 结尾本身是语法错误，
                 // 无歧义）；输出语法 {...} 不支持（与减法歧义）
@@ -3032,7 +3032,7 @@ class Zandy_Template
         }
         // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义
         $escCtx = array();
-        // 空白控制（v1.12.0 D）：左修剪只裁静态尾（$lastWasStatic 防误裁
+        // 空白控制（v1.12.0）：左修剪只裁静态尾（$lastWasStatic 防误裁
         // heredoc 开启标记的换行）；右修剪由下一个静态 token 消费
         $lastWasStatic = false;
         $pendingRightTrim = false;
@@ -3076,7 +3076,7 @@ class Zandy_Template
                 $lastWasStatic = false;
                 $pendingRightTrim = false;
             } else {
-                // 空白控制（v1.12.0 D）：左修剪裁掉紧邻的静态尾空白
+                // 空白控制（v1.12.0）：左修剪裁掉紧邻的静态尾空白
                 //（仅当上一发射是静态文本——防误裁 heredoc 开启标记的换行）
                 if (!empty($t['leftTrim']) && $lastWasStatic) {
                     $out = rtrim($out);
@@ -3504,7 +3504,7 @@ class Zandy_Template
                     $rest = substr($body, 9);
                     if (preg_match('/([^\}\s]+)/', $rest, $am)) {
                         $arg = $am[1];
-                        // with= 传参（v1.12.0 E）：文件名后的 with= 表达式
+                        // with= 传参（v1.12.0）：文件名后的 with= 表达式
                         //（不透明 PHP 串——短数组 ["k"=>v] 无 } 歧义；含 } 的
                         // 表达式如闭包不可用，改用变量传递）
                         // only 修饰（v1.12.0）：尾部 only 关键字——隔离模式，

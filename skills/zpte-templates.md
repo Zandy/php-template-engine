@@ -25,6 +25,7 @@ ZPTE（Zandy_Template）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 H
 ### 控制结构（HTML 注释定界）
 ```
 <!--{if $a > 5}-->...<!--{elseif $b}-->...<!--{else}-->...<!--{/if}-->
+<!--{if $x is empty}--> is 测试 9 类型：empty/null/array/object/int/string/bool/float/numeric（含 is not 与链式）
 <!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     六种格式（AS/键值/仅值）
 <!--{loop $rows $r}-->...<!--{loop-else}-->空<!--{/loop}-->   空态分支
 <!--{foreach $rows as $r}-->...<!--{foreach-else}-->空<!--{/foreach}-->
@@ -41,6 +42,8 @@ ZPTE（Zandy_Template）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 H
 <!--{trans key="welcome" name="$user"}-->               命名占位符 {name}
 <!--{set $v = 'x'}-->  <!--{php}-->...<!--{/php}-->
 <!--{template header.htm}-->  <!--{template child.htm with=["k"=>"v"]}--> 传参（隔离不泄漏）
+<!--{template child.htm with=[...] only}-->  只传 with 不继承上下文；裸 only=空上下文
+<!--{-if $a-}-->...<!--{-/if-}-->   空白控制（- 裁标签旁静态空白）
 <!--{include file.php}-->
 <!--{extends base.htm}--><!--{block name="content"}-->...<!--{/block}-->  继承（插件）
 <!--{cache key="k" time="60"}-->...<!--{/cache}-->       片段缓存（插件）
@@ -53,6 +56,9 @@ length number_format json slice first last reverse merge round abs url_encode
 
 - 参数：`{$v|truncate:50}`、`{$v|number_format:2}`、`{$v|slice:1,3}`
 - 链式：`{$v|trim|capitalize|escape}`；数组链 json：`{$arr|reverse|json}`
+- 按需插件（显式 require plugins/<名>.php）：pagination 分页 / asset 资源版本 /
+  text（slug/excerpt/mask）/ number（filesize/money/percent）/ nav / seo
+- 插件参数约定：`$` 开头表达式直通，其余按字符串字面量；多参数逗号分隔
 
 ## 陷阱（必须遵守）
 1. **loop 的空态分支用 `<!--{loop-else}-->`**，不是 `<!--{else}-->`（后者是 if 的）

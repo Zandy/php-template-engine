@@ -582,7 +582,9 @@ class TokenCompileTest
         if (!is_dir($cacheDir)) {
             mkdir($cacheDir, 0777, true);
         }
-        $pluginFiles = array('filters.php', 'template-inheritance.php', 'macros.php', 'fragment-cache.php', 'when-directive.php', 'custom-loop.php');
+        $pluginFiles = array('filters.php', 'template-inheritance.php', 'macros.php', 'fragment-cache.php', 'when-directive.php', 'custom-loop.php',
+            // v1.12.0 按需插件（examples 语料含其演示模板，子进程渲染需加载）
+            'pagination.php', 'asset.php', 'text.php', 'number.php', 'nav.php', 'seo.php');
         $reqs = '';
         foreach ($pluginFiles as $p) {
             $reqs .= 'require_once ' . var_export($baseDir . '/plugins/' . $p, true) . ";\n";

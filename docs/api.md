@@ -7,6 +7,7 @@
 - [outString()](#outstring)
 - [outCache()](#outcache)
 - [includeTemplate()](#includetemplate)
+- [includeCompiledWithVars()](#includecompiledwithvars)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -159,6 +160,35 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
 Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
 ```
+
+## includeCompiledWithVars()
+
+带显式变量包含编译产物（v1.12.0，template with= 传参的运行时支撑）
+
+### 语法
+
+```php
+public static function includeCompiledWithVars(
+    string $compiledFile,
+    array $vars
+): mixed
+```
+
+### 参数
+
+- `$compiledFile` (string) - 编译产物路径（通常为 outCache 返回值）
+- `$vars` (array) - 变量集（在独立作用域 extract 后 include）
+
+### 返回值
+
+include 返回值（失败 false）。
+
+### 说明
+
+在独立作用域 extract（EXTR_SKIP 保护本方法参数名）后 include——
+传入变量不泄漏到调用方作用域。template 指令的 with=/only 即构建于
+此方法之上；一般用于需要"显式变量集 + 隔离包含"的自定义场景。
+
 
 ## getTemplateVars()
 

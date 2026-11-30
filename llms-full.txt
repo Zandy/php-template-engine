@@ -39,7 +39,7 @@ Zandy_Template::audit($tplSource);                    // 未转义输出点审�
 `if/elseif/else`、`loop`（6 格式 + `$_zte_loop` 元数据 + `loop-else`）、
 `foreach/for`（+ else 形态）、`switch/case/default/break-case`、
 `literal`（字面输出）、`autoescape js|url|css|html`（上下文转义块）、
-`trans`（i18n 复数化 + 命名占位符）、`set`、`php`、`template/include/include_once`、
+`trans`（i18n 复数化 + 命名占位符）、`set`、`php`、`template（with= 传参 / only 隔离）/include/include_once`、
 `extends/block/parent`（继承，插件）、`cache`（片段缓存，插件）
 
 ## 内置过滤器（22）
@@ -49,6 +49,15 @@ capitalize / title / trim / length / number_format / json / slice /
 first / last / reverse / merge / round / abs / url_encode
 
 链式：`{$v|truncate:50|upper|escape}`；数组类与 json 链用：`{$arr|reverse|json}`
+
+## 按需插件（plugins/ 目录，显式 require_once 引入，不进 builtin 自动加载链）
+
+- pagination——`{$p|page_links:$tp,?page=%d}` 分页链接 HTML
+- asset——`{"css/app.css"|asset}` 资源版本号 `?v=<mtime>`
+- text——`slug` / `excerpt:100` / `mask:3,4`
+- number——`filesize` / `money:"¥"` / `percent:1`
+- nav——`nav_active` 路径命中 / `query_merge` query 合并
+- seo——`<!--{seo_meta ...}-->` / `seo_og` / `seo_jsonld $data` 指令
 
 ## 编译开关（siteConf）
 
@@ -1297,6 +1306,30 @@ Zandy_Template::registerFunction('my-filter', function ($value, $params) {
 **特殊过滤器**：`raw`（移除自动转义）与 `escape`（显式转义）为协议保留名，
 自定义过滤器不得使用。
 
+**参数包装约定**（v1.12.0 明确，内置按需插件同款）：
+
+引擎对过滤器参数的处理是——首个 `:` 分隔过滤器名与参数，参数**整体**
+被引号包裹时剥掉两端引号后传给 handler。因此 handler 收到的 `$params`
+可能是裸值（引号已被剥除），插件负责把裸值包装回合法 PHP 表达式：
+
+| 参数形态 | 约定 | 示例 |
+|---|---|---|
+| `$` 开头 | 表达式直通（不包装） | `{$v\|my-filter:$docroot}` |
+| 其余裸值 | 插件补引号成字符串字面量 | `{$v\|my-filter:on}` → `'on'` |
+| 多参数 | `,` 分隔（**不可用裸 `:`**——会被首 `:` 规则吞并） | `{$v\|my-filter:3,4}` |
+| 数组/复杂表达式 | 原样直通（`[` 开头无引号剥除） | `{$v\|my-filter:["k"=>1]}` |
+
+参考实现（内置插件统一模式）：
+
+```php
+$wrap = function($p) {
+    $p = trim($p);
+    if ($p === '') return "''";
+    if ($p[0] === '$') return $p;              // 表达式直通
+    return "'" . addslashes(trim($p, "'\"")) . "'";  // 字符串字面量
+};
+```
+
 ## 四、校验器契约
 
 ```php
@@ -1361,6 +1394,7 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 - [outString()](#outstring)
 - [outCache()](#outcache)
 - [includeTemplate()](#includetemplate)
+- [includeCompiledWithVars()](#includecompiledwithvars)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -1513,6 +1547,35 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
 Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
 ```
+
+## includeCompiledWithVars()
+
+带显式变量包含编译产物（v1.12.0，template with= 传参的运行时支撑）
+
+### 语法
+
+```php
+public static function includeCompiledWithVars(
+    string $compiledFile,
+    array $vars
+): mixed
+```
+
+### 参数
+
+- `$compiledFile` (string) - 编译产物路径（通常为 outCache 返回值）
+- `$vars` (array) - 变量集（在独立作用域 extract 后 include）
+
+### 返回值
+
+include 返回值（失败 false）。
+
+### 说明
+
+在独立作用域 extract（EXTR_SKIP 保护本方法参数名）后 include——
+传入变量不泄漏到调用方作用域。template 指令的 with=/only 即构建于
+此方法之上；一般用于需要"显式变量集 + 隔离包含"的自定义场景。
+
 
 ## getTemplateVars()
 

@@ -34,7 +34,7 @@ Zandy_Template::audit($tplSource);                    // 未转义输出点审�
 `if/elseif/else`、`loop`（6 格式 + `$_zte_loop` 元数据 + `loop-else`）、
 `foreach/for`（+ else 形态）、`switch/case/default/break-case`、
 `literal`（字面输出）、`autoescape js|url|css|html`（上下文转义块）、
-`trans`（i18n 复数化 + 命名占位符）、`set`、`php`、`template/include/include_once`、
+`trans`（i18n 复数化 + 命名占位符）、`set`、`php`、`template（with= 传参 / only 隔离）/include/include_once`、
 `extends/block/parent`（继承，插件）、`cache`（片段缓存，插件）
 
 ## 内置过滤器（22）
@@ -44,6 +44,15 @@ capitalize / title / trim / length / number_format / json / slice /
 first / last / reverse / merge / round / abs / url_encode
 
 链式：`{$v|truncate:50|upper|escape}`；数组类与 json 链用：`{$arr|reverse|json}`
+
+## 按需插件（plugins/ 目录，显式 require_once 引入，不进 builtin 自动加载链）
+
+- pagination——`{$p|page_links:$tp,?page=%d}` 分页链接 HTML
+- asset——`{"css/app.css"|asset}` 资源版本号 `?v=<mtime>`
+- text——`slug` / `excerpt:100` / `mask:3,4`
+- number——`filesize` / `money:"¥"` / `percent:1`
+- nav——`nav_active` 路径命中 / `query_merge` query 合并
+- seo——`<!--{seo_meta ...}-->` / `seo_og` / `seo_jsonld $data` 指令
 
 ## 编译开关（siteConf）
 
