@@ -2163,7 +2163,7 @@ class Zandy_Template
      */
     private static function testTypeNames()
     {
-        return array('empty', 'null', 'array', 'object', 'int', 'string', 'bool', 'float', 'numeric');
+        return array('empty', 'null', 'array', 'object', 'int', 'string', 'bool', 'float', 'numeric', 'callable', 'scalar');
     }
 
     /**
@@ -2214,6 +2214,8 @@ class Zandy_Template
             'bool' => 'is_bool',
             'float' => 'is_float',
             'numeric' => 'is_numeric',
+            'callable' => 'is_callable',
+            'scalar' => 'is_scalar',
         );
         $expr = '';
         if ($testType === 'null') {
@@ -3718,6 +3720,8 @@ class Zandy_Template
                 'bool' => 'is_bool',
                 'float' => 'is_float',
                 'numeric' => 'is_numeric',
+                'callable' => 'is_callable',
+                'scalar' => 'is_scalar',
             );
             if ($test === 'null') return $var . ($negate ? ' !== null' : ' === null');
             if (isset($funcMap[$test])) return ($negate ? '!' : '') . $funcMap[$test] . '(' . $var . ')';

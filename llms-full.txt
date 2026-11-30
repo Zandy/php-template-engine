@@ -523,6 +523,10 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 | `$var is not float` | `!is_float($var)` | 检查变量是否不为浮点 |
 | `$var is numeric` | `is_numeric($var)` | 检查变量是否为数字（含数字字符串） |
 | `$var is not numeric` | `!is_numeric($var)` | 检查变量是否不为数字 |
+| `$var is callable` | `is_callable($var)` | 检查变量是否可调用（函数名/闭包/可调用数组） |
+| `$var is not callable` | `!is_callable($var)` | 检查变量是否不可调用 |
+| `$var is scalar` | `is_scalar($var)` | 检查变量是否为标量（int/float/string/bool） |
+| `$var is not scalar` | `!is_scalar($var)` | 检查变量是否不为标量 |
 
 > is 测试是编译期重写的语法糖——等价 PHP 原生写法（右列）在表达式中始终可用，
 > 两者可任选；链式（`$a is int and $b is string`）与省略主语组合
@@ -1253,6 +1257,10 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "插件 seo_meta 表达式", "plugins": ["seo"], "tpl": "<!--{seo_meta title=\"$t\"}-->", "vars": {"t": "Hello"}, "expect": "<title>Hello</title>"},
   {"name": "插件 seo_og", "plugins": ["seo"], "tpl": "<!--{seo_og title=\"T\" type=\"article\"}-->", "expect": "<meta property=\"og:title\" content=\"T\"><meta property=\"og:type\" content=\"article\">"},
   {"name": "插件 seo_jsonld", "plugins": ["seo"], "tpl": "<!--{seo_jsonld $d}-->", "vars": {"d": {"@type": "Thing"}}, "expect": "<script type=\"application/ld+json\">{\"@type\":\"Thing\"}</script>"},
+  {"name": "is callable 测试", "tpl": "<!--{if $f is callable}-->OK<!--{/if}-->", "vars": {"f": "strlen"}, "expect": "OK"},
+  {"name": "is not callable 测试", "tpl": "<!--{if $f is not callable}-->NO<!--{/if}-->", "vars": {"f": "not_a_function_xyz"}, "expect": "NO"},
+  {"name": "is scalar 测试", "tpl": "<!--{if $n is scalar}-->S<!--{/if}-->", "vars": {"n": 5}, "expect": "S"},
+  {"name": "is not scalar 测试", "tpl": "<!--{if $a is not scalar}-->NS<!--{/if}-->", "vars": {"a": [1]}, "expect": "NS"},
   {"name": "未知指令原样保留", "tpl": "X<!--{custom-thing a=1}-->Y", "expect": "X<!--{custom-thing a=1}-->Y"},
   {"name": "CSS 花括号不误吞", "tpl": "<style>.a{color:red}</style>", "expect": "<style>.a{color:red}</style>"}
 ]
