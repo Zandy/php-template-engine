@@ -43,6 +43,10 @@ run_test Phase3Test.php
 echo "0e. 运行结构化诊断测试..."
 run_test DiagnosticsTest.php
 
+# 运行产物确定性测试（v1.13.0：同内容编译产物逐字节一致）
+echo "0f. 运行产物确定性测试..."
+run_test DeterminismTest.php
+
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php
