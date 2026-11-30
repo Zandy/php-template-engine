@@ -1,5 +1,12 @@
 # 更新日志
 
+## v1.10.0（工程化与稳定：并发编译锁 / 文档即测试 / 告警频控）
+
+- **新增：并发编译锁**（#29）——outCache 编译分支按产物文件 flock 排他锁串行化 + 双重检查（获锁后复检新鲜度，等待期间其他进程已完成编译则直接复用），惊群消解；flock 不可用优雅降级为无锁编译（既有行为）。pcntl 真实并发验证：4 子进程同时编译同一过期模板，编译计数从 4（全部重复编译）降为恰 1
+- **新增：文档即测试**（#31）——syntax.md 新增「语法速查表（可执行规范）」JSON 块：36 条目覆盖核心语法面（变量输出/条件/loop/foreach/for/嵌套/switch/literal/autoescape 三上下文/trans/过滤器链/auto_escape 两态/set/php/注释/echo/is 测试/LANG/常量/未知指令/CSS 花括号），DocAsTest 逐条编译渲染断言逐字节一致——文档与引擎行为永不漂移
+- **新增：告警邮件频控去重**——同一错误签名在窗口期内只发一封（siteConf.alarmEmailThrottle，默认 300 秒，0 = 关闭），批量升级/坏模板场景防告警通道轰炸；分级门控（仅严重错误发信）语义不变
+- **审计修正**：v1.7.0 后全量自洽审计（9 处版本引用 + 3 处 CHANGELOG 自引用修正，tag/消息/段落/注释/示例七位一体对齐）
+
 ## v1.9.0（实例化 API 上线，共存期开始）
 
 - **新增：实例化 API 薄包装**（Phase 4 非破坏部分，#30）——`new Zandy_Template_Engine([...])`（宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`）：配置对象化（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等，键与 siteConf 一致），委托既有静态实现；parse/outString/outCache/validate/getLastSourceMap/registerDirective/registerFunction 全套实例入口；**静态 API 全保留兼容——双轨并存，本类不替代任何静态入口**
