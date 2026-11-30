@@ -1,7 +1,7 @@
 <?php
 /**
  * include_once 功能示例
- * 
+ *
  * 展示 <!--{include_once ...}--> 的用法
  */
 

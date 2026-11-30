@@ -1,7 +1,7 @@
 <?php
 /**
  * 模板测试（Tests）功能示例
- * 
+ *
  * 展示 <!--{if $var is empty}-->, <!--{if $var is null}--> 等模板测试语法的用法
  */
 

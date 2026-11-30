@@ -1,7 +1,7 @@
 <?php
 /**
  * 链式测试语法功能示例
- * 
+ *
  * 展示链式测试语法的用法：
  * - 显式指定变量的链式语法：$var1 is not empty and $var2 is empty
  * - 省略变量的链式语法：$var is array and is not empty
@@ -35,7 +35,7 @@ $data = array(
     'var6' => array(),
     'var7' => new stdClass(),
     'var8' => 'test',
-    
+
     // 用于复杂测试
     'user' => array(
         'name' => 'John',

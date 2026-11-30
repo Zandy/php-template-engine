@@ -1,7 +1,7 @@
 <?php
 /**
  * 模板继承示例
- * 
+ *
  * 展示如何使用模板继承功能，包括：
  * - 基础继承
  * - block 默认内容
@@ -73,7 +73,7 @@ if (file_exists($tplDir . 'page_parent.htm')) {
     echo "示例 5: parent 调用\n";
     echo "----------------------------------------\n";
     echo "说明：在子模板的 block 中使用 <!--{parent}--> 调用父模板的 block 内容\n\n";
-    
+
     $html5 = Zandy_Template::outString('page_parent.htm', $tplDir, $cacheDir);
     echo $html5;
     echo "\n\n";

@@ -1,7 +1,7 @@
 <?php
 /**
  * 插件系统单元测试
- * 
+ *
  * 测试插件系统的核心功能：
  * - registerDirective() 方法
  * - registerFunction() 方法
@@ -25,52 +25,52 @@ class PluginSystemTest
 
         // 测试 1: 注册指令插件（after）
         self::testRegisterDirectiveAfter();
-        
+
         // 测试 2: 注册指令插件（before）
         self::testRegisterDirectiveBefore();
-        
+
         // 测试 3: 注册函数插件
         self::testRegisterFunction();
-        
+
         // 测试 4: 插件解析功能（块级语法）
         self::testPluginBlockSyntax();
-        
+
         // 测试 5: 插件解析功能（单行语法）
         self::testPluginInlineSyntax();
-        
+
         // 测试 6: 插件执行顺序
         self::testPluginExecutionOrder();
-        
+
         // 测试 7: 插件上下文信息
         self::testPluginContext();
-        
+
         // 测试 8: 函数插件基础功能
         self::testFunctionPlugin();
-        
+
         // 测试 9: 函数插件带参数
         self::testFunctionPluginWithParams();
-        
+
         // 测试 10: 函数插件链式调用（多个过滤器）
         self::testFunctionPluginChain();
-        
+
         // 测试 11: 函数插件链式调用（带参数）
         self::testFunctionPluginChainWithParams();
-        
+
         // 测试 12: 函数插件链式调用（引号参数）
         self::testFunctionPluginChainWithQuotedParams();
-        
+
         // 测试 13: when 指令结构验证
         self::testWhenDirectiveValidation();
-        
+
         // 测试 14: custom-loop 指令结构验证
         self::testCustomLoopDirectiveValidation();
-        
+
         // 测试 15: debug-info 插件功能
         self::testDebugInfoPlugin();
-        
+
         // 测试 16: 自动 HTML 转义功能
         self::testAutoEscape();
-        
+
         // 测试 17: auto_escape 只处理 {$var} 输出语法，不误伤 CSS/JS 花括号
         self::testAutoEscapeBraceSafety();
 
@@ -110,7 +110,7 @@ class PluginSystemTest
 
     private static function testRegisterDirectiveAfter()
     {
-        self::test("注册指令插件（after）", function() {
+        self::test("注册指令插件（after）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -126,7 +126,7 @@ class PluginSystemTest
             ]);
 
             // 注册一个测试插件
-            Zandy_Template::registerDirective('test-directive', function($content, $params, $context) {
+            Zandy_Template::registerDirective('test-directive', function ($content, $params, $context) {
                 return "TEST: $params - $content";
             }, 'after');
 
@@ -138,7 +138,7 @@ class PluginSystemTest
 
     private static function testRegisterDirectiveBefore()
     {
-        self::test("注册指令插件（before）", function() {
+        self::test("注册指令插件（before）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -154,7 +154,7 @@ class PluginSystemTest
             ]);
 
             // 注册一个测试插件
-            Zandy_Template::registerDirective('test-before', function($content, $params, $context) {
+            Zandy_Template::registerDirective('test-before', function ($content, $params, $context) {
                 return "BEFORE: $params";
             }, 'before');
 
@@ -166,7 +166,7 @@ class PluginSystemTest
 
     private static function testRegisterFunction()
     {
-        self::test("注册函数插件", function() {
+        self::test("注册函数插件", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -182,7 +182,7 @@ class PluginSystemTest
             ]);
 
             // 注册一个测试函数插件
-            Zandy_Template::registerFunction('test-func', function($value, $params = '') {
+            Zandy_Template::registerFunction('test-func', function ($value, $params = '') {
                 return "FUNC: $value";
             }, 'after');
 
@@ -194,7 +194,7 @@ class PluginSystemTest
 
     private static function testPluginBlockSyntax()
     {
-        self::test("插件解析功能（块级语法）", function() {
+        self::test("插件解析功能（块级语法）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -210,7 +210,7 @@ class PluginSystemTest
             ]);
 
             // 注册一个测试插件
-            Zandy_Template::registerDirective('custom-loop', function($content, $params, $context) {
+            Zandy_Template::registerDirective('custom-loop', function ($content, $params, $context) {
                 $EOB = $context['EOB'];
                 return "\r\n$EOB;\r\nforeach($params as \$item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} echo <<<$EOB\r\n";
             }, 'after');
@@ -226,7 +226,7 @@ class PluginSystemTest
 
     private static function testPluginInlineSyntax()
     {
-        self::test("插件解析功能（单行语法）", function() {
+        self::test("插件解析功能（单行语法）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -242,7 +242,7 @@ class PluginSystemTest
             ]);
 
             // 注册一个测试插件
-            Zandy_Template::registerDirective('custom-command', function($content, $params, $context) {
+            Zandy_Template::registerDirective('custom-command', function ($content, $params, $context) {
                 return "CUSTOM: $params";
             }, 'after');
 
@@ -257,7 +257,7 @@ class PluginSystemTest
 
     private static function testPluginExecutionOrder()
     {
-        self::test("插件执行顺序", function() {
+        self::test("插件执行顺序", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -273,12 +273,12 @@ class PluginSystemTest
             ]);
 
             // 注册 before 插件
-            Zandy_Template::registerDirective('before-plugin', function($content, $params, $context) {
+            Zandy_Template::registerDirective('before-plugin', function ($content, $params, $context) {
                 return "BEFORE_PLUGIN";
             }, 'before');
 
             // 注册 after 插件
-            Zandy_Template::registerDirective('after-plugin', function($content, $params, $context) {
+            Zandy_Template::registerDirective('after-plugin', function ($content, $params, $context) {
                 return "AFTER_PLUGIN";
             }, 'after');
 
@@ -300,7 +300,7 @@ class PluginSystemTest
             if ($beforePos === false || $afterPos === false || $firstEchoPos === false) {
                 return false;
             }
-            
+
             // 验证执行顺序：before 插件的结果应该在 after 插件之前
             // 这反映了执行顺序：阶段 0 (before) -> 阶段 3-11 (核心) -> 阶段 12 (after)
             return $beforePos < $afterPos;
@@ -309,7 +309,7 @@ class PluginSystemTest
 
     private static function testPluginContext()
     {
-        self::test("插件上下文信息", function() {
+        self::test("插件上下文信息", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -327,7 +327,7 @@ class PluginSystemTest
             $contextReceived = null;
 
             // 注册一个测试插件，捕获上下文
-            Zandy_Template::registerDirective('context-test', function($content, $params, $context) use (&$contextReceived) {
+            Zandy_Template::registerDirective('context-test', function ($content, $params, $context) use (&$contextReceived) {
                 $contextReceived = $context;
                 return "CONTEXT_TEST";
             }, 'after');
@@ -340,17 +340,17 @@ class PluginSystemTest
 
             // 验证上下文信息
             return $contextReceived !== null &&
-                   isset($contextReceived['tplDir']) &&
-                   isset($contextReceived['cacheDir']) &&
-                   isset($contextReceived['EOB']) &&
-                   $contextReceived['tplDir'] === $tplDir &&
-                   $contextReceived['cacheDir'] === $cacheDir;
+                isset($contextReceived['tplDir']) &&
+                isset($contextReceived['cacheDir']) &&
+                isset($contextReceived['EOB']) &&
+                $contextReceived['tplDir'] === $tplDir &&
+                $contextReceived['cacheDir'] === $cacheDir;
         });
     }
 
     private static function testFunctionPlugin()
     {
-        self::test("函数插件基础功能", function() {
+        self::test("函数插件基础功能", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -365,7 +365,7 @@ class PluginSystemTest
             ]);
 
             // 注册一个测试函数插件
-            Zandy_Template::registerFunction('upper', function($value, $params = '') {
+            Zandy_Template::registerFunction('upper', function ($value, $params = '') {
                 return "strtoupper($value)";
             }, 'after');
 
@@ -381,7 +381,7 @@ class PluginSystemTest
 
     private static function testFunctionPluginWithParams()
     {
-        self::test("函数插件带参数", function() {
+        self::test("函数插件带参数", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -396,7 +396,7 @@ class PluginSystemTest
             ]);
 
             // 注册一个带参数的函数插件
-            Zandy_Template::registerFunction('truncate', function($value, $params = '') {
+            Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
                 $length = !empty($params) ? (int)$params : 50;
                 return "substr($value, 0, $length)";
             }, 'after');
@@ -413,7 +413,7 @@ class PluginSystemTest
 
     private static function testFunctionPluginChain()
     {
-        self::test("函数插件链式调用", function() {
+        self::test("函数插件链式调用", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -428,15 +428,15 @@ class PluginSystemTest
             ]);
 
             // 注册多个函数插件
-            Zandy_Template::registerFunction('upper', function($value, $params = '') {
+            Zandy_Template::registerFunction('upper', function ($value, $params = '') {
                 return "strtoupper($value)";
             }, 'after');
 
-            Zandy_Template::registerFunction('escape', function($value, $params = '') {
+            Zandy_Template::registerFunction('escape', function ($value, $params = '') {
                 return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
             }, 'after');
 
-            Zandy_Template::registerFunction('lower', function($value, $params = '') {
+            Zandy_Template::registerFunction('lower', function ($value, $params = '') {
                 return "strtolower($value)";
             }, 'after');
 
@@ -469,7 +469,7 @@ class PluginSystemTest
 
     private static function testFunctionPluginChainWithParams()
     {
-        self::test("函数插件链式调用（带参数）", function() {
+        self::test("函数插件链式调用（带参数）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -484,16 +484,16 @@ class PluginSystemTest
             ]);
 
             // 注册测试过滤器
-            Zandy_Template::registerFunction('truncate', function($value, $params = '') {
+            Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
                 $length = !empty($params) ? (int)$params : 50;
                 return "substr($value, 0, $length)";
             }, 'after');
 
-            Zandy_Template::registerFunction('upper', function($value, $params = '') {
+            Zandy_Template::registerFunction('upper', function ($value, $params = '') {
                 return "strtoupper($value)";
             }, 'after');
 
-            Zandy_Template::registerFunction('escape', function($value, $params = '') {
+            Zandy_Template::registerFunction('escape', function ($value, $params = '') {
                 return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
             }, 'after');
 
@@ -508,10 +508,10 @@ class PluginSystemTest
             return true;
         });
     }
-    
+
     private static function testFunctionPluginChainWithQuotedParams()
     {
-        self::test("函数插件链式调用（引号参数）", function() {
+        self::test("函数插件链式调用（引号参数）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -526,7 +526,7 @@ class PluginSystemTest
             ]);
 
             // 注册测试过滤器（参数中包含 | 字符）
-            Zandy_Template::registerFunction('truncate', function($value, $params = '') {
+            Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
                 // 参数可能是 "10|20" 这样的格式，需要解析
                 if (strpos($params, '|') !== false) {
                     $parts = explode('|', $params);
@@ -536,11 +536,11 @@ class PluginSystemTest
                 }
                 return "substr($value, 0, $length)";
             }, 'after');
-            
-            Zandy_Template::registerFunction('escape', function($value, $params = '') {
+
+            Zandy_Template::registerFunction('escape', function ($value, $params = '') {
                 return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
             }, 'after');
-            
+
             // 测试1：双引号参数
             $template1 = '{$var|truncate:"10|20"|escape}';
             $result1 = Zandy_Template::parse($template1);
@@ -549,7 +549,7 @@ class PluginSystemTest
             if (strpos($result1, 'htmlspecialchars(substr($var, 0, 10)') === false) {
                 return false;
             }
-            
+
             // 测试2：单引号参数
             $template2 = '{$var|truncate:\'10|20\'|escape}';
             $result2 = Zandy_Template::parse($template2);
@@ -557,7 +557,7 @@ class PluginSystemTest
             if (strpos($result2, 'htmlspecialchars(substr($var, 0, 10)') === false) {
                 return false;
             }
-            
+
             return true;
         });
     }
@@ -592,18 +592,18 @@ try {
     echo "FAIL: Exception: " . \$e->getMessage();
 }
 PHP;
-        
+
         $testCode = sprintf($testCode, var_export($template, true), var_export($expectedError, true));
         $testFile = sys_get_temp_dir() . '/zandy_test_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
-        
+
         $output = [];
         $returnCode = 0;
         exec("php " . escapeshellarg($testFile) . " 2>&1", $output, $returnCode);
         @unlink($testFile);
-        
+
         $outputStr = implode("\n", $output);
-        
+
         if ($expectedError === null) {
             // 应该成功
             return $returnCode === 0 && strpos($outputStr, "SUCCESS") !== false;
@@ -613,12 +613,12 @@ PHP;
             return strpos($outputStr, $expectedError) !== false || strpos($outputStr, "模板语法错误") !== false;
         }
     }
-    
+
     private static function testWhenDirectiveValidation()
     {
-        self::test("when 指令结构验证", function() {
+        self::test("when 指令结构验证", function () {
             require_once __DIR__ . '/../plugins/when-directive.php';
-            
+
             // 测试 1: 正常情况应该通过（不抛出异常）
             $template1 = '<!--{when $a}-->A<!--{else-when $b}-->B<!--{end-when}-->';
             $test1 = false;
@@ -628,16 +628,16 @@ PHP;
             } catch (Exception $e) {
                 $test1 = false;
             }
-            
+
             // 测试 2: 缺少 end-when 应该失败（使用子进程测试）
             $test2 = self::runInSubprocess('<!--{when $a}-->A', '不配对');
-            
+
             // 测试 3: else-when 在 when 之前应该失败（使用子进程测试）
             $test3 = self::runInSubprocess('<!--{else-when $b}-->B<!--{when $a}-->A<!--{end-when}-->', 'else-when');
-            
+
             // 测试 4: 多余的 end-when 应该失败（使用子进程测试）
             $test4 = self::runInSubprocess('<!--{when $a}-->A<!--{end-when}--><!--{end-when}-->', '多余的');
-            
+
             // 测试 5: 嵌套结构应该通过
             $template5 = '<!--{when $a}-->A<!--{when $b}-->B<!--{end-when}--><!--{end-when}-->';
             $test5 = false;
@@ -647,7 +647,7 @@ PHP;
             } catch (Exception $e) {
                 $test5 = false;
             }
-            
+
             // 测试 6: 多个独立的 when 块应该通过
             $template6 = '<!--{when $a}-->A<!--{end-when}--><!--{when $b}-->B<!--{end-when}-->';
             $test6 = false;
@@ -657,16 +657,16 @@ PHP;
             } catch (Exception $e) {
                 $test6 = false;
             }
-            
+
             return $test1 && $test2 && $test3 && $test4 && $test5 && $test6;
         });
     }
-    
+
     private static function testCustomLoopDirectiveValidation()
     {
-        self::test("custom-loop 指令结构验证", function() {
+        self::test("custom-loop 指令结构验证", function () {
             require_once __DIR__ . '/../plugins/custom-loop.php';
-            
+
             // 测试 1: 正常情况应该通过（不抛出异常）
             $template1 = '<!--{custom-loop $items as $item}--><div>Item: {$item}</div><!--{/custom-loop}-->';
             $test1 = false;
@@ -676,13 +676,13 @@ PHP;
             } catch (Exception $e) {
                 $test1 = false;
             }
-            
+
             // 测试 2: 缺少 /custom-loop 应该失败（使用子进程测试）
             $test2 = self::runInSubprocess('<!--{custom-loop $items as $item}--><div>Item: {$item}</div>', '不配对', 'plugins/custom-loop.php');
-            
+
             // 测试 3: 多余的 /custom-loop 应该失败（使用子进程测试）
             $test3 = self::runInSubprocess('<!--{/custom-loop}-->', '多余的', 'plugins/custom-loop.php');
-            
+
             // 测试 4: 嵌套结构应该通过
             $template4 = '<!--{custom-loop $items as $item}--><div>Item: {$item}<!--{custom-loop $subitems as $subitem}--><span>{$subitem}</span><!--{/custom-loop}--></div><!--{/custom-loop}-->';
             $test4 = false;
@@ -692,7 +692,7 @@ PHP;
             } catch (Exception $e) {
                 $test4 = false;
             }
-            
+
             // 测试 5: 多个独立的 custom-loop 块应该通过
             $template5 = '<!--{custom-loop $items as $item}--><div>Item: {$item}</div><!--{/custom-loop}--><!--{custom-loop $users as $user}--><div>User: {$user}</div><!--{/custom-loop}-->';
             $test5 = false;
@@ -702,20 +702,20 @@ PHP;
             } catch (Exception $e) {
                 $test5 = false;
             }
-            
+
             return $test1 && $test2 && $test3 && $test4 && $test5;
         });
     }
-    
+
     private static function testDebugInfoPlugin()
     {
-        self::test("debug-info 插件功能（tpl_debug 运行时门禁 + 运行时求值）", function() {
+        self::test("debug-info 插件功能（tpl_debug 运行时门禁 + 运行时求值）", function () {
             require_once __DIR__ . '/../plugins/debug-info.php';
-            
+
             $GLOBALS['test_var'] = 'test_value';
             $GLOBALS['test_password'] = 'super-secret';
             $details = array();
-            
+
             // 测试 1: tpl_debug 未开启（fail-closed）——不得输出任何调试信息
             // 历史缺陷：门禁变量计算后未使用，调试信息无条件输出（信息泄露面）
             unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full']);
@@ -726,20 +726,20 @@ PHP;
             // fail-closed：门禁关闭时运行时零输出（编译产物含生成代码属正常，断言运行时行为）
             $test1 = ($html1 === '');
             $details[] = 't1门禁=' . var_export($test1, true) . ' 输出=' . var_export(substr($html1, 0, 100), true);
-            
+
             // 测试 2: tpl_debug=true 时运行时代码包含基础信息输出
             $GLOBALS['siteConf']['tpl_debug'] = true;
             $result2 = Zandy_Template::parse('<!--{debug-info}-->', '/test/tpl', '/test/cache', 'test.htm');
             $test2 = (strpos($result2, '模板调试信息') !== false && strpos($result2, "date('Y-m-d H:i:s')") !== false);
             $details[] = 't2运行时代码=' . var_export($test2, true);
-            
+
             // 测试 3: 运行时求值——eval 后输出运行时时间（非编译期快照）与变量（含敏感过滤）
             $GLOBALS['siteConf']['tpl_debug'] = true;
             $code3 = Zandy_Template::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
             ob_start();
             eval($code3);
             $html3 = ob_get_clean();
-            $test3 = (strpos($html3, 'test_value') !== false 
+            $test3 = (strpos($html3, 'test_value') !== false
                 && strpos($html3, 'super-secret') === false
                 && strpos($html3, '***隐藏***') !== false);
             $details[] = 't3求值=' . var_export($test3, true)
@@ -750,7 +750,7 @@ PHP;
                     preg_match_all('/\\[(变量 [^\\]]+)\\] =>/', $html3, $km) ? $km[1] : array(),
                     true
                 );
-            
+
             // 测试 4: tpl_debug_full=false 时 full 参数降级为基础信息（无堆栈/变量）
             $GLOBALS['siteConf']['tpl_debug'] = true;
             unset($GLOBALS['siteConf']['tpl_debug_full']);
@@ -760,23 +760,23 @@ PHP;
             $html4 = ob_get_clean();
             $test4 = (strpos($html4, 'test_value') === false && strpos($html4, '调用堆栈') === false);
             $details[] = 't4降级=' . var_export($test4, true) . ' 输出=' . substr($html4, 0, 200);
-            
+
             // 清理
             unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full']);
             unset($GLOBALS['test_var'], $GLOBALS['test_password']);
-            
+
             if (!($test1 && $test2 && $test3 && $test4)) {
                 echo "\n[debug-info 诊断] PHP=" . PHP_VERSION . " PHP_INT_SIZE=" . PHP_INT_SIZE . "\n" . implode("\n", $details) . "\n";
             }
             return $test1 && $test2 && $test3 && $test4;
         });
     }
-    
+
     private static function testAutoEscape()
     {
-        self::test("自动 HTML 转义功能", function() {
+        self::test("自动 HTML 转义功能", function () {
             require_once __DIR__ . '/../plugins/builtin.php';
-            
+
             // 前序测试（如注册指令插件测试）会用反射清空整个插件注册表，
             // 且 testRegisterFunction 会注册旧版 escape（无 ENT_SUBSTITUTE）；
             // registerFunction 有防重复注册（已注册即跳过），故必须先移除再注册，
@@ -789,37 +789,37 @@ PHP;
             $pl = $prop->getValue(null);
             unset($pl['functions_after']['upper'], $pl['functions_after']['escape'], $pl['functions_after']['raw']);
             $prop->setValue(null, $pl);
-            
-            Zandy_Template::registerFunction('upper', function($value, $params = '') {
+
+            Zandy_Template::registerFunction('upper', function ($value, $params = '') {
                 return "strtoupper($value)";
             }, 'after');
-            Zandy_Template::registerFunction('escape', function($value, $params = '') {
+            Zandy_Template::registerFunction('escape', function ($value, $params = '') {
                 // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）
                 return "htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
             }, 'after');
-            Zandy_Template::registerFunction('raw', function($value, $params = '') {
+            Zandy_Template::registerFunction('raw', function ($value, $params = '') {
                 return $value; // 返回原值，不转义
             }, 'after');
-            
+
             // 测试 1: auto_escape 不设置时，{$var} 统一 echo(expr)（N3 修复后 off 态脱离 heredoc 插值）
             unset($GLOBALS['siteConf']['auto_escape']);
             $template1 = '{$var}';
             $result1 = Zandy_Template::parse($template1);
             $test1 = (strpos($result1, 'echo ($var);') !== false); // 统一 echo(expr) 形态
-            
+
             // 测试 2: auto_escape=false 时，{$var} 统一 echo(expr)（渲染输出等价于原插值）
             $GLOBALS['siteConf']['auto_escape'] = false;
             $template2 = '{$var}';
             $result2 = Zandy_Template::parse($template2);
             $test2 = (strpos($result2, 'echo ($var);') !== false); // 统一 echo(expr) 形态
-            
+
             // 测试 3: auto_escape=true 时，{$var} 应该转换为 htmlspecialchars
             //（N4 修复后含 ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞空）
             $GLOBALS['siteConf']['auto_escape'] = true;
             $template3 = '{$var}';
             $result3 = Zandy_Template::parse($template3);
             $test3 = (strpos($result3, 'htmlspecialchars($var, ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
-            
+
             // 测试 4: auto_escape=true 时，{$var|raw} 应该不转义
             //（|raw 走过滤器链，codegen 为 echo $result; 无括号形态）
             $template4 = '{$var|raw}';
@@ -827,67 +827,67 @@ PHP;
             $r4a = (strpos($result4, 'htmlspecialchars') === false);
             $r4b = (strpos($result4, 'echo $var;') !== false);
             $test4 = ($r4a && $r4b);
-            
+
             // 测试 5: auto_escape=true 时，{$var|upper} 应该自动添加 escape
             $template5 = '{$var|upper}';
             $result5 = Zandy_Template::parse($template5);
             $test5 = (strpos($result5, 'htmlspecialchars(strtoupper($var), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
-            
+
             // 测试 6: auto_escape=true 时，{$var|upper|escape} 应该转义（不重复）
             $template6 = '{$var|upper|escape}';
             $result6 = Zandy_Template::parse($template6);
             $test6 = (strpos($result6, 'htmlspecialchars(strtoupper($var), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
-            
+
             // 测试 7: auto_escape=true 时，{$var|upper|raw} 应该不转义
             $template7 = '{$var|upper|raw}';
             $result7 = Zandy_Template::parse($template7);
             $test7 = (strpos($result7, 'htmlspecialchars') === false && strpos($result7, 'strtoupper($var)') !== false);
-            
+
             // 测试 8: auto_escape=false 时，{$var|upper} 应该不自动添加 escape
             $GLOBALS['siteConf']['auto_escape'] = false;
             $template8 = '{$var|upper}';
             $result8 = Zandy_Template::parse($template8);
             $test8 = (strpos($result8, 'htmlspecialchars') === false && strpos($result8, 'strtoupper($var)') !== false);
-            
+
             // 清理
             unset($GLOBALS['siteConf']['auto_escape']);
-            
+
             return $test1 && $test2 && $test3 && $test4 && $test5 && $test6 && $test7 && $test8;
         });
     }
-    
+
     private static function testAutoEscapeBraceSafety()
     {
-        self::test("auto_escape 花括号安全（CSS/JS 不被误转义）", function() {
+        self::test("auto_escape 花括号安全（CSS/JS 不被误转义）", function () {
             require_once __DIR__ . '/../plugins/builtin.php';
             $GLOBALS['siteConf']['auto_escape'] = true;
-            
+
             // 场景 1: CSS 花括号——auto_escape=true 时 {color:red} 不得被转成 htmlspecialchars(color:red,...)
             //（历史缺陷：正则匹配任意 {...}，真实页面的 CSS/JS 会导致编译失败）
             $template1 = '<style>.a{color:red}</style>';
             $result1 = Zandy_Template::parse($template1);
             $test1 = (strpos($result1, 'htmlspecialchars(color:red') === false);
             $test2 = (strpos($result1, 'color:red') !== false); // CSS 文本保留
-            
+
             // 场景 2: JS 对象字面量
             $template2 = '<script>var o={a:1};</script>';
             $result2 = Zandy_Template::parse($template2);
             $test3 = (strpos($result2, 'htmlspecialchars(a:1') === false);
             $test4 = (strpos($result2, 'var o={a:1};') !== false);
-            
+
             // 场景 3: {LANG key} 语法不被 auto_escape 阶段抢先命中
             $template3 = '{LANG hello}';
             $result3 = Zandy_Template::parse($template3);
             $test5 = (strpos($result3, 'htmlspecialchars(hello') === false);
-            
+
             // 场景 4: 真正的 {$var} 输出在 auto_escape=true 下仍被转义（功能不回归）
             //（N4 修复后含 ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞空）
             $result4 = Zandy_Template::parse('{$var}');
             $test6 = (strpos($result4, 'htmlspecialchars($var, ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
-            
+
             // 清理
             unset($GLOBALS['siteConf']['auto_escape']);
-            
+
             return $test1 && $test2 && $test3 && $test4 && $test5 && $test6;
         });
     }

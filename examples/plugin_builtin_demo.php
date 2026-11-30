@@ -1,14 +1,14 @@
 <?php
 /**
  * 内置插件使用示例
- * 
+ *
  * 本示例演示如何使用 Zandy_Template 的内置插件。
- * 
+ *
  * 内置插件位于 plugins/ 目录，可以通过以下方式加载：
  * 1. 使用 loadBuiltinPlugins() 方法（推荐）
  * 2. 直接 require 插件文件
  * 3. 选择性加载特定插件
- * 
+ *
  * @author Zandy
  * @date 2026-01
  */

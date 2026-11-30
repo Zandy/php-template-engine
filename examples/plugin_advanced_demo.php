@@ -1,13 +1,13 @@
 <?php
 /**
  * 插件系统高级示例
- * 
+ *
  * 本示例演示插件系统的高级用法：
  * 1. 创建复杂的自定义指令
  * 2. 实现模板继承功能（通过插件）
  * 3. 实现组件系统（通过插件）
  * 4. 实现过滤器语法（通过插件）
- * 
+ *
  * @author Zandy
  * @date 2026-01
  */
@@ -23,23 +23,23 @@ echo "高级示例 1: 模板继承功能\n";
 echo "========================================\n\n";
 
 // 注册 extends 指令（在核心功能之前执行，以便处理继承）
-Zandy_Template::registerDirective('extends', function($content, $params, $context) {
+Zandy_Template::registerDirective('extends', function ($content, $params, $context) {
     // $params 应该是父模板的文件路径
     // 注意：这是一个简化实现，实际使用中需要处理文件加载和 block 替换
     $tplDir = $context['tplDir'];
     $parentTemplate = trim($params);
-    
+
     // 加载父模板内容（简化示例，实际需要处理路径和缓存）
     $parentContent = "<!-- Parent template: $parentTemplate -->\n";
-    
+
     return $parentContent;
 }, 'before');
 
 // 注册 block 指令
-Zandy_Template::registerDirective('block', function($content, $params, $context) {
+Zandy_Template::registerDirective('block', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $blockName = trim($params);
-    
+
     // 简化实现：直接输出 block 内容
     // 实际实现中需要将 block 内容存储起来，在 extends 时进行替换
     // 注意：block 不是控制结构，不需要额外的 }
@@ -70,22 +70,22 @@ echo "高级示例 2: 组件系统\n";
 echo "========================================\n\n";
 
 // 注册 component 指令
-Zandy_Template::registerDirective('component', function($content, $params, $context) {
+Zandy_Template::registerDirective('component', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    
+
     // 解析参数：component name="Button" props="$buttonProps"
     $componentName = '';
     $props = 'array()';
-    
+
     if (preg_match('/name\s*=\s*["\'](\w+)["\']/', $params, $matches)) {
         $componentName = $matches[1];
     }
-    
+
     // 修复：匹配 props 时需要考虑引号和变量名
     if (preg_match('/props\s*=\s*(["\']?)([^"\']+)\1/', $params, $matches)) {
         $props = $matches[2];
     }
-    
+
     // 简化实现：直接输出组件内容
     // 实际实现中需要加载组件模板并传递 props
     // 注意：这里需要先 extract props，然后输出内容
@@ -124,15 +124,15 @@ echo "========================================\n\n";
 
 // 注意：过滤器功能可以通过 {echo} 语法实现，但这里演示如何通过插件实现
 // 注册一个过滤器处理指令
-Zandy_Template::registerDirective('filter', function($content, $params, $context) {
+Zandy_Template::registerDirective('filter', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    
+
     // 解析参数：filter $var upper|escape
     // 简化实现：只处理 upper 和 escape 两个过滤器
     if (preg_match('/^(\S+)\s+(.+)$/', $params, $matches)) {
         $var = $matches[1];
         $filters = explode('|', trim($matches[2]));
-        
+
         $result = $var;
         foreach ($filters as $filter) {
             $filter = trim($filter);
@@ -151,10 +151,10 @@ Zandy_Template::registerDirective('filter', function($content, $params, $context
                     break;
             }
         }
-        
+
         return "\r\n$EOB;\r\necho $result; echo <<<$EOB\r\n";
     }
-    
+
     return $content;
 }, 'after');
 
@@ -191,19 +191,19 @@ echo "高级示例 4: 条件循环（组合指令）\n";
 echo "========================================\n\n";
 
 // 注册一个条件循环指令，结合了 if 和 loop 的功能
-Zandy_Template::registerDirective('loop-if', function($content, $params, $context) {
+Zandy_Template::registerDirective('loop-if', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    
+
     // 解析参数：loop-if $items $item $item['active'] == true
     // 格式：loop-if $array $item $condition
     if (preg_match('/^(\S+)\s+(\S+)\s+(.+)$/', $params, $matches)) {
         $array = $matches[1];
         $item = $matches[2];
         $condition = $matches[3];
-        
+
         return "\r\n$EOB;\r\nif (is_array($array) && count($array) > 0) { foreach($array as $item) { if ($condition) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } } echo <<<$EOB\r\n";
     }
-    
+
     return $content;
 }, 'after');
 
@@ -241,21 +241,21 @@ echo "高级示例 5: 缓存指令\n";
 echo "========================================\n\n";
 
 // 注册一个缓存指令，用于缓存模板片段
-Zandy_Template::registerDirective('cache', function($content, $params, $context) {
+Zandy_Template::registerDirective('cache', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    
+
     // 解析参数：cache key="user_list" ttl=3600
     $key = 'default';
     $ttl = 3600;
-    
+
     if (preg_match('/key\s*=\s*["\'](\w+)["\']/', $params, $matches)) {
         $key = $matches[1];
     }
-    
+
     if (preg_match('/ttl\s*=\s*(\d+)/', $params, $matches)) {
         $ttl = intval($matches[1]);
     }
-    
+
     // 简化实现：直接输出内容，实际实现中需要处理缓存逻辑
     // 注意：cache 不是控制结构，不需要额外的 }
     return "\r\n$EOB;\r\n// Cache: key=$key, ttl=$ttl\necho <<<$EOB\r\n$content\r\n$EOB;\r\necho <<<$EOB\r\n";

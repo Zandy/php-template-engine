@@ -173,7 +173,7 @@ class DocAsTest
         }
         $zh = file_get_contents($zhFile);
         $en = file_get_contents($enFile);
-        $count = function($s, $pattern) {
+        $count = function ($s, $pattern) {
             return preg_match_all($pattern, $s);
         };
         $this->assert($count($zh, '/^## /m') === $count($en, '/^## /m'), 'skill 双语版章节数一致（## 级别）');
@@ -181,7 +181,7 @@ class DocAsTest
         $this->assert(substr_count($zh, "```") === substr_count($en, "```"), 'skill 双语版代码块数一致');
         $this->assert($count($zh, '/^\d+\. /m') === $count($en, '/^\d+\. /m'), 'skill 双语版陷阱条目数一致');
         // 22 个内置过滤器清单（英文标识符，两版必须逐一相同）
-        $extractFilters = function($s) {
+        $extractFilters = function ($s) {
             if (preg_match('/^upper lower escape truncate.*$/m', $s, $m1) && preg_match('/^length number_format.*$/m', $s, $m2)) {
                 $names = preg_split('/\s+/', trim($m1[0] . ' ' . $m2[0]));
                 sort($names);

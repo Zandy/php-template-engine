@@ -101,6 +101,7 @@ if (version_compare(PHP_VERSION, '7.0.0', '<') && empty(ini_get('date.timezone')
         date_default_timezone_set($timezone);
     }
 }
+
 class Zandy_Template
 {
     /**
@@ -130,6 +131,7 @@ class Zandy_Template
     }
 
     // {{{ 插件系统
+
     /**
      * 插件注册表
      *
@@ -361,7 +363,14 @@ class Zandy_Template
         // HTML_CONTENTS(8) 不在下方 $mods 位掩码内（7 & 8 = 0），
         // 必须先于 switch 判断，否则该模式永远落入 default 返回 PHP 缓存路径
         if ($cacheMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) {
-            return Zandy_Template::outHTML($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, $vars);
+            return Zandy_Template::outHTML(
+                $tplFileName,
+                $tplDir,
+                $cacheDir,
+                $forceRefreshCache,
+                ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS,
+                $vars
+            );
         }
         $mods = ZANDY_TEMPLATE_CACHE_MOD_PHPC | ZANDY_TEMPLATE_CACHE_MOD_HTML | ZANDY_TEMPLATE_CACHE_MOD_EVAL;
         switch ($mods & $cacheMod) {
@@ -369,7 +378,14 @@ class Zandy_Template
                 return Zandy_Template::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
                 break;
             case ZANDY_TEMPLATE_CACHE_MOD_HTML:
-                return Zandy_Template::outHTML($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, ZANDY_TEMPLATE_CACHE_MOD_HTML, $vars);
+                return Zandy_Template::outHTML(
+                    $tplFileName,
+                    $tplDir,
+                    $cacheDir,
+                    $forceRefreshCache,
+                    ZANDY_TEMPLATE_CACHE_MOD_HTML,
+                    $vars
+                );
                 break;
             case ZANDY_TEMPLATE_CACHE_MOD_EVAL:
                 return Zandy_Template::outEval($tplFileName, $tplDir);
@@ -416,7 +432,7 @@ class Zandy_Template
         return $r;
     }
 
-        /**
+    /**
      * 带显式变量包含编译产物（template with= 传参的运行时支撑，v1.12.0）
      *
      * 在独立作用域 extract 后 include——with 变量不泄漏到调用方作用域。
@@ -437,7 +453,7 @@ class Zandy_Template
         return include $compiledFile;
     }
 
-/**
+    /**
      * 安全地 include 模板文件（推荐用于 outCache 方式）
      *
      * 使用示例：
@@ -905,7 +921,7 @@ class Zandy_Template
         $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
         $contentIntegrityCheck = (isset($siteConf['contentIntegrityCheck']) && $siteConf['contentIntegrityCheck']) || (defined('TPL_CONTENT_INTEGRITY_CHECK') && TPL_CONTENT_INTEGRITY_CHECK);
         if ($contentIntegrityCheck) {
-            $artifactHead = (string) @file_get_contents($cacheRealFilename, false, null, 0, 256);
+            $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
             if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteMd5Match)) {
                 if ($zteMd5Match[1] !== md5_file($f)) {
                     return true;
@@ -1504,7 +1520,11 @@ class Zandy_Template
             // 缓存过期时间与 outCache 语义一致（tplCacheMaxTime，默认 3 小时）：
             // 历史实现 HTML 缓存仅依赖 mtime 失效，部署保留 mtime（rsync -a）时可能长期陈旧
             $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
-            if (!file_exists($cacheRealFilename) || filemtime($cacheRealFilename) + $tplCacheMaxTime < time() || filemtime($f) > filemtime($cacheRealFilename) || $forceRefreshCache) {
+            if (!file_exists($cacheRealFilename)
+                || filemtime($cacheRealFilename) + $tplCacheMaxTime < time()
+                || filemtime($f) > filemtime($cacheRealFilename)
+                || $forceRefreshCache
+            ) {
                 // 用户变量在 eval 之前注入（编译产物需要），此时路径参数已全部使用完毕
                 extract(self::extractTemplateVars($vars));
                 ob_start();
@@ -1873,18 +1893,18 @@ class Zandy_Template
         // 循环对象初始化代码
         // 创建当前循环对象，parent 指向栈顶元素（父循环）
         $loop_init = "\$" . $loopCurrentVar . "=(object)array('index'=>-1,'iteration'=>0,'length'=>sizeof($arr),'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>sizeof($arr),'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
-                     '$' . $loopStackVar . "[]=\$" . $loopCurrentVar . ";";
+            '$' . $loopStackVar . "[]=\$" . $loopCurrentVar . ";";
 
         // 循环迭代代码
         // 更新循环信息并设置全局 $_zte_loop 变量
         $loop_iter = "\$" . $loopCurrentVar . "->index++;" .
-                     "\$" . $loopCurrentVar . "->iteration++;" .
-                     "\$" . $loopCurrentVar . "->first=(\$" . $loopCurrentVar . "->index==0);" .
-                     "\$" . $loopCurrentVar . "->last=(\$" . $loopCurrentVar . "->index==\$" . $loopCurrentVar . "->length-1);" .
-                     "\$" . $loopCurrentVar . "->even=(\$" . $loopCurrentVar . "->index%2==0);" .
-                     "\$" . $loopCurrentVar . "->odd=(\$" . $loopCurrentVar . "->index%2==1);" .
-                     "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-\$" . $loopCurrentVar . "->iteration;" .
-                     "\$_zte_loop=\$" . $loopCurrentVar . ";";
+            "\$" . $loopCurrentVar . "->iteration++;" .
+            "\$" . $loopCurrentVar . "->first=(\$" . $loopCurrentVar . "->index==0);" .
+            "\$" . $loopCurrentVar . "->last=(\$" . $loopCurrentVar . "->index==\$" . $loopCurrentVar . "->length-1);" .
+            "\$" . $loopCurrentVar . "->even=(\$" . $loopCurrentVar . "->index%2==0);" .
+            "\$" . $loopCurrentVar . "->odd=(\$" . $loopCurrentVar . "->index%2==1);" .
+            "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-\$" . $loopCurrentVar . "->iteration;" .
+            "\$_zte_loop=\$" . $loopCurrentVar . ";";
 
         // 物化数据源：支持 Traversable（ArrayIterator/Generator 等）。
         // Generator 只能消费一次，统一 iterator_to_array 物化后再取长度与遍历；
@@ -1899,11 +1919,11 @@ class Zandy_Template
         $foreachExpr = $hasKey ? "$loopTravVar as $key => $val" : "$loopTravVar as $val";
 
         return self::wrapCodeBlock($EOB, $travPrep .
-               "if (is_array($loopTravVar)&&sizeof($loopTravVar)>0){" .
-               $stack_init .
-               $loop_init .
-               "foreach($foreachExpr){" .
-               $loop_iter);
+            "if (is_array($loopTravVar)&&sizeof($loopTravVar)>0){" .
+            $stack_init .
+            $loop_init .
+            "foreach($foreachExpr){" .
+            $loop_iter);
     }
 
     // }}}
@@ -2784,11 +2804,11 @@ class Zandy_Template
                 $end = strpos($s, $right, $bodyStart);
                 if ($end === false) {
                     if (self::$enableValidation) {
-                    if ($collecting) {
-                        $diagnostics[] = "模板语法错误：第 {$line} 行存在未闭合的指令标签";
-                        $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
-                        return $tokens;
-                    }
+                        if ($collecting) {
+                            $diagnostics[] = "模板语法错误：第 {$line} 行存在未闭合的指令标签";
+                            $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                            return $tokens;
+                        }
                         self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
                     }
                     // 验证关闭：与旧正则流水线同语义——残缺标签连同余文按字面渲染
@@ -2823,11 +2843,11 @@ class Zandy_Template
                     $commentEnd = strpos($s, '*}-->', $bodyStart);
                     if ($commentEnd === false) {
                         if (self::$enableValidation) {
-                        if ($collecting) {
-                            $diagnostics[] = "模板语法错误：第 {$line} 行的模板注释未闭合";
-                            $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
-                            return $tokens;
-                        }
+                            if ($collecting) {
+                                $diagnostics[] = "模板语法错误：第 {$line} 行的模板注释未闭合";
+                                $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                                return $tokens;
+                            }
                             self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'<!--{*' 后未找到 '*}-->'）", true);
                         }
                         // 验证关闭：注释头连同余文按字面渲染（旧正则不匹配 → 字面）
@@ -3429,13 +3449,13 @@ class Zandy_Template
         $functionNamesPattern = implode('|', array_map('preg_quote', $functionNames));
         // 与旧阶段 12 同形：注册名（不分大小写）+ 引号参数 + 链式
         $pattern = "/" .
-                   self::getDelimiterPattern('var_left') .
-                   "([^|" . self::getDelimiterPattern('var_right') . "]+)" .
-                   "\\|" .
-                   "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
-                   "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
-                   self::getDelimiterPattern('var_right') .
-                   "/i";
+            self::getDelimiterPattern('var_left') .
+            "([^|" . self::getDelimiterPattern('var_right') . "]+)" .
+            "\\|" .
+            "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
+            "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
+            self::getDelimiterPattern('var_right') .
+            "/i";
         if (!preg_match($pattern, $raw, $m)) {
             return array(false, '');
         }
@@ -3462,7 +3482,9 @@ class Zandy_Template
                 if ($converted !== $raw) {
                     $leftC = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
                     $rightC = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-                    if (substr($converted, 0, strlen($leftC)) === $leftC && substr($converted, -strlen($rightC)) === $rightC) {
+                    if (substr($converted, 0, strlen($leftC)) === $leftC
+                        && substr($converted, -strlen($rightC)) === $rightC
+                    ) {
                         $body = trim(substr($converted, strlen($leftC), -strlen($rightC)));
                     }
                 }
@@ -3719,7 +3741,7 @@ class Zandy_Template
 
         // 辅助函数：转换测试表达式（映射驱动——与 processSingleTestDirective
         // 同源；null 的 === / !== 是唯一特例，其余皆为函数包装）
-        $convertTest = function($var, $test, $negate = false) {
+        $convertTest = function ($var, $test, $negate = false) {
             static $funcMap = array(
                 'empty' => 'empty',
                 'array' => 'is_array',
@@ -3743,7 +3765,7 @@ class Zandy_Template
         // 注意：最后的 "and is not empty" 会使用最后一个变量
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+((?:\\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:" . self::testTypePattern() . ")\\s+(?:and|&&|or|\\|\\|)\\s+)+\\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:" . self::testTypePattern() . ")(?:\\s+(?:and|&&|or|\\|\\|)\\s+is\\s+(?:not\\s+)?(?:" . self::testTypePattern() . "))*)([^}]*?)" . $delimiterRightPattern . "/is",
-            function($m) use ($convertTest) {
+            function ($m) use ($convertTest) {
                 $keyword = $m[1];
                 $condition = trim($m[2]);
                 $rest = trim($m[3]);
@@ -3821,7 +3843,7 @@ class Zandy_Template
         //（历史缺陷：T2 的 not 改为可选后 callback 仍硬编码，is empty or is null 被反转成 !== null）
         $s = preg_replace_callback(
             "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(" . self::testTypePattern() . "))\\s+(and|&&|or|\\|\\|)\\s+is\\s+((not\\s+)?(" . self::testTypePattern() . "))([^}]*?)" . $delimiterRightPattern . "/is",
-            function($m) use ($convertTest) {
+            function ($m) use ($convertTest) {
                 $var = trim($m[2]);
                 // T1：拆 not 前缀
                 $test1Full = trim($m[3]);
@@ -3858,7 +3880,7 @@ class Zandy_Template
                 $notWord = $negate ? 'not\\s+' : '';
                 $s = preg_replace_callback(
                     "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+" . $notWord . $testType . "([^}]*?)" . $delimiterRightPattern . "/is",
-                    function($m) use ($testType, $negate) {
+                    function ($m) use ($testType, $negate) {
                         return self::processSingleTestDirective($m, $testType, $negate);
                     },
                     $s
@@ -4213,7 +4235,6 @@ class Zandy_Template
             self::halt($message, true);
         };
         $stack = array();
-        $stack = array();
         $loopFamilies = array('loop', 'foreach', 'for');
         $switchMid = array('case', 'default', 'break-case', 'break-default');
         // 循环空态分支的专用标记 => 所属循环家族
@@ -4226,54 +4247,74 @@ class Zandy_Template
             } elseif (isset($closeFamilies[$name])) {
                 if (empty($stack)) {
                     $structureFail("模板语法错误：多余的 '{$name}' 指令（第 {$tok['line']} 行），没有对应的开启指令");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
                 $top = array_pop($stack);
                 if ($top['family'] !== $closeFamilies[$name]) {
                     $structureFail("模板语法错误：交错嵌套——'{$name}'（第 {$tok['line']} 行）与最近未闭合的 '{$top['name']}'（第 {$top['line']} 行）不匹配，块嵌套必须后开先闭");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
             } elseif ($name === 'elseif' || $name === 'else') {
                 // if 家族中间指令：必须挂在最近的未闭合 if 上，且 else 之后不得再分支
                 if (empty($stack)) {
                     $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
                 $top = end($stack);
                 if ($top['family'] !== 'if') {
                     if (in_array($top['family'], $loopFamilies, true)) {
                         $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）位于 '{$top['name']}'（第 {$top['line']} 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 'if' 块内");
-                        if ($collecting) { continue; }
+                        if ($collecting) {
+                            continue;
+                        }
                     }
                     $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
                 if ($name === 'else') {
                     if (!empty($top['elseSeen'])) {
                         $structureFail("模板语法错误：同一 if 块内重复的 'else'（第 {$tok['line']} 行）");
-                        if ($collecting) { continue; }
+                        if ($collecting) {
+                            continue;
+                        }
                     }
                     $stack[count($stack) - 1]['elseSeen'] = true;
                 } elseif (!empty($top['elseSeen'])) {
                     $structureFail("模板语法错误：'elseif'（第 {$tok['line']} 行）不得出现在 'else' 之后");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
             } elseif (in_array($name, $switchMid, true)) {
                 // switch 家族中间指令：必须是 switch 的直接子块（嵌在 if/loop 里时
                 // 产物是非法 PHP，旧实现只查"在 switch 之后"的宽松标记位）
                 if (empty($stack)) {
                     $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 'switch' 块内");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
                 $top = end($stack);
                 if ($top['family'] !== 'switch') {
                     $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须是 'switch' 的直接子块（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
                 if ($name === 'default' || $name === 'break-default') {
                     if (!empty($top['defaultSeen'])) {
                         $structureFail("模板语法错误：同一 switch 块内重复的 '{$name}'（第 {$tok['line']} 行）");
-                        if ($collecting) { continue; }
+                        if ($collecting) {
+                            continue;
+                        }
                     }
                     $stack[count($stack) - 1]['defaultSeen'] = true;
                 }
@@ -4283,12 +4324,16 @@ class Zandy_Template
                 $need = $loopElseMap[$name];
                 if (empty($stack)) {
                     $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
                 $top = end($stack);
                 if ($top['family'] !== $need) {
                     $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
-                    if ($collecting) { continue; }
+                    if ($collecting) {
+                        continue;
+                    }
                 }
                 if (!empty($top['loopElseSeen'])) {
                     $structureFail("模板语法错误：同一 '{$need}' 块内重复的 '{$name}'（第 {$tok['line']} 行）");
@@ -4396,7 +4441,7 @@ class Zandy_Template
 
         // 如果过滤器链中有 raw，移除 raw（不转义）
         if ($hasRaw) {
-            $filters = array_filter($filters, function($f) {
+            $filters = array_filter($filters, function ($f) {
                 $f = trim($f);
                 if (empty($f)) {
                     return false;
@@ -4507,15 +4552,15 @@ class Zandy_Template
                 $delimiterRight = self::getDelimiterPattern('logic_right');
                 $nameEscaped = preg_quote($name, '/');
                 $pattern = "/" . $delimiterLeft .
-                           $nameEscaped .
-                           "\\s+(.*?)" .
-                           $delimiterRight .
-                           "(.*?)" .
-                           $delimiterLeft .
-                           "\\/" . $nameEscaped .
-                           $delimiterRight . "/si";
+                    $nameEscaped .
+                    "\\s+(.*?)" .
+                    $delimiterRight .
+                    "(.*?)" .
+                    $delimiterLeft .
+                    "\\/" . $nameEscaped .
+                    $delimiterRight . "/si";
 
-                $s = preg_replace_callback($pattern, function($m) use ($handler, $context) {
+                $s = preg_replace_callback($pattern, function ($m) use ($handler, $context) {
                     $params = isset($m[1]) ? trim($m[1]) : '';
                     $content = isset($m[2]) ? $m[2] : '';
                     return $handler($content, $params, $context);
@@ -4527,12 +4572,12 @@ class Zandy_Template
                 $delimiterRight = self::getDelimiterPattern('logic_right');
                 $nameEscaped = preg_quote($name, '/');
                 $pattern = "/" . $delimiterLeft .
-                           $nameEscaped .
-                           "(?:\\s+(.*?))?" .
-                           $delimiterRight .
-                           "(?!" . $delimiterLeft . "\\/" . $nameEscaped . ")/si";
+                    $nameEscaped .
+                    "(?:\\s+(.*?))?" .
+                    $delimiterRight .
+                    "(?!" . $delimiterLeft . "\\/" . $nameEscaped . ")/si";
 
-                $s = preg_replace_callback($pattern, function($m) use ($handler, $context) {
+                $s = preg_replace_callback($pattern, function ($m) use ($handler, $context) {
                     $params = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : '';
                     return $handler('', $params, $context);
                 }, $s);
@@ -4555,15 +4600,15 @@ class Zandy_Template
             // 注意：需要匹配完整的变量表达式，包括数组访问、对象访问等
             // 注意：正则表达式需要匹配到 } 之前的所有内容（包括引号），然后在回调中处理引号
             $pattern = "/" .
-                       self::getDelimiterPattern('var_left') .
-                       "([^|" . self::getDelimiterPattern('var_right') . "]+)" .
-                       "\\|" .
-                       "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
-                       "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
-                       self::getDelimiterPattern('var_right') .
-                       "/i";
+                self::getDelimiterPattern('var_left') .
+                "([^|" . self::getDelimiterPattern('var_right') . "]+)" .
+                "\\|" .
+                "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
+                "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
+                self::getDelimiterPattern('var_right') .
+                "/i";
 
-            $s = preg_replace_callback($pattern, function($m) use ($plugins, $EOB) {
+            $s = preg_replace_callback($pattern, function ($m) use ($plugins, $EOB) {
                 return self::compileFilterMatch(trim($m[1]), $m[2], $EOB, $plugins);
             }, $s);
         }

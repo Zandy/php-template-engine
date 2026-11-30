@@ -1,7 +1,7 @@
 <?php
 /**
  * 自动 HTML 转义功能示例
- * 
+ *
  * 展示 auto_escape 配置的三种状态：
  * 1. auto_escape=true - 自动转义所有变量
  * 2. auto_escape=false - 显式关闭自动转义

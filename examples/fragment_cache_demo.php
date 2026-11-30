@@ -1,11 +1,11 @@
 <?php
 /**
  * 模板片段缓存功能示例
- * 
+ *
  * 演示如何使用模板片段缓存功能来提高性能。
  * 每个示例都带真实结果校验（历史实现无条件打印 ✅，掩盖失败），
  * 全部校验通过以退出码 0 结束，否则列出失败项并以 1 退出。
- * 
+ *
  * 使用方式：
  *   php examples/fragment_cache_demo.php
  */
@@ -37,7 +37,8 @@ $GLOBALS['productList'] = array(
 
 // 真实校验器：条件成立打 ✅，否则记录失败并打 ❌
 $GLOBALS['__demo_failures'] = array();
-function demo_check($name, $condition) {
+function demo_check($name, $condition)
+{
     if ($condition) {
         echo "   ✅ {$name}\n\n";
     } else {
