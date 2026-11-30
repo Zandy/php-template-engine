@@ -81,3 +81,91 @@ Zandy_Template::registerFunction('date', function($value, $params = '') {
 Zandy_Template::registerFunction('raw', function($value, $params = '') {
     return $value; // 返回原值，不转义
 }, 'after');
+
+// ============================================================
+// v1.11.0 扩充（A：内置过滤器库 8 → 22）
+// 数组类过滤器（slice/first/last/reverse/merge）在输出上下文
+// 常与 json 链用（{$arr|reverse|json}）；字符串类 UTF-8 安全
+// ============================================================
+
+// capitalize：首字母大写，其余小写
+Zandy_Template::registerFunction('capitalize', function($value, $params = '') {
+    return "ucfirst(strtolower($value))";
+}, 'after');
+
+// title：每个单词首字母大写
+Zandy_Template::registerFunction('title', function($value, $params = '') {
+    return "ucwords(strtolower($value))";
+}, 'after');
+
+// trim：去除首尾空白
+Zandy_Template::registerFunction('trim', function($value, $params = '') {
+    return "trim($value)";
+}, 'after');
+
+// length：字符串 UTF-8 字符数或数组元素数（无 mbstring 依赖）
+Zandy_Template::registerFunction('length', function($value, $params = '') {
+    return "(is_array($value) ? count($value) : preg_match_all('/./us', (string)$value))";
+}, 'after');
+
+// number_format：数字格式化，参数 "小数位[,小数点,千分位]"
+Zandy_Template::registerFunction('number_format', function($value, $params = '') {
+    $parts = !empty($params) ? explode(',', $params) : array();
+    $dec = isset($parts[0]) && trim($parts[0]) !== '' ? (int)$parts[0] : 2;
+    $point = isset($parts[1]) && trim($parts[1]) !== '' ? "'" . addslashes(trim(trim($parts[1]), "'\"")) . "'" : "'.'";
+    $sep = isset($parts[2]) && trim($parts[2]) !== '' ? "'" . addslashes(trim(trim($parts[2]), "'\"")) . "'" : "','";
+    return "number_format((float)$value, $dec, $point, $sep)";
+}, 'after');
+
+// json：JSON 编码（HEX 全套，JS 上下文安全）
+Zandy_Template::registerFunction('json', function($value, $params = '') {
+    return "json_encode($value, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)";
+}, 'after');
+
+// slice：切片，参数 "偏移[,长度]"——数组 array_slice / 字符串 UTF-8 字符切片
+Zandy_Template::registerFunction('slice', function($value, $params = '') {
+    $parts = !empty($params) ? explode(',', $params) : array('0');
+    $offset = (int)$parts[0];
+    if (isset($parts[1]) && trim($parts[1]) !== '') {
+        $length = (int)$parts[1];
+        return "(is_array($value) ? array_slice($value, $offset, $length) : preg_replace('/^(.{0," . $offset . "})(.{" . $length . "}).*$/su', '\\\\2', $value))";
+    }
+    return "(is_array($value) ? array_slice($value, $offset) : preg_replace('/^(.{0," . $offset . "})(.*)$/su', '\\\\2', $value))";
+}, 'after');
+
+// first：数组首元素或字符串首字符（UTF-8 安全）
+Zandy_Template::registerFunction('first', function($value, $params = '') {
+    return "(is_array($value) ? (count($value) ? array_values($value)[0] : null) : preg_replace('/^(.).*$/su', '\\\\1', (string)$value))";
+}, 'after');
+
+// last：数组末元素或字符串末字符（UTF-8 安全）
+Zandy_Template::registerFunction('last', function($value, $params = '') {
+    return "(is_array($value) ? (count($value) ? array_values($value)[count($value) - 1] : null) : preg_replace('/^.*(.)$/su', '\\\\1', (string)$value))";
+}, 'after');
+
+// reverse：数组逆序或字符串反转（UTF-8 安全）
+Zandy_Template::registerFunction('reverse', function($value, $params = '') {
+    return "(is_array($value) ? array_reverse($value) : implode('', array_reverse(preg_split('//u', (string)$value, -1, PREG_SPLIT_NO_EMPTY))))";
+}, 'after');
+
+// merge：数组合并，参数为要合并的表达式（不透明 PHP 串）
+Zandy_Template::registerFunction('merge', function($value, $params = '') {
+    $with = !empty($params) ? $params : 'array()';
+    return "array_merge((array)$value, (array)$with)";
+}, 'after');
+
+// round：四舍五入，参数 "精度"
+Zandy_Template::registerFunction('round', function($value, $params = '') {
+    $precision = !empty($params) ? (int)$params : 0;
+    return "round((float)$value, $precision)";
+}, 'after');
+
+// abs：绝对值
+Zandy_Template::registerFunction('abs', function($value, $params = '') {
+    return "abs($value)";
+}, 'after');
+
+// url_encode：URL 编码（rawurlencode，RFC 3986）
+Zandy_Template::registerFunction('url_encode', function($value, $params = '') {
+    return "rawurlencode((string)$value)";
+}, 'after');
