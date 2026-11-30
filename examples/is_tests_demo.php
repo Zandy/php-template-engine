@@ -28,6 +28,7 @@ $GLOBALS['flag'] = true;
 $GLOBALS['tags'] = array('a', 'b');
 $GLOBALS['emptyVal'] = '';
 $GLOBALS['nullVal'] = null;
+$GLOBALS['fnName'] = 'strtoupper';
 
 // 渲染输出
 echo Zandy_Template::outString('is_tests_demo.htm', $tplDir, $cacheDir);

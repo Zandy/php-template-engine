@@ -85,11 +85,11 @@ $GLOBALS['siteConf'] = array(
 - ✅ **Template inheritance** — extends / block / parent
 - ✅ **Macros** — reusable template blocks
 - ✅ **Fragment cache** — per-block caching for performance
-- ✅ **is-test syntax** (9 types) and 22 built-in filters
+- ✅ **is-test syntax** (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar) and 22 built-in filters
 - ✅ **i18n pluralization** (trans directive + named placeholders)
 - ✅ **Whitespace control modifiers** (`<!--{- -}-->`)
 - ✅ **Runtime sandbox policy** (four-level whitelists: functions/methods/properties/static calls)
-- ✅ **Line-level structural diagnostics** (nesting errors caught at compile time)
+- ✅ **Line-level structural diagnostics** (validateDetailed: error codes + fix suggestions + source snippets)
 - ✅ **Instantiated API** (`Zandy_Template_Engine`, alongside the static API)
 - ✅ **AI-friendly**: llms.txt / llms-full.txt / executable syntax spec (DocAsTest)
 - ✅ **PHP 5.6 - 8.6 compatible**
@@ -226,7 +226,7 @@ See the `examples/` directory:
 - `examples/switch_demo.php` — switch statements
 - `examples/whitespace_control_demo.php` — whitespace control modifiers
 - `examples/template_with_demo.php` — template with=/only parameter passing
-- `examples/is_tests_demo.php` — is-test syntax (9 types)
+- `examples/is_tests_demo.php` — is-test syntax (11 types)
 - `examples/ondemand_plugins_demo.php` — six on-demand plugins
 
 **Full example list**: see [examples/README.md](examples/README.md)

@@ -25,7 +25,7 @@ logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`)
 ### Control Structures (HTML-comment delimited)
 ```
 <!--{if $a > 5}-->...<!--{elseif $b}-->...<!--{else}-->...<!--{/if}-->
-<!--{if $x is empty}--> is-tests, 9 types: empty/null/array/object/int/string/bool/float/numeric (with is not & chaining)
+<!--{if $x is empty}--> is-tests, 11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar (with is not & chaining)
 <!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     six formats (AS / key-value / value-only)
 <!--{loop $rows $r}-->...<!--{loop-else}-->empty<!--{/loop}-->   empty-state branch
 <!--{foreach $rows as $r}-->...<!--{foreach-else}-->empty<!--{/foreach}-->
@@ -75,6 +75,6 @@ length number_format json slice first last reverse merge round abs url_encode
 `tpl_strict_variables` (strict variables) / `template_vars_mode` (open/explicit/whitelist)
 
 ## Debugging Tools
-- `Zandy_Template::validate($tpl)` → structural diagnostics array (non-fatal)
+- `Zandy_Template::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZTE101-107 / line / fix suggestion / snippet)
 - `Zandy_Template::audit($tpl)` → unescaped-output audit (XSS surface)
 - `Zandy_Template::getLastSourceMap()` → compiled-line → template-line mapping

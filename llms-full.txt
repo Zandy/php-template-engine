@@ -32,6 +32,7 @@ Zandy_Template::outCache($file, $tplDir, $cacheDir);  // compile file → cache 
 Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
 new Zandy_Template_Engine($config);                   // instantiated API (config object)
 Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
+Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZTE101-107 / line / suggestion / snippet
 Zandy_Template::audit($tplSource);                    // unescaped-output audit
 ```
 
@@ -41,6 +42,7 @@ Zandy_Template::audit($tplSource);                    // unescaped-output audit
 `foreach/for` (+ else forms), `switch/case/default/break-case`,
 `literal` (verbatim output), `autoescape js|url|css|html` (context escaping blocks),
 `trans` (i18n pluralization + named placeholders), `set`, `php`,
+is-tests (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar),
 `template (with= passing / only isolation)/include/include_once`,
 `extends/block/parent` (inheritance, plugin), `cache` (fragment cache, plugin),
 whitespace control `<!--{- -}-->`
@@ -1430,6 +1432,7 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 - [includeCompiledWithVars()](#includecompiledwithvars)
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
+- [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -1685,6 +1688,38 @@ array - 诊断列表，每项字段：
 ```php
 foreach (Zandy_Template::validateDetailed($tpl) as $d) {
     printf("[%s] 第 %d 行：%s\n  建议：%s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
+}
+```
+
+## getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()
+
+扩展协议内省 API（v1.11.0）：读取当前进程已注册的插件表——插件清单
+展示、调试与宿主集成使用。
+
+### 语法
+
+```php
+public static function getRegisteredDirectives(): array   // array('before'=>[名=>handler], 'after'=>[...])
+public static function getRegisteredFunctions(): array    // 同上
+public static function getRegisteredValidators(): array   // array(callable, ...)
+```
+
+### 返回值
+
+- 指令/过滤器：`array('before' => array(名 => handler), 'after' => array(...))`
+- 校验器：注册顺序的可调用列表
+
+### 协议版本常量
+
+```php
+Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+```
+
+### 使用示例
+
+```php
+foreach (array_keys(Zandy_Template::getRegisteredFunctions()['after']) as $name) {
+    echo $name, "\n";   // upper / lower / escape / ...
 }
 ```
 

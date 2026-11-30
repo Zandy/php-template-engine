@@ -27,6 +27,7 @@ Zandy_Template::outCache($file, $tplDir, $cacheDir);  // compile file → cache 
 Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
 new Zandy_Template_Engine($config);                   // instantiated API (config object)
 Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
+Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZTE101-107 / line / suggestion / snippet
 Zandy_Template::audit($tplSource);                    // unescaped-output audit
 ```
 
@@ -36,6 +37,7 @@ Zandy_Template::audit($tplSource);                    // unescaped-output audit
 `foreach/for` (+ else forms), `switch/case/default/break-case`,
 `literal` (verbatim output), `autoescape js|url|css|html` (context escaping blocks),
 `trans` (i18n pluralization + named placeholders), `set`, `php`,
+is-tests (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar),
 `template (with= passing / only isolation)/include/include_once`,
 `extends/block/parent` (inheritance, plugin), `cache` (fragment cache, plugin),
 whitespace control `<!--{- -}-->`

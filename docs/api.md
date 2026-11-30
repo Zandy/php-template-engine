@@ -12,6 +12,7 @@
 - [includeCompiledWithVars()](#includecompiledwithvars)
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
+- [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -267,6 +268,38 @@ array - 诊断列表，每项字段：
 ```php
 foreach (Zandy_Template::validateDetailed($tpl) as $d) {
     printf("[%s] 第 %d 行：%s\n  建议：%s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
+}
+```
+
+## getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()
+
+扩展协议内省 API（v1.11.0）：读取当前进程已注册的插件表——插件清单
+展示、调试与宿主集成使用。
+
+### 语法
+
+```php
+public static function getRegisteredDirectives(): array   // array('before'=>[名=>handler], 'after'=>[...])
+public static function getRegisteredFunctions(): array    // 同上
+public static function getRegisteredValidators(): array   // array(callable, ...)
+```
+
+### 返回值
+
+- 指令/过滤器：`array('before' => array(名 => handler), 'after' => array(...))`
+- 校验器：注册顺序的可调用列表
+
+### 协议版本常量
+
+```php
+Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+```
+
+### 使用示例
+
+```php
+foreach (array_keys(Zandy_Template::getRegisteredFunctions()['after']) as $name) {
+    echo $name, "\n";   // upper / lower / escape / ...
 }
 ```
 
