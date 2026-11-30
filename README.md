@@ -85,11 +85,11 @@ $GLOBALS['siteConf'] = array(
 - ✅ **模板继承**，支持 extends、block、parent 等语法
 - ✅ **宏定义**，支持定义可重复使用的代码块
 - ✅ **片段缓存**，支持模板片段缓存，提高性能
-- ✅ **is 测试语法**（9 类型）与 22 个内置过滤器
+- ✅ **is 测试语法**（11 类型：empty/null/array/object/int/string/bool/float/numeric/callable/scalar）与 22 个内置过滤器
 - ✅ **i18n 复数化**（trans 指令 + 命名占位符）
 - ✅ **空白控制修饰符**（`<!--{- -}-->`）
 - ✅ **运行时沙箱策略**（函数/方法/属性/静态四级白名单）
-- ✅ **行号级结构诊断**（编译期拦截嵌套错误）
+- ✅ **行号级结构诊断**（编译期拦截嵌套错误；validateDetailed 结构化诊断带错误码/建议/片段）
 - ✅ **实例化 API**（`Zandy_Template_Engine`，与静态 API 双轨）
 - ✅ **AI 友好**：llms.txt / llms-full.txt / 可执行语法表（DocAsTest）
 - ✅ **兼容 PHP 5.6 - PHP 8.6**

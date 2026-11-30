@@ -12,6 +12,8 @@
         <li><!--{if $emptyVal is empty}-->emptyVal 为空（empty）<!--{/if}--></li>
         <li><!--{if $nullVal is null}-->nullVal 为 null<!--{/if}--></li>
         <li><!--{if $count is numeric}-->count 是数字（is_numeric）<!--{/if}--></li>
+        <li><!--{if $fnName is callable}-->fnName 可调用（is_callable）<!--{/if}--></li>
+        <li><!--{if $count is scalar}-->count 是标量（is_scalar）<!--{/if}--></li>
         <li><!--{if $name is not int}-->name 不是整数（否定形态）<!--{/if}--></li>
     </ul>
 

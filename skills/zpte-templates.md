@@ -25,7 +25,7 @@ ZPTE（Zandy_Template）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 H
 ### 控制结构（HTML 注释定界）
 ```
 <!--{if $a > 5}-->...<!--{elseif $b}-->...<!--{else}-->...<!--{/if}-->
-<!--{if $x is empty}--> is 测试 9 类型：empty/null/array/object/int/string/bool/float/numeric（含 is not 与链式）
+<!--{if $x is empty}--> is 测试 11 类型：empty/null/array/object/int/string/bool/float/numeric/callable/scalar（含 is not 与链式）
 <!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     六种格式（AS/键值/仅值）
 <!--{loop $rows $r}-->...<!--{loop-else}-->空<!--{/loop}-->   空态分支
 <!--{foreach $rows as $r}-->...<!--{foreach-else}-->空<!--{/foreach}-->
@@ -74,6 +74,6 @@ length number_format json slice first last reverse merge round abs url_encode
 `tpl_strict_variables`（严格变量）/ `template_vars_mode`（open/explicit/whitelist）
 
 ## 调试工具
-- `Zandy_Template::validate($tpl)` → 结构诊断数组（不中断）
+- `Zandy_Template::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZTE101-107/行号/修复建议/源码片段）
 - `Zandy_Template::audit($tpl)` → 未转义输出点审计（XSS 风险面）
 - `Zandy_Template::getLastSourceMap()` → 产物行→模板行映射

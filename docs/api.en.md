@@ -10,6 +10,7 @@ This document provides the complete API reference for the Zandy_Template templat
 - [includeCompiledWithVars()](#includecompiledwithvars)
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
+- [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -266,6 +267,39 @@ Error codes:
 ```php
 foreach (Zandy_Template::validateDetailed($tpl) as $d) {
     printf("[%s] line %d: %s\n  suggestion: %s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
+}
+```
+
+## getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()
+
+Extension-protocol introspection APIs (v1.11.0): read the plugin tables
+registered in the current process — for plugin listings, debugging and
+host integration.
+
+### Syntax
+
+```php
+public static function getRegisteredDirectives(): array   // array('before'=>[name=>handler], 'after'=>[...])
+public static function getRegisteredFunctions(): array    // same shape
+public static function getRegisteredValidators(): array   // array(callable, ...)
+```
+
+### Return value
+
+- Directives/filters: `array('before' => array(name => handler), 'after' => array(...))`
+- Validators: list of callables in registration order
+
+### Protocol version constant
+
+```php
+Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+```
+
+### Example
+
+```php
+foreach (array_keys(Zandy_Template::getRegisteredFunctions()['after']) as $name) {
+    echo $name, "\n";   // upper / lower / escape / ...
 }
 ```
 
