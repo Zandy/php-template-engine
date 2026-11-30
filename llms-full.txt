@@ -1084,6 +1084,24 @@ require_once 'plugins/builtin.php';
 - **覆盖优先**：with 键与上下文同名时 with 生效
 - **作用域隔离**：with 注入的变量只在子模板内有效，不泄漏回调用方（独立作用域 include）
 - with 表达式是直通 PHP，但**不能含 `}`**（与指令定界符冲突）——闭包等复杂表达式改用变量传递
+- **only 修饰**（尾部关键字）：`with=[...] only` 只传 with 不继承调用方上下文；
+  裸 `only`（无 with）= 空上下文隔离包含——组件化场景（子模板只见显式传入的数据）
+\n
+## 按需插件（不进 builtin 自动加载链）
+
+以下插件需显式 `require_once 'plugins/<名>.php'` 按需引入（v1.12.0 新增）：
+
+| 插件 | 用法 | 说明 |
+|---|---|---|
+| pagination | `{$p\|page_links:$tp,?page=%d}` | 分页链接 HTML（窗口/省略号/上下页，第三参数窗口半径） |
+| asset | `{"css/app.css"\|asset}` | 资源版本号 `?v=<mtime>`（第二参数 docroot，默认 DOCUMENT_ROOT；外部 URL/已带 query/文件不存在时原样） |
+| text | `{$t\|slug}` / `{$t\|excerpt:100}` / `{$t\|mask:3,4}` | URL 友好化（Unicode 字母保留）/ 摘要截断省略号 / 打码（留前 3 后 4） |
+| number | `{$n\|filesize}` / `{$n\|money:"¥"}` / `{$n\|percent:1}` | 字节人性化 / 货币 / 百分比（输入小数） |
+| nav | `{"/about"\|nav_active}` / `{"a=1"\|query_merge:["p"=>2]}` | 当前路径命中输出（前缀匹配，/about 不误中 /abouts）/ query 合并 |
+| seo | `<!--{seo_meta title=".." description=".."}-->` 等 | meta/og 标签组（$ 开头属性值为表达式）、`<!--{seo_jsonld $data}-->` JSON-LD |
+
+**过滤器参数包装约定**：`$` 开头按表达式直通，其余按字符串字面量；
+多参数用 `,` 分隔（引擎会剥掉整体包裹参数的引号，字符串参数裸写即可）。
 \n## 空白控制修饰符
 
 ```html
@@ -1177,6 +1195,31 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "is not numeric 测试", "tpl": "<!--{if $s is not numeric}-->NN<!--{/if}-->", "vars": {"s": "abc"}, "expect": "NN"},
   {"name": "is 链式含新类型", "tpl": "<!--{if $a is int and $b is string}-->OK<!--{/if}-->", "vars": {"a": 1, "b": "x"}, "expect": "OK"},
   {"name": "is 省略主语组合含新类型", "tpl": "<!--{if $a is int and is not string}-->OK<!--{/if}-->", "vars": {"a": 1}, "expect": "OK"},
+  {"name": "template with only 隔离", "tpl": "<!--{template child.htm with=[\"a\"=>\"A\"] only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$a}/{$ctx|default:\"无\"}"}, "expect": "A/无"},
+  {"name": "template 裸 only 空上下文", "tpl": "<!--{template child.htm only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$ctx|default:\"无\"}"}, "expect": "无"},
+  {"name": "template with only 不影响调用方", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"in\"] only}-->[{$tmp|default:\"外\"}]", "files": {"child.htm": "{$tmp}"}, "expect": "in[外]"},
+  {"name": "插件 page_links 基础", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d}", "vars": {"p": 2, "tp": 3}, "expect": "<a href=\"?page=1\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-current\">2</span><a href=\"?page=3\">3</a><a href=\"?page=3\" class=\"page-next\">&raquo;</a>"},
+  {"name": "插件 page_links 省略号", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d,1}", "vars": {"p": 5, "tp": 10}, "expect": "<a href=\"?page=4\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=4\">4</a><span class=\"page-current\">5</span><a href=\"?page=6\">6</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=10\">10</a><a href=\"?page=6\" class=\"page-next\">&raquo;</a>"},
+  {"name": "插件 asset 外部 URL 原样", "plugins": ["asset"], "tpl": "{\"http://cdn.example.com/a.css\"|asset}", "expect": "http://cdn.example.com/a.css"},
+  {"name": "插件 asset 不存在文件原样", "plugins": ["asset"], "tpl": "{\"no/such-file.css\"|asset:.}", "expect": "no/such-file.css"},
+  {"name": "插件 asset 真实文件版本号", "plugins": ["asset"], "tpl": "{\"test/fixtures/asset/app.css\"|asset:\".\"}", "expect_pattern": "^test/fixtures/asset/app\\.css\\?v=\\d+$"},
+  {"name": "插件 slug 英文", "plugins": ["text"], "tpl": "{\"Hello World!\"|slug}", "expect": "hello-world"},
+  {"name": "插件 slug 中文保留", "plugins": ["text"], "tpl": "{\"你好 世界\"|slug}", "expect": "你好-世界"},
+  {"name": "插件 excerpt 截断", "plugins": ["text"], "tpl": "{\"hello world foo\"|excerpt:5}", "expect": "hello…"},
+  {"name": "插件 excerpt 不截短", "plugins": ["text"], "tpl": "[{\"hi\"|excerpt:5}]", "expect": "[hi]"},
+  {"name": "插件 mask 手机号", "plugins": ["text"], "tpl": "{\"13812341234\"|mask:3,4}", "expect": "138****1234"},
+  {"name": "插件 filesize KB", "plugins": ["number"], "tpl": "{1536|filesize}", "expect": "1.5 KB"},
+  {"name": "插件 filesize B", "plugins": ["number"], "tpl": "{500|filesize}", "expect": "500 B"},
+  {"name": "插件 money 货币", "plugins": ["number"], "tpl": "{1234.5|money:\"¥\"}", "expect": "¥1,234.50"},
+  {"name": "插件 percent 百分比", "plugins": ["number"], "tpl": "{0.855|percent:1}", "expect": "85.5%"},
+  {"name": "插件 nav_active 命中", "plugins": ["nav"], "tpl": "{\"/about\"|nav_active:on,/about/team}", "expect": "on"},
+  {"name": "插件 nav_active 未命中", "plugins": ["nav"], "tpl": "[{\"/about\"|nav_active:on,/other}]", "expect": "[]"},
+  {"name": "插件 nav_active 边界不误中", "plugins": ["nav"], "tpl": "[{\"/about\"|nav_active:on,/abouts}]", "expect": "[]"},
+  {"name": "插件 query_merge 覆盖", "plugins": ["nav"], "tpl": "{\"page=1&s=x\"|query_merge:[\"page\"=>2]}", "expect": "page=2&s=x"},
+  {"name": "插件 seo_meta 字面量", "plugins": ["seo"], "tpl": "<!--{seo_meta title=\"标题\" description=\"描述\"}-->", "expect": "<title>标题</title><meta name=\"description\" content=\"描述\">"},
+  {"name": "插件 seo_meta 表达式", "plugins": ["seo"], "tpl": "<!--{seo_meta title=\"$t\"}-->", "vars": {"t": "Hello"}, "expect": "<title>Hello</title>"},
+  {"name": "插件 seo_og", "plugins": ["seo"], "tpl": "<!--{seo_og title=\"T\" type=\"article\"}-->", "expect": "<meta property=\"og:title\" content=\"T\"><meta property=\"og:type\" content=\"article\">"},
+  {"name": "插件 seo_jsonld", "plugins": ["seo"], "tpl": "<!--{seo_jsonld $d}-->", "vars": {"d": {"@type": "Thing"}}, "expect": "<script type=\"application/ld+json\">{\"@type\":\"Thing\"}</script>"},
   {"name": "未知指令原样保留", "tpl": "X<!--{custom-thing a=1}-->Y", "expect": "X<!--{custom-thing a=1}-->Y"},
   {"name": "CSS 花括号不误吞", "tpl": "<style>.a{color:red}</style>", "expect": "<style>.a{color:red}</style>"}
 ]

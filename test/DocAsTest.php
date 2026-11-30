@@ -7,6 +7,9 @@
  * 渲染并断言逐字节一致——文档与引擎行为永不漂移（改行为必须同步改表，
  * 改表必须同步改行为，否则红灯）。
  */
+// 统一工作目录为仓库根（asset 等插件的相对路径断言依赖 cwd——
+// run_tests.sh 会 cd 到 test/，单跑时在仓库根，必须归一）
+chdir(dirname(__DIR__));
 require_once __DIR__ . '/../Template.php';
 require_once __DIR__ . '/../plugins/filters.php';
 
@@ -79,7 +82,7 @@ class DocAsTest
         }
         foreach ($spec as $entry) {
             $name = isset($entry['name']) ? $entry['name'] : '(未命名)';
-            $ok = isset($entry['tpl'], $entry['expect']);
+            $ok = isset($entry['tpl']) && (isset($entry['expect']) || isset($entry['expect_pattern']));
             if (!$ok) {
                 $this->assert(false, "条目结构完整（name/tpl/expect）：{$name}");
                 continue;
@@ -98,6 +101,16 @@ class DocAsTest
                     $GLOBALS['siteConf'][$k] = $v;
                 }
             }
+            // 条目声明的按需插件（plugins 字段——插件不进 builtin 自动加载链，
+            // 语法表条目声明后 harness 按需 require，与生产用法一致）
+            if (isset($entry['plugins']) && is_array($entry['plugins'])) {
+                foreach ($entry['plugins'] as $p) {
+                    $pf = dirname(__DIR__) . '/plugins/' . $p . '.php';
+                    if (is_file($pf)) {
+                        require_once $pf;
+                    }
+                }
+            }
             // 伴随模板文件（template/include 指令条目需要被包含文件真实存在）
             if (isset($entry['files']) && is_array($entry['files'])) {
                 foreach ($entry['files'] as $fn => $content) {
@@ -111,7 +124,12 @@ class DocAsTest
             }
             $code = Zandy_Template::parse($entry['tpl'], $tplDir, $tplDir . 'cache/');
             $out = self::render($code);
-            $this->assert($out === $entry['expect'], "语法表[{$name}] 渲染逐字节一致（期望 " . var_export($entry['expect'], true) . "，实际 " . var_export($out, true) . "）");
+            if (isset($entry['expect_pattern'])) {
+                // 模式断言（版本号/时间戳等不可逐字节预测的场景）
+                $this->assert(preg_match('#' . str_replace('#', '\#', $entry['expect_pattern']) . '#s', $out) === 1, "语法表[{$name}] 渲染匹配模式 /" . $entry['expect_pattern'] . "/（实际 " . var_export($out, true) . "）");
+            } else {
+                $this->assert($out === $entry['expect'], "语法表[{$name}] 渲染逐字节一致（期望 " . var_export($entry['expect'], true) . "，实际 " . var_export($out, true) . "）");
+            }
             foreach ($vars as $k => $v) {
                 unset($GLOBALS[$k]);
             }
