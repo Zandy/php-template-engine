@@ -1,6 +1,24 @@
 # 更新日志
 
-## v1.12.0（能力扩充：空白控制 / 模板传参 / is 测试扩充）
+## v1.12.0（能力扩充：空白控制 / 模板传参 / is 测试扩充 / 按需插件）
+
+- **新增：template with only 隔离模式**——尾部 only 关键字：with=[...] only
+  只传 with 不继承调用方上下文；裸 only（无 with）空上下文隔离包含；
+  组件化场景（子模板只见显式传入数据）；3 个语法表条目逐字节验证
+- **新增：按需插件六件**（plugins/ 目录，不进 builtin 自动加载链，
+  用户显式 require_once 按需引入）：
+  pagination（page_links 分页链接 HTML：窗口/省略号/上下页）、
+  asset（资源版本号 ?v=<mtime> 缓存 busting）、
+  text（slug/excerpt/mask，UTF-8 安全零 mbstring 依赖）、
+  number（filesize/money/percent）、
+  nav（nav_active 前缀命中/query_merge 合并）、
+  seo（seo_meta/seo_og 标签组指令 + seo_jsonld 结构化数据）；
+  22 个语法表条目逐字节验证（asset 版本号走 expect_pattern 模式断言）
+- **测试基建**：DocAsTest harness 扩展 plugins 字段（条目声明按需插件，
+  与生产用法一致）+ expect_pattern 模式断言（版本号等不可逐字节预测
+  场景）+ chdir 归一仓库根（asset 相对路径断言与 run_tests.sh 的 cd
+  行为兼容）
+
 
 - **新增：is 测试类型扩充 4→9**——int/string/bool/float/numeric（与 PHP
   函数对齐），单式/否定/链式/省略主语组合全形态支持；类型清单收敛为

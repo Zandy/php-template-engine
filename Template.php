@@ -3507,6 +3507,14 @@ class Zandy_Template
                         // with= 传参（v1.12.0 E）：文件名后的 with= 表达式
                         //（不透明 PHP 串——短数组 ["k"=>v] 无 } 歧义；含 } 的
                         // 表达式如闭包不可用，改用变量传递）
+                        // only 修饰（v1.12.0）：尾部 only 关键字——隔离模式，
+                        // 不继承调用方上下文（with only 只传 with；裸 only 空上下文）
+                        // 必须先剥离再解析 with，否则 only 被吞进 with 表达式
+                        $onlyMode = false;
+                        if (preg_match('/\s+only\s*$/s', $rest)) {
+                            $onlyMode = true;
+                            $rest = preg_replace('/\s+only\s*$/s', '', $rest);
+                        }
                         $withExpr = null;
                         if (preg_match('/\bwith\s*=\s*(.+)$/s', $rest, $wm)) {
                             $withExpr = trim($wm[1]);
@@ -3520,10 +3528,16 @@ class Zandy_Template
                             . "if(empty(\$tpl_{$md5})){Zandy_Template::halt('template file: ' . \$tpl_{$md5} . '; gettype: ' . gettype(\$tpl_{$md5}) . '; params:' . {$paramsMsg});}"
                             . ($withExpr !== null
                                 // 上下文继承 + with 覆盖（with 优先），独立作用域
-                                // include——with 变量不泄漏回调用方作用域
-                                ? "\$__zte_with_{$md5}__ = array_merge(get_defined_vars(), (array)(" . $withExpr . "));"
+                                // include——with 变量不泄漏回调用方作用域；
+                                // only 模式不合并上下文（只传 with）
+                                ? ($onlyMode
+                                    ? "\$__zte_with_{$md5}__ = (array)(" . $withExpr . ");"
+                                    : "\$__zte_with_{$md5}__ = array_merge(get_defined_vars(), (array)(" . $withExpr . "));")
                                 . "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, \$__zte_with_{$md5}__);"
-                                : "\${$md5} = require \$tpl_{$md5};")
+                                : ($onlyMode
+                                    // 裸 only：空上下文隔离包含（纯静态组件）
+                                    ? "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, array());"
+                                    : "\${$md5} = require \$tpl_{$md5};"))
                             . "if(\${$md5}===false){Zandy_Template::halt('template file: ' . {$tplDirExp} . {$vExp} . '<br><br>include compiled file failed.', true);}";
                         return self::wrapCodeBlock($EOB, $includeCode);
                     }

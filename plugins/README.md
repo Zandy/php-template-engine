@@ -7,11 +7,25 @@
 ```
 plugins/
 ├── README.md              # 本文件
-├── builtin.php            # 内置插件（默认启用）
+├── builtin.php            # 内置插件集合（require 即全量加载）
+├── filters.php            # 过滤器集合（22 个）
+├── template-inheritance.php  # 模板继承（extends/block/parent）
+├── macros.php             # 宏定义（macro/call）
+├── fragment-cache.php     # 片段缓存（cache）
 ├── custom-loop.php        # 自定义循环指令插件示例
 ├── when-directive.php     # when/else-when/end-when 指令插件示例
 ├── date-format.php        # 日期格式化指令插件示例
-└── ...                    # 其他插件
+├── debug-info.php         # 调试信息指令插件
+├── skeleton.php           # 插件开发骨架（三扩展点示例）
+│
+│   ── 按需插件（v1.12.0 新增，不进 builtin 自动加载链，
+│      需显式 require_once 'plugins/<名>.php'）──
+├── pagination.php         # 分页链接 HTML（page_links 过滤器）
+├── asset.php              # 资源版本号指纹（asset 过滤器）
+├── text.php               # 文本增强（slug/excerpt/mask 过滤器）
+├── number.php             # 数字人性化（filesize/money/percent 过滤器）
+├── nav.php                # 导航/URL（nav_active/query_merge 过滤器）
+└── seo.php                # SEO（seo_meta/seo_og/seo_jsonld 指令）
 ```
 
 ## 使用方式
