@@ -429,6 +429,20 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 | `$var is not array` | `!is_array($var)` | 检查变量是否不为数组 |
 | `$var is object` | `is_object($var)` | 检查变量是否为对象 |
 | `$var is not object` | `!is_object($var)` | 检查变量是否不为对象 |
+| `$var is int` | `is_int($var)` | 检查变量是否为整数 |
+| `$var is not int` | `!is_int($var)` | 检查变量是否不为整数 |
+| `$var is string` | `is_string($var)` | 检查变量是否为字符串 |
+| `$var is not string` | `!is_string($var)` | 检查变量是否不为字符串 |
+| `$var is bool` | `is_bool($var)` | 检查变量是否为布尔 |
+| `$var is not bool` | `!is_bool($var)` | 检查变量是否不为布尔 |
+| `$var is float` | `is_float($var)` | 检查变量是否为浮点 |
+| `$var is not float` | `!is_float($var)` | 检查变量是否不为浮点 |
+| `$var is numeric` | `is_numeric($var)` | 检查变量是否为数字（含数字字符串） |
+| `$var is not numeric` | `!is_numeric($var)` | 检查变量是否不为数字 |
+
+> is 测试是编译期重写的语法糖——等价 PHP 原生写法（右列）在表达式中始终可用，
+> 两者可任选；链式（`$a is int and $b is string`）与省略主语组合
+>（`$a is int and is not string`）对新旧类型同样适用。
 
 #### 链式语法
 
@@ -1083,6 +1097,18 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "template with 覆盖上下文", "tpl": "<!--{template child.htm with=[\"a\"=>\"new\"]}-->", "vars": {"a": "old"}, "files": {"child.htm": "{$a}"}, "expect": "new"},
   {"name": "template with 继承上下文", "tpl": "<!--{template child.htm with=[\"b\"=>\"B\"]}-->", "vars": {"a": "A"}, "files": {"child.htm": "{$a}-{$b}"}, "expect": "A-B"},
   {"name": "template with 作用域隔离", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"inner\"]}-->[{$tmp}]", "vars": {"tmp": "outer"}, "files": {"child.htm": "{$tmp}"}, "expect": "inner[outer]"},
+  {"name": "is int 测试", "tpl": "<!--{if $n is int}-->I<!--{/if}-->", "vars": {"n": 5}, "expect": "I"},
+  {"name": "is not int 测试", "tpl": "<!--{if $s is not int}-->NI<!--{/if}-->", "vars": {"s": "x"}, "expect": "NI"},
+  {"name": "is string 测试", "tpl": "<!--{if $s is string}-->S<!--{/if}-->", "vars": {"s": "x"}, "expect": "S"},
+  {"name": "is not string 测试", "tpl": "<!--{if $n is not string}-->NS<!--{/if}-->", "vars": {"n": 5}, "expect": "NS"},
+  {"name": "is bool 测试", "tpl": "<!--{if $b is bool}-->B<!--{/if}-->", "vars": {"b": true}, "expect": "B"},
+  {"name": "is not bool 测试", "tpl": "<!--{if $n is not bool}-->NB<!--{/if}-->", "vars": {"n": 1}, "expect": "NB"},
+  {"name": "is float 测试", "tpl": "<!--{if $f is float}-->F<!--{/if}-->", "vars": {"f": 1.5}, "expect": "F"},
+  {"name": "is not float 测试", "tpl": "<!--{if $n is not float}-->NF<!--{/if}-->", "vars": {"n": 1}, "expect": "NF"},
+  {"name": "is numeric 测试", "tpl": "<!--{if $s is numeric}-->NUM<!--{/if}-->", "vars": {"s": "123"}, "expect": "NUM"},
+  {"name": "is not numeric 测试", "tpl": "<!--{if $s is not numeric}-->NN<!--{/if}-->", "vars": {"s": "abc"}, "expect": "NN"},
+  {"name": "is 链式含新类型", "tpl": "<!--{if $a is int and $b is string}-->OK<!--{/if}-->", "vars": {"a": 1, "b": "x"}, "expect": "OK"},
+  {"name": "is 省略主语组合含新类型", "tpl": "<!--{if $a is int and is not string}-->OK<!--{/if}-->", "vars": {"a": 1}, "expect": "OK"},
   {"name": "未知指令原样保留", "tpl": "X<!--{custom-thing a=1}-->Y", "expect": "X<!--{custom-thing a=1}-->Y"},
   {"name": "CSS 花括号不误吞", "tpl": "<style>.a{color:red}</style>", "expect": "<style>.a{color:red}</style>"}
 ]
