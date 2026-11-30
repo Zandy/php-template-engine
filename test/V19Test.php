@@ -69,9 +69,35 @@ class V19Test
         $this->testAutoescapeCssAndNesting();
         $this->testTransEdges();
         $this->testEngineSandboxOverlay();
+        $this->testAuditUnescaped();
 
         echo "\n===== v1.9.0 测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
+    }
+
+    /** 未转义输出点审计（dev DX）：编译期统计未经转义的输出点，行号+类别 */
+    private function testAuditUnescaped()
+    {
+        // 混合模板：html 上下文转义输出（不计）+ 默认上下文 off 态（计）+ {echo}（计）+ raw 管道（计）
+        $t = '<!--{autoescape html}-->S={$safe}<!--{/autoescape}-->U={$unsafe}{echo $e}|{$r|raw}';
+        $report = Zandy_Template::audit($t);
+        $ok = is_array($report) && count($report) >= 3;
+        if ($ok) {
+            $types = array();
+            foreach ($report as $item) {
+                $types[] = $item['type'];
+                if (!isset($item['line']) || !isset($item['snippet'])) {
+                    $ok = false;
+                }
+            }
+            $ok = $ok && in_array('off态未转义', $types, true) && in_array('echo直出', $types, true) && in_array('raw管道', $types, true);
+        }
+        // 合规模板（auto_escape on 全转义）：审计为空
+        $GLOBALS['siteConf']['auto_escape'] = true;
+        $clean = Zandy_Template::audit('S={$v}');
+        unset($GLOBALS['siteConf']['auto_escape']);
+        $ok = $ok && $clean === array();
+        $this->assert($ok, 'audit() 审计未转义输出点（行号/类别/片段），全转义模板为空');
     }
 
     // ---------- 实例化 API ----------

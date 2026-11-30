@@ -4133,6 +4133,66 @@ class Zandy_Template
     }
 
     /**
+     * 未转义输出点审计（dev DX，未转义输出点审计）
+     *
+     * 词法走查统计未经转义直出的数据输出点：
+     *   - 默认上下文（auto_escape 关闭）的 {$expr} 变量输出 → off态未转义
+     *   - {echo expr} 直出 → echo直出
+     *   - raw 过滤器管道 → raw管道
+     *   - 守卫形态原样保留 → 守卫原样
+     * autoescape 上下文块（js/url/css/html）与 auto_escape 开启的输出已转义，
+     * 不计入。审计目的是定位"数据未经转义直出"的 XSS 风险面。
+     *
+     * @param string $template 模板内容
+     * @return array 审计列表，每项 array('line' => int, 'type' => string, 'snippet' => string)
+     * @access public
+     * @static
+     */
+    public static function audit($template)
+    {
+        $tokens = self::lexTokenStream($template);
+        $autoEscape = isset($GLOBALS['siteConf']['auto_escape']) && $GLOBALS['siteConf']['auto_escape'];
+        $escCtx = array();
+        $report = array();
+        foreach ($tokens as $t) {
+            if ($t['type'] === 'directive') {
+                if ($t['name'] === 'autoescape') {
+                    $ctxParam = strtolower(trim(self::directiveArg($t, 11), "\"' "));
+                    if (in_array($ctxParam, array('js', 'url', 'css', 'html'), true)) {
+                        $escCtx[] = $ctxParam;
+                    }
+                } elseif ($t['name'] === '/autoescape') {
+                    array_pop($escCtx);
+                }
+                continue;
+            }
+            if ($t['type'] !== 'output') {
+                continue;
+            }
+            $line = isset($t['line']) ? $t['line'] : 0;
+            if ($t['kind'] === 'var') {
+                $expr = isset($t['expr']) ? $t['expr'] : '';
+                if (strpos($expr, '=') !== false || strpos($expr, ';') !== false || strpos($expr, '$_zte') !== false) {
+                    $report[] = array('line' => $line, 'type' => '守卫原样', 'snippet' => isset($t['raw']) ? $t['raw'] : '');
+                    continue;
+                }
+                if ($autoEscape || !empty($escCtx)) {
+                    continue; // 已转义输出（auto_escape on 或 autoescape 上下文块）
+                }
+                $report[] = array('line' => $line, 'type' => 'off态未转义', 'snippet' => isset($t['raw']) ? $t['raw'] : '');
+            } elseif ($t['kind'] === 'pipe') {
+                $rawPipe = isset($t['raw']) ? $t['raw'] : '';
+                if (preg_match('/(^|\|)\s*raw\b/i', $rawPipe)) {
+                    $report[] = array('line' => $line, 'type' => 'raw管道', 'snippet' => $rawPipe);
+                }
+            } elseif ($t['kind'] === 'echo') {
+                $report[] = array('line' => $line, 'type' => 'echo直出', 'snippet' => isset($t['raw']) ? $t['raw'] : '');
+            }
+        }
+        return $report;
+    }
+
+    /**
      * 统一块栈校验：配对、家族匹配、跨家族交错
      *
      * 旧实现用三个相互独立的栈分家族校验（if 家族 / loop 家族 / switch
