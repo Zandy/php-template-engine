@@ -1644,7 +1644,8 @@ class Zandy_Template
     public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
         self::initCompiledPatterns();
-        $EOB = self::generateEOB();
+        self::$compileSeq = 0;
+        $EOB = self::generateEOB($s);
         $zteFragOwned = false;
         $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
         if (self::$enableValidation) {
@@ -1867,7 +1868,7 @@ class Zandy_Template
         // 每个循环实例生成专属的"当前循环对象"变量。
         // 历史实现共享 $__zte_loop_current__：嵌套时内层初始化会覆盖它，
         // 外层循环后续迭代会错误地自增内层对象，$_zte_loop 元数据静默错乱。
-        $loopCurrentVar = '__zte_loop_cur_' . str_replace('.', '_', uniqid('', true)) . '__';
+        $loopCurrentVar = '__zte_loop_cur_' . (self::$compileSeq++) . '__';
 
         // 循环对象初始化代码
         // 创建当前循环对象，parent 指向栈顶元素（父循环）
@@ -1888,7 +1889,7 @@ class Zandy_Template
         // 物化数据源：支持 Traversable（ArrayIterator/Generator 等）。
         // Generator 只能消费一次，统一 iterator_to_array 物化后再取长度与遍历；
         // 非数组且非 Traversable（标量/null）物化为空数组，走 loop-else 分支（与旧行为一致）
-        $loopTravVar = '$__zte_loop_trav_' . str_replace('.', '_', uniqid('', true)) . '__';
+        $loopTravVar = '$__zte_loop_trav_' . (self::$compileSeq++) . '__';
         $travPrep = $loopTravVar . "=(is_array($arr)?" . $arr . ":(" . $arr . " instanceof Traversable?iterator_to_array(" . $arr . "):array()));";
 
         // 数据源表达式统一替换为物化后的数组变量。
@@ -1988,12 +1989,19 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function generateEOB()
+    private static function generateEOB($seed = '')
     {
-        $uniqueReplaceString = md5(serialize(microtime())) . "_TPL___________Zandy_20060218_Zandy__________TPL_" . time() . mt_rand(0, 999999);
-        $EOB = "TPL___________Zandy_20060218_Zandy__________TPL_" . $uniqueReplaceString;
-        return 'Z_' . md5($EOB) . '_Y';
+        // v1.13.0 确定性化：标识符由编译输入派生（同内容 → 同产物）——
+        // 可复现构建、产物内容哈希校验、CI 预热一致性；历史实现用
+        // microtime+rand，每次编译产物不同。种子留空时退回随机（兼容）。
+        if ($seed === '') {
+            $seed = serialize(microtime()) . mt_rand(0, 999999);
+        }
+        return 'Z_' . md5($seed) . '_Y';
     }
+
+    /** 编译期临时变量序列号（v1.13.0 确定性命名——同内容编译产物逐字节一致） */
+    private static $compileSeq = 0;
 
     // }}}
 
@@ -2982,7 +2990,8 @@ class Zandy_Template
      */
     private static function compileViaTokens($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
-        $EOB = self::generateEOB();
+        self::$compileSeq = 0;
+        $EOB = self::generateEOB($s);
         // 前置阶段：继承/宏/片段缓存/before 插件（原始目录，与 parse 原顺序一致）
         $zteFragOwned = false;
         $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
@@ -3011,7 +3020,7 @@ class Zandy_Template
     private static function compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB)
     {
         // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
-        $loopStackVar = '__zte_loop_stack_' . str_replace('.', '_', uniqid('', true)) . '__';
+        $loopStackVar = '__zte_loop_stack_' . (self::$compileSeq++) . '__';
         // 块栈镜像：循环 else 挂靠与闭合形态需要知道当前嵌套的循环家族
         $loopStack = array();
         $tokens = self::lexTokenStream($s);
@@ -3132,7 +3141,7 @@ class Zandy_Template
                             }
                         }
                     }
-                    $tv = '__zte_trans_' . str_replace('.', '_', uniqid('', true)) . '__';
+                    $tv = '__zte_trans_' . (self::$compileSeq++) . '__';
                     $tCode = '$' . $tv . ' = isset($_LANG[' . var_export($gk, true) . ']) ? $_LANG[' . var_export($gk, true) . '] : "";'
                         . '$' . $tv . 'n = (' . $gc . ');'
                         . '$' . $tv . 's = ($' . $tv . 'n == 0 ? ' . var_export($gz, true) . ' : ($' . $tv . 'n == 1 ? ' . var_export($go, true) . ' : ' . var_export($gt, true) . '));'
@@ -3521,7 +3530,7 @@ class Zandy_Template
                         if (preg_match('/\bwith\s*=\s*(.+)$/s', $rest, $wm)) {
                             $withExpr = trim($wm[1]);
                         }
-                        $md5 = uniqid('zte') . mt_rand(1, 999999);
+                        $md5 = 'zte' . (self::$compileSeq++);
                         $vExp = var_export($arg, true);
                         $tplDirExp = var_export($tplDir, true);
                         $cacheDirExp = var_export($cacheDir, true);
