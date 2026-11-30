@@ -67,6 +67,7 @@ class Phase3Test
         $this->testSandboxGuards();
         $this->testStrictVariables();
         $this->testAlarmEmailThrottle();
+        $this->testEvalFallbackSwitch();
 
         echo "\n===== Phase 3 测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -182,6 +183,43 @@ class Phase3Test
         restore_error_handler();
         unset($GLOBALS['siteConf']['tpl_strict_variables']);
         $this->assert(strpos($out, 'V=') === 0 && count($warnings) >= 1 && strpos($warnings[0], '$maybe') !== false, 'strict_variables 未定义变量运行期告警且不中断渲染');
+    }
+
+    // ---------- 7. eval 兜底开关（v1.11.0） ----------
+
+    private function testEvalFallbackSwitch()
+    {
+        // 副作用探针模板：php 块写标记文件——eval 兜底执行产物时标记出现
+        $marker = sys_get_temp_dir() . '/zte_eval_marker_' . uniqid();
+        $tplDir = sys_get_temp_dir() . '/zte_eval_' . uniqid() . '/';
+        @mkdir($tplDir, 0777, true);
+        @mkdir($tplDir . 'cache/', 0777, true);
+        file_put_contents($tplDir . 'side.htm', '<!--{php}-->file_put_contents(' . var_export($marker, true) . ", 'x')<!--{/php}-->OK");
+        $baseDir = dirname(__DIR__);
+        $runCase = function ($switchOff) use ($baseDir, $tplDir, $marker) {
+            @unlink($marker);
+            $code = "<?php chdir(" . var_export($baseDir, true) . ");\n"
+                . "require_once " . var_export($baseDir . '/Template.php', true) . ";\n"
+                . "\$GLOBALS[\"siteConf\"] = array(\"tplDir\" => " . var_export($tplDir, true)
+                . ", \"tplBaseDir\" => " . var_export(dirname($tplDir), true)
+                . ", \"tplCacheBaseDir\" => " . var_export($tplDir . 'cache/', true)
+                . ($switchOff ? ", \"tpl_eval_fallback\" => false" : "") . ");\n"
+                . "ob_start();\n"
+                . "Zandy_Template::outCache('side.htm', " . var_export($tplDir, true) . ", " . var_export($tplDir . 'cache/', true) . ");\n"
+                . "ob_end_clean();\n"
+                . "echo file_exists(" . var_export($marker, true) . ") ? 'MARKER_YES' : 'MARKER_NO';\n";
+            $f = sys_get_temp_dir() . '/zte_eval_' . uniqid() . '.php';
+            file_put_contents($f, $code);
+            $output = array();
+            exec('php -d disable_functions=exec,shell_exec,proc_open,popen ' . escapeshellarg($f) . ' 2>&1', $output);
+            @unlink($f);
+            return implode("\n", $output);
+        };
+        $on = $runCase(false);
+        $off = $runCase(true);
+        @unlink($marker);
+        $ok = strpos($on, 'MARKER_YES') !== false && strpos($off, 'MARKER_NO') !== false;
+        $this->assert($ok, 'eval 兜底开关：默认开（副作用探针执行）/ tpl_eval_fallback=false（跳过执行）');
     }
 
     // ---------- 6. 告警邮件频控去重（v1.10.0，终审 deferred minor） ----------

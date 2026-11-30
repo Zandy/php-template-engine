@@ -1005,6 +1005,15 @@ class Zandy_Template
                 $result = self::check_syntax_with_php_cli($filename, $error_message, $error_line);
             } // 优先级3: 使用 eval 兜底 (不安全，但兼容性最好)
             else {
+                // eval 兜底开关（v1.11.0）：eval 会完整执行一次编译产物（与
+                // include 副作用等价）——含写操作的模板每编译周期双触发。
+                // siteConf.tpl_eval_fallback=false 关闭：双缺环境降级为
+                // "无法校验"（放行 + error_log 告警），不执行模板代码
+                $evalFallbackEnabled = !isset($GLOBALS['siteConf']['tpl_eval_fallback']) || $GLOBALS['siteConf']['tpl_eval_fallback'];
+                if (!$evalFallbackEnabled) {
+                    error_log('Zandy_Template: 语法检查跳过——opcache 与 exec 均不可用，且 tpl_eval_fallback 已关闭（产物未经语法验证直接交付）');
+                    return true;
+                }
                 $result = self::check_syntax_with_eval($filename, $error_message, $error_line);
             }
         }
