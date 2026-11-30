@@ -18,6 +18,10 @@
   与生产用法一致）+ expect_pattern 模式断言（版本号等不可逐字节预测
   场景）+ chdir 归一仓库根（asset 相对路径断言与 run_tests.sh 的 cd
   行为兼容）
+- **文档全量英文化**：syntax/api/usage/security/performance/loop 六份
+  *.en.md（与中文版章节逐节对齐）；六份中文文档顶部双语互链；
+  docs/README 索引标注英文版；syntax 文档三处修正（字面 \n 笔误/
+  宏章节补全/编译开关表语义）
 
 
 - **新增：is 测试类型扩充 4→9**——int/string/bool/float/numeric（与 PHP
@@ -73,6 +77,11 @@
   on-demand plugin loading) + `expect_pattern` assertions + chdir
   normalization; cache-effectiveness test de-flaked (deterministic mtime
   assertions replace single-sample timing)
+- **Full English documentation**: six `*.en.md` files (syntax/api/usage/
+  security/performance/loop), section-aligned with the Chinese originals;
+  bilingual links in all six Chinese docs; docs/README marks the English
+  versions; three syntax-doc fixes (literal `\n` typos, missing macro
+  section, compile-switch table wording)
 
 
 ## v1.11.0（退役期满清理：旧正则流水线删除）
