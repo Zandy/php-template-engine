@@ -205,7 +205,7 @@ Use `{ }` (concise, does not break the structure)
 | Sandbox mode | `tpl_sandbox => true` | Disables the `php`/`include`/`include_once` directives and superglobal access ($_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION) at compile time; diagnostics include the template line number |
 | Strict variables | `tpl_strict_variables => true` | Simple variable output compiles an isset check; undefined variables raise a runtime warning (rendering is not interrupted); off by default (silently outputs empty) |
 | Structural diagnostics | `Zandy_Template::validate($tpl)` | Collects every structural error and returns a diagnostics array (no halt); batch pre-check for existing templates before an upgrade |
-| eval fallback | `tpl_eval_fallback => false` | On by default: when both exec and opcache are missing, eval provides the syntax fallback (**it executes the compiled artifact once in full**, equivalent to include side effects — templates with write operations fire twice per compile cycle); when disabled, environments missing both degrade to "cannot validate" plus an error_log warning |
+| eval fallback | `tpl_eval_fallback` (set `false` to disable) | On by default: when both exec and opcache are missing, eval provides the syntax fallback (**it executes the compiled artifact once in full**, equivalent to include side effects — templates with write operations fire twice per compile cycle); when disabled, environments missing both degrade to "cannot validate" plus an error_log warning |
 
 ## Instantiation API (v1.9+, static entry points @deprecated since v1.10)
 
@@ -1018,7 +1018,23 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 - the with expression is passed straight through to PHP, but **must not contain `}`** (it collides with the directive delimiter) — pass complex expressions such as closures in through a variable
 - **only modifier** (trailing keyword): `with=[...] only` passes only the with values and does not inherit the caller's context;
   a bare `only` (no with) = an empty-context isolated include — useful for componentization (the child sees only the explicitly passed data)
-\n
+
+## Macro Definitions
+
+Define reusable, parameterized template fragments (requires the `plugins/macros.php` plugin):
+
+```html
+<!--{macro name="formatDate" date="" format="Y-m-d"}-->
+    {echo date($format, strtotime($date))}
+<!--{/macro}-->
+
+<p>Published: <!--{call name="formatDate" date="$postDate" format="Y-m-d H:i:s"}--></p>
+```
+
+- `macro` defines a macro: `name` is the macro name, the remaining attributes are parameters with defaults
+- `call` invokes it: pass arguments as same-named attributes (values may be PHP expressions such as `"$postDate"`)
+- Macro registry is per template file; define before calling
+
 ## On-Demand Plugins (not in the builtin auto-load chain)
 
 The plugins below must be pulled in explicitly with `require_once 'plugins/<name>.php'` (new in v1.12.0):
@@ -1034,7 +1050,8 @@ The plugins below must be pulled in explicitly with `require_once 'plugins/<name
 
 **Filter parameter wrapping convention**: values starting with `$` are passed through as expressions, everything else is treated as a string literal;
 multiple parameters are separated by `,` (the engine strips the quotes wrapping the whole parameter list, so string parameters can be written bare).
-\n## Whitespace Control Modifiers
+
+## Whitespace Control Modifiers
 
 ```html
 A   <!--{-if $a}-->X<!--{/if}-->        <!-- left trim: remove the whitespace before the tag → AX -->

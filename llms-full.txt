@@ -289,7 +289,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
-| eval 兜底 | `tpl_eval_fallback => false` | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
+| eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
 
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
 
@@ -1102,7 +1102,23 @@ require_once 'plugins/builtin.php';
 - with 表达式是直通 PHP，但**不能含 `}`**（与指令定界符冲突）——闭包等复杂表达式改用变量传递
 - **only 修饰**（尾部关键字）：`with=[...] only` 只传 with 不继承调用方上下文；
   裸 `only`（无 with）= 空上下文隔离包含——组件化场景（子模板只见显式传入的数据）
-\n
+
+## 宏定义
+
+定义可复用的参数化模板片段（需加载插件 `plugins/macros.php`）：
+
+```html
+<!--{macro name="formatDate" date="" format="Y-m-d"}-->
+    {echo date($format, strtotime($date))}
+<!--{/macro}-->
+
+<p>发布日期：<!--{call name="formatDate" date="$postDate" format="Y-m-d H:i:s"}--></p>
+```
+
+- `macro` 定义宏：`name` 为宏名，其余属性为形参及其默认值
+- `call` 调用宏：同名属性传实参（值可直通 PHP 表达式，如 `"$postDate"`）
+- 宏注册表按模板文件独立；定义在前、调用在后
+
 ## 按需插件（不进 builtin 自动加载链）
 
 以下插件需显式 `require_once 'plugins/<名>.php'` 按需引入（v1.12.0 新增）：
@@ -1118,7 +1134,8 @@ require_once 'plugins/builtin.php';
 
 **过滤器参数包装约定**：`$` 开头按表达式直通，其余按字符串字面量；
 多参数用 `,` 分隔（引擎会剥掉整体包裹参数的引号，字符串参数裸写即可）。
-\n## 空白控制修饰符
+
+## 空白控制修饰符
 
 ```html
 A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空白 → AX -->
