@@ -1,0 +1,72 @@
+---
+name: zpte-templates
+description: 编写 ZPTE（Zandy_Template）PHP 模板——语法规则、22 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。
+---
+
+# ZPTE 模板编写指南
+
+ZPTE（Zandy_Template）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
+逻辑用 HTML 注释包裹（`<!--{...}-->`），输出用花括号（`{...}`）——浏览器可直接预览未编译模板。
+
+## 语法规则
+
+### 输出
+```
+{$var}                    变量（auto_escape 开启时自动转义）
+{$arr['key']}             数组访问
+{$a+1} {strtoupper($s)}   任意 PHP 表达式（直通 PHP）
+{$v|upper|escape}         过滤器链（从左到右）
+{echo expr}               表达式直出（不转义）
+{LANG key}                语言包
+{CONSTANT_NAME}           PHP 常量
+{date "Y-m-d"}            日期
+```
+
+### 控制结构（HTML 注释定界）
+```
+<!--{if $a > 5}-->...<!--{elseif $b}-->...<!--{else}-->...<!--{/if}-->
+<!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     六种格式（AS/键值/仅值）
+<!--{loop $rows $r}-->...<!--{loop-else}-->空<!--{/loop}-->   空态分支
+<!--{foreach $rows as $r}-->...<!--{foreach-else}-->空<!--{/foreach}-->
+<!--{for $i=0; $i<3; $i++}-->...<!--{/for}-->
+<!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->
+```
+循环内 `$_zte_loop` 对象：`index/iteration/first/last/length/even/odd/remaining/parent`
+
+### 块级特性
+```
+<!--{literal}-->{$raw} 原样输出<!--{/literal}-->       字面块（语法展示）
+<!--{autoescape js}-->{$s}<!--{/autoescape}-->          上下文转义（js/url/css/html）
+<!--{trans key="k" count="$n" zero="无" one="1个" other="%d个"}-->  i18n 复数化
+<!--{trans key="welcome" name="$user"}-->               命名占位符 {name}
+<!--{set $v = 'x'}-->  <!--{php}-->...<!--{/php}-->
+<!--{template header.htm}-->  <!--{include file.php}-->
+<!--{extends base.htm}--><!--{block name="content"}-->...<!--{/block}-->  继承（插件）
+<!--{cache key="k" time="60"}-->...<!--{/cache}-->       片段缓存（插件）
+<!--{* 模板注释，编译时移除 *}-->
+```
+
+## 内置过滤器（22）
+upper lower escape truncate default nl2br date raw capitalize title trim
+length number_format json slice first last reverse merge round abs url_encode
+
+- 参数：`{$v|truncate:50}`、`{$v|number_format:2}`、`{$v|slice:1,3}`
+- 链式：`{$v|trim|capitalize|escape}`；数组链 json：`{$arr|reverse|json}`
+
+## 陷阱（必须遵守）
+1. **loop 的空态分支用 `<!--{loop-else}-->`**，不是 `<!--{else}-->`（后者是 if 的）
+2. **case/default 必须是 switch 的直接子块**（不能包在 if 里）
+3. **elseif 不能在 else 之后**；同一 switch 只能一个 default
+4. 块嵌套必须后开先闭（`if→loop→/if→/loop` 会被编译期拦截并报行号）
+5. 表达式是直通 PHP——`{$obj->method()}` 可用，但沙箱环境需在策略白名单内
+6. 自定义指令/过滤器名不得与内置名冲突（registerDirective 会拒绝）
+7. 模板应保持纯渲染——php 块写副作用操作在 eval 语法兜底下会双执行
+
+## 编译开关（siteConf）
+`auto_escape`（自动转义）/ `tpl_sandbox`（沙箱）/ `tpl_sandbox_policy`（策略对象）/
+`tpl_strict_variables`（严格变量）/ `template_vars_mode`（open/explicit/whitelist）
+
+## 调试工具
+- `Zandy_Template::validate($tpl)` → 结构诊断数组（不中断）
+- `Zandy_Template::audit($tpl)` → 未转义输出点审计（XSS 风险面）
+- `Zandy_Template::getLastSourceMap()` → 产物行→模板行映射
