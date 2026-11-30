@@ -1,5 +1,24 @@
 # 更新日志
 
+## v1.13.0（诊断深化 + 测试扩充 + 编译确定性）
+
+- **新增：is 测试扩至 11 类型**（C）——callable / scalar（is_callable /
+  is_scalar），单式/否定/链式/省略主语组合全覆盖；修复
+  processSingleTestDirective 的 funcMap 漏改（单式路径生成空表达式）
+- **新增：validateDetailed() 结构化结构诊断**（B）——错误码体系
+  ZTE101 未闭合 / ZTE102 多余闭合 / ZTE103 交错嵌套 / ZTE104 分支位置 /
+  ZTE105 循环空态挂靠 / ZTE106 switch 子块位置 / ZTE107 重复 default /
+  ZTE100 兜底；每条含 code/level/line/message/suggestion/snippet
+  （源码片段），IDE 与 CI 可直接消费；分类规则复合特征优先、同消息去重；
+  validate() 原接口与消息完全不变（同一分析路径）
+- **新增：编译产物确定性化**（D）——heredoc 标识符由编译输入派生、
+  编译期临时变量改用序列号：同内容两次编译产物逐字节一致（历史实现
+  microtime+rand 每次不同）——可复现构建、产物内容哈希校验、CI 预热
+  一致性
+- **测试**：新增 DiagnosticsTest（21 断言）+ DeterminismTest（6 断言）
+- **文档**：api.md/api.en.md 新增 validate/validateDetailed 章节（补
+  既有 validate 未登记缺口）；syntax 中英编译开关表补结构化诊断一行
+
 ## v1.12.0（能力扩充：空白控制 / 模板传参 / is 测试扩充 / 按需插件）
 
 - **新增：template with only 隔离模式**——尾部 only 关键字：with=[...] only
@@ -45,6 +64,29 @@
   右修剪裁标签后静态段前导空白、闭合标签同样支持；左修剪只裁静态尾
   不误裁 heredoc 结构，右修剪由下一静态段消费（紧邻指令自动失效）；
   输出语法 {...} 不支持（与减法歧义）；5 个语法表条目逐字节验证
+
+## v1.13.0 (English) — Diagnostics depth + test expansion + deterministic compilation
+
+- **is-tests extended to 11 types** (C) — callable / scalar
+  (is_callable / is_scalar), all forms covered (single/negated/chained/
+  omitted-subject); fixed a funcMap omission in processSingleTestDirective
+  that produced empty expressions on the single-test path
+- **validateDetailed() structured diagnostics** (B) — error codes ZTE101
+  unclosed / ZTE102 unexpected close / ZTE103 interleaved nesting / ZTE104
+  branch placement / ZTE105 loop empty-state attachment / ZTE106 switch
+  child placement / ZTE107 duplicate default / ZTE100 fallback; each entry
+  carries code/level/line/message/suggestion/snippet, ready for IDE and CI;
+  compound-feature-first classification, message deduplication; validate()
+  keeps its original contract and messages (same analysis path)
+- **Deterministic compilation artifacts** (D) — heredoc identifiers derived
+  from the compile input and temporary variables named by compile sequence:
+  identical content compiles to a byte-identical artifact (the legacy
+  implementation used microtime+rand) — reproducible builds, artifact
+  content-hash verification, consistent CI precompilation
+- **Tests**: new DiagnosticsTest (21 assertions) + DeterminismTest (6)
+- **Docs**: validate/validateDetailed sections in api.md/api.en.md (filling
+  a pre-existing gap for validate); structured-diagnostics row in the
+  bilingual syntax compile-switch table
 
 ## v1.12.0 (English) — Capability expansion: whitespace control / template params / is-tests / on-demand plugins
 
