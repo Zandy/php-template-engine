@@ -1,0 +1,586 @@
+# API Reference
+
+This document provides the complete API reference for the Zandy_Template template engine.
+
+## Table of Contents
+
+- [outString()](#outstring)
+- [outCache()](#outcache)
+- [includeTemplate()](#includetemplate)
+- [includeCompiledWithVars()](#includecompiledwithvars)
+- [getTemplateVars()](#gettemplatevars)
+- [out()](#out)
+- [outHTML()](#outhtml)
+- [outEval()](#outeval)
+- [check_syntax()](#check_syntax)
+- [Plugin System](#plugin-system)
+  - [registerDirective()](#registerdirective)
+  - [registerFunction()](#registerfunction)
+  - [registerValidator()](#registervalidator)
+  - [setValidationEnabled()](#setvalidationenabled)
+  - [isValidationEnabled()](#isvalidationenabled)
+  - [loadBuiltinPlugins()](#loadbuiltinplugins)
+- [Cache Mode Constants](#cache-mode-constants)
+
+## outString()
+
+Returns the HTML string after data has been populated (recommended)
+
+### Syntax
+
+```php
+public static function outString(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false, 
+    array|null $vars = null
+): string
+```
+
+### Parameters
+
+- `$tplFileName` (string) - Template file name
+- `$tplDir` (string) - Template directory (optional, defaults to `$GLOBALS['siteConf']['tplDir']`)
+- `$cacheDir` (string) - Cache directory (optional, defaults to `$GLOBALS['siteConf']['tplCacheBaseDir']`)
+- `$forceRefreshCache` (bool) - Whether to force a cache refresh (default false)
+- `$vars` (array|null) - Explicitly passed variable array (optional; if provided, only these variables are used)
+
+### Return Value
+
+Returns the HTML string after data has been populated.
+
+### Usage Example
+
+```php
+// Option 1: use global variables (backward compatible)
+$GLOBALS['user'] = $user;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+echo $html;
+
+// Option 2: pass variables explicitly (recommended, safer)
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+    'user' => $user,
+    'data' => $data
+]);
+echo $html;
+
+// Option 3: configure whitelist mode
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+$GLOBALS['user'] = $user;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+```
+
+## outCache()
+
+Returns the path of the compiled cache file, which you then include
+
+### Syntax
+
+```php
+public static function outCache(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false
+): string|false
+```
+
+### Parameters
+
+- `$tplFileName` (string) - Template file name
+- `$tplDir` (string) - Template directory (optional)
+- `$cacheDir` (string) - Cache directory (optional)
+- `$forceRefreshCache` (bool) - Whether to force a cache refresh (default false)
+
+### Return Value
+
+Returns the path of the compiled cache file, or false on failure.
+
+### Usage Example
+
+```php
+// Option 1: use includeTemplate() (recommended, supports safe mode)
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+
+// Option 2: include manually (variables must be handled manually)
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zandy_Template::getTemplateVars(['user' => $user]));
+include $cacheFile;
+
+// Option 3: use global variables (backward compatible, but not recommended)
+$GLOBALS['user'] = $user;
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract($GLOBALS);  // ⚠️ security risk
+include $cacheFile;
+```
+
+## includeTemplate()
+
+Safely includes the template file (recommended for the outCache approach)
+
+### Syntax
+
+```php
+public static function includeTemplate(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false, 
+    array|null $vars = null
+): void
+```
+
+### Parameters
+
+- `$tplFileName` (string) - Template file name
+- `$tplDir` (string) - Template directory (optional)
+- `$cacheDir` (string) - Cache directory (optional)
+- `$forceRefreshCache` (bool) - Whether to force a cache refresh (default false)
+- `$vars` (array|null) - Explicitly passed variable array (optional)
+
+### Return Value
+
+No return value; the template content is output directly.
+
+### Usage Example
+
+```php
+// Option 1: use global variables (backward compatible)
+$GLOBALS['user'] = $user;
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+
+// Option 2: pass variables explicitly (recommended, safer)
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+
+// Option 3: configure whitelist mode
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+$GLOBALS['user'] = $user;
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+```
+
+## includeCompiledWithVars()
+
+Includes a compiled artifact with an explicit variable set (v1.12.0, the runtime support for passing arguments via the template with= attribute)
+
+### Syntax
+
+```php
+public static function includeCompiledWithVars(
+    string $compiledFile,
+    array $vars
+): mixed
+```
+
+### Parameters
+
+- `$compiledFile` (string) - Path to the compiled artifact (usually the return value of outCache)
+- `$vars` (array) - Variable set (extracted into an isolated scope before include)
+
+### Return Value
+
+The include return value (false on failure).
+
+### Notes
+
+Includes after extracting into an isolated scope (EXTR_SKIP protects this method's parameter names)—
+the passed variables do not leak into the caller's scope. The template directive's with=/only is
+built on top of this method; it is generally used for scenarios needing "explicit vars + isolated inclusion".
+
+
+## getTemplateVars()
+
+Safely extracts template variables (used with the outCache + include approach)
+
+### Syntax
+
+```php
+public static function getTemplateVars(array|null $explicitVars = null): array
+```
+
+### Parameters
+
+- `$explicitVars` (array|null) - Explicitly passed variable array (optional)
+
+### Return Value
+
+Returns the extracted variable array.
+
+### Usage Example
+
+```php
+// Option 1: pass variables explicitly (recommended)
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zandy_Template::getTemplateVars(['user' => $user]));
+include $cacheFile;
+
+// Option 2: use the configured mode
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+$GLOBALS['user'] = $user;
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zandy_Template::getTemplateVars());  // uses the configured whitelist
+include $cacheFile;
+```
+
+## out()
+
+General-purpose output method with a selectable output mode
+
+### Syntax
+
+```php
+public static function out(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false, 
+    int $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC
+): string|false
+```
+
+### Parameters
+
+- `$tplFileName` (string) - Template file name
+- `$tplDir` (string) - Template directory (optional)
+- `$cacheDir` (string) - Cache directory (optional)
+- `$forceRefreshCache` (bool) - Whether to force a cache refresh (default false)
+- `$cacheMod` (int) - Cache mode (see the constant descriptions below)
+
+### Return Value
+
+The return value depends on the cache mode (see the cache mode constant descriptions).
+
+### Usage Example
+
+```php
+// Return HTML content
+$html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+
+// Return the cache file path
+$cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+
+// Return an eval-able string
+$code = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+eval($code);
+```
+
+## outHTML()
+
+Returns the HTML file path or content
+
+### Syntax
+
+```php
+public static function outHTML(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false, 
+    int $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML, 
+    array|null $vars = null
+): string|false
+```
+
+### Parameters
+
+- `$tplFileName` (string) - Template file name
+- `$tplDir` (string) - Template directory (optional, falls back to `siteConf['tplDir']`; only a non-empty string counts as valid)
+- `$cacheDir` (string) - Cache directory (optional; only a non-empty string counts as a valid directory, with or without a trailing slash; when omitted it falls back in order: `siteConf['cacheHTMLDir']` → `siteConf['tplCacheBaseDir']`)
+- `$forceRefreshCache` (bool) - Whether to force a cache refresh (default false)
+- `$outMod` (int) - Output mode (see the cache mode constants)
+- `$vars` (array|null) - Explicitly passed variable array (optional)
+
+### Return Value
+
+Returns the HTML file path or content, depending on the output mode.
+
+### Usage Example
+
+```php
+// Return the HTML file path
+$htmlFile = Zandy_Template::outHTML('template.htm', $tplDir, $cacheDir);
+
+// Return HTML content
+$htmlContent = Zandy_Template::outHTML('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+```
+
+## outEval()
+
+Returns an eval-able string
+
+### Syntax
+
+```php
+public static function outEval(string $tplFileName, string $tplDir = ''): string|false
+```
+
+### Parameters
+
+- `$tplFileName` (string) - Template file name
+- `$tplDir` (string) - Template directory (optional)
+
+### Return Value
+
+Returns an eval-able string, or false on failure.
+
+### Usage Example
+
+```php
+$code = Zandy_Template::outEval('template.htm', $tplDir);
+if ($code !== false) {
+    ob_start();
+    eval($code);
+    $result = ob_get_clean();
+    echo $result;
+}
+```
+
+## Cache Mode Constants
+
+### ZANDY_TEMPLATE_CACHE_MOD_PHPC (1)
+
+Returns the path of the compiled PHP file
+
+```php
+$cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+include $cacheFile;
+```
+
+### ZANDY_TEMPLATE_CACHE_MOD_HTML (2)
+
+Returns the HTML file path
+
+```php
+$htmlFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+```
+
+### ZANDY_TEMPLATE_CACHE_MOD_EVAL (4)
+
+Returns an eval-able string
+
+```php
+$code = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+eval($code);
+```
+
+### ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS (8)
+
+Returns HTML content
+
+```php
+$html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+echo $html;
+```
+
+## Plugin System
+
+### registerDirective()
+
+Registers a custom directive plugin
+
+#### Syntax
+
+```php
+public static function registerDirective(
+    string $name, 
+    callable $handler, 
+    string $position = 'after'
+): void
+```
+
+#### Parameters
+
+- `$name` (string) - Directive name (such as `when`, `custom-loop`)
+- `$handler` (callable) - Handler function receiving: `($content, $params, $context)`—for block syntax `$content` is the block content, for single-line syntax it is an empty string
+- `$position` (string) - Execution position: `'before'` (before core features) or `'after'` (after core features, the default)
+
+#### Return Value
+
+No return value.
+
+#### Usage Example
+
+```php
+// Register a custom directive
+Zandy_Template::registerDirective('when', function($matches, $tplDir, $cacheDir, $EOB) {
+    $condition = $matches[1];
+    return "\r\n$EOB;\r\nif ($condition) {echo <<<$EOB\r\n";
+}, 'after');
+
+// Use the custom directive
+// Template: <!--{when $user->isAdmin()}-->
+```
+
+### registerFunction()
+
+Registers a custom function plugin (filter)
+
+#### Syntax
+
+```php
+public static function registerFunction(
+    string $name, 
+    callable $handler, 
+    string $position = 'after'
+): void
+```
+
+#### Parameters
+
+- `$name` (string) - Function name (such as `upper`, `escape`, `truncate`)
+- `$handler` (callable) - Handler function receiving: `($value, $params = '')` and returning a PHP code string
+- `$position` (string) - Execution position: `'before'` (before core features) or `'after'` (after core features, the default)
+
+#### Return Value
+
+No return value.
+
+#### Usage Example
+
+```php
+// Register a custom filter
+Zandy_Template::registerFunction('upper', function($value, $params = '') {
+    return "strtoupper($value)";
+}, 'after');
+
+// Use the custom filter
+// Template: {$var|upper}
+```
+
+### registerValidator()
+
+Registers a plugin validation callback (used to validate directive structural integrity)
+
+#### Syntax
+
+```php
+public static function registerValidator(callable $validator): void
+```
+
+#### Parameters
+
+- `$validator` (callable) - Validation function receiving: `($template)`; if validation fails it should call `Zandy_Template::halt()`
+
+#### Return Value
+
+No return value.
+
+#### Usage Example
+
+```php
+// Register a validation callback
+Zandy_Template::registerValidator(function($template) {
+    // Check the when/else-when/end-when structure
+    $whenCount = preg_match_all('/<!--\{when\s+/i', $template);
+    $endWhenCount = preg_match_all('/<!--\{end-when\}/i', $template);
+    if ($whenCount !== $endWhenCount) {
+        Zandy_Template::halt('Incomplete when directive structure: the number of when and end-when does not match', true);
+    }
+});
+```
+
+### setValidationEnabled()
+
+Sets whether directive structure validation is enabled
+
+#### Syntax
+
+```php
+public static function setValidationEnabled(bool $enable): void
+```
+
+#### Parameters
+
+- `$enable` (bool) - Whether to enable validation (true enables, false disables)
+
+#### Return Value
+
+No return value.
+
+#### Usage Example
+
+```php
+// Enable validation (default)
+Zandy_Template::setValidationEnabled(true);
+
+// Disable validation (can be turned off in production to improve performance)
+Zandy_Template::setValidationEnabled(false);
+```
+
+### isValidationEnabled()
+
+Gets the current validation state
+
+#### Syntax
+
+```php
+public static function isValidationEnabled(): bool
+```
+
+#### Return Value
+
+Returns whether validation is currently enabled (true enabled, false disabled).
+
+#### Usage Example
+
+```php
+$isEnabled = Zandy_Template::isValidationEnabled();
+if ($isEnabled) {
+    echo "Validation is enabled";
+}
+```
+
+### loadBuiltinPlugins()
+
+Loads the built-in plugins
+
+#### Syntax
+
+```php
+public static function loadBuiltinPlugins(): bool
+```
+
+#### Parameters
+
+No parameters.
+
+#### Return Value
+
+bool—true if the plugin files exist and were loaded successfully, otherwise false.
+
+#### Usage Example
+
+```php
+// Load all built-in plugins
+require_once 'plugins/builtin.php';
+// Or
+Zandy_Template::loadBuiltinPlugins();
+```
+
+**Built-in plugins include**:
+- `custom-loop` - Custom loop directive
+- `when/else-when/end-when` - Conditional directives
+- `date-format` - Date formatting filter
+- `debug-info` - Debug information filter
+- `filters` - Common filters (upper, lower, escape, truncate, default, nl2br, date)
+
+## Static API Retirement Timeline (from v1.9)
+
+| Phase | Version | Status |
+|---|---|---|
+| Coexistence begins | v1.9.0 | Instantiated API goes live (`Zandy_Template_Engine`), all static APIs retained |
+| Deprecation marking | Landed early in v1.9.0, effective from v1.10 | Docblocks of static compile/render entry points marked `@deprecated` (visible to IDEs/static analysis, not removed, no runtime change) |
+| Removal | v2.0.0 | Static entry points deleted (gated by criteria: instantiated API has run stably long enough + removal is deemed necessary) |
+
+Marked entry points: parse / out / outCache / outString / outHTML / outEval / includeTemplate / getTemplateVars / loadBuiltinPlugins / check_syntax.
+See [the instantiated API section of syntax.md](syntax.md) for migration.
+
+## More Information
+
+- [Usage Guide](usage.md) - Detailed usage instructions and best practices
+- [Syntax Reference](syntax.md) - Complete template syntax
+- [Security Guide](security.md) - Secure usage guide
+- [Plugin Development Guide](../plugins/README.md) - Detailed plugin development instructions

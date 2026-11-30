@@ -1,5 +1,7 @@
 # 使用指南
 
+> [English](usage.en.md) | 中文
+
 本文档提供 Zandy_Template 模板引擎的详细使用指南。
 
 ## 目录

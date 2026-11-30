@@ -1,5 +1,7 @@
 # 模板语法参考
 
+> [English](syntax.en.md) | 中文
+
 本文档提供 Zandy_Template 模板引擎的完整语法参考。
 
 ## 目录

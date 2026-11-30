@@ -2,6 +2,8 @@
 
 本目录包含 Zandy_Template 模板引擎的详细文档。
 
+> 🌐 全部文档提供英文版（`*.en.md`）：usage / api / syntax / security / performance / loop / extensions。
+
 ## 用户文档
 
 ### 1. [使用指南](usage.md)

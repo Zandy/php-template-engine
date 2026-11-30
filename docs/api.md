@@ -1,5 +1,7 @@
 # API 参考
 
+> [English](api.en.md) | 中文
+
 本文档提供 Zandy_Template 模板引擎的完整 API 参考。
 
 ## 目录
