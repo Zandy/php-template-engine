@@ -333,6 +333,7 @@ class Zandy_Template
      * // 返回可 eval 的 PHP 代码
      * $code = Zandy_Template::out('template.htm', $tplDir, false, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
      * eval($code);
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function out($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC, $vars = null)
     {
@@ -380,6 +381,7 @@ class Zandy_Template
      * $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
      * $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
      * $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function outString($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
@@ -416,6 +418,7 @@ class Zandy_Template
      * @param bool $forceRefreshCache 是否强制刷新缓存
      * @param array|null $vars 显式传递的变量（可选，如果提供则只使用这些变量，忽略全局变量配置）
      * @return void 此方法直接输出内容，不返回值
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
@@ -444,6 +447,7 @@ class Zandy_Template
      *
      * @param array|null $explicitVars 显式传递的变量（可选，如果提供则只使用这些变量，忽略全局变量配置）
      * @return array 提取的变量数组
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function getTemplateVars($explicitVars = null)
     {
@@ -473,6 +477,7 @@ class Zandy_Template
      *
      * // 强制刷新缓存
      * $cacheFile = Zandy_Template::outCache('header.htm', $tplDir, $cacheDir, true);
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function outCache($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false)
     {
@@ -741,6 +746,7 @@ class Zandy_Template
      * if ($result !== true) {
      *     echo "语法错误: " . $result;
      * }
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function check_syntax($filename, $tplName = '')
     {
@@ -1188,6 +1194,7 @@ class Zandy_Template
      * // 返回 HTML 内容
      * $html = Zandy_Template::outHTML('page.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
      * echo $html;
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function outHTML($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML, $vars = null)
     {
@@ -1337,6 +1344,7 @@ class Zandy_Template
      *         eval($code);
      *     }
      * }
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function outEval($tplFileName, $tplDir = '')
     {
@@ -1379,6 +1387,7 @@ class Zandy_Template
      * @return string 编译产物 PHP 代码
      * @access public
      * @static
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
@@ -4550,6 +4559,7 @@ class Zandy_Template
      *
      * // 方式 3：选择性加载插件
      * require_once __DIR__ . '/plugins/custom-loop.php';
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function loadBuiltinPlugins()
     {
