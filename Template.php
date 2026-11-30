@@ -2733,6 +2733,21 @@ class Zandy_Template
                     return $tokens;
                 }
                 $body = trim(substr($s, $bodyStart, $end - $bodyStart));
+                // 空白控制修饰符（v1.12.0 D）：<!--{- 修剪标签前空白、-}--> 修剪
+                // 标签后空白（主流引擎 {%- -%} 能力的定界符适配版）——指令体两端紧邻
+                // 定界符的 '-' 剥离为修剪标记（表达式以 '-' 结尾本身是语法错误，
+                // 无歧义）；输出语法 {...} 不支持（与减法歧义）
+                $leftTrim = false;
+                $rightTrim = false;
+                if ($body !== '' && $body[0] === '-') {
+                    $leftTrim = true;
+                    $body = substr($body, 1);
+                }
+                if ($body !== '' && substr($body, -1) === '-') {
+                    $rightTrim = true;
+                    $body = substr($body, 0, -1);
+                }
+                $body = trim($body);
                 $tagName = '';
                 if ($body !== '' && preg_match('/^\S+/', $body, $nm)) {
                     // 指令名与流水线同语义（/si 大小写不敏感）：统一小写
@@ -2779,14 +2794,14 @@ class Zandy_Template
                         $afterTag = $closer + strlen($closerSeq);
                         $rawBody = substr($s, $tagEnd, $closer - $tagEnd);
                         $rawSpan = substr($s, $lPos, $afterTag - $lPos);
-                        $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan);
+                        $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan, 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
                         $tokens[] = array('type' => 'directive', 'name' => '/' . $tagName, 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + substr_count($rawBody, "\n"), 'raw' => '');
                     } else {
                         // 无闭合：只出开 token，块栈按 EOF 未闭合拦截（验证开启时）
                         $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
                     }
                 } elseif ($tagName !== '') {
-                    $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos));
+                    $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos), 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
                 }
                 $line += substr_count($s, "\n", $lPos, $afterTag - $lPos);
                 $scan = $afterTag;
@@ -2964,6 +2979,10 @@ class Zandy_Template
         }
         // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义
         $escCtx = array();
+        // 空白控制（v1.12.0 D）：左修剪只裁静态尾（$lastWasStatic 防误裁
+        // heredoc 开启标记的换行）；右修剪由下一个静态 token 消费
+        $lastWasStatic = false;
+        $pendingRightTrim = false;
         $emit = function ($chunk, $tplLine = null) use (&$out, &$prodLine, &$sourceMap) {
             if ($tplLine !== null) {
                 $codeLine = (strncmp($chunk, "\r\n", 2) === 0) ? $prodLine + 1 : $prodLine;
@@ -2982,8 +3001,15 @@ class Zandy_Template
                     continue;
                 }
                 $awaitSwitchCase = false;
+                $staticText = $t['text'];
+                // 右修剪消费：前一指令的 -}--> 修剪本静态段的前导空白
+                if ($pendingRightTrim) {
+                    $staticText = ltrim($staticText);
+                    $pendingRightTrim = false;
+                }
                 // 原始文本直出（含终审后的守卫形态）——转义统一在阶段 13 收尾
-                $emit($t['text']);
+                $emit($staticText);
+                $lastWasStatic = true;
             } elseif ($t['type'] === 'output') {
                 $awaitSwitchCase = false;
                 if ($sandbox && in_array($t['kind'], array('var', 'echo'), true) && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['raw'])) {
@@ -2994,7 +3020,18 @@ class Zandy_Template
                 }
                 $topCtx = !empty($escCtx) ? $escCtx[count($escCtx) - 1] : null;
                 $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
+                $lastWasStatic = false;
+                $pendingRightTrim = false;
             } else {
+                // 空白控制（v1.12.0 D）：左修剪裁掉紧邻的静态尾空白
+                //（仅当上一发射是静态文本——防误裁 heredoc 开启标记的换行）
+                if (!empty($t['leftTrim']) && $lastWasStatic) {
+                    $out = rtrim($out);
+                }
+                if (!empty($t['rightTrim'])) {
+                    $pendingRightTrim = true;
+                }
+                $lastWasStatic = false;
                 if ($awaitSwitchCase && in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
                     // 首个 case/default：旧清理正则把其 heredoc 结束标记一并吃掉，
                     // 净效果 = opener（已以 \r\n 结尾）后直接跟 case 代码 + heredoc 重开

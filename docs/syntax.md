@@ -988,6 +988,21 @@ require_once 'plugins/builtin.php';
 - `<!--{for-else}-->`：for 循环无 else 语义——该标签视为**循环结束**，
   其后的内容在循环结束后输出（历史版本编译失败，现已支持此写法）
 
+
+## 空白控制修饰符
+
+```html
+A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空白 → AX -->
+<!--{if $a-}-->   X<!--{/if}-->        <!-- 右修剪：移除标签后的空白 → X -->
+<!--{-if $a-}-->                       <!-- 双侧修剪 -->
+<!--{-/if-}-->                          <!-- 闭合标签同样支持 -->
+```
+
+- `-` 紧邻定界符（`<!--{-` 与 `-}-->`），剥离后指令体正常解析
+- 左修剪只裁**静态文本尾**（不会误裁编译产物的 heredoc 结构）
+- 右修剪由标签后的第一个静态段消费（紧邻其他指令/输出时无空白可裁，自动失效）
+- 输出语法 `{...}` 不支持修剪标记（与减法 `-` 歧义）；php/literal 块的闭合标签不支持
+
 ## 语法速查表（可执行规范）
 
 > 本表是**机器可读的语法规范**（文档即测试，#31）：`test/DocAsTest.php`
@@ -1046,6 +1061,11 @@ require_once 'plugins/builtin.php';
   {"name": "过滤器 abs", "tpl": "{$n|abs}", "vars": {"n": -5}, "expect": "5"},
   {"name": "过滤器 url_encode", "tpl": "{$s|url_encode}", "vars": {"s": "a b"}, "expect": "a%20b"},
   {"name": "trans 命名占位符", "tpl": "<!--{trans key=\"welcome\" name=\"$userName\"}-->", "vars": {"_LANG": {"welcome": "欢迎 {name}！"}, "userName": "Zandy"}, "expect": "欢迎 Zandy！"},
+  {"name": "空白控制·左修剪", "tpl": "A   <!--{-if $a}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
+  {"name": "空白控制·右修剪", "tpl": "<!--{if $a-}-->   X<!--{/if}-->", "vars": {"a": true}, "expect": "X"},
+  {"name": "空白控制·闭合标签双侧", "tpl": "A <!--{if $a}-->X<!--{-/if-}--> B", "vars": {"a": true}, "expect": "A XB"},
+  {"name": "空白控制·无空白无副作用", "tpl": "A<!--{-if $a-}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
+  {"name": "空白控制·跨行修剪", "tpl": "A\n\n<!--{-if $a}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
   {"name": "未知指令原样保留", "tpl": "X<!--{custom-thing a=1}-->Y", "expect": "X<!--{custom-thing a=1}-->Y"},
   {"name": "CSS 花括号不误吞", "tpl": "<style>.a{color:red}</style>", "expect": "<style>.a{color:red}</style>"}
 ]
