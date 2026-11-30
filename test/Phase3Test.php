@@ -66,6 +66,7 @@ class Phase3Test
         $this->testValidateValidEmpty();
         $this->testSandboxGuards();
         $this->testStrictVariables();
+        $this->testAlarmEmailThrottle();
 
         echo "\n===== Phase 3 测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -181,6 +182,30 @@ class Phase3Test
         restore_error_handler();
         unset($GLOBALS['siteConf']['tpl_strict_variables']);
         $this->assert(strpos($out, 'V=') === 0 && count($warnings) >= 1 && strpos($warnings[0], '$maybe') !== false, 'strict_variables 未定义变量运行期告警且不中断渲染');
+    }
+
+    // ---------- 6. 告警邮件频控去重（v1.10.0，终审 deferred minor） ----------
+
+    private function testAlarmEmailThrottle()
+    {
+        // send_mail 计数桩（sendAlarmEmail 仅在 send_mail 存在时发信）
+        $GLOBALS['__alarm_count'] = 0;
+        if (!function_exists('send_mail')) {
+            eval('function send_mail($to, $msg, $a = "", $cc = "", $from = "", $b = "") { $GLOBALS["__alarm_count"]++; }');
+        }
+        $GLOBALS['siteConf'] = array('alarmEmailThrottle' => 300);
+        Zandy_Template::sendAlarmEmail('模板语法错误：测试告警X', E_USER_ERROR);
+        Zandy_Template::sendAlarmEmail('模板语法错误：测试告警X', E_USER_ERROR);
+        $ok = $GLOBALS['__alarm_count'] === 1;
+        // 不同签名 → 各发一封
+        Zandy_Template::sendAlarmEmail('模板语法错误：测试告警Y', E_USER_ERROR);
+        $ok = $ok && $GLOBALS['__alarm_count'] === 2;
+        // 频控关闭（0）→ 同签名也发
+        $GLOBALS['siteConf']['alarmEmailThrottle'] = 0;
+        Zandy_Template::sendAlarmEmail('模板语法错误：测试告警Y', E_USER_ERROR);
+        $ok = $ok && $GLOBALS['__alarm_count'] === 3;
+        unset($GLOBALS['siteConf']);
+        $this->assert($ok, '告警邮件频控去重（同签名窗口去重/异签名各发/0 关闭频控）');
     }
 }
 

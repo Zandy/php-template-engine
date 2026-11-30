@@ -175,6 +175,18 @@ class Zandy_Template
     public static $lastSourceMap = array();
 
     /**
+     * 告警邮件频控状态（v1.10.0）：上次告警签名与时间（同签名窗口期去重）
+     *
+     * @var string
+     * @access private
+     * @static
+     */
+    private static $lastAlarmSignature = '';
+
+    /** @var int 上次告警时间戳 */
+    private static $lastAlarmTime = 0;
+
+    /**
      * 超全局变量访问的编译期检测模式（沙箱模式使用）
      */
     const ZTE_SUPERGLOBAL_PATTERN = '/\$_(GET|POST|REQUEST|SERVER|COOKIE|FILES|ENV|SESSION)\b/';
@@ -2711,6 +2723,21 @@ class Zandy_Template
         // notice/warning 级别只记日志不发邮件（防高频告警邮件轰炸）
         if (!(($level & (E_ERROR | E_USER_ERROR | E_PARSE)) !== 0)) {
             return;
+        }
+        // 频控去重（v1.10.0）：同一错误签名在窗口期内只发一封——批量升级/坏模板
+        // 场景下同一模板每请求 503 + 每请求一封邮件会轰炸告警通道。
+        // 窗口 siteConf.alarmEmailThrottle（秒，默认 300；0 = 关闭频控）。
+        // 签名取消息正文 md5（不含时间戳/回溯——同一错误的重复触发签名稳定）。
+        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $throttle = isset($siteConf['alarmEmailThrottle']) ? (int)$siteConf['alarmEmailThrottle'] : 300;
+        if ($throttle > 0) {
+            $signature = md5($msg);
+            $now = time();
+            if (self::$lastAlarmSignature === $signature && ($now - self::$lastAlarmTime) < $throttle) {
+                return; // 窗口期内同签名告警：静默去重（本地日志仍由调用方记录）
+            }
+            self::$lastAlarmSignature = $signature;
+            self::$lastAlarmTime = $now;
         }
         if (function_exists('send_mail')) {
             $title = '<title>[Sev-2]Template Engine Error</title>';
