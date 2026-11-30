@@ -1,0 +1,80 @@
+---
+name: zpte-templates
+description: Write ZPTE (Zandy_Template) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls. Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
+---
+
+# ZPTE Template Authoring Guide
+
+ZPTE (Zandy_Template) is a single-file template engine for PHP 5.6-8.6. Templates are a **pure HTML superset**:
+logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`) — uncompiled templates preview directly in the browser.
+
+## Syntax Rules
+
+### Output
+```
+{$var}                    variable (auto-escaped when auto_escape is on)
+{$arr['key']}             array access
+{$a+1} {strtoupper($s)}   any PHP expression (pass-through PHP)
+{$v|upper|escape}         filter chain (left to right)
+{echo expr}               raw expression output (not escaped)
+{LANG key}                language pack
+{CONSTANT_NAME}           PHP constant
+{date "Y-m-d"}            date
+```
+
+### Control Structures (HTML-comment delimited)
+```
+<!--{if $a > 5}-->...<!--{elseif $b}-->...<!--{else}-->...<!--{/if}-->
+<!--{if $x is empty}--> is-tests, 9 types: empty/null/array/object/int/string/bool/float/numeric (with is not & chaining)
+<!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     six formats (AS / key-value / value-only)
+<!--{loop $rows $r}-->...<!--{loop-else}-->empty<!--{/loop}-->   empty-state branch
+<!--{foreach $rows as $r}-->...<!--{foreach-else}-->empty<!--{/foreach}-->
+<!--{for $i=0; $i<3; $i++}-->...<!--{/for}-->
+<!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->
+```
+Inside loops, the `$_zte_loop` object: `index/iteration/first/last/length/even/odd/remaining/parent`
+
+### Block Features
+```
+<!--{literal}-->{$raw} output as-is<!--{/literal}-->    literal block (for syntax display)
+<!--{autoescape js}-->{$s}<!--{/autoescape}-->          context escaping (js/url/css/html)
+<!--{trans key="k" count="$n" zero="none" one="1 item" other="%d items"}-->  i18n pluralization
+<!--{trans key="welcome" name="$user"}-->               named placeholder {name}
+<!--{set $v = 'x'}-->  <!--{php}-->...<!--{/php}-->
+<!--{template header.htm}-->  <!--{template child.htm with=["k"=>"v"]}--> pass vars (isolated, no leak)
+<!--{template child.htm with=[...] only}-->  with-only: no caller context; bare only = empty context
+<!--{-if $a-}-->...<!--{-/if-}-->   whitespace control (- trims static whitespace beside the tag)
+<!--{include file.php}-->
+<!--{extends base.htm}--><!--{block name="content"}-->...<!--{/block}-->  inheritance (plugin)
+<!--{cache key="k" time="60"}-->...<!--{/cache}-->       fragment cache (plugin)
+<!--{* template comment, removed at compile time *}-->
+```
+
+## Built-in Filters (22)
+upper lower escape truncate default nl2br date raw capitalize title trim
+length number_format json slice first last reverse merge round abs url_encode
+
+- Arguments: `{$v|truncate:50}`, `{$v|number_format:2}`, `{$v|slice:1,3}`
+- Chaining: `{$v|trim|capitalize|escape}`; arrays chain into json: `{$arr|reverse|json}`
+- On-demand plugins (explicitly require plugins/<name>.php): pagination / asset versioning /
+  text (slug/excerpt/mask) / number (filesize/money/percent) / nav / seo
+- Plugin argument convention: `$`-prefixed values pass through as expressions, everything
+  else is a string literal; multiple arguments are comma-separated
+
+## Pitfalls (must follow)
+1. **The loop empty-state branch is `<!--{loop-else}-->`**, not `<!--{else}-->` (the latter belongs to if)
+2. **case/default must be direct children of switch** (not wrapped in if)
+3. **elseif cannot follow else**; only one default per switch
+4. Blocks must close in reverse order of opening (`if→loop→/if→/loop` is rejected at compile time with line numbers)
+5. Expressions are pass-through PHP — `{$obj->method()}` works, but sandboxed environments require the policy whitelist
+6. Custom directive/filter names must not collide with built-ins (registerDirective rejects them)
+7. Keep templates pure rendering — side effects in php blocks run twice under the eval fallback
+
+## Compile Switches (siteConf)
+`auto_escape` (auto escaping) / `tpl_sandbox` (sandbox) / `tpl_sandbox_policy` (policy object) /
+`tpl_strict_variables` (strict variables) / `template_vars_mode` (open/explicit/whitelist)
+
+## Debugging Tools
+- `Zandy_Template::validate($tpl)` → structural diagnostics array (non-fatal)
+- `Zandy_Template::audit($tpl)` → unescaped-output audit (XSS surface)
+- `Zandy_Template::getLastSourceMap()` → compiled-line → template-line mapping

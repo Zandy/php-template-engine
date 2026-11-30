@@ -16,7 +16,7 @@
 - [扩展协议](docs/extensions.md)——插件开发契约 v1.0（指令/过滤器/校验器）
 - [API 参考](docs/api.md)——含静态 API 退役时间线
 - [使用指南](docs/usage.md) / [安全指南](docs/security.md) / [性能指南](docs/performance.md)
-- [AI 助手技能文件](skills/zpte-templates.md)——装进 AI 编码助手即会写 ZPTE 模板
+- [AI 助手技能文件](skills/zpte-templates.md)——装进 AI 编码助手即会写 ZPTE 模板（[English](skills/zpte-templates.en.md)）
 
 ## 关键 API
 
