@@ -1,0 +1,3422 @@
+# ZPTE Template Engine — 完整文档（llms-full.txt）
+
+> 本文件由 scripts/build-llms-full.sh 自动生成——请勿手工编辑。
+> 源文档变更后重新生成：bash scripts/build-llms-full.sh
+
+# ZPTE Template Engine（Zandy_Template）
+
+> PHP 5.6-8.6 单文件模板引擎：HTML 注释定界语法（浏览器可直接预览未编译模板）、
+> token 编译内核（行号级结构诊断）、零外部依赖。
+
+## 核心事实
+
+- 单文件核心 `Template.php` + `plugins/` 目录，无 composer 依赖
+- 语法：`<!--{指令}-->` 逻辑控制 + `{$var}` 输出——模板是纯 HTML 超集
+- 编译产物为 heredoc 包装的 PHP，缓存在 `tplCacheBaseDir`，带并发编译锁
+- PHP 5.6-8.6 单代码库全兼容；实例化 API（v1.9+）与静态 API 双轨并存
+
+## 文档
+
+- [语法参考](docs/syntax.md)——含可执行语法表（36+ 条目，DocAsTest 逐字节验证）
+- [扩展协议](docs/extensions.md)——插件开发契约 v1.0（指令/过滤器/校验器）
+- [API 参考](docs/api.md)——含静态 API 退役时间线
+- [使用指南](docs/usage.md) / [安全指南](docs/security.md) / [性能指南](docs/performance.md)
+- [AI 助手技能文件](skills/zpte-templates.md)——装进 AI 编码助手即会写 ZPTE 模板
+
+## 关键 API
+
+```php
+Zandy_Template::parse($tplSource);                    // 编译模板源码
+Zandy_Template::outCache($file, $tplDir, $cacheDir);  // 编译文件→缓存路径
+Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // 渲染为字符串
+new Zandy_Template_Engine($config);                   // 实例化 API（配置对象化）
+Zandy_Template::validate($tplSource);                 // 结构诊断数组（不 halt）
+Zandy_Template::audit($tplSource);                    // 未转义输出点审计
+```
+
+## 指令速览
+
+`if/elseif/else`、`loop`（6 格式 + `$_zte_loop` 元数据 + `loop-else`）、
+`foreach/for`（+ else 形态）、`switch/case/default/break-case`、
+`literal`（字面输出）、`autoescape js|url|css|html`（上下文转义块）、
+`trans`（i18n 复数化 + 命名占位符）、`set`、`php`、`template/include/include_once`、
+`extends/block/parent`（继承，插件）、`cache`（片段缓存，插件）
+
+## 内置过滤器（22）
+
+upper / lower / escape / truncate / default / nl2br / date / raw /
+capitalize / title / trim / length / number_format / json / slice /
+first / last / reverse / merge / round / abs / url_encode
+
+链式：`{$v|truncate:50|upper|escape}`；数组类与 json 链用：`{$arr|reverse|json}`
+
+## 编译开关（siteConf）
+
+| 开关 | 说明 |
+|---|---|
+| `auto_escape` | 输出自动 HTML 转义（默认关） |
+| `tpl_sandbox` | 编译期沙箱（禁 php/include/超全局） |
+| `tpl_sandbox_policy` | 沙箱策略对象（函数/方法/属性/静态四级白名单） |
+| `tpl_strict_variables` | 未定义变量运行期告警 |
+| `tpl_eval_fallback` | eval 语法兜底（默认开；关闭防双执行副作用） |
+| `template_vars_mode` | 变量访问模式（open/explicit/whitelist） |
+
+## 工具
+
+- `scripts/precompile.php <模板目录> <缓存目录>`——部署期预编译全部模板
+- `test/run_tests.sh`——全量测试（600+ 断言）
+
+---
+
+# 模板语法参考
+
+本文档提供 Zandy_Template 模板引擎的完整语法参考。
+
+## 目录
+
+- [分隔符规范](#分隔符规范)
+- [变量输出](#变量输出)
+- [循环](#循环)
+- [条件判断](#条件判断)
+- [Switch 语句](#switch-语句)
+- [模板继承](#模板继承)
+- [宏定义](#宏定义)
+- [模板包含](#模板包含)
+- [文件包含](#文件包含)
+- [表达式和 PHP 代码](#表达式和-php-代码)
+- [时间函数](#时间函数)
+- [PHP 常量](#php-常量)
+- [语言包](#语言包)
+- [模板注释](#模板注释)
+
+## 分隔符规范
+
+### 逻辑控制语句
+
+使用 `<!--{ }-->`（HTML 注释包裹，浏览器预览时不破坏结构）
+
+**适用于**：
+- `if`, `for`, `foreach`, `loop`, `switch`
+- `template`, `include`, `include_once`
+- `php`, `set`
+
+**示例**：
+```html
+<!--{if $condition}-->
+<!--{loop $items as $item}-->
+<!--{template header.htm}-->
+```
+
+### 变量输出
+
+使用 `{ }`（简洁，不破坏结构）
+
+**适用于**：
+- `{$var}`, `{$array['key']}`
+- `{time}`, `{now}`, `{date}`
+- `{echo}`, `{LANG}`
+
+**示例**：
+```html
+{$user['name']}
+{echo date('Y-m-d')}
+{time}
+```
+
+## 变量输出
+
+### 基本语法
+
+```html
+{$variable}                    <!-- 简单变量 -->
+{$array['key']}               <!-- 数组访问 -->
+{$object->property}           <!-- 对象属性 -->
+{$array['key1']['key2']}      <!-- 多维数组 -->
+{$object->method()->property} <!-- 方法链 -->
+```
+
+### 示例
+
+```html
+<!-- 输出用户信息 -->
+<h1>{$user['name']}</h1>
+<p>邮箱: {$user['email']}</p>
+<p>年龄: {$user['profile']['age']}</p>
+```
+
+### HTML 转义（防止 XSS 攻击）
+
+**转义策略**：
+- **默认行为**：不转义（保持向后兼容）
+- **自动转义**：可通过配置 `$GLOBALS['siteConf']['auto_escape'] = true` 启用自动转义
+- **手动转义**：需要转义时手动添加 `|escape` 修饰符
+- **禁用转义**：使用 `|raw` 过滤器可以禁用自动转义
+
+**语法**：
+```html
+<!-- 转义：防止 XSS 攻击 -->
+{$userInput|escape}
+
+<!-- 不转义：系统生成的内容 -->
+{$systemContent}
+
+<!-- 自动转义（当 auto_escape=true 时） -->
+{$userInput}  <!-- 自动转义 -->
+
+<!-- 禁用自动转义（当 auto_escape=true 时） -->
+{$systemContent|raw}  <!-- 不转义 -->
+```
+
+**使用场景**：
+
+1. **用户输入（必须转义）**：
+   ```html
+   <!-- ✅ 正确：转义用户输入 -->
+   用户名：{$username|escape}
+   评论：{$comment|escape}
+   搜索关键词：{$keyword|escape}
+   ```
+
+2. **系统内容（可不转义）**：
+   ```html
+   <!-- ✅ 可以：系统生成的内容 -->
+   标题：{$title}
+   描述：{$description}
+   ```
+
+3. **过滤器链**（支持多个过滤器串联）：
+   ```html
+   <!-- 可以组合多个过滤器，从左到右依次执行 -->
+   {$username|upper|escape}              <!-- 先转大写，再转义 -->
+   {$description|truncate:50|escape}    <!-- 先截断，再转义 -->
+   {$text|lower|truncate:15|escape}     <!-- 先转小写，再截断，最后转义 -->
+   ```
+   
+   **过滤器链执行顺序**：
+   - 过滤器从左到右依次执行
+   - 每个过滤器的输出作为下一个过滤器的输入
+   - 例如：`{$var|upper|escape}` 会生成 `htmlspecialchars(strtoupper($var), ENT_QUOTES, 'UTF-8')`
+   
+   **引号参数支持**（参数中包含 `|` 字符时使用）：
+   ```html
+   {$var|truncate:"10|20"|escape}    <!-- 双引号：参数为 "10|20" -->
+   {$var|truncate:'10|20'|escape}    <!-- 单引号：参数为 '10|20' -->
+   {$var|truncate:10|escape}         <!-- 无引号：参数为 10（向后兼容） -->
+   ```
+   
+   **说明**：
+   - 当过滤器参数中包含 `|` 字符时，必须使用引号包裹参数
+   - 支持单引号和双引号
+   - 引号会自动移除，参数值传递给过滤器处理器
+   - 支持转义的引号：`{$var|filter:"param\"value"|escape}`
+
+**自动转义配置**：
+
+1. **启用自动转义**：
+   ```php
+   $GLOBALS['siteConf']['auto_escape'] = true;
+   ```
+   - 启用后，所有 `{$var}`（无过滤器）会自动转义
+   - 所有 `{$var|filter}`（有过滤器但无 `escape` 和 `raw`）会自动添加转义
+   - 使用 `{$var|raw}` 可以禁用自动转义
+
+2. **显式关闭自动转义**：
+   ```php
+   $GLOBALS['siteConf']['auto_escape'] = false;
+   ```
+   - 显式关闭自动转义，行为与不设置相同
+
+3. **不设置（默认）**：
+   - 不设置 `auto_escape` 时，默认不自动转义（向后兼容）
+
+**自动转义处理逻辑**：
+
+| 语法 | auto_escape=true | auto_escape=false | auto_escape 不设置 |
+|------|-----------------|------------------|------------------|
+| `{$var}` | 自动转义 | 不转义 | 不转义 |
+| `{$var\|escape}` | 转义 | 转义 | 转义 |
+| `{$var\|raw}` | 不转义 | 不转义 | 不转义 |
+| `{$var\|upper}` | 自动转义 | 不转义 | 不转义 |
+| `{$var\|upper\|escape}` | 转义 | 转义 | 转义 |
+| `{$var\|upper\|raw}` | 不转义 | 不转义 | 不转义 |
+
+**转义实现**：
+- 通过 `filters` 插件提供
+- 实现方式：`htmlspecialchars($var, ENT_QUOTES, 'UTF-8')`
+- `raw` 过滤器用于禁用自动转义
+
+**安全提示**：
+- ⚠️ **用户输入必须转义**，防止 XSS 攻击
+- ✅ **系统内容可不转义**，但需确保内容安全
+- 🔒 **推荐启用自动转义**：`$GLOBALS['siteConf']['auto_escape'] = true`
+- 📖 更多安全建议请参考 [安全指南](security.md)
+
+## literal 字面块
+
+### 语法
+
+```html
+<!--{literal}-->
+    此处内容逐字呈现：{$var}、<!--{if $x}-->、{$a|filter} 等模板语法
+    一律不解析、不插值，适合展示模板语法本身或嵌入 JS 模板字符串。
+<!--{/literal}-->
+```
+
+### 说明
+
+- 字面内容经 nowdoc 隔离输出，零转义损耗（`$`、反斜杠、`{` 原样呈现）
+- 块栈配对校验覆盖 literal//literal（缺失闭合编译期报模板行号）
+- 沙箱模式与 strict_variables 等编译开关见下文"编译开关"
+
+## 编译开关
+
+| 开关 | 配置（siteConf / Engine config） | 说明 |
+|---|---|---|
+| 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
+| 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
+| 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
+| eval 兜底 | `tpl_eval_fallback => false` | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
+
+## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
+
+```php
+$engine = new Zandy_Template_Engine(array(
+    'tplDir' => './templates/',
+    'cacheDir' => './cache/',
+    'auto_escape' => true,
+    'tpl_sandbox' => true,
+));
+echo $engine->outString('hello.htm', array('name' => 'W'));  // 渲染（vars 显式传递）
+$code = $engine->parse('{$x}');                              // 编译
+$diags = $engine->validate($tpl);                            // 结构诊断
+```
+
+- 配置键与 siteConf 一致（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等）
+- 宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`
+- **静态 API 全保留兼容（双轨并存）**；实例配置叠加 siteConf 执行、退出自动还原
+- **v1.10 起静态编译/渲染入口（parse/out/outCache/outString 等）标记 @deprecated**：仅注释提示（IDE/静态分析可见），不删除、无运行时行为变化；v2.0 移除
+
+## autoescape 上下文转义块
+
+```html
+<script>var s = <!--{autoescape js}-->{$userInput}<!--{/autoescape}-->;</script>
+<a href="?q=<!--{autoescape url}-->{$q}<!--{/autoescape}-->">
+```
+
+- 上下文：`js`（json_encode HEX 全套）/ `url`（rawurlencode）/ `css`（白名单字符过滤）/ `html`（htmlspecialchars）
+- 块内变量输出按上下文转义，优先于 auto_escape/strict_variables；上下文必须为四者之一（否则编译期报模板行号）
+
+## trans i18n 复数化块
+
+```html
+<!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->
+```
+
+- 语言包（$_LANG）键查找优先，命中时 `%d` 占位替换为 count；未命中回退 zero/one/other 三形态（count 表达式为任意 PHP 表达式）
+
+## 循环
+
+> 📖 **详细文档**：查看 [Loop 指令完整特性文档](loop.md) 获取完整的功能说明、25个使用示例和边界测试用例。
+
+### 基本循环语法
+
+Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到抽象）：
+
+**支持的格式（共6种）：**
+
+1. `<!--{loop $arr AS $key => $value}-->` - 带 AS 和 =>
+2. `<!--{loop $arr AS $key $value}-->` - 带 AS 和 key value
+3. `<!--{loop $arr AS $value}-->` - 带 AS 和 value
+4. `<!--{loop $arr $key => $value}-->` - 带 =>
+5. `<!--{loop $arr $key $value}-->` - 带 key value
+6. `<!--{loop $arr $value}-->` - 仅 value
+
+**注意**：所有格式都自动提供 `$_zte_loop` 对象，无需手动指定参数。
+
+### 基本示例
+
+```html
+<!-- loop 循环 -->
+<!--{loop $items as $item}-->
+    <li>{$item}</li>
+<!--{/loop}-->
+
+<!-- loop 循环（带键值） -->
+<!--{loop $items $k $v}-->
+    <p>{$k}: {$v}</p>
+<!--{/loop}-->
+
+<!-- loop 循环（AS 语法） -->
+<!--{loop $items AS $key => $value}-->
+    <p>{$key}: {$value}</p>
+<!--{/loop}-->
+
+<!-- loop-else（空数组处理） -->
+<!--{loop array() as $v}-->
+    <li>{$v}</li>
+<!--{loop-else}-->
+    <p>没有数据</p>
+<!--{/loop}-->
+
+<!-- for 循环 -->
+<!--{for $i = 0; $i < 100; $i++}-->
+    <span>{$i}</span>
+<!--{/for}-->
+
+<!-- 嵌套循环 -->
+<!--{loop $categories as $category}-->
+    <h3>{$category['name']}</h3>
+    <ul>
+        <!--{loop $category['items'] as $item}-->
+            <li>{$item['name']} - {$item['price']}</li>
+        <!--{/loop}-->
+    </ul>
+<!--{/loop}-->
+
+<!-- foreach 循环 -->
+<!--{foreach $items as $item}-->
+    <li>{$item}</li>
+<!--{/foreach}-->
+```
+
+### 循环索引信息（$_zte_loop 对象）
+
+所有 `loop` 循环都会自动提供 `$_zte_loop` 对象，包含循环索引信息。
+
+**基本用法：**
+
+```html
+<!--{loop $items AS $item}-->
+    <!-- 自动提供 $_zte_loop 对象 -->
+    索引: {$_zte_loop->index}        <!-- 从 0 开始 -->
+    迭代: {$_zte_loop->iteration}   <!-- 从 1 开始 -->
+    第一个: {$_zte_loop->first}      <!-- true/false -->
+    最后一个: {$_zte_loop->last}    <!-- true/false -->
+    总数: {$_zte_loop->length}       <!-- 数组长度 -->
+    偶数: {$_zte_loop->even}         <!-- true/false -->
+    奇数: {$_zte_loop->odd}          <!-- true/false -->
+    剩余: {$_zte_loop->remaining}    <!-- 剩余迭代次数 -->
+    
+    <div class="item-{$_zte_loop->index}">
+        {$item}
+        <!--{if $_zte_loop->first}-->(第一个)<!--{/if}-->
+        <!--{if $_zte_loop->last}-->(最后一个)<!--{/if}-->
+    </div>
+<!--{/loop}-->
+```
+
+**循环信息属性说明：**
+
+- `$_zte_loop->index` - 当前索引（从 0 开始）
+- `$_zte_loop->iteration` - 当前迭代次数（从 1 开始）
+- `$_zte_loop->first` - 是否为第一次迭代（布尔值）
+- `$_zte_loop->last` - 是否为最后一次迭代（布尔值）
+- `$_zte_loop->length` - 数组总长度
+- `$_zte_loop->even` - 是否为偶数索引（布尔值，用于交替样式）
+- `$_zte_loop->odd` - 是否为奇数索引（布尔值，用于交替样式）
+- `$_zte_loop->remaining` - 剩余迭代次数
+- `$_zte_loop->parent` - 父循环对象（嵌套循环时，最外层为 null）
+
+**嵌套循环示例：**
+
+```html
+<!--{loop $users AS $user}-->
+    <div class="user-{$_zte_loop->index}">
+        <h3>{$user['name']}</h3>
+        
+        <!--{loop $user['posts'] AS $post}-->
+            <div class="post-{$_zte_loop->index}">
+                用户索引: {$_zte_loop->parent->index}  <!-- 访问外层 -->
+                文章索引: {$_zte_loop->index}          <!-- 访问内层 -->
+                {$post['title']}
+            </div>
+        <!--{/loop}-->
+    </div>
+<!--{/loop}-->
+```
+
+**向后兼容：**
+
+`name` 参数已废弃，但仍支持（向后兼容）。推荐使用 `$_zte_loop` 对象：
+
+```html
+<!--{loop $items AS $item}-->
+    <!-- 只循环数据，不生成循环信息变量 -->
+    <div>{$item}</div>
+<!--{/loop}-->
+```
+
+## 条件判断
+
+### if/elseif/else
+
+```html
+<!--{if $condition}-->
+    <p>条件为真</p>
+<!--{elseif $other > 100}-->
+    <p>其他条件</p>
+<!--{else}-->
+    <p>默认</p>
+<!--{/if}-->
+```
+
+### 支持表达式
+
+条件判断支持完整的 PHP 表达式：
+
+```html
+<!--{if $user['age'] >= 18 && $user['status'] == 'active'}-->
+    <p>成年活跃用户</p>
+<!--{/if}-->
+```
+
+### 模板测试（Tests）语法
+
+提供便捷的变量测试语法，提高代码可读性：
+
+#### 基本语法
+
+```html
+<!--{if $var is empty}-->        <!-- 检查变量是否为空 -->
+<!--{if $var is not empty}-->   <!-- 检查变量是否不为空 -->
+<!--{if $var is null}-->        <!-- 检查变量是否为 null -->
+<!--{if $var is not null}-->    <!-- 检查变量是否不为 null -->
+<!--{if $var is array}-->       <!-- 检查变量是否为数组 -->
+<!--{if $var is not array}-->   <!-- 检查变量是否不为数组 -->
+<!--{if $var is object}-->      <!-- 检查变量是否为对象 -->
+<!--{if $var is not object}-->  <!-- 检查变量是否不为对象 -->
+```
+
+#### 支持的测试类型
+
+| 语法 | PHP 转换 | 说明 |
+|------|---------|------|
+| `$var is empty` | `empty($var)` | 检查变量是否为空 |
+| `$var is not empty` | `!empty($var)` | 检查变量是否不为空 |
+| `$var is null` | `$var === null` | 检查变量是否为 null |
+| `$var is not null` | `$var !== null` | 检查变量是否不为 null |
+| `$var is array` | `is_array($var)` | 检查变量是否为数组 |
+| `$var is not array` | `!is_array($var)` | 检查变量是否不为数组 |
+| `$var is object` | `is_object($var)` | 检查变量是否为对象 |
+| `$var is not object` | `!is_object($var)` | 检查变量是否不为对象 |
+
+#### 链式语法
+
+支持使用 `and`/`&&` 或 `or`/`||` 连接多个测试：
+
+```html
+<!-- 使用 and 连接符 -->
+<!--{if $var is array and is not empty}-->
+    <p>数组且不为空</p>
+<!--{/if}-->
+
+<!-- 使用 && 连接符（等同于 and） -->
+<!--{if $var is array && is not empty}-->
+    <p>数组且不为空</p>
+<!--{/if}-->
+
+<!-- 使用 or 连接符 -->
+<!--{if $var is null or is empty}-->
+    <p>为 null 或为空</p>
+<!--{/if}-->
+
+<!-- 使用 || 连接符（等同于 or） -->
+<!--{if $var is null || is empty}-->
+    <p>为 null 或为空</p>
+<!--{/if}-->
+```
+
+**链式语法说明：**
+- `and` 等同于 `&&`，`or` 等同于 `||`
+- 第二个测试可以省略变量，自动使用第一个测试的变量
+- 支持 `is not` 否定形式
+
+#### 使用示例
+
+```html
+<!-- 检查用户是否存在 -->
+<!--{if $user is not null}-->
+    <h1>欢迎，{$user['name']}！</h1>
+<!--{else}-->
+    <p>请先登录</p>
+<!--{/if}-->
+
+<!-- 检查数组是否存在且不为空 -->
+<!--{if $items is array and is not empty}-->
+    <ul>
+        <!--{loop $items as $item}-->
+            <li>{$item}</li>
+        <!--{/loop}-->
+    </ul>
+<!--{else}-->
+    <p>暂无数据</p>
+<!--{/if}-->
+
+<!-- 检查变量类型 -->
+<!--{if $data is array}-->
+    <p>数据是数组</p>
+<!--{elseif $data is object}-->
+    <p>数据是对象</p>
+<!--{else}-->
+    <p>数据是其他类型</p>
+<!--{/if}-->
+```
+
+#### 注意事项
+
+1. **`is` 测试之后可直接拼接普通 PHP 表达式（含函数调用）**
+   ```html
+   <!-- ✅ 正确：is 测试在句首，其后任意表达式原样拼接 -->
+   <!--{if $var is array && !empty($var)}-->
+   <!--{if $var is empty or ($other > 1 and $other < 9)}-->
+   ```
+
+2. **编译时转换**：`is` 测试语法会在编译时转换为标准的 PHP 表达式，运行时零开销
+
+3. **与标准 PHP 表达式混合**：`is` 测试必须位于语句开头，其后可用 `and`/`or`/`&&`/`||` 连接任意普通表达式（含括号组合）
+   ```html
+   <!-- ✅ 正确：is 测试在句首 + 任意连接符 -->
+   <!--{if $var is empty or $other > 1}-->
+   <!--{if $var is array && count($var) > 0}-->
+   <!--{if $var is not empty or ($status == 1 and $level < 9)}-->
+   
+   <!-- ❌ 错误：is 测试不在句首（普通条件在前）——不支持，
+        该写法整句原样保留，由编译期语法检查明确报错 -->
+   <!--{if $other > 1 and $var is empty}-->
+   <!-- ✅ 正确：改写为 is 测试在句首 -->
+   <!--{if $var is empty and $other > 1}-->
+   ```
+
+## Switch 语句
+
+### 基本语法
+
+```html
+<!--{switch $value}-->
+    <!--{case 1}-->
+        <p>值为 1</p>
+    <!--{break-case 2}-->
+        <p>值为 2</p>
+    <!--{break-default}-->
+        <p>默认值</p>
+    <!--{default}-->
+        <p>其他默认值</p>
+<!--{/switch}-->
+```
+
+### 特性说明
+
+- `switch` 和 `case` 支持表达式，如 `<!--{switch $x + 1}-->`、`<!--{case $y * 2}-->`
+- `switch` 表达式支持一层嵌套括号（如 `<!--{switch strtolower($x)}-->`），
+  双层以上嵌套括号暂不支持
+- `break-case` 用于 fall-through：break 后继续执行下一个 case
+- `break-default` 用于 fall-through：break 后继续执行 default
+- `break` 用于跳出当前 case
+- `continue` 在 switch 中无效，仅用于循环
+
+### 示例
+
+```html
+<!--{switch $status}-->
+    <!--{case 'active'}-->
+        <span class="active">活跃</span>
+    <!--{break-case 'pending'}-->
+        <span class="pending">待审核</span>
+    <!--{break-default}-->
+        <span class="inactive">未激活</span>
+    <!--{default}-->
+        <span>未知状态</span>
+<!--{/switch}-->
+```
+
+## 模板继承
+
+模板继承功能允许子模板继承父模板，并覆盖或扩展父模板中的内容块，减少重复代码，提高模板的可维护性。
+
+**使用前需要加载插件**：
+```php
+require_once 'plugins/template-inheritance.php';
+```
+
+### extends 指令
+
+声明模板继承关系，必须在模板的第一行（忽略空白和注释）：
+
+```html
+<!--{extends base.htm}-->
+```
+
+**说明**：
+- `extends` 指令必须在模板的第一行
+- 支持相对路径和绝对路径
+- 支持字符串字面量：`<!--{extends 'base.htm'}-->` 或 `<!--{extends "base.htm"}-->`
+
+### block 指令
+
+定义可覆盖的内容块：
+
+```html
+<!--{block name="content"}-->
+    默认内容
+<!--{/block}-->
+```
+
+**说明**：
+- `name` 属性指定 block 名称
+- block 可以有默认内容（当子模板不覆盖时使用）
+- 支持 `append` 和 `prepend` 模式
+
+### parent 调用
+
+在子模板的 block 中调用父模板的 block 内容：
+
+```html
+<!--{block name="content"}-->
+    <p>子模板内容</p>
+    <!--{parent}-->  <!-- 调用父模板的 block 内容 -->
+<!--{/block}-->
+```
+
+### append 和 prepend 模式
+
+**append 模式**：在父模板内容后追加：
+
+```html
+<!--{block name="header" append}-->
+    <nav>导航菜单</nav>
+<!--{/block}-->
+```
+
+**prepend 模式**：在父模板内容前追加：
+
+```html
+<!--{block name="header" prepend}-->
+    <nav>导航菜单</nav>
+<!--{/block}-->
+```
+
+### 完整示例
+
+**父模板 base.htm**：
+```html
+<!DOCTYPE html>
+<html>
+<head>
+    <title><!--{block name="title"}-->默认标题<!--{/block}--></title>
+</head>
+<body>
+    <header><!--{block name="header"}-->默认头部<!--{/block}--></header>
+    <main><!--{block name="content"}-->默认内容<!--{/block}--></main>
+    <footer><!--{block name="footer"}-->默认底部<!--{/block}--></footer>
+</body>
+</html>
+```
+
+**子模板 page.htm**：
+```html
+<!--{extends base.htm}-->
+
+<!--{block name="title"}-->页面标题<!--{/block}-->
+
+<!--{block name="content"}-->
+    <p>页面内容</p>
+    <!--{parent}-->  <!-- 调用父模板的块内容 -->
+<!--{/block}-->
+```
+
+### 多层继承
+
+支持多层继承（A extends B, B extends C）：
+
+```html
+<!-- layout.htm -->
+<!DOCTYPE html>
+<html>
+<head><!--{block name="head"}--><!--{/block}--></head>
+<body><!--{block name="body"}--><!--{/block}--></body>
+</html>
+
+<!-- base.htm -->
+<!--{extends layout.htm}-->
+<!--{block name="head"}-->
+    <title><!--{block name="title"}-->默认标题<!--{/block}--></title>
+<!--{/block}-->
+
+<!-- page.htm -->
+<!--{extends base.htm}-->
+<!--{block name="title"}-->页面标题<!--{/block}-->
+```
+
+### 注意事项
+
+1. **extends 位置**：`extends` 指令必须在模板的第一行（忽略空白和注释）
+2. **block 名称**：block 名称在同一模板中必须唯一
+3. **parent 调用**：只能在 block 内使用，不能在 block 外使用
+4. **性能考虑**：多层继承会增加解析时间，建议不超过 3 层
+5. **循环继承检测**：系统会自动检测并阻止循环继承
+
+**更多信息**：
+- 详细设计文档：[模板继承功能设计方案](INTERNAL/template_inheritance_design.md)
+- 示例代码：`examples/template_inheritance_demo.php`
+- 单元测试：`test/TemplateInheritanceTest.php`
+
+## 模板片段缓存
+
+### 基本语法
+
+```html
+<!--{cache key="缓存键" time="缓存时间（秒）"}-->
+    要缓存的内容
+<!--{/cache}-->
+```
+
+### 完整语法（支持所有属性）
+
+```html
+<!--{cache key="缓存键" time="缓存时间（秒）" if="条件表达式" tags="标签1,标签2" depends="依赖版本"}-->
+    要缓存的内容
+<!--{/cache}-->
+```
+
+**参数说明**：
+- `key`：缓存键（必填），可以是字符串字面量或变量（如 `$cacheKey`）
+- `time`：缓存时间（可选），单位：秒，默认 3600 秒（1小时），可以是数字或变量（如 `$cacheTime`）
+- `if`：条件表达式（可选），只有条件为真时才缓存，否则直接执行内容
+- `tags`：缓存标签（可选），逗号分隔，用于批量清除缓存（如 `"user,profile"`）
+- `depends`：缓存依赖（可选），当依赖值变化时，缓存自动失效（如 `$userVersion`）
+
+### 使用示例
+
+**基本用法**：
+```html
+<!--{cache key="user_list" time="3600"}-->
+    <div>用户列表内容</div>
+<!--{/cache}-->
+```
+
+**动态缓存键和时间**：
+```html
+<!--{cache key="$dynamicKey" time="$cacheTime"}-->
+    <div>动态缓存键和时间</div>
+<!--{/cache}-->
+```
+
+**条件缓存**：
+```html
+<!--{cache key="user_profile" time="7200" if="$isLoggedIn"}-->
+    <div>只有登录用户才缓存</div>
+<!--{/cache}-->
+```
+
+**缓存标签（批量清除）**：
+```html
+<!--{cache key="product_list" time="3600" tags="product,catalog"}-->
+    <div>产品列表（可批量清除）</div>
+<!--{/cache}-->
+```
+
+**缓存依赖（自动失效）**：
+```html
+<!--{cache key="user_data" time="3600" depends="$userVersion"}-->
+    <div>用户数据（依赖版本号，版本变化时自动失效）</div>
+<!--{/cache}-->
+```
+
+**嵌套缓存**：
+```html
+<!--{cache key="outer" time="3600"}-->
+    <div>外层缓存
+        <!--{cache key="inner" time="1800"}-->
+            <div>内层缓存</div>
+        <!--{/cache}-->
+    </div>
+<!--{/cache}-->
+```
+
+### 高级配置
+
+**启用缓存压缩**（可选，默认关闭）：
+```php
+// 在 PHP 代码中定义
+define('ZTE_FRAGMENT_CACHE_COMPRESS', true);
+define('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD', 10240); // 只压缩大于 10KB 的内容
+```
+
+**启用辅助函数模式**（可选，默认关闭）：
+```php
+// 在 PHP 代码中定义
+define('ZTE_FRAGMENT_CACHE_USE_HELPER', true);
+```
+
+**启用调试模式**（可选，默认关闭）：
+```php
+// 在 PHP 代码中定义
+define('ZTE_FRAGMENT_CACHE_DEBUG', true);
+```
+
+### 缓存管理 API
+
+**按标签清除缓存**：
+```php
+require_once 'plugins/fragment-cache.php';
+zte_clear_cache_by_tag('product'); // 清除所有带 'product' 标签的缓存
+```
+
+**清除所有片段缓存**：
+```php
+zte_clear_all_fragment_cache();
+```
+
+**获取缓存统计**（需要启用调试模式）：
+```php
+$stats = zte_get_fragment_cache_stats();
+// 返回：['hit' => 10, 'miss' => 5, 'skip' => 2, 'keys' => [...], 'hit_rate' => 58.82]
+```
+
+**重置统计**：
+```php
+zte_reset_fragment_cache_stats();
+```
+
+### 注意事项
+
+1. **缓存目录**：缓存文件存储在 `{cacheDir}/fragments/` 目录下
+2. **缓存键唯一性**：确保不同模板使用不同的缓存键，避免冲突
+3. **依赖变化**：`depends` 属性值变化时，缓存会自动失效
+4. **条件缓存**：`if` 条件为假时，内容会执行但不缓存
+5. **嵌套缓存**：支持多层嵌套，内层缓存独立于外层缓存
+6. **性能优化**：缓存键计算已优化，固定部分在编译时计算
+
+**更多信息**：
+- 详细设计文档：[片段缓存设计分析](INTERNAL/fragment_cache_design_analysis.md)
+- 优化建议：[片段缓存优化方案](INTERNAL/fragment_cache_improvements.md)
+
+## 模板包含
+
+### 基本语法
+
+```html
+<!--{template header.htm}-->
+<!--{template ../common/footer.htm}-->
+```
+
+### 路径规则
+
+**注意**：子模板的路径按父模板的相对路径计算。
+
+例如目录结构：
+```
+common/
+  ├── header.htm
+  └── footer.htm
+index/
+  ├── index.htm
+  └── menu.htm
+```
+
+在 `index/index.htm` 中：
+```html
+<!--{template ../common/header.htm}-->
+<!--{template menu.htm}-->
+<!--{template ../common/footer.htm}-->
+```
+
+## 文件包含
+
+### include/include_once
+
+```html
+<!--{include helper.php}-->
+<!--{include_once helper.php}-->
+```
+
+**注意**：包含的文件必须是 PHP 文件，会被直接执行。
+
+## 表达式和 PHP 代码
+
+### echo 表达式
+
+```html
+{echo date('Y-m-d H:i:s')}
+{echo $a ? 'a' : 'b'}
+{echo xxx($aaa, $bbb)}
+```
+
+### PHP 代码块
+
+```html
+<!--{php}-->
+    if ($a) { 
+        echo 'a'; 
+    }
+<!--{/php}-->
+```
+
+### set 变量
+
+```html
+<!--{set $var = 'value'}-->
+<!--{set $count = count($items)}-->
+```
+
+## 时间函数
+
+### time
+
+输出当前时间戳：
+
+```html
+{time}
+```
+
+### now
+
+输出当前日期时间（格式：Y-m-d H:i:s）：
+
+```html
+{now}
+```
+
+### date
+
+输出格式化日期：
+
+```html
+{date "Y-m-d"}
+{date 'Y-m-d H:i:s'}  <!-- 支持单引号 -->
+```
+
+## PHP 常量
+
+输出 PHP 常量（全大写+下划线）：
+
+```html
+{PHP_VERSION}       <!-- 输出 PHP 版本 -->
+{CONSTANT_NAME}     <!-- 输出任何 PHP 常量 -->
+```
+
+## 语言包
+
+### 标准写法
+
+```html
+{$_LANG['title']}
+```
+
+### 简化写法
+
+```html
+{LANG title}
+```
+
+**说明**：
+- 如果 `$_LANG['title']` 存在，输出其值
+- 如果不存在且开启了调试模式，输出 `#title#`
+- 否则输出 `title`
+
+## 模板注释
+
+模板注释在编译时会被移除，不会出现在最终输出中：
+
+```html
+<!--{*这是注释内容*}-->
+```
+
+## 插件系统
+
+Zandy_Template 支持插件系统，允许用户扩展模板功能。
+
+### 内置插件
+
+通过 `plugins/builtin.php` 加载内置插件：
+
+```php
+require_once 'plugins/builtin.php';
+```
+
+**内置插件包括**：
+- `custom-loop` - 自定义循环指令
+- `when/else-when/end-when` - 条件指令
+- `date-format` - 日期格式化过滤器
+- `debug-info` - 调试信息过滤器
+- `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
+
+### 自定义插件
+
+可以注册自定义指令和函数插件，详见 [插件开发指南](../plugins/README.md) 和 [API 参考](api.md#插件系统)。
+
+## 更多信息
+
+- [使用指南](usage.md) - 详细的使用说明和最佳实践
+- [API 参考](api.md) - 完整的 API 文档
+- [安全指南](security.md) - 安全使用指南
+- [性能优化指南](performance.md) - 性能优化建议和最佳实践
+
+### 循环 else 语义说明
+
+- `<!--{loop-else}-->` / `<!--{foreach-else}-->`：数组为空时执行 else 分支（经典语义）
+- `<!--{for-else}-->`：for 循环无 else 语义——该标签视为**循环结束**，
+  其后的内容在循环结束后输出（历史版本编译失败，现已支持此写法）
+
+## 语法速查表（可执行规范）
+
+> 本表是**机器可读的语法规范**（文档即测试，#31）：`test/DocAsTest.php`
+> 逐条编译渲染并断言与「预期输出」逐字节一致。修改引擎行为必须同步改表，
+> 修改本表必须同步改行为——否则测试红灯。条目自包含（vars/siteConf 随条目携带）。
+
+```json tpl-spec
+[
+  {"name": "变量输出·简单", "tpl": "Hello {$name}", "vars": {"name": "Zandy"}, "expect": "Hello Zandy"},
+  {"name": "变量输出·数组访问", "tpl": "{$user['name']}", "vars": {"user": {"name": "Zandy"}}, "expect": "Zandy"},
+  {"name": "变量输出·多维数组", "tpl": "{$a['b']['c']}", "vars": {"a": {"b": {"c": "deep"}}}, "expect": "deep"},
+  {"name": "变量表达式（算术）", "tpl": "N={$a+1}", "vars": {"a": 41}, "expect": "N=42"},
+  {"name": "条件 if/elseif/else", "tpl": "<!--{if $n > 10}-->大<!--{elseif $n > 5}-->中<!--{else}-->小<!--{/if}-->", "vars": {"n": 7}, "expect": "中"},
+  {"name": "loop 格式1（键值）", "tpl": "<!--{loop $rows AS $k => $v}-->[{$k}={$v}]<!--{/loop}-->", "vars": {"rows": {"a": "1", "b": "2"}}, "expect": "[a=1][b=2]"},
+  {"name": "loop 格式6（仅值）", "tpl": "<!--{loop $rows $r}-->{$r};<!--{/loop}-->", "vars": {"rows": ["x", "y"]}, "expect": "x;y;"},
+  {"name": "循环索引 $_zte_loop", "tpl": "<!--{loop $rows AS $r}-->{$_zte_loop->index}:{$r} <!--{/loop}-->", "vars": {"rows": ["a", "b"]}, "expect": "0:a 1:b "},
+  {"name": "loop-else 空态分支", "tpl": "<!--{loop $rows AS $r}-->{$r}<!--{loop-else}-->空<!--{/loop}-->", "vars": {"rows": []}, "expect": "空"},
+  {"name": "foreach + else", "tpl": "<!--{foreach $rows as $r}-->{$r}<!--{foreach-else}-->空<!--{/foreach}-->", "vars": {"rows": ["p"]}, "expect": "p"},
+  {"name": "for 循环", "tpl": "<!--{for $i = 0; $i < 3; $i++}-->{$i}<!--{/for}-->", "expect": "012"},
+  {"name": "嵌套循环", "tpl": "<!--{loop $grid AS $row}--><!--{loop $row AS $c}-->{$c}<!--{/loop}-->;<!--{/loop}-->", "vars": {"grid": [["a", "b"], ["c"]]}, "expect": "ab;c;"},
+  {"name": "switch/case/break-case/default", "tpl": "<!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->", "vars": {"x": "b"}, "expect": "BD"},
+  {"name": "literal 字面块", "tpl": "<!--{literal}-->{$raw} <!--{if $x}-->y<!--{/if}--><!--{/literal}-->", "expect": "{$raw} <!--{if $x}-->y<!--{/if}-->"},
+  {"name": "autoescape js 上下文", "tpl": "<!--{autoescape js}-->{$s}<!--{/autoescape}-->", "vars": {"s": "a\"b"}, "expect": "\"a\\u0022b\""},
+  {"name": "autoescape url 上下文", "tpl": "<!--{autoescape url}-->{$q}<!--{/autoescape}-->", "vars": {"q": "a b&c"}, "expect": "a%20b%26c"},
+  {"name": "autoescape html 上下文", "tpl": "<!--{autoescape html}-->{$h}<!--{/autoescape}-->", "vars": {"h": "<b>"}, "expect": "&lt;b&gt;"},
+  {"name": "trans 复数化（other）", "tpl": "<!--{trans key=\"k\" count=\"$n\" zero=\"无\" one=\"1 个\" other=\"%d 个\"}-->", "vars": {"n": 3}, "expect": "3 个"},
+  {"name": "trans 复数化（one）", "tpl": "<!--{trans key=\"k\" count=\"$n\" zero=\"无\" one=\"1 个\" other=\"%d 个\"}-->", "vars": {"n": 1}, "expect": "1 个"},
+  {"name": "过滤器 upper", "tpl": "{$s|upper}", "vars": {"s": "abc"}, "expect": "ABC"},
+  {"name": "过滤器 lower", "tpl": "{$s|lower}", "vars": {"s": "ABC"}, "expect": "abc"},
+  {"name": "过滤器 escape", "tpl": "{$s|escape}", "vars": {"s": "<b>"}, "expect": "&lt;b&gt;"},
+  {"name": "过滤器链 upper|escape", "tpl": "{$s|upper|escape}", "vars": {"s": "<x>"}, "expect": "&lt;X&gt;"},
+  {"name": "auto_escape 开启（默认转义）", "tpl": "{$s}", "vars": {"s": "<b>"}, "siteConf": {"auto_escape": true}, "expect": "&lt;b&gt;"},
+  {"name": "auto_escape 开启 + raw 禁用", "tpl": "{$s|raw}", "vars": {"s": "<b>"}, "siteConf": {"auto_escape": true}, "expect": "<b>"},
+  {"name": "set 赋值", "tpl": "<!--{set $v = 'S'}-->{$v}", "expect": "S"},
+  {"name": "php 块", "tpl": "<!--{php}-->$pv = 7<!--{/php}-->{$pv}", "expect": "7"},
+  {"name": "模板注释（剥离）", "tpl": "A<!--{* 注释 <!--{if $x}--> *}-->B", "expect": "AB"},
+  {"name": "echo 表达式", "tpl": "{echo strtoupper($s)}", "vars": {"s": "up"}, "expect": "UP"},
+  {"name": "is 测试（not empty）", "tpl": "<!--{if $a is not empty}-->有<!--{/if}-->", "vars": {"a": 1}, "expect": "有"},
+  {"name": "is 测试（empty）", "tpl": "<!--{if $a is empty}-->空<!--{/if}-->", "expect": "空"},
+  {"name": "is 测试（链式）", "tpl": "<!--{if $a is not empty and $b is empty}-->CH<!--{/if}-->", "vars": {"a": 1, "b": 0}, "expect": "CH"},
+  {"name": "LANG 语言包", "tpl": "{LANG greet}", "vars": {"_LANG": {"greet": "你好"}}, "expect": "你好"},
+  {"name": "PHP 常量输出", "tpl": "{ZTE_DOC_CONST}", "expect": "DOCV"},
+  {"name": "过滤器 capitalize", "tpl": "{$s|capitalize}", "vars": {"s": "hELLO"}, "expect": "Hello"},
+  {"name": "过滤器 title", "tpl": "{$s|title}", "vars": {"s": "hello world"}, "expect": "Hello World"},
+  {"name": "过滤器 trim", "tpl": "[{$s|trim}]", "vars": {"s": "  x  "}, "expect": "[x]"},
+  {"name": "过滤器 length 字符串", "tpl": "{$s|length}", "vars": {"s": "你好ab"}, "expect": "4"},
+  {"name": "过滤器 length 数组", "tpl": "{$a|length}", "vars": {"a": [1, 2, 3]}, "expect": "3"},
+  {"name": "过滤器 number_format", "tpl": "{$n|number_format:2}", "vars": {"n": 1234.567}, "expect": "1,234.57"},
+  {"name": "过滤器 json", "tpl": "{$a|json}", "vars": {"a": {"k": "v"}}, "expect": "{\"k\":\"v\"}"},
+  {"name": "过滤器 slice 字符串", "tpl": "{$s|slice:1,2}", "vars": {"s": "abcdef"}, "expect": "bc"},
+  {"name": "过滤器 first 数组", "tpl": "{$a|first}", "vars": {"a": ["f", "s"]}, "expect": "f"},
+  {"name": "过滤器 last 数组", "tpl": "{$a|last}", "vars": {"a": ["f", "s"]}, "expect": "s"},
+  {"name": "过滤器 reverse 链 json", "tpl": "{$a|reverse|json}", "vars": {"a": [1, 2, 3]}, "expect": "[3,2,1]"},
+  {"name": "过滤器 merge 链 json", "tpl": "{$a|merge:$b|json}", "vars": {"a": {"x": 1}, "b": {"y": 2}}, "expect": "{\"x\":1,\"y\":2}"},
+  {"name": "过滤器 round", "tpl": "{$n|round:1}", "vars": {"n": 3.14159}, "expect": "3.1"},
+  {"name": "过滤器 abs", "tpl": "{$n|abs}", "vars": {"n": -5}, "expect": "5"},
+  {"name": "过滤器 url_encode", "tpl": "{$s|url_encode}", "vars": {"s": "a b"}, "expect": "a%20b"},
+  {"name": "trans 命名占位符", "tpl": "<!--{trans key=\"welcome\" name=\"$userName\"}-->", "vars": {"_LANG": {"welcome": "欢迎 {name}！"}, "userName": "Zandy"}, "expect": "欢迎 Zandy！"},
+  {"name": "未知指令原样保留", "tpl": "X<!--{custom-thing a=1}-->Y", "expect": "X<!--{custom-thing a=1}-->Y"},
+  {"name": "CSS 花括号不误吞", "tpl": "<style>.a{color:red}</style>", "expect": "<style>.a{color:red}</style>"}
+]
+```
+
+---
+
+# 扩展协议（v1.11.0，协议版本 1.0）
+
+> 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
+> 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
+> 插件为逆向样本。协议版本常量：`Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION`。
+
+## 一、三个扩展点总览
+
+| 扩展点 | 注册方法 | 用途 | 挂点 |
+|---|---|---|---|
+| 指令插件 | `registerDirective($name, $handler, $position)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |
+| 过滤器插件 | `registerFunction($name, $handler, $position)` | 自定义 `{$var\|name:param}` 过滤器 | 同上 |
+| 校验器插件 | `registerValidator($validator)` | 编译期模板校验（可 halt） | 前置阶段（源模板）+ 插件阶段 |
+
+`$position`：`'before'`（默认 `'after'`）——before 插件在核心编译**之前**
+处理源模板（可做语法预处理/转换）；after 插件在核心编译**之后**的产物
+字符串上执行（自定义指令在此接管）。
+
+## 二、指令插件契约
+
+```php
+Zandy_Template::registerDirective('my-tag', function ($content, $params, $context) {
+    return '<div class="my">' . $content . '</div>';
+});
+```
+
+**handler 签名**：`function (string $content, string $params, array $context): string`
+
+| 参数 | 说明 |
+|---|---|
+| `$content` | 块级形态的标签体内容（`<!--{my-tag}-->内容<!--{/my-tag}-->` 的中间部分）；单行形态为空串 |
+| `$params` | 标签参数（`<!--{my-tag a=1}-->` 的 `a=1`，已 trim）；无参为空串 |
+| `$context` | 上下文数组，字段见下表 |
+| 返回值 | 替换标签（及块体）的字符串，原样进入产物 |
+
+**两种匹配形态**（同一 handler 都会收到）：
+- 块级：`<!--{name params}-->内容<!--{/name}-->` → `$content` = 中间内容
+- 单行：`<!--{name params}-->`（后面不跟 `<!--{/name}-->`）→ `$content` = `''`
+
+**context 字段**：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `tplDir` | string | 模板目录（规范化后） |
+| `cacheDir` | string | 缓存目录（规范化后） |
+| `EOB` | string | 本次编译的 heredoc 标识符（生成代码需要 heredoc 隔离时使用） |
+| `tplFileName` | string | 模板文件名（parse 层传入，可能为空串） |
+
+## 三、过滤器插件契约
+
+```php
+Zandy_Template::registerFunction('my-filter', function ($value, $params) {
+    return 'my_php_func(' . $value . ', ' . var_export($params, true) . ')';
+});
+```
+
+**handler 签名**：`function (string $value, string $params): string`
+
+| 参数 | 说明 |
+|---|---|
+| `$value` | 当前表达式串（链式调用时为前一过滤器的输出表达式） |
+| `$params` | 冒号后的参数原文（`{$v\|my-filter:50}` 的 `50`；引号参数已去引号）；无参为空串 |
+| 返回值 | **变换后的 PHP 表达式串**（不是最终输出——引擎包 `echo <返回值>;`） |
+
+**链式语义**：`{$v|f1|f2:p}` 按从左到右依次调用，`$value` 逐段传递。
+**特殊过滤器**：`raw`（移除自动转义）与 `escape`（显式转义）为协议保留名，
+自定义过滤器不得使用。
+
+## 四、校验器契约
+
+```php
+Zandy_Template::registerValidator(function ($templateSource) {
+    if (strpos($templateSource, 'FORBIDDEN') !== false) {
+        Zandy_Template::halt('模板含禁用内容', true);
+    }
+});
+```
+
+**签名**：`function (string $templateSource): void`
+- 入参为**源模板**（编译前）；发现问题调用 `Zandy_Template::halt($msg, true)`
+- 受 `setValidationEnabled(false)` 总开关控制
+- 仅注册校验器（无 before 插件）时也会独立执行（v1.11.0 协议修正）
+
+## 五、生命周期
+
+```
+注册（进程启动/插件文件加载）
+  → parse() 前置阶段：before 指令/函数插件处理源模板；校验器运行
+  → 结构扫描（块栈校验，含插件指令名豁免——未知指令不透明）
+  → token 编译核心：未知指令 verbatim 保留
+  → after 插件阶段：自定义指令/过滤器在产物上接管
+  → 阶段 13 保真转义 → 片段缓存后处理 → 产物
+```
+
+## 六、稳定承诺（协议 1.x）
+
+- handler 签名、context 字段名、挂点时机在 1.x 内**不破坏变更**
+- 新增 context 字段视为兼容变更（插件须用 `isset` 防御）
+- 保留名清单（内置指令/过滤器名）只增不减——插件不得依赖注册与内置同名的指令
+- 重复注册防护：同名先到先得（第二个 handler 静默忽略）
+- 协议版本号变更规则：破坏变更升主版本（2.0），兼容新增升次版本
+
+## 七、内省 API
+
+```php
+Zandy_Template::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
+Zandy_Template::getRegisteredFunctions();   // 同上
+Zandy_Template::getRegisteredValidators();  // array(callable, ...)
+Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+```
+
+## 八、插件骨架与最佳实践
+
+最小可运行骨架见 `plugins/skeleton.php`（复制改名即可起步）。最佳实践：
+
+1. **命名前缀**：插件指令/过滤器名加前缀（`mytag-`）防与内置及他插件冲突
+2. **输出转义**：handler 输出的用户数据必须 `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`
+3. **halt 诊断**：校验失败用 `halt($msg, true)` 并含足够定位信息
+4. **沙箱兼容**：插件生成的表达式会过沙箱策略检查（如启用），函数调用需可被策略放行
+5. **单文件分发**：插件为单 PHP 文件，require 即注册，无构造无状态
+
+---
+
+# API 参考
+
+本文档提供 Zandy_Template 模板引擎的完整 API 参考。
+
+## 目录
+
+- [outString()](#outstring)
+- [outCache()](#outcache)
+- [includeTemplate()](#includetemplate)
+- [getTemplateVars()](#gettemplatevars)
+- [out()](#out)
+- [outHTML()](#outhtml)
+- [outEval()](#outeval)
+- [check_syntax()](#check_syntax)
+- [插件系统](#插件系统)
+  - [registerDirective()](#registerdirective)
+  - [registerFunction()](#registerfunction)
+  - [registerValidator()](#registervalidator)
+  - [setValidationEnabled()](#setvalidationenabled)
+  - [isValidationEnabled()](#isvalidationenabled)
+  - [loadBuiltinPlugins()](#loadbuiltinplugins)
+- [缓存模式常量](#缓存模式常量)
+
+## outString()
+
+返回填充数据后的 HTML 字符串（推荐）
+
+### 语法
+
+```php
+public static function outString(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false, 
+    array|null $vars = null
+): string
+```
+
+### 参数
+
+- `$tplFileName` (string) - 模板文件名
+- `$tplDir` (string) - 模板目录（可选，默认使用 `$GLOBALS['siteConf']['tplDir']`）
+- `$cacheDir` (string) - 缓存目录（可选，默认使用 `$GLOBALS['siteConf']['tplCacheBaseDir']`）
+- `$forceRefreshCache` (bool) - 是否强制刷新缓存（默认 false）
+- `$vars` (array|null) - 显式传递的变量数组（可选，如果提供则只使用这些变量）
+
+### 返回值
+
+返回填充数据后的 HTML 字符串。
+
+### 使用示例
+
+```php
+// 方式1：使用全局变量（向后兼容）
+$GLOBALS['user'] = $user;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+echo $html;
+
+// 方式2：显式传递变量（推荐，更安全）
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+    'user' => $user,
+    'data' => $data
+]);
+echo $html;
+
+// 方式3：配置白名单模式
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+$GLOBALS['user'] = $user;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+```
+
+## outCache()
+
+返回编译后的缓存文件路径，然后 include
+
+### 语法
+
+```php
+public static function outCache(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false
+): string|false
+```
+
+### 参数
+
+- `$tplFileName` (string) - 模板文件名
+- `$tplDir` (string) - 模板目录（可选）
+- `$cacheDir` (string) - 缓存目录（可选）
+- `$forceRefreshCache` (bool) - 是否强制刷新缓存（默认 false）
+
+### 返回值
+
+返回编译后的缓存文件路径，失败返回 false。
+
+### 使用示例
+
+```php
+// 方式1：使用 includeTemplate()（推荐，支持安全模式）
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+
+// 方式2：手动 include（需要手动处理变量）
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zandy_Template::getTemplateVars(['user' => $user]));
+include $cacheFile;
+
+// 方式3：使用全局变量（向后兼容，但不推荐）
+$GLOBALS['user'] = $user;
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract($GLOBALS);  // ⚠️ 安全问题
+include $cacheFile;
+```
+
+## includeTemplate()
+
+安全地 include 模板文件（推荐用于 outCache 方式）
+
+### 语法
+
+```php
+public static function includeTemplate(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false, 
+    array|null $vars = null
+): void
+```
+
+### 参数
+
+- `$tplFileName` (string) - 模板文件名
+- `$tplDir` (string) - 模板目录（可选）
+- `$cacheDir` (string) - 缓存目录（可选）
+- `$forceRefreshCache` (bool) - 是否强制刷新缓存（默认 false）
+- `$vars` (array|null) - 显式传递的变量数组（可选）
+
+### 返回值
+
+无返回值，直接输出模板内容。
+
+### 使用示例
+
+```php
+// 方式1：使用全局变量（向后兼容）
+$GLOBALS['user'] = $user;
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+
+// 方式2：显式传递变量（推荐，更安全）
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+
+// 方式3：配置白名单模式
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+$GLOBALS['user'] = $user;
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+```
+
+## getTemplateVars()
+
+安全地提取模板变量（用于 outCache + include 方式）
+
+### 语法
+
+```php
+public static function getTemplateVars(array|null $explicitVars = null): array
+```
+
+### 参数
+
+- `$explicitVars` (array|null) - 显式传递的变量数组（可选）
+
+### 返回值
+
+返回提取的变量数组。
+
+### 使用示例
+
+```php
+// 方式1：显式传递变量（推荐）
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zandy_Template::getTemplateVars(['user' => $user]));
+include $cacheFile;
+
+// 方式2：使用配置模式
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+$GLOBALS['user'] = $user;
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zandy_Template::getTemplateVars());  // 使用配置的白名单
+include $cacheFile;
+```
+
+## out()
+
+通用输出方法，可指定输出模式
+
+### 语法
+
+```php
+public static function out(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false, 
+    int $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC
+): string|false
+```
+
+### 参数
+
+- `$tplFileName` (string) - 模板文件名
+- `$tplDir` (string) - 模板目录（可选）
+- `$cacheDir` (string) - 缓存目录（可选）
+- `$forceRefreshCache` (bool) - 是否强制刷新缓存（默认 false）
+- `$cacheMod` (int) - 缓存模式（见下方常量说明）
+
+### 返回值
+
+根据缓存模式返回不同的值（见缓存模式常量说明）。
+
+### 使用示例
+
+```php
+// 返回 HTML 内容
+$html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+
+// 返回缓存文件路径
+$cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+
+// 返回可 eval 的字符串
+$code = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+eval($code);
+```
+
+## outHTML()
+
+返回 HTML 文件路径或内容
+
+### 语法
+
+```php
+public static function outHTML(
+    string $tplFileName, 
+    string $tplDir = '', 
+    string $cacheDir = '', 
+    bool $forceRefreshCache = false, 
+    int $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML, 
+    array|null $vars = null
+): string|false
+```
+
+### 参数
+
+- `$tplFileName` (string) - 模板文件名
+- `$tplDir` (string) - 模板目录（可选，缺省使用 `siteConf['tplDir']`；仅非空字符串视为有效值）
+- `$cacheDir` (string) - 缓存目录（可选，仅非空字符串视为有效目录，带或不带尾斜杠均可；缺省时依次回退 `siteConf['cacheHTMLDir']` → `siteConf['tplCacheBaseDir']`）
+- `$forceRefreshCache` (bool) - 是否强制刷新缓存（默认 false）
+- `$outMod` (int) - 输出模式（见缓存模式常量）
+- `$vars` (array|null) - 显式传递的变量数组（可选）
+
+### 返回值
+
+根据输出模式返回 HTML 文件路径或内容。
+
+### 使用示例
+
+```php
+// 返回 HTML 文件路径
+$htmlFile = Zandy_Template::outHTML('template.htm', $tplDir, $cacheDir);
+
+// 返回 HTML 内容
+$htmlContent = Zandy_Template::outHTML('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+```
+
+## outEval()
+
+返回可 eval 的字符串
+
+### 语法
+
+```php
+public static function outEval(string $tplFileName, string $tplDir = ''): string|false
+```
+
+### 参数
+
+- `$tplFileName` (string) - 模板文件名
+- `$tplDir` (string) - 模板目录（可选）
+
+### 返回值
+
+返回可 eval 的字符串，失败返回 false。
+
+### 使用示例
+
+```php
+$code = Zandy_Template::outEval('template.htm', $tplDir);
+if ($code !== false) {
+    ob_start();
+    eval($code);
+    $result = ob_get_clean();
+    echo $result;
+}
+```
+
+## 缓存模式常量
+
+### ZANDY_TEMPLATE_CACHE_MOD_PHPC (1)
+
+返回编译后的 PHP 文件路径
+
+```php
+$cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+include $cacheFile;
+```
+
+### ZANDY_TEMPLATE_CACHE_MOD_HTML (2)
+
+返回 HTML 文件路径
+
+```php
+$htmlFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+```
+
+### ZANDY_TEMPLATE_CACHE_MOD_EVAL (4)
+
+返回可 eval 的字符串
+
+```php
+$code = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+eval($code);
+```
+
+### ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS (8)
+
+返回 HTML 内容
+
+```php
+$html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+echo $html;
+```
+
+## 插件系统
+
+### registerDirective()
+
+注册自定义指令插件
+
+#### 语法
+
+```php
+public static function registerDirective(
+    string $name, 
+    callable $handler, 
+    string $position = 'after'
+): void
+```
+
+#### 参数
+
+- `$name` (string) - 指令名称（如 `when`, `custom-loop`）
+- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串
+- `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 注册自定义指令
+Zandy_Template::registerDirective('when', function($matches, $tplDir, $cacheDir, $EOB) {
+    $condition = $matches[1];
+    return "\r\n$EOB;\r\nif ($condition) {echo <<<$EOB\r\n";
+}, 'after');
+
+// 使用自定义指令
+// 模板：<!--{when $user->isAdmin()}-->
+```
+
+### registerFunction()
+
+注册自定义函数插件（过滤器）
+
+#### 语法
+
+```php
+public static function registerFunction(
+    string $name, 
+    callable $handler, 
+    string $position = 'after'
+): void
+```
+
+#### 参数
+
+- `$name` (string) - 函数名称（如 `upper`, `escape`, `truncate`）
+- `$handler` (callable) - 处理函数，接收参数：`($value, $params = '')`，返回 PHP 代码字符串
+- `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 注册自定义过滤器
+Zandy_Template::registerFunction('upper', function($value, $params = '') {
+    return "strtoupper($value)";
+}, 'after');
+
+// 使用自定义过滤器
+// 模板：{$var|upper}
+```
+
+### registerValidator()
+
+注册插件验证回调（用于验证指令结构完整性）
+
+#### 语法
+
+```php
+public static function registerValidator(callable $validator): void
+```
+
+#### 参数
+
+- `$validator` (callable) - 验证函数，接收参数：`($template)`，如果验证失败应调用 `Zandy_Template::halt()`
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 注册验证回调
+Zandy_Template::registerValidator(function($template) {
+    // 检查 when/else-when/end-when 结构
+    $whenCount = preg_match_all('/<!--\{when\s+/i', $template);
+    $endWhenCount = preg_match_all('/<!--\{end-when\}/i', $template);
+    if ($whenCount !== $endWhenCount) {
+        Zandy_Template::halt('when 指令结构不完整：when 和 end-when 数量不匹配', true);
+    }
+});
+```
+
+### setValidationEnabled()
+
+设置是否启用指令结构验证
+
+#### 语法
+
+```php
+public static function setValidationEnabled(bool $enable): void
+```
+
+#### 参数
+
+- `$enable` (bool) - 是否启用验证（true 启用，false 禁用）
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 启用验证（默认）
+Zandy_Template::setValidationEnabled(true);
+
+// 禁用验证（生产环境可关闭以提高性能）
+Zandy_Template::setValidationEnabled(false);
+```
+
+### isValidationEnabled()
+
+获取当前验证状态
+
+#### 语法
+
+```php
+public static function isValidationEnabled(): bool
+```
+
+#### 返回值
+
+返回当前验证是否启用（true 启用，false 禁用）。
+
+#### 使用示例
+
+```php
+$isEnabled = Zandy_Template::isValidationEnabled();
+if ($isEnabled) {
+    echo "验证已启用";
+}
+```
+
+### loadBuiltinPlugins()
+
+加载内置插件
+
+#### 语法
+
+```php
+public static function loadBuiltinPlugins(): bool
+```
+
+#### 参数
+
+无参数。
+
+#### 返回值
+
+bool——插件文件存在并加载成功返回 true，否则返回 false。
+
+#### 使用示例
+
+```php
+// 加载所有内置插件
+require_once 'plugins/builtin.php';
+// 或
+Zandy_Template::loadBuiltinPlugins();
+```
+
+**内置插件包括**：
+- `custom-loop` - 自定义循环指令
+- `when/else-when/end-when` - 条件指令
+- `date-format` - 日期格式化过滤器
+- `debug-info` - 调试信息过滤器
+- `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
+
+## 静态 API 退役时间线（v1.9 起）
+
+| 阶段 | 版本 | 状态 |
+|---|---|---|
+| 共存期开始 | v1.9.0 | 实例化 API 上线（`Zandy_Template_Engine`），静态 API 全保留 |
+| 退役标记 | v1.9.0 提前入库，v1.10 起生效 | 静态编译/渲染入口 docblock 标记 `@deprecated`（IDE/静态分析可见，不删除、无运行时变化） |
+| 移除 | v2.0.0 | 删除静态入口（触发判据制：实例化 API 稳定运行足够久 + 移除必要性成立） |
+
+被标记入口：parse / out / outCache / outString / outHTML / outEval / includeTemplate / getTemplateVars / loadBuiltinPlugins / check_syntax。
+迁移方式见 [syntax.md 实例化 API 章节](syntax.md)。
+
+## 更多信息
+
+- [使用指南](usage.md) - 详细的使用说明和最佳实践
+- [语法参考](syntax.md) - 完整的模板语法
+- [安全指南](security.md) - 安全使用指南
+- [插件开发指南](../plugins/README.md) - 插件开发详细说明
+
+---
+
+# 使用指南
+
+本文档提供 Zandy_Template 模板引擎的详细使用指南。
+
+## 目录
+
+- [安装和配置](#安装和配置)
+- [快速开始](#快速开始)
+- [变量传递方式](#变量传递方式)
+- [使用场景](#使用场景)
+- [最佳实践](#最佳实践)
+
+## 安装和配置
+
+### 安装
+
+#### 方式1：使用 Composer（推荐）
+
+```bash
+composer require zandy/php-template-engine
+```
+
+**注意**：
+- Composer 2.x 本身要求 PHP 7.2.5+，如果您的项目使用 PHP 5.6 - 7.2.4，请使用 Composer 1.x 或手动安装方式
+- 模板引擎本身支持 PHP 5.6 - 8.6
+
+#### 方式2：手动安装
+
+1. 下载 `Template.php` 文件
+2. 在代码中 `require_once 'Template.php'`
+3. 如需使用插件，手动 `require_once` 相应的插件文件
+
+### 基本配置
+
+需要设置 `$GLOBALS['siteConf']` 配置：
+
+```php
+$GLOBALS['siteConf'] = array(
+    'tplBaseDir' => '/path/to/templates/base',      // 模板基础目录
+    'tplCacheBaseDir' => '/path/to/cache',          // 缓存基础目录（HTML 缓存缺省也写入此目录；带不带尾斜杠均可）
+    'cacheHTMLDir' => '/path/to/cache/html',        // 可选：HTML 缓存专用目录，未配置时回退到 tplCacheBaseDir
+    'tplDir' => '/path/to/templates',               // 当前模板目录
+);
+```
+
+### 配置说明
+
+- `tplBaseDir` - 模板基础目录，用于路径验证
+- `tplCacheBaseDir` - 缓存基础目录，用于路径验证（HTML 缓存缺省也写入此目录；带不带尾斜杠均可）
+- `cacheHTMLDir` - 可选，HTML 缓存专用目录（仅非空字符串视为有效配置；未配置时回退到 `tplCacheBaseDir`）
+- `tplDir` - 当前模板目录，模板文件的查找路径
+- `tplCacheMaxTime` - 缓存过期时间（秒），默认 3 小时
+- `contentIntegrityCheck` - 可选，编译缓存内容完整性校验（默认关闭）。
+  开启后编译产物头部嵌入模板内容 md5（ZTE-TPL-MD5），命中时以内容比对取代
+  mtime 比较：模板 mtime 被回拨/丢失/同秒精度边界等场景全部免疫，
+  任何内容变化必定失效重编译、内容未变绝不误伤。
+  开销约 34µs/请求（15KB 模板实测）；开启后旧格式缓存（无校验头）自动
+  失效重编译补齐。也可用常量 `define('TPL_CONTENT_INTEGRITY_CHECK', true)`
+
+## 快速开始
+
+### 基本使用
+
+```php
+// 如果使用 Composer
+require_once 'vendor/autoload.php';
+
+// 如果手动安装
+require_once 'Template.php';
+
+// 配置
+$GLOBALS['siteConf'] = array(
+    'tplBaseDir' => '/path/to/templates/base',
+    'tplCacheBaseDir' => '/path/to/cache',
+    'tplDir' => '/path/to/templates',
+);
+
+// 方式1：返回 HTML 字符串（推荐）
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+echo $html;
+
+// 方式2：直接 include（直接显示结果）
+include Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+```
+
+## 变量传递方式
+
+模板引擎支持三种变量传递方式，可根据安全需求选择：
+
+### 方式1：完全开放模式（默认，向后兼容）
+
+```php
+// 使用全局变量（最简单，向后兼容）
+$GLOBALS['user'] = $user;
+$GLOBALS['data'] = $data;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+```
+
+**特点**：
+- ✅ 零学习成本，使用简单
+- ⚠️ 模板可以访问所有全局变量（包括系统变量）
+- ⚠️ 适合开发环境或模板来源可信的场景
+
+### 方式2：白名单模式（推荐用于生产环境）
+
+```php
+// 配置白名单，只允许指定的变量被模板访问
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
+
+// 使用方式不变
+$GLOBALS['user'] = $user;
+$GLOBALS['data'] = $data;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+```
+
+**特点**：
+- ✅ 平衡安全性和易用性
+- ✅ 只允许模板访问指定的变量
+- ✅ 推荐用于生产环境
+
+### 方式3：显式传递模式（最安全）
+
+```php
+// 显式传递变量，完全控制变量访问
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+    'user' => $user,
+    'data' => $data,
+    'items' => $items
+]);
+```
+
+**特点**：
+- ✅ 最安全，完全控制变量访问
+- ✅ 不依赖全局变量
+- ✅ 适合高安全要求的场景
+
+### 配置说明
+
+通过 `$GLOBALS['siteConf']['template_vars_mode']` 配置变量提取模式：
+
+- `'open'` (默认): 完全开放模式，提取所有全局变量
+- `'whitelist'`: 白名单模式，只提取指定的变量
+- `'explicit'`: 显式模式，只使用显式传递的变量
+
+**注意**：
+- 如果通过 API 显式传递变量（`outString()` 的 `$vars` 参数），则忽略配置，直接使用显式变量
+- `siteConf` 变量始终会被包含（模板引擎需要）
+
+## 使用场景
+
+### 场景1：面向过程使用（文件顶层）
+
+```php
+<?php
+// index.php - 文件顶层
+require_once 'Template.php';
+
+$tplDir = '/path/to/templates/';
+$cacheDir = '/path/to/cache/';
+
+// 方式1：使用全局变量（向后兼容）
+$GLOBALS['user'] = $user;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+
+// 方式2：显式传递（推荐，更安全）
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+```
+
+### 场景2：函数内部使用
+
+```php
+<?php
+// functions.php
+function renderUserProfile($userId) {
+    $tplDir = '/path/to/templates/';
+    $cacheDir = '/path/to/cache/';
+    
+    // 获取数据（局部变量）
+    $user = getUserById($userId);
+    $posts = getUserPosts($userId);
+    $stats = getUserStats($userId);
+    
+    // 推荐：显式传递（避免污染全局变量）
+    return Zandy_Template::outString('user_profile.htm', $tplDir, $cacheDir, false, [
+        'user' => $user,
+        'posts' => $posts,
+        'stats' => $stats
+    ]);
+}
+```
+
+### 场景3：类方法内部使用
+
+```php
+<?php
+// Controller.php
+class UserController {
+    private $tplDir = '/path/to/templates/';
+    private $cacheDir = '/path/to/cache/';
+    
+    public function showProfile($userId) {
+        // 获取数据（局部变量）
+        $user = $this->getUserById($userId);
+        $posts = $this->getUserPosts($userId);
+        
+        // 推荐：显式传递
+        return Zandy_Template::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+            'user' => $user,
+            'posts' => $posts
+        ]);
+    }
+    
+    public function renderProfile($userId) {
+        // 使用 includeTemplate()（适合直接输出）
+        $user = $this->getUserById($userId);
+        $posts = $this->getUserPosts($userId);
+        
+        Zandy_Template::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+            'user' => $user,
+            'posts' => $posts
+        ]);
+    }
+}
+```
+
+### 场景4：outCache() + include 的使用
+
+```php
+<?php
+// 面向过程使用
+$GLOBALS['user'] = $user;
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zandy_Template::getTemplateVars());  // 使用配置模式
+include $cacheFile;
+
+// 函数内部使用（推荐）
+function renderPage() {
+    $user = getUser();
+    
+    // 方式1：使用 includeTemplate()（最推荐）
+    Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
+        'user' => $user
+    ]);
+    
+    // 方式2：使用 getTemplateVars() 辅助函数
+    $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+    extract(Zandy_Template::getTemplateVars(['user' => $user]));
+    include $cacheFile;
+}
+```
+
+### 场景5：使用模板测试（Tests）语法
+
+```html
+<!-- user_list.htm -->
+<!--{if $users is array and is not empty}-->
+    <ul>
+        <!--{loop $users as $user}-->
+            <li>
+                <!--{if $user is not null}-->
+                    <strong>{$user['name']}</strong>
+                    <!--{if $user['email'] is not empty}-->
+                        <span>{$user['email']}</span>
+                    <!--{/if}-->
+                <!--{else}-->
+                    <em>用户不存在</em>
+                <!--{/if}-->
+            </li>
+        <!--{/loop}-->
+    </ul>
+<!--{elseif $users is null}-->
+    <p>数据加载失败</p>
+<!--{else}-->
+    <p>暂无用户</p>
+<!--{/if}-->
+```
+
+**说明**：
+- 使用 `is array` 检查变量是否为数组
+- 使用 `is not empty` 检查变量是否不为空
+- 使用链式语法 `and` 或 `&&` 连接多个测试
+- 提高代码可读性，减少错误
+
+### 场景6：使用宏定义（Macros）
+
+```html
+<!-- 定义宏：格式化日期 -->
+<!--{macro name="formatDate" date="" format="Y-m-d"}-->
+    <span class="date">{echo date($format, strtotime($date))}</span>
+<!--{/macro}-->
+
+<!-- 定义宏：显示用户信息卡片 -->
+<!--{macro name="userCard" user="" showEmail="true"}-->
+    <div class="user-card">
+        <h3>{$user['name']}</h3>
+        <!--{if $showEmail == "true"}-->
+            <p>{$user['email']}</p>
+        <!--{/if}-->
+    </div>
+<!--{/macro}-->
+
+<!-- 调用宏：使用字符串参数 -->
+<p>发布日期：<!--{call name="formatDate" date="2026-01-15" format="Y-m-d H:i:s"}--></p>
+
+<!-- 调用宏：使用变量参数 -->
+<p>发布日期：<!--{call name="formatDate" date="$postDate" format="Y-m-d"}--></p>
+
+<!-- 调用宏：多个参数 -->
+<!--{call name="userCard" user="$currentUser" showEmail="false"}-->
+
+<!-- 在循环中使用宏 -->
+<!--{loop $users as $user}-->
+    <!--{call name="userCard" user="$user" showEmail="true"}-->
+<!--{/loop}-->
+```
+
+**使用前需要加载插件**：
+```php
+require_once 'plugins/macros.php';
+```
+
+**说明**：
+- 宏定义允许定义可重复使用的代码块，类似函数
+- 支持参数传递，参数可以是字符串字面量或变量
+- 支持默认参数值，调用时可以覆盖
+- 宏定义在编译时处理，运行时零开销
+- 适合用于重复的 UI 组件（如用户卡片、日期格式化等）
+
+## 最佳实践
+
+### 1. 变量传递
+
+**推荐**：
+- **函数/类方法内部**：使用显式传递变量，避免污染全局变量
+- **面向过程使用**：可以使用 `$GLOBALS` 或显式传递
+- **生产环境**：使用白名单模式或显式传递模式
+
+**不推荐**：
+- 在函数内部使用 `$GLOBALS`（污染全局变量）
+- 在生产环境使用完全开放模式（安全风险）
+
+### 1.1 插件加载说明
+
+- **过滤器**（`|escape`、`|upper`、`|truncate` 等）由 `plugins/filters.php` 提供：
+  Composer 安装时随 `autoload.files` 自动加载；**手动安装需自行 `require_once`**，
+  否则 `{$var|escape}` 会在编译期报"未注册的过滤器"错误
+- **Composer 全量加载说明**：`autoload.files` 会加载全部内置插件
+  （含模板继承、片段缓存、debug-info 等）。未使用继承功能的模板中的
+  `<!--{block}-->` 标签会被继承插件按标准语义处理；
+  如需完全按需加载，请改用手动安装并逐个引入所需插件
+
+### 1.2 调试与 PHP 能力语法
+
+- `<!--{debug-info}-->` 系列指令受 `tpl_debug` 运行时门控：未开启时零输出（生产安全）
+- `{echo ...}`、`<!--{php}-->`、`{CONSTANT}` 属于 PHP 能力语法：模板来源必须可信
+- `{CONSTANT}` 引用未定义常量时安全降级为空输出（PHP 8 兼容）
+- 静态文本中的 `$`、`\n`、`${...}` 逐字输出，不做 PHP 插值
+
+### 2. outCache 场景
+
+**推荐**：
+- 使用 `includeTemplate()` 方法（最推荐）
+- 使用 `getTemplateVars()` 辅助函数
+
+**不推荐**：
+- 直接使用 `extract($GLOBALS)`（安全风险）
+
+### 3. 模板测试（Tests）语法
+
+**推荐**：
+- 使用 `is empty`、`is null`、`is array` 等测试语法，提高代码可读性
+- 使用链式语法 `and`/`&&` 或 `or`/`||` 连接多个测试
+- 在检查数组时，使用 `is array and is not empty` 确保数组存在且不为空
+
+**示例**：
+```html
+<!-- ✅ 推荐：使用模板测试语法 -->
+<!--{if $items is array and is not empty}-->
+    <!-- 处理数组 -->
+<!--{/if}-->
+
+<!-- ❌ 不推荐：混合写法（不支持） -->
+<!--{if $items is array && !empty($items)}-->
+    <!-- 这种写法会导致语法错误 -->
+<!--{/if}-->
+```
+
+**不推荐**：
+- 在 `is` 测试语法中直接使用 PHP 函数调用（如 `&& !empty($var)`）
+- 应该使用链式语法 `and is not empty` 代替
+
+### 4. 宏定义（Macros）
+
+**推荐**：
+- 使用宏定义封装重复的 UI 组件（如用户卡片、日期格式化等）
+- 为宏参数设置合理的默认值，提高易用性
+- 在循环中使用宏，减少重复代码
+
+**示例**：
+```html
+<!-- ✅ 推荐：定义可复用的宏 -->
+<!--{macro name="userCard" user="" showEmail="true"}-->
+    <div class="user-card">
+        <h3>{$user['name']}</h3>
+        <!--{if $showEmail == "true"}-->
+            <p>{$user['email']}</p>
+        <!--{/if}-->
+    </div>
+<!--{/macro}-->
+
+<!-- 在循环中使用宏 -->
+<!--{loop $users as $user}-->
+    <!--{call name="userCard" user="$user"}-->
+<!--{/loop}-->
+```
+
+**不推荐**：
+- 在宏定义中硬编码值（应该使用参数）
+- 定义过于复杂的宏（应该拆分为多个简单的宏）
+
+### 4. 安全配置
+
+**开发环境**：
+```php
+// 可以使用完全开放模式（默认），方便调试
+// 无需额外配置
+```
+
+**生产环境**：
+```php
+// 推荐使用白名单模式
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
+```
+
+**高安全要求**：
+```php
+// 使用显式传递模式
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+    'user' => $user,
+    'data' => $data
+]);
+```
+
+### 4. HTML 转义和 XSS 防护
+
+**转义策略**：
+- **默认行为**：不转义（保持向后兼容）
+- **转义方式 1**：全局开启 `$GLOBALS['siteConf']['auto_escape'] = true`——`{$var}` 输出自动转义（只对 `{$...}` 输出语法生效，CSS/JS 的 `{...}` 不受影响）
+- **转义方式 2**：需要转义时手动添加 `|escape` 修饰符（⚠️ 过滤器由 `plugins/filters.php` 提供，使用前必须加载该插件，否则 `{$var|escape}` 会编译失败）
+
+**使用场景**：
+
+1. **用户输入（必须转义）**：
+   ```html
+   <!-- ✅ 正确：转义用户输入，防止 XSS 攻击 -->
+   用户名：{$username|escape}
+   评论：{$comment|escape}
+   搜索关键词：{$keyword|escape}
+   ```
+
+2. **系统内容（可不转义）**：
+   ```html
+   <!-- ✅ 可以：系统生成的内容 -->
+   标题：{$title}
+   描述：{$description}
+   ```
+
+3. **过滤器链**：
+   ```html
+   <!-- 可以组合多个过滤器 -->
+   {$username|upper|escape}              <!-- 先转大写，再转义 -->
+   {$description|truncate:50|escape}    <!-- 先截断，再转义 -->
+   ```
+
+**安全提示**：
+- ⚠️ **用户输入必须转义**，防止 XSS 攻击
+- ✅ **系统内容可不转义**，但需确保内容安全
+- 📖 更多安全建议请参考 [安全指南](security.md#html-转义和-xss-防护)
+
+### 5. 模板来源不可信
+
+如果模板来源不可信，必须：
+1. 使用显式传递模式
+2. 禁用 PHP 代码块（如果可能）
+3. 严格验证模板路径
+4. **所有用户输入必须转义**（使用 `|escape`）
+
+## 更多信息
+
+- [API 参考](api.md) - 完整的 API 文档
+- [语法参考](syntax.md) - 完整的模板语法
+- [安全指南](security.md) - 安全使用指南
+- [性能优化指南](performance.md) - 性能优化建议和最佳实践
+- [插件开发指南](../plugins/README.md) - 插件开发详细说明
+- [示例代码](../examples/README.md) - 使用示例
+
+---
+
+# 安全指南
+
+本文档提供 Zandy_Template 模板引擎的安全使用指南。
+
+## 目录
+
+- [变量访问安全](#变量访问安全)
+- [代码执行安全](#代码执行安全)
+- [路径安全](#路径安全)
+- [HTML 转义和 XSS 防护](#html-转义和-xss-防护)
+- [最佳实践](#最佳实践)
+
+## 变量访问安全
+
+### 问题说明
+
+⚠️ **重要**：默认情况下，模板可以访问所有全局变量，包括系统变量和配置信息。
+
+### 安全风险
+
+- **变量泄露**：模板可以访问所有全局变量
+- **敏感信息泄露**：可能泄露数据库连接信息、API密钥等
+- **变量覆盖**：可能导致变量覆盖，影响程序逻辑
+
+### 解决方案
+
+#### 方案1：白名单模式（推荐用于生产环境）
+
+```php
+// 配置白名单，只允许指定的变量被模板访问
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
+
+// 使用方式不变
+$GLOBALS['user'] = $user;
+$GLOBALS['data'] = $data;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+```
+
+**优点**：
+- 平衡安全性和易用性
+- 只允许模板访问指定的变量
+- 推荐用于生产环境
+
+#### 方案2：显式传递模式（最安全）
+
+```php
+// 显式传递变量，完全控制变量访问
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+    'user' => $user,
+    'data' => $data
+]);
+```
+
+**优点**：
+- 最安全，完全控制变量访问
+- 不依赖全局变量
+- 适合高安全要求的场景
+
+### 安全建议
+
+1. **开发环境**：可以使用完全开放模式（默认），方便调试
+2. **生产环境**：推荐使用白名单模式或显式传递模式
+3. **高安全要求**：使用显式传递模式，完全控制变量访问
+4. **模板来源不可信**：必须使用显式传递模式，并禁用 PHP 代码块
+
+## 代码执行安全
+
+### 问题说明
+
+⚠️ **重要**：以下语法允许执行任意 PHP 代码，请确保模板来源可信：
+
+- `<!--{php}-->...<!--{/php}-->` - 执行任意 PHP 代码
+- `<!--{set ...}-->` - 设置变量，可执行代码
+- `<!--{include ...}-->` - 包含 PHP 文件
+
+### 安全风险
+
+- **任意代码执行**：模板可以执行任意 PHP 代码
+- **系统访问**：可以访问文件系统、数据库等
+- **数据泄露**：可以读取敏感文件
+
+### 安全建议
+
+1. **模板来源可信**：
+   - 如果模板由开发者编写，可以使用这些功能
+   - 确保模板文件权限正确
+
+2. **模板来源不可信**：
+   - 必须禁用 PHP 代码块（如果可能）
+   - 使用白名单机制限制可包含的文件
+   - 严格验证模板路径
+
+3. **生产环境**：
+   - 如果模板来源不可信，应禁用这些功能
+   - 考虑在模板解析阶段过滤这些语法
+
+## 路径安全
+
+### 保护机制
+
+模板引擎会自动验证：
+
+- ✅ 模板目录必须在 `tplBaseDir` 内
+- ✅ 缓存目录必须在 `tplCacheBaseDir` 内
+- ✅ 防止路径遍历攻击（使用 `realpath()` 检查）
+
+### 路径验证代码
+
+```php
+// 模板路径验证
+if (!$tplDir2 || !$tplBaseDir || false === stripos($tplDir2, $tplBaseDir)) {
+    self::halt('$tplDir is not a valid tpl path', true);
+}
+
+// 缓存路径验证
+if (!$cacheDir2 || !$tplCacheBaseDir || false === stripos(realpath($cacheDir2), $tplCacheBaseDir)) {
+    self::halt('cache path is not valid', true);
+}
+```
+
+### 安全建议
+
+1. **配置正确的路径**：
+   - 确保 `tplBaseDir` 和 `tplCacheBaseDir` 配置正确
+   - 使用绝对路径，避免相对路径问题
+
+2. **文件权限**：
+   - 模板文件：只读权限
+   - 缓存目录：可写权限，但限制访问
+
+3. **路径验证**：
+   - 引擎已自动验证路径，无需额外处理
+   - 确保配置的路径正确
+
+## HTML 转义和 XSS 防护
+
+### 转义策略
+
+Zandy_Template 采用**手动转义**策略：
+
+- **默认行为**：不转义（保持向后兼容）
+- **转义方式**：需要转义时手动添加 `|escape` 修饰符
+- **语法**：
+  - 转义：`{$var|escape}` → `htmlspecialchars($var, ENT_QUOTES, 'UTF-8')`
+  - 不转义：`{$var}` → `$var`
+
+### 使用场景
+
+#### 场景 1：用户输入（必须转义）
+
+```html
+<!-- 用户输入必须转义，防止 XSS 攻击 -->
+用户名：{$username|escape}
+评论内容：{$comment|escape}
+搜索关键词：{$keyword|escape}
+```
+
+**为什么必须转义**：
+- 用户输入可能包含恶意脚本（如 `<script>alert('XSS')</script>`）
+- 不转义会导致 XSS 攻击
+- 转义后：`&lt;script&gt;alert(&#039;XSS&#039;)&lt;/script&gt;`（安全）
+
+#### 场景 2：可信内容（可不转义）
+
+```html
+<!-- 系统生成的内容，来源可信，可不转义 -->
+标题：{$title}
+描述：{$description}
+```
+
+**什么时候可以不转义**：
+- 内容由系统生成，不来自用户输入
+- 内容已经过验证和清理
+- 内容来源完全可信
+
+#### 场景 3：HTML 内容（需要特殊处理）
+
+```html
+<!-- 如果变量包含 HTML 内容，需要根据情况处理 -->
+<!-- 情况1：HTML 来自用户输入，必须转义 -->
+用户提交的 HTML：{$userHtml|escape}
+
+<!-- 情况2：HTML 来自系统生成，且需要渲染 -->
+系统生成的 HTML：{$systemHtml}
+<!-- 注意：确保 $systemHtml 的内容是安全的 -->
+```
+
+**最佳实践**：
+- 如果 HTML 来自用户输入，**必须转义**（显示为纯文本）
+- 如果 HTML 来自系统生成，且需要渲染，**可以不转义**（但需确保内容安全）
+- 如果允许用户输入 HTML，应使用 HTML 清理库（如 HTMLPurifier）处理后再输出
+
+### 转义实现
+
+转义功能通过 `filters` 插件提供：
+
+```php
+// 加载 filters 插件
+require_once 'plugins/filters.php';
+
+// 或通过 builtin 插件加载
+require_once 'plugins/builtin.php';
+```
+
+**转义实现方式**：
+```php
+// 内部实现
+htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
+```
+
+### 安全建议
+
+1. **用户输入必须转义**：
+   ```html
+   <!-- ✅ 正确：转义用户输入 -->
+   {$userInput|escape}
+   
+   <!-- ❌ 错误：不转义用户输入 -->
+   {$userInput}
+   ```
+
+2. **系统内容可不转义**：
+   ```html
+   <!-- ✅ 可以：系统生成的内容 -->
+   {$systemTitle}
+   {$systemDescription}
+   ```
+
+3. **HTML 内容谨慎处理**：
+   ```html
+   <!-- ✅ 推荐：用户 HTML 转义为纯文本 -->
+   {$userHtml|escape}
+   
+   <!-- ⚠️ 谨慎：系统 HTML 不转义（需确保安全） -->
+   {$systemHtml}
+   ```
+
+4. **使用过滤器链**：
+   ```html
+   <!-- 可以组合多个过滤器 -->
+   {$username|upper|escape}  <!-- 先转大写，再转义 -->
+   {$description|truncate:50|escape}  <!-- 先截断，再转义 -->
+   ```
+
+### 常见错误
+
+#### ❌ 错误示例 1：忘记转义用户输入
+
+```html
+<!-- 危险：用户输入未转义 -->
+用户名：{$username}
+评论：{$comment}
+```
+
+**风险**：如果用户输入 `<script>alert('XSS')</script>`，会导致 XSS 攻击。
+
+#### ✅ 正确示例 1：转义用户输入
+
+```html
+<!-- 安全：用户输入已转义 -->
+用户名：{$username|escape}
+评论：{$comment|escape}
+```
+
+#### ❌ 错误示例 2：过度转义系统内容
+
+```html
+<!-- 不必要：系统内容不需要转义 -->
+标题：{$systemTitle|escape}
+```
+
+**说明**：虽然不会造成安全问题，但会显示 HTML 实体（如 `&lt;`），影响显示效果。
+
+#### ✅ 正确示例 2：系统内容不转义
+
+```html
+<!-- 正确：系统内容不转义 -->
+标题：{$systemTitle}
+```
+
+### 安全检查清单
+
+- [ ] 所有用户输入是否都使用了 `|escape` 转义？
+- [ ] 表单提交的数据是否都转义了？
+- [ ] URL 参数、Cookie 数据是否都转义了？
+- [ ] 数据库存储的用户数据输出时是否转义了？
+- [ ] HTML 内容是否根据来源正确处理了（用户输入转义，系统生成可不转义）？
+
+## 最佳实践
+
+### 开发环境
+
+```php
+// 可以使用完全开放模式（默认），方便调试
+$GLOBALS['user'] = $user;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+```
+
+### 生产环境
+
+```php
+// 推荐：白名单模式
+$GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
+$GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
+$GLOBALS['user'] = $user;
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+```
+
+### 高安全要求
+
+```php
+// 推荐：显式传递模式
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+    'user' => $user,
+    'data' => $data
+]);
+```
+
+### 模板来源不可信
+
+如果模板来源不可信，必须：
+
+1. **使用显式传递模式**：
+   ```php
+   $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+       'user' => $user
+   ]);
+   ```
+
+2. **禁用 PHP 代码块**（如果可能）：
+   - 在模板解析阶段过滤 `<!--{php}-->` 语法
+   - 或使用模板验证机制
+
+3. **严格验证模板路径**：
+   - 确保模板文件在允许的目录内
+   - 使用白名单机制限制可包含的文件
+
+## 安全检查清单
+
+- [ ] 生产环境是否使用白名单模式或显式传递模式？
+- [ ] 模板文件权限是否正确（只读）？
+- [ ] 缓存目录权限是否正确（可写但限制访问）？
+- [ ] 模板路径配置是否正确？
+- [ ] 如果模板来源不可信，是否禁用了 PHP 代码块？
+- [ ] 是否使用了 `includeTemplate()` 或 `getTemplateVars()` 而不是直接 `extract($GLOBALS)`？
+
+## 输出转义与静态文本
+
+### auto_escape 的覆盖面
+
+`$GLOBALS['siteConf']['auto_escape'] = true` 时：
+
+- **自动转义**：`{$var}`、`{$var|upper}` 等变量输出语法（仅 `{$` 开头的花括号）
+- **不转义**：`{echo ...}`、`{LANG key}`、`{CONSTANT}`、`<!--{php}-->` 块、include 的子模板输出
+- **不受影响**：CSS/JS 里的普通花括号（`.a{color:red}`、`{a:1}`）——auto_escape 只认 `{$` 开头
+
+### 静态文本逐字保真
+
+模板中的静态文本按字面输出：`$total`、`\n`、`\t`、`${user}` 等不会被 PHP 插值或转义处理
+（历史版本会把这些文本交给 heredoc 插值，导致内容被静默篡改）。
+
+注意例外：`{$var}` 形式是模板变量输出语法（会插值），若需要在文本中原样输出
+`{$` 字样，请使用 `{echo '{'}` 组合或改写文案。
+
+### 模板路径与缓存路径
+
+- 模板名会做穿越校验（`../` 等分量被拒绝），但仍建议使用白名单路由映射，
+  而不是把请求参数直接拼接为模板文件名
+- HTTP_HOST 拼入编译缓存子目录前会做白名单清洗；生产环境建议同时在
+  Web 服务器层固定 Host（如 Nginx `server_name` 校验）或定义 `PROJECT_NAME` 常量
+- 显式传入的 `$cacheDir` 参数必须位于 `tplCacheBaseDir` 配置目录内部（边界校验强制）
+
+## 更多信息
+
+- [使用指南](usage.md) - 详细的使用说明
+- [API 参考](api.md) - 完整的 API 文档
+- [语法参考](syntax.md) - 完整的模板语法
+- [性能优化指南](performance.md) - 性能优化建议和最佳实践
+
+---
+
+# Zandy_Template 性能优化指南
+
+> 本文档提供 Zandy_Template 模板引擎的性能优化建议和最佳实践。
+
+## 目录
+
+1. [性能特性](#性能特性)
+2. [缓存机制](#缓存机制)
+3. [编译优化](#编译优化)
+4. [运行时优化](#运行时优化)
+5. [内存优化](#内存优化)
+6. [性能测试](#性能测试)
+
+---
+
+## 性能特性
+
+Zandy_Template 是一个**编译型模板引擎**，具有以下性能特性：
+
+- ✅ **编译时解析**：模板在首次使用时编译为 PHP 代码，后续直接执行 PHP
+- ✅ **零运行时开销**：编译后的代码是纯 PHP，性能接近原生 PHP
+- ✅ **智能缓存**：自动检测模板文件修改，只在必要时重新编译
+- ✅ **高效字符串处理**：使用 heredoc 语法，字符串处理性能优异
+
+**性能对比**：
+- 编译型模板引擎（Zandy_Template）：接近原生 PHP 性能
+- 解释型模板引擎：运行时解析，性能较低
+
+---
+
+## 缓存机制
+
+### 缓存工作原理
+
+1. **首次编译**：模板文件 → 解析 → PHP 代码 → 缓存文件
+2. **后续使用**：检查模板文件修改时间 → 使用缓存（如果未修改）
+3. **强制刷新**：设置 `$forceRefreshCache = true` 强制重新编译
+
+### 缓存使用建议
+
+```php
+// ✅ 推荐：充分利用缓存
+// 首次编译（较慢，约 30-50ms）
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+
+// 后续使用（很快，约 0.5-2ms，性能提升 90%+）
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+
+// 模板修改后，强制刷新（开发环境）
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, true);
+```
+
+### 缓存目录优化
+
+```php
+// ✅ 推荐：使用独立的缓存目录
+$cacheDir = '/path/to/cache/';
+
+// 建议：
+// 1. 使用 SSD 存储（提升 I/O 性能）
+// 2. 定期清理旧缓存（建议在部署时执行）
+// 3. 设置适当的文件权限（避免权限问题）
+
+// 清理旧缓存示例
+function cleanOldCache($cacheDir, $maxAge = 3600) {
+    $files = glob($cacheDir . '**/*.php');
+    foreach ($files as $file) {
+        if (time() - filemtime($file) > $maxAge) {
+            unlink($file);
+        }
+    }
+}
+```
+
+---
+
+## 编译优化
+
+### 1. 模板文件大小
+
+```php
+// ✅ 推荐：将大模板拆分为多个小模板
+// 大模板（不推荐）
+// template.htm (5000+ 行)
+
+// 小模板（推荐）
+// header.htm
+// content.htm
+// footer.htm
+
+// 使用模板包含
+<!--{template header.htm}-->
+<!--{template content.htm}-->
+<!--{template footer.htm}-->
+```
+
+**原因**：
+- 小模板编译更快
+- 便于维护和复用
+- 可以独立缓存
+
+### 2. 减少正则表达式复杂度
+
+```php
+// ✅ 推荐：使用简单的模板语法
+{$var}                    // 简单变量
+{$array['key']}           // 数组访问
+
+// ⚠️ 避免：过度复杂的表达式
+{echo complex_function_call($var1, $var2, $var3)}  // 复杂表达式会增加解析时间
+```
+
+### 3. 模板注释
+
+```php
+// ✅ 推荐：使用模板注释（编译时移除，不影响性能）
+<!--{* 这是注释，编译后会被移除 *}-->
+
+// ❌ 不推荐：使用 HTML 注释（会增加输出内容）
+<!-- 这是 HTML 注释，会输出到页面 -->
+```
+
+---
+
+## 运行时优化
+
+### 1. 变量传递优化
+
+```php
+// ✅ 推荐：只传递需要的变量
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+    'user' => $user,      // 只传递模板需要的变量
+    'data' => $data
+]);
+
+// ❌ 不推荐：传递大量不需要的变量
+$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+    'user' => $user,
+    'data' => $data,
+    'unused1' => $large_array,  // 模板不需要，浪费内存
+    'unused2' => $large_object
+]);
+```
+
+### 2. 循环优化
+
+```php
+// ✅ 推荐：在循环中避免复杂计算
+<!--{loop $items as $item}-->
+    {$item['name']}  <!-- 直接访问，性能好 -->
+<!--{/loop}-->
+
+// ⚠️ 避免：在循环中进行复杂计算
+<!--{loop $items as $item}-->
+    {echo complex_function($item)}  <!-- 每次循环都执行，性能差 -->
+<!--{/loop}-->
+
+// ✅ 推荐：在循环外预处理数据
+<?php
+$processed_items = array_map(function($item) {
+    return complex_function($item);
+}, $items);
+?>
+<!--{loop $processed_items as $item}-->
+    {$item}
+<!--{/loop}-->
+```
+
+### 3. 条件判断优化
+
+```php
+// ✅ 推荐：使用简单的条件判断
+<!--{if $status == 'active'}-->
+    激活
+<!--{/if}-->
+
+// ⚠️ 避免：复杂的条件判断
+<!--{if complex_function($var1, $var2) && another_function($var3)}-->
+    内容
+<!--{/if}-->
+```
+
+---
+
+## 内存优化
+
+### 1. 大数组处理
+
+```php
+// ✅ 推荐：分批处理大数组
+$large_array = [/* 10000+ 项 */];
+
+// 分批处理
+$chunk_size = 100;
+for ($i = 0; $i < count($large_array); $i += $chunk_size) {
+    $chunk = array_slice($large_array, $i, $chunk_size);
+    $html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, [
+        'items' => $chunk
+    ]);
+    echo $html;
+}
+
+// ❌ 不推荐：一次性处理大数组
+$html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, [
+    'items' => $large_array  // 可能导致内存溢出
+]);
+```
+
+### 2. 输出缓冲优化
+
+```php
+// ✅ 推荐：使用输出缓冲控制内存
+ob_start();
+Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+$html = ob_get_clean();
+
+// 对于大模板，可以设置输出缓冲大小
+ini_set('output_buffering', '4096');
+```
+
+---
+
+## 性能测试
+
+### 基准测试示例
+
+```php
+// 测试编译性能
+$start = microtime(true);
+Zandy_Template::outCache('template.htm', $tplDir, $cacheDir, true);
+$compile_time = (microtime(true) - $start) * 1000;  // 毫秒
+
+// 测试运行时性能
+$iterations = 100;
+$start = microtime(true);
+for ($i = 0; $i < $iterations; $i++) {
+    Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+}
+$runtime_time = ((microtime(true) - $start) / $iterations) * 1000;  // 毫秒/次
+
+echo "编译时间: {$compile_time}ms\n";
+echo "运行时间: {$runtime_time}ms/次\n";
+```
+
+### 性能指标参考
+
+- **编译时间**：< 50ms（中等模板，< 1000 行）
+- **运行时间**：< 2ms/次（使用缓存）
+- **内存使用**：< 10MB（中等模板）
+
+---
+
+## 总结
+
+1. **充分利用缓存**：避免重复编译，性能提升 90%+
+2. **拆分大模板**：将大模板拆分为多个小模板，提升编译速度
+3. **优化变量传递**：只传递需要的变量，减少内存使用
+4. **循环优化**：避免在循环中进行复杂计算
+5. **定期清理缓存**：保持缓存目录整洁，提升 I/O 性能
+
+更多详细信息，请参考：
+- [使用指南](usage.md)
+- [API 参考](api.md)
+
+---
+
+# Loop 指令完整特性文档
+
+## 一、基本语法格式（6种）
+
+### 1. 带键值的格式（4种）
+
+#### 格式1: `<!--{loop $arr AS $key => $value}-->`
+```html
+<!--{loop $users AS $key => $user}-->
+    <p>键: {$key}, 值: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+#### 格式2: `<!--{loop $arr AS $key $value}-->`
+```html
+<!--{loop $users AS $key $user}-->
+    <p>键: {$key}, 值: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+#### 格式3: `<!--{loop $arr $key => $value}-->`
+```html
+<!--{loop $users $key => $user}-->
+    <p>键: {$key}, 值: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+#### 格式4: `<!--{loop $arr $key $value}-->`
+```html
+<!--{loop $users $key $user}-->
+    <p>键: {$key}, 值: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+### 2. 不带键值的格式（2种）
+
+#### 格式5: `<!--{loop $arr AS $value}-->`
+```html
+<!--{loop $items AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+#### 格式6: `<!--{loop $arr $value}-->`
+```html
+<!--{loop $items $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+## 二、核心特性
+
+### 1. 自动数组检查
+- 自动检查变量是否为数组
+- 自动检查数组是否为空
+- 空数组时不执行循环体
+
+### 2. 自动循环信息对象（$_zte_loop）
+- **自动提供**：无需手动指定 name 参数
+- **统一接口**：所有循环都使用 `$_zte_loop` 对象
+- **嵌套支持**：通过 `$_zte_loop->parent` 访问父循环
+
+### 3. 循环索引信息
+- `$_zte_loop->index` - 当前索引（从0开始）
+- `$_zte_loop->iteration` - 当前迭代次数（从1开始）
+- `$_zte_loop->length` - 数组总长度
+- `$_zte_loop->first` - 是否为第一个元素（布尔值）
+- `$_zte_loop->last` - 是否为最后一个元素（布尔值）
+- `$_zte_loop->even` - 是否为偶数索引（布尔值，用于交替样式）
+- `$_zte_loop->odd` - 是否为奇数索引（布尔值，用于交替样式）
+- `$_zte_loop->remaining` - 剩余迭代次数
+- `$_zte_loop->parent` - 父循环对象（嵌套循环时，最外层为 null）
+
+### 4. 嵌套循环支持
+- 支持多层嵌套循环
+- 使用对象栈结构管理嵌套循环
+- 每个循环层级有独立的循环对象
+- 通过 `$_zte_loop->parent` 访问外层循环信息
+
+### 5. loop-else 分支
+- 当数组为空时执行 else 分支
+- 语法：`<!--{loop-else}-->`
+- 必须在 `<!--{/loop}-->` 之前
+
+### 6. continue 控制
+- 跳过当前迭代，继续下一次循环
+- 语法：`<!--{continue}-->`
+- 只能在循环内使用
+
+### 7. break 控制
+- 跳出当前循环
+- 语法：`<!--{break}-->`
+- 只能在循环内使用
+
+### 8. 表达式支持
+- **支持所有有效的 PHP 表达式**：只要表达式返回可遍历的数组或实现了 Iterator 接口的对象，都可以使用
+- **函数调用**：`<!--{loop range(1, 10) AS $i}-->`
+- **对象方法调用**：`<!--{loop $obj->getItems() AS $item}-->`
+- **链式对象方法调用**：`<!--{loop $obj->$category->getItems() AS $item}-->`
+- **数组访问**：`<!--{loop $category['items'] AS $item}-->`
+- **对象属性访问**：`<!--{loop $obj->items AS $item}-->`
+- **嵌套函数调用**：`<!--{loop array_merge($arr1, $arr2, range(1, 10)) AS $item}-->`
+- **复杂表达式组合**：支持任意组合的 PHP 表达式
+
+**重要说明**：模板引擎使用 `extractLoopExpression()` 方法提取表达式部分，然后原样传递给 PHP 的 `foreach` 语句。因此，**任何有效的 PHP 表达式都可以使用**，只要它返回可遍历的数组或实现了 Iterator 接口的对象。
+
+## 三、使用示例
+
+### 示例1: 基本循环
+```html
+<!--{loop $items AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例2: 带键值的循环
+```html
+<!--{loop $users $key => $user}-->
+    <p>ID: {$key}, 姓名: {$user['name']}</p>
+<!--{/loop}-->
+```
+
+### 示例3: 访问循环索引信息
+```html
+<!--{loop $items AS $item}-->
+    <p>
+        索引: {$_zte_loop->index},
+        迭代: {$_zte_loop->iteration},
+        总数: {$_zte_loop->length},
+        <!--{if $_zte_loop->first}-->[第一个]<!--{/if}-->
+        <!--{if $_zte_loop->last}-->[最后一个]<!--{/if}-->
+        {$item}
+    </p>
+<!--{/loop}-->
+```
+
+### 示例4: 交替样式（even/odd）
+```html
+<!--{loop $items AS $item}-->
+    <div class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+        {$_zte_loop->iteration}. {$item}
+    </div>
+<!--{/loop}-->
+```
+
+### 示例5: 剩余次数
+```html
+<!--{loop $items AS $item}-->
+    <p>
+        {$item} (还剩 {$_zte_loop->remaining} 项)
+    </p>
+<!--{/loop}-->
+```
+
+### 示例6: loop-else 分支
+```html
+<!--{loop $emptyArray AS $item}-->
+    <p>{$item}</p>
+<!--{loop-else}-->
+    <p>数组为空</p>
+<!--{/loop}-->
+```
+
+### 示例7: continue 控制
+```html
+<!--{loop $items AS $item}-->
+    <!--{if $item == 'skip'}-->
+        <!--{continue}-->
+    <!--{/if}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例8: 嵌套循环
+```html
+<!--{loop $categories AS $category}-->
+    <h3>{$category['name']} (外层索引: {$_zte_loop->index})</h3>
+    <ul>
+        <!--{loop $category['items'] AS $item}-->
+            <li>
+                外层索引: {$_zte_loop->parent->index},
+                内层索引: {$_zte_loop->index},
+                {$item['name']}
+            </li>
+        <!--{/loop}-->
+    </ul>
+<!--{/loop}-->
+```
+
+### 示例9: 函数调用
+```html
+<!--{loop range(1, 10) AS $i}-->
+    <p>{$i}</p>
+<!--{/loop}-->
+```
+
+### 示例10: break 控制
+```html
+<!--{loop $items AS $item}-->
+    <!--{if $item == 'stop'}-->
+        <!--{break}-->
+    <!--{/if}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例11: 多层嵌套（3层）
+```html
+<!--{loop $regions AS $region}-->
+    <h2>{$region['name']} (第1层索引: {$_zte_loop->index})</h2>
+    <!--{loop $region['cities'] AS $city}-->
+        <h3>{$city['name']} (第2层索引: {$_zte_loop->index}, 父索引: {$_zte_loop->parent->index})</h3>
+        <ul>
+            <!--{loop $city['districts'] AS $district}-->
+                <li>
+                    第1层: {$_zte_loop->parent->parent->index},
+                    第2层: {$_zte_loop->parent->index},
+                    第3层: {$_zte_loop->index},
+                    {$district['name']}
+                </li>
+            <!--{/loop}-->
+        </ul>
+    <!--{/loop}-->
+<!--{/loop}-->
+```
+
+### 示例12: 循环中使用其他指令（if、switch）
+```html
+<!--{loop $items AS $item}-->
+    <!--{if $_zte_loop->first}-->
+        <div class="first-item">第一个: {$item}</div>
+    <!--{elseif $_zte_loop->last}-->
+        <div class="last-item">最后一个: {$item}</div>
+    <!--{else}-->
+        <div class="normal-item">{$item}</div>
+    <!--{/if}-->
+    
+    <!--{switch $_zte_loop->index}-->
+        <!--{case 0}-->
+            <span>索引为0</span>
+        <!--{case 1}-->
+            <span>索引为1</span>
+        <!--{default}-->
+            <span>其他索引</span>
+    <!--{/switch}-->
+<!--{/loop}-->
+```
+
+### 示例13: 数组访问表达式
+```html
+<!--{loop $categories AS $category}-->
+    <h3>{$category['name']}</h3>
+    <!--{loop $category['items'] AS $item}-->
+        <p>{$item}</p>
+    <!--{/loop}-->
+<!--{/loop}-->
+```
+
+### 示例14: 对象属性访问和方法调用
+```html
+<!--{loop $obj->items AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $obj->getItems() AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例15: 复杂表达式
+```html
+<!--{loop array_merge($arr1, $arr2) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop array_filter($items, function($item) { return $item['active']; }) AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+
+### 示例16: 链式对象方法调用
+```html
+<!--{loop $obj->$category->getItems() AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $data->getCategories()->getItems() AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+
+### 示例17: 嵌套函数调用
+```html
+<!--{loop array_merge($arr1, $arr2, range(1, 10)) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop array_slice(array_filter($items, function($i) { return $i > 0; }), 0, 10) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+
+### 示例18: 混合复杂表达式
+```html
+<!--{loop array_merge($obj->getItems(), $category['items'], range(1, 5)) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $obj->getData()->filter(function($item) { return $item['active']; })->toArray() AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+
+### 示例19-25: 复杂表达式边界测试用例
+
+以下测试用例用于验证模板引擎对复杂表达式的处理能力，包括各种边界情况：
+
+#### 示例19: 深层嵌套函数调用
+```html
+<!--{loop array_slice(array_filter(array_map(function($x) { return $x * 2; }, range(1, 100)), function($x) { return $x > 10; }), 0, 10) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+**说明**：测试多层嵌套的函数调用和匿名函数。
+
+#### 示例20: 链式对象方法（多层）
+```html
+<!--{loop $obj->getData()->filter(function($item) { return $item['active']; })->map(function($item) { return $item['name']; })->toArray() AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+**说明**：测试多层链式对象方法调用，包含匿名函数。
+
+#### 示例21: 数组访问与对象方法混合
+```html
+<!--{loop $data['categories'][0]['items'] AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $obj->getCategories()['items'] AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+
+<!--{loop $data[$key]['items'] AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+**说明**：测试数组访问与对象方法、动态键名的混合使用。
+
+#### 示例22: 字符串参数中包含括号
+```html
+<!--{loop array_filter($items, function($item) { return strpos($item['name'], '(') !== false; }) AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+**说明**：测试字符串参数中包含括号的情况，确保括号匹配算法不会误判。
+
+#### 示例23: 转义字符处理
+```html
+<!--{loop array_map(function($x) { return str_replace('\\', '/', $x); }, $paths) AS $path}-->
+    <p>{$path}</p>
+<!--{/loop}-->
+```
+**说明**：测试转义字符的处理，确保转义字符不会影响表达式提取。
+
+#### 示例24: 复杂条件表达式
+```html
+<!--{loop array_filter($items, function($item) { return $item['status'] == 'active' && $item['count'] > 0 && !empty($item['tags']); }) AS $item}-->
+    <p>{$item['name']}</p>
+<!--{/loop}-->
+```
+**说明**：测试包含复杂条件判断的表达式。
+
+#### 示例25: 混合所有复杂特性
+```html
+<!--{loop array_merge(
+    $obj->getCategories()->filter(function($cat) { return $cat['active']; })->toArray(),
+    array_map(function($item) { return $item['name']; }, $data['items']),
+    range(1, 10)
+) AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+```
+**说明**：测试混合使用所有复杂特性（链式调用、匿名函数、数组访问、函数调用、多行格式）。
+
+## 四、技术实现细节
+
+### 1. 栈结构
+- `$__zte_loop_stack` - 循环对象栈（用于管理嵌套循环）
+
+### 2. 代码生成结构
+```php
+if (is_array($arr) && sizeof($arr) > 0) {
+    // 栈初始化
+    // 创建循环对象并入栈
+    foreach($arr as $key => $value) {
+        // 更新循环信息
+        // 设置全局 $_zte_loop 变量
+        // 循环体内容
+    }
+    // 出栈并恢复父循环
+}
+```
+
+### 3. 循环对象结构
+```php
+$_zte_loop = (object) array(
+    'index' => 0,           // 当前索引（从0开始）
+    'iteration' => 1,       // 当前迭代次数（从1开始）
+    'length' => count($arr), // 数组总长度
+    'first' => true,        // 是否为第一个元素
+    'last' => false,        // 是否为最后一个元素
+    'even' => true,         // 是否为偶数索引
+    'odd' => false,         // 是否为奇数索引
+    'remaining' => 9,        // 剩余迭代次数
+    'parent' => $parentLoop, // 父循环对象（嵌套循环时）
+);
+```
+
+## 五、变量作用域
+
+### 1. 循环变量作用域
+- 循环变量（如 `$item`、`$key`、`$value`）在循环体内有效
+- 循环结束后，循环变量仍然保留最后一次迭代的值
+- 嵌套循环中，内层循环可以访问外层循环的变量
+
+### 2. $_zte_loop 对象作用域
+- `$_zte_loop` 在循环体内有效
+- 循环结束后，`$_zte_loop` 会被清除或恢复为父循环对象
+- 嵌套循环中，`$_zte_loop` 始终指向当前循环对象
+
+### 3. 示例
+```html
+<!--{loop $items AS $item}-->
+    <p>{$item}</p>
+<!--{/loop}-->
+<!-- 循环结束后，$item 仍然可以访问，值为最后一次迭代的值 -->
+<p>最后一项: {$item}</p>
+```
+
+## 六、已知问题和限制
+
+### 1. 限制
+- 循环变量必须是数组或实现了 Iterator 接口的对象
+- `continue` 和 `break` 只能在循环内使用
+- 表达式必须返回可遍历的数组或实现了 Iterator 接口的对象
+- 表达式必须是有效的 PHP 语法，模板引擎会原样传递给 PHP 的 `foreach` 语句
+
+### 2. 注意事项
+- 循环变量在循环结束后仍然保留，注意避免变量污染
+- 嵌套循环时，内层循环会覆盖外层循环的 `$_zte_loop`，通过 `parent` 访问外层循环
+- 使用 `break` 时，只会跳出当前循环，不会跳出外层循环
+- 复杂表达式每次循环都会重新计算，如果计算成本高，建议在 PHP 代码中预先计算
+
+### 3. 表达式边界情况处理
+模板引擎的 `extractLoopExpression()` 方法使用括号匹配算法，能够正确处理以下边界情况：
+- ✅ **嵌套括号**：支持任意深度的嵌套括号（圆括号和方括号）
+- ✅ **字符串字面量**：正确处理字符串中的括号、引号等特殊字符
+- ✅ **转义字符**：正确处理转义字符，不会影响表达式提取
+- ✅ **多行表达式**：支持多行格式的表达式（如示例25）
+- ✅ **动态属性**：支持 `$obj->$variable` 这种动态属性访问
+- ✅ **混合语法**：支持数组访问、对象方法、函数调用的任意组合
+
+**已知限制**：
+- 表达式必须是有效的 PHP 语法
+- 表达式必须返回可遍历的数组或实现了 Iterator 接口的对象
+- 如果表达式语法错误，会在 PHP 运行时抛出错误（这是 PHP 的正常行为）
