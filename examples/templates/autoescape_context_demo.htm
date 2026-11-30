@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>autoescape 上下文转义块演示</title>
+</head>
+<body>
+    <h1>autoescape 上下文转义块（v1.10+）</h1>
+    <script>
+        // js 上下文：json_encode HEX 转义，JS 字符串安全
+        var userName = <!--{autoescape js}-->{$userName}<!--{/autoescape}-->;
+        var endPoint = <!--{autoescape js}-->{$endPoint}<!--{/autoescape}-->;
+    </script>
+    <a href="/search?q=<!--{autoescape url}-->{$query}<!--{/autoescape}-->">搜索链接（url 上下文）</a>
+    <style>
+        /* css 上下文：白名单外字符剔除 */
+        .theme-color { color: <!--{autoescape css}-->{$themeColor}<!--{/autoescape}-->; }
+    </style>
+    <p>html 上下文：<!--{autoescape html}-->{$bio}<!--{/autoescape}--></p>
+    <p>块外默认行为（受 auto_escape 开关控制）：{$plain}</p>
+</body>
+</html>
