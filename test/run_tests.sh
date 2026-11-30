@@ -31,9 +31,9 @@ run_test CrossNestedMatrixTest.php
 echo "0b. 运行结构扫描器测试..."
 run_test StructureScannerTest.php
 
-# 运行影子编译测试（解析现代化 2b：token 词法与影子比对）
-echo "0c. 运行影子编译测试..."
-run_test ShadowCompileTest.php
+# 运行 token 编译器测试（词法契约/语料渲染冒烟/性能基线）
+echo "0c. 运行 token 编译器测试..."
+run_test TokenCompileTest.php
 
 # 运行 Phase 3 测试（v1.9：literal/source map/validate/沙箱/strict_variables）
 echo "0d. 运行 Phase 3 测试..."
