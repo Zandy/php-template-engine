@@ -47,8 +47,12 @@ run_test V19Test.php
 echo "0f. 运行并发编译锁测试..."
 run_test CompileLockTest.php
 
+# 运行沙箱策略对象测试（v1.11：P5-4/T1）
+echo "0g. 运行沙箱策略对象测试..."
+run_test SandboxPolicyTest.php
+
 # 运行文档即测试（v1.10：#31，syntax.md 语法表可执行化）
-echo "0g. 运行文档即测试..."
+echo "0h. 运行文档即测试..."
 run_test DocAsTest.php
 
 # 运行基本功能测试
