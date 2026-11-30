@@ -439,6 +439,10 @@ A convenient variable test syntax is provided for more readable code:
 | `$var is not float` | `!is_float($var)` | check whether the variable is not a float |
 | `$var is numeric` | `is_numeric($var)` | check whether the variable is numeric (numeric strings included) |
 | `$var is not numeric` | `!is_numeric($var)` | check whether the variable is not numeric |
+| `$var is callable` | `is_callable($var)` | Checks whether the variable is callable (function name / closure / callable array) |
+| `$var is not callable` | `!is_callable($var)` | Checks whether the variable is not callable |
+| `$var is scalar` | `is_scalar($var)` | Checks whether the variable is scalar (int/float/string/bool) |
+| `$var is not scalar` | `!is_scalar($var)` | Checks whether the variable is not scalar |
 
 > `is` tests are compile-time syntactic sugar — the equivalent native PHP form (right column) always
 > works in expressions and either may be used; chaining (`$a is int and $b is string`) and
