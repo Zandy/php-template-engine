@@ -432,11 +432,19 @@ class Zandy_Template
             // 先 extract 再取得编译缓存路径：路径赋值位于 extract 之后，
             // 用户变量（即使恶意传入 '__zte_compiled_file' 键）无法劫持 include 目标（LFI 防护闭环）
             ob_start();
-            extract(self::extractTemplateVars($vars));
-            $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-            include $__zte_compiled_file;
-            $r = ob_get_clean();
-            return $r;
+            try {
+                extract(self::extractTemplateVars($vars));
+                $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+                include $__zte_compiled_file;
+                return ob_get_clean();
+            } catch (Exception $__zte_e) {
+                ob_end_clean();
+                throw $__zte_e;
+            } catch (Throwable $__zte_e) {
+                // PHP 7+ 的 Error（5.6 下 Throwable 不存在，此块永不匹配）
+                ob_end_clean();
+                throw $__zte_e;
+            }
         }
         ob_start();
         extract(self::extractTemplateVars($vars));
@@ -746,9 +754,12 @@ class Zandy_Template
         ), $cacheDir2);
         // }}}
         $f = $tplDir2 . $tplFileName; // tpl file full name
-        // 模板名含 .. 分量直接拒绝：缓存文件名由模板名原文拼接，
-        // 即使穿越校验通过，编译产物也可能写到缓存目录之外（评审 I1）
-        if (strpos($tplFileName, '..') !== false) {
+        // 模板名含 ".." 路径分量直接拒绝（v1.14.0：此前朴素 strpos 把
+        // "a..b.htm" 这类合法名也拒绝；改为按路径分量判定——仅当某段
+        // 恰为 ".." 时视为穿越）。缓存文件名由模板名原文拼接，分量
+        // 级遍历已封闭，普通双点串（a..b）不会越出缓存目录。
+        $tplSegments = preg_split('/[\/\\\\]/', $tplFileName);
+        if (in_array('..', $tplSegments, true)) {
             self::halt('"' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
         }
         if (is_readable($f)) {
@@ -3532,7 +3543,9 @@ class Zandy_Template
                     // 例外：引擎的变量输出语法 {$var} 依赖 heredoc 插值，
                     // 紧跟 { 之后的 $ 不转义（lookbehind 判定），其余 $ 一律转义。
                     $escapedPart = str_replace('\\', '\\\\', $part);
-                    $heredocParts[$pi] = preg_replace('/(?<!\{)\$/', '\\\\$', $escapedPart);
+                    // v1.14.0：heredoc 内全部 $ 转义——此前放行紧跟 { 的 $
+                    // （静态文本里的未闭合 {$x 会致 ParseError）
+                    $heredocParts[$pi] = preg_replace('/\$/', '\\\\$', $escapedPart);
                 }
             }
             $out = implode('', $heredocParts);
@@ -3648,7 +3661,7 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function compileFilterPipe($raw, $EOB)
+    private static function compileFilterPipe($raw, $EOB, $escCtx = null)
     {
         $functions = self::$plugins['functions_after'];
         if (empty($functions)) {
@@ -3668,7 +3681,7 @@ class Zandy_Template
         if (!preg_match($pattern, $raw, $m)) {
             return array(false, '');
         }
-        return array(true, self::compileFilterMatch(trim($m[1]), $m[2], $EOB, array('functions' => $functions)));
+        return array(true, self::compileFilterMatch(trim($m[1]), $m[2], $EOB, array('functions' => $functions), $escCtx));
     }
 
     /**
@@ -3891,14 +3904,39 @@ class Zandy_Template
     /**
      * 输出 token → PHP 代码（逐字对照旧流水线阶段 8/9）
      */
+    /**
+     * autoescape 上下文转义表达式（v1.14.0：var/pipe/echo 共用）
+     *
+     * @param string $expr 表达式串
+     * @param string $escCtx js|url|css|html
+     * @return string 包裹转义后的表达式
+     * @access private
+     * @static
+     */
+    private static function contextEscapedExpr($expr, $escCtx)
+    {
+        if ($escCtx === 'js') {
+            return 'json_encode(' . $expr . ', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)';
+        }
+        if ($escCtx === 'url') {
+            return 'rawurlencode((string)(' . $expr . '))';
+        }
+        if ($escCtx === 'css') {
+            return 'preg_replace(\'/[^a-zA-Z0-9_#%,.\\s-]/\', \'\', (string)(' . $expr . '))';
+        }
+        return 'htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')';
+    }
+
     private static function compileOutputToken($t, $EOB, $escCtx = null)
     {
         $kind = $t['kind'];
         if ($kind === 'var') {
             $expr = $t['expr'];
-            // 互污染守卫：含赋值/语句/引擎内部变量形态的"输出"原样保留
-            //（token 模型从源码取 token，引擎自产代码不再污染，守卫仅为源码级形态保真）
-            if (strpos($expr, '=') !== false || strpos($expr, ';') !== false || strpos($expr, '$_zte') !== false) {
+            // 互污染守卫：含赋值/语句形态的"输出"原样保留
+            //（v1.14.0：移除 $_zte 条件——$_zte_loop 是官方文档用法，
+            // 此前被当引擎自产代码原样保留，靠 heredoc 复杂插值兜底；
+            // 1.15 修复静态 $ 转义后兜底失效，改为正常编译输出）
+            if (strpos($expr, '=') !== false || strpos($expr, ';') !== false) {
                 return $t['raw'];
             }
             // P5-2 上下文感知转义：autoescape 块上下文优先于 auto_escape/strict
@@ -3933,8 +3971,9 @@ class Zandy_Template
             return self::wrapCodeBlock($EOB, 'echo (' . $expr . ');');
         }
         if ($kind === 'pipe') {
-            // 已注册过滤器链：与旧阶段 12 同一编译代码路径
-            list($matched, $code) = self::compileFilterPipe($t['raw'], $EOB);
+            // 已注册过滤器链：与旧阶段 12 同一编译代码路径（v1.14.0：
+            // autoescape 上下文同样生效——此前 pipe 分支忽略 escCtx）
+            list($matched, $code) = self::compileFilterPipe($t['raw'], $EOB, $escCtx);
             if ($matched) {
                 return $code;
             }
@@ -3948,9 +3987,15 @@ class Zandy_Template
             return self::wrapCodeBlock($EOB, 'echo date("Y-m-d H:i:s");');
         }
         if ($kind === 'date') {
-            return self::wrapCodeBlock($EOB, 'echo date(' . $t['quote'] . addslashes($t['format']) . $t['quote'] . ');');
+            // v1.14.0：强制单引号 + 转义——格式串中的 $ 不得被 PHP 插值；单引号内单引号/反斜杠转义
+            $formatSafe = addcslashes($t['format'], "\\'");
+            return self::wrapCodeBlock($EOB, "echo date('" . $formatSafe . "');");
         }
         if ($kind === 'echo') {
+            // v1.14.0：autoescape 上下文内 {echo} 同样按上下文转义（块语义优先）
+            if ($escCtx !== null && $escCtx !== '') {
+                return self::wrapCodeBlock($EOB, 'echo ' . self::contextEscapedExpr($t['expr'], $escCtx) . ';');
+            }
             return self::wrapCodeBlock($EOB, 'echo ' . $t['expr'] . ';');
         }
         if ($kind === 'const') {
@@ -3962,7 +4007,10 @@ class Zandy_Template
             $langKeyText = str_replace(array('\\', '$'), array('\\\\', '\\$'), $langKey);
             $end = self::getHeredocEnd($EOB);
             $start = self::getHeredocStart($EOB);
-            return $end . "\r\nif(isset(\$_LANG[\"{$langKeySafe}\"])){" . $start . "{\$_LANG[\"{$langKeySafe}\"]}" . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){" . $start . "#{$langKeyText}#" . $end . "\r\n}else{" . $start . "{$langKeyText}" . $end . "\r\n}" . $start;
+            // v1.14.0：命中/回退分支改用 echo 直出——不再依赖 heredoc 的
+            // {$_LANG[...]} 复杂插值（阶段 13 静态 $ 转义会破坏插值，
+            // 且插值形态本身是引擎自产代码）
+            return $end . "\r\nif(isset(\$_LANG[\"{$langKeySafe}\"])){echo \$_LANG[\"{$langKeySafe}\"];" . $start . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){echo '#{$langKeyText}#';" . $start . $end . "\r\n}else{echo '{$langKeyText}';" . $start . $end . "\r\n}\r\n" . $start;
         }
         return '';
     }
@@ -4635,7 +4683,7 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins)
+    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins, $escCtx = null)
     {
 
         // 解析过滤器链：按 | 分割，但需要支持引号包裹的参数（引号内的 | 不应分割）
@@ -4740,9 +4788,11 @@ class Zandy_Template
                     }
                 }
 
-                // 查找对应的函数插件处理器
-                if (isset($plugins['functions'][$filterName])) {
-                    $handler = $plugins['functions'][$filterName];
+                // 查找对应的函数插件处理器（v1.14.0：匹配正则不分大小写，
+                // 查表回退小写名——此前 |UPPER 静默退化为原值）
+                $lookupName = isset($plugins['functions'][$filterName]) ? $filterName : strtolower($filterName);
+                if (isset($plugins['functions'][$lookupName])) {
+                    $handler = $plugins['functions'][$lookupName];
                     // 防御性编程：检查 handler 是否为 callable
                     if (!is_callable($handler)) {
                         trigger_error("Filter handler for '$filterName' is not callable", E_USER_WARNING);
@@ -4773,6 +4823,10 @@ class Zandy_Template
         }
 
         // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
+        // v1.14.0：autoescape 上下文内过滤器链输出同样按上下文转义
+        if ($escCtx !== null && $escCtx !== '') {
+            return self::wrapCodeBlock($EOB, 'echo ' . self::contextEscapedExpr($result, $escCtx) . ';');
+        }
         return self::wrapCodeBlock($EOB, "echo $result;");
     }
 

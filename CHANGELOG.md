@@ -1,5 +1,28 @@
 # 更新日志
 
+## v1.14.0（开发者体验：错误定位 + CI 诊断 + 质量守卫；含安全加固）
+
+- **新增：运行时错误模板行映射**——`mapCompiledLine()`（产物行→模板行
+  反查）+ `tpl_error_map` 开关（PHP 7+：outString 运行时异常包装为
+  Zandy_Template_RuntimeException，携带模板名/模板行号，原始异常保留
+  在 previous）
+- **新增：validate CLI**（`scripts/validate.php`）——批量结构诊断，
+  退出码 1 作 CI 闸门；`--json` / `--quiet` 选项
+- **新增：格式合规测试**（CodeStyleTest）——PhpStorm 默认风格 CI 守卫
+  （tab/行尾/末尾换行/缩进/单行块），heredoc 内容豁免
+- **安全加固（bug 猎手批次，8 项）**：过滤器参数沙箱绕过 / template
+  with= 沙箱绕过 / policy 变量函数与动态方法调用 / $GLOBALS 超全局遗漏 /
+  switch·trans 检查不可达 / include 路径穿越 / extends 路径穿越
+- **输出安全修复（6 项）**：autoescape 上下文对过滤器与 echo 生效 /
+  静态文本 {$ 不再 ParseError / date 格式串 $ 不插值 / outString 异常
+  不泄漏输出缓冲 / 过滤器名大小写回退 / 模板名含 .. 合法化（仅拒绝
+  路径分量）
+- **回归修复**：循环内 template include 破坏父循环元数据（v1.13.0
+  compileSeq 回归——内容哈希前缀隔离）；$_zte_loop 输出改为正常编译
+  （不再依赖 heredoc 插值）
+- **测试**：SecurityHardeningTest（35）/ OutputSafetyTest（8）/
+  RuntimeErrorMapTest（16）/ ValidateCliTest（15）/ CodeStyleTest（2）
+
 ## v1.13.0（诊断深化 + 测试扩充 + 编译确定性）
 
 - **新增：is 测试扩至 11 类型**（C）——callable / scalar（is_callable /

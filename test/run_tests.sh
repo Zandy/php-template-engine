@@ -59,6 +59,10 @@ run_test CodeStyleTest.php
 echo "0i. 运行运行时错误映射测试..."
 run_test RuntimeErrorMapTest.php
 
+# 运行输出安全测试（v1.14.0：autoescape 过滤器/静态 {$/$ 插值/ob 泄漏/大小写）
+echo "0j. 运行输出安全测试..."
+run_test OutputSafetyTest.php
+
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php

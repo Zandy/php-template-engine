@@ -275,7 +275,8 @@ class TokenCompileTest
         $this->shadowCase('变量下标', 'K={$arr["key"]};', array('arr' => array('key' => 'kv')));
         $this->shadowCase('变量输出 on 态转义', 'H={$html};', array('html' => '<b>&"\'</b>'), true);
         $this->shadowCase('on 态表达式', 'E={$s . "!"};', array('s' => 'x'), true);
-        $this->shadowCase('互污染守卫形态原样', 'G={$a=b};', array('a' => 1), null, false, null, array(), true);
+        // v1.14.0：静态 $ 转义修复后，守卫形态不再产生 heredoc 插值 ParseError——合法文本输出（期望 lint 通过，5.6 也覆盖）
+        $this->shadowCase('互污染守卫形态原样', 'G={$a=b};', array('a' => 1), null, true, null, array(), false);
         $this->shadowCase('互污染守卫 $_zte 形态', 'Z={$_zte_x};');
         $this->shadowCase('date 输出', 'Y={date "Y"};');
         $this->shadowCase('常量输出', 'C={ZTE_SHADOW_CONST};');
