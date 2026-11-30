@@ -2,6 +2,16 @@
 
 ## v1.11.0（退役期满清理：旧正则流水线删除）
 
+- **新增：内置过滤器库扩充 8→22**（A）——capitalize/title/trim/length/
+  number_format/json/slice/first/last/reverse/merge/round/abs/url_encode；
+  数组类过滤器与 json 链用（{$arr|reverse|json}），字符串类 UTF-8 安全
+  无 mbstring 依赖；全部经 DocAsTest 语法表逐字节验证
+- **新增：trans 命名占位符**（B）——key/count/zero/one/other 之外的属性
+  视为占位符绑定：`<!--{trans key="welcome" name="$user"}` 将文本中的
+  {name} 替换为表达式运行时求值；与 %d 复数化可组合
+- **新增：模板预编译 CLI**（C）——`php scripts/precompile.php <模板目录>
+  <缓存目录>` 部署期递归预热全部模板缓存，首请求零编译延迟；逐文件
+  结果 + 汇总，任一失败退出码 1
 - **新增：eval 兜底开关**（`tpl_eval_fallback`，默认开）——eval 语法兜底会
   完整执行一次编译产物（与 include 副作用等价），含写操作的模板每编译周期
   双触发；关闭后 exec+opcache 双缺环境降级为无法校验 + error_log 告警

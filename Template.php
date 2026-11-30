@@ -3029,11 +3029,26 @@ class Zandy_Template
                     $gz = preg_match('/zero\s*=\s*"([^"]*)"/', $tBody, $zm) ? $zm[1] : '';
                     $go = preg_match('/one\s*=\s*"([^"]*)"/', $tBody, $om) ? $om[1] : '';
                     $gt = preg_match('/other\s*=\s*"([^"]*)"/', $tBody, $tm) ? $tm[1] : '';
+                    // 命名占位符（v1.11.0）：key/count/zero/one/other 之外的属性
+                    // 视为占位符绑定——{name} 替换为属性表达式（不透明 PHP 串）
+                    // 的运行时求值，如 name="$userName" 替换文本中的 {name}
+                    $tPlaceholders = array();
+                    if (preg_match_all('/(\w+)\s*=\s*"([^"]*)"/', $tBody, $tAm, PREG_SET_ORDER)) {
+                        foreach ($tAm as $tAttr) {
+                            if (!in_array($tAttr[1], array('key', 'count', 'zero', 'one', 'other'), true)) {
+                                $tPlaceholders[$tAttr[1]] = $tAttr[2];
+                            }
+                        }
+                    }
                     $tv = '__zte_trans_' . str_replace('.', '_', uniqid('', true)) . '__';
                     $tCode = '$' . $tv . ' = isset($_LANG[' . var_export($gk, true) . ']) ? $_LANG[' . var_export($gk, true) . '] : "";'
                         . '$' . $tv . 'n = (' . $gc . ');'
                         . '$' . $tv . 's = ($' . $tv . 'n == 0 ? ' . var_export($gz, true) . ' : ($' . $tv . 'n == 1 ? ' . var_export($go, true) . ' : ' . var_export($gt, true) . '));'
-                        . 'echo str_replace("%d", $' . $tv . 'n, ($' . $tv . ' !== "" ? $' . $tv . ' : $' . $tv . 's));';
+                        . '$' . $tv . 't = ($' . $tv . ' !== "" ? $' . $tv . ' : $' . $tv . 's);';
+                    foreach ($tPlaceholders as $pName => $pExpr) {
+                        $tCode .= '$' . $tv . 't = str_replace(' . var_export('{' . $pName . '}', true) . ', (string)(' . $pExpr . '), $' . $tv . 't);';
+                    }
+                    $tCode .= 'echo str_replace("%d", $' . $tv . 'n, $' . $tv . 't);';
                     $emit(self::wrapCodeBlock($EOB, $tCode), $t['line']);
                     continue;
                 }
