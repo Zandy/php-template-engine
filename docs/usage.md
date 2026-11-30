@@ -121,6 +121,27 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
 
 ### 方式3：显式传递模式（最安全）
 
+> **模板间传参（v1.12.0）**：template 指令支持 with= 传参与 only 隔离——
+> `<!--{template child.htm with=["k"=>$v]}-->`（继承上下文 + with 覆盖）、
+> `<!--{template child.htm with=[...] only}-->`（只传 with 不继承）、
+> `<!--{template child.htm only}-->`（空上下文隔离包含）。
+> 详见 syntax.md「template 传参」。
+
+### 方式3.1：按需插件（v1.12.0）
+
+六件功能插件**不进** builtin 自动加载链，按需显式引入：
+
+```php
+require_once 'plugins/pagination.php';  // 分页 page_links
+require_once 'plugins/asset.php';       // 资源版本号 asset
+require_once 'plugins/text.php';        // slug/excerpt/mask
+require_once 'plugins/number.php';      // filesize/money/percent
+require_once 'plugins/nav.php';         // nav_active/query_merge
+require_once 'plugins/seo.php';         // seo_meta/seo_og/seo_jsonld
+```
+
+
+
 ```php
 // 显式传递变量，完全控制变量访问
 $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
