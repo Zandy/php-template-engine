@@ -537,12 +537,12 @@ Zandy_Template::loadBuiltinPlugins();
 - `debug-info` - 调试信息过滤器
 - `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
 
-## 静态 API 退役时间线（v1.10 起）
+## 静态 API 退役时间线（v1.9 起）
 
 | 阶段 | 版本 | 状态 |
 |---|---|---|
 | 共存期开始 | v1.9.0 | 实例化 API 上线（`Zandy_Template_Engine`），静态 API 全保留 |
-| 退役标记 | v1.10.0 | 静态编译/渲染入口 docblock 标记 `@deprecated`（IDE/静态分析可见，不删除、无运行时变化） |
+| 退役标记 | v1.9.0 提前入库，v1.10 起生效 | 静态编译/渲染入口 docblock 标记 `@deprecated`（IDE/静态分析可见，不删除、无运行时变化） |
 | 移除 | v2.0.0 | 删除静态入口（触发判据制：实例化 API 稳定运行足够久 + 移除必要性成立） |
 
 被标记入口：parse / out / outCache / outString / outHTML / outEval / includeTemplate / getTemplateVars / loadBuiltinPlugins / check_syntax。

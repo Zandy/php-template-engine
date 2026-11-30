@@ -223,7 +223,7 @@ $diags = $engine->validate($tpl);                            // 结构诊断
 - 配置键与 siteConf 一致（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等）
 - 宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`
 - **静态 API 全保留兼容（双轨并存）**；实例配置叠加 siteConf 执行、退出自动还原
-- **v1.11 起静态编译/渲染入口（parse/out/outCache/outString 等）标记 @deprecated**：仅注释提示（IDE/静态分析可见），不删除、无运行时行为变化；v2.0 移除
+- **v1.10 起静态编译/渲染入口（parse/out/outCache/outString 等）标记 @deprecated**：仅注释提示（IDE/静态分析可见），不删除、无运行时行为变化；v2.0 移除
 
 ## autoescape 上下文转义块
 

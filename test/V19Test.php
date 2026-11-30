@@ -191,7 +191,7 @@ class V19Test
         unset($GLOBALS['_LANG'], $GLOBALS['n']);
     }
 
-    // ==================== v1.9.1 补强（深度边界）====================
+    // ==================== v1.9.0 补强（深度边界）====================
 
     /** 双轨并存主张的实测：同一模板 静态 parse 与 Engine->parse 渲染一致（同状态） */
     private function testEngineDualTrackParity()
