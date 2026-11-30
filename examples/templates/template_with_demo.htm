@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>template with 传参示例</title></head>
+<body>
+    <h1>template with= 传参</h1>
+
+    <h2>1. 传统包含（继承全部上下文）</h2>
+    <!--{template with_child.htm}-->
+
+    <h2>2. with 传参（继承 + 覆盖）</h2>
+    <!--{template with_child.htm with=["user"=>"访客"]}-->
+
+    <h2>3. with only（隔离：只传 with，不继承上下文）</h2>
+    <!--{template with_child.htm with=["user"=>"隔离用户"] only}-->
+
+    <h2>4. 裸 only（空上下文）</h2>
+    <!--{template with_child.htm only}-->
+</body>
+</html>

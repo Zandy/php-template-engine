@@ -27,6 +27,9 @@ Zandy_Template::registerFunction('skeleton-shout', function ($value, $params) {
 });
 
 Zandy_Template::registerFunction('skeleton-repeat', function ($value, $params) {
+    // 参数包装约定（v1.12.0，扩展协议 §三）：引擎会剥掉整体包裹参数的引号，
+    // $params 可能是裸值——$ 开头按表达式直通，其余自行补引号成字符串字面量；
+    // 多参数用逗号分隔（不可用裸冒号，会被首冒号规则吞并）
     $times = $params !== '' ? (int)$params : 2;
     return 'str_repeat(' . $value . ', ' . $times . ')';
 });

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>is 测试语法示例</title></head>
+<body>
+    <h1>is 测试（9 类型）</h1>
+    <ul>
+        <li><!--{if $count is int}-->count 是整数（is_int）<!--{/if}--></li>
+        <li><!--{if $price is float}-->price 是浮点（is_float）<!--{/if}--></li>
+        <li><!--{if $name is string}-->name 是字符串（is_string）<!--{/if}--></li>
+        <li><!--{if $flag is bool}-->flag 是布尔（is_bool）<!--{/if}--></li>
+        <li><!--{if $tags is array}-->tags 是数组（is_array）<!--{/if}--></li>
+        <li><!--{if $emptyVal is empty}-->emptyVal 为空（empty）<!--{/if}--></li>
+        <li><!--{if $nullVal is null}-->nullVal 为 null<!--{/if}--></li>
+        <li><!--{if $count is numeric}-->count 是数字（is_numeric）<!--{/if}--></li>
+        <li><!--{if $name is not int}-->name 不是整数（否定形态）<!--{/if}--></li>
+    </ul>
+
+    <h2>链式与省略主语组合</h2>
+    <ul>
+        <li><!--{if $count is int and $name is string}-->count 是整数且 name 是字符串（多变量链式）<!--{/if}--></li>
+        <li><!--{if $count is int and is not string}-->count 是整数且不是字符串（省略主语组合）<!--{/if}--></li>
+    </ul>
+    <p>提示：等价 PHP 原生写法（is_int($count) 等）在表达式中始终可用，两者任选。</p>
+</body>
+</html>

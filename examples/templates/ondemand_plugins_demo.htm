@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <!--{seo_meta title="$title" description="$desc"}-->
+    <!--{seo_og title="$title" type="article"}-->
+    <title>按需插件示例</title>
+</head>
+<body>
+    <h1>按需插件六件（v1.12.0）</h1>
+
+    <h2>pagination：分页</h2>
+    <p>{$page|page_links:$totalPages,?page=%d}</p>
+
+    <h2>asset：资源版本号</h2>
+    <p>{"css/app.css"|asset}（文件不存在时原样输出；存在时追加 ?v=mtime）</p>
+
+    <h2>text：文本增强</h2>
+    <ul>
+        <li>slug：{"{$title}"|slug}</li>
+        <li>excerpt：{"这是一段很长很长的文本需要被截断成摘要"}</li>
+        <li>mask：{$phone|mask:3,4}</li>
+    </ul>
+
+    <h2>number：数字人性化</h2>
+    <ul>
+        <li>filesize：{$size|filesize}</li>
+        <li>money：{$price|money:"¥"}</li>
+        <li>percent：{$ratio|percent:1}</li>
+    </ul>
+
+    <h2>nav：导航</h2>
+    <p>当前路径命中：{"/plugins"|nav_active}（CLI 下无 REQUEST_URI 时为空）</p>
+
+    <h2>seo：结构化数据</h2>
+    <!--{seo_jsonld $ldData}-->
+</body>
+</html>
