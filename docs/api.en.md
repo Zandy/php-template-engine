@@ -8,6 +8,8 @@ This document provides the complete API reference for the Zandy_Template templat
 - [outCache()](#outcache)
 - [includeTemplate()](#includetemplate)
 - [includeCompiledWithVars()](#includecompiledwithvars)
+- [validate()](#validate)
+- [validateDetailed()](#validatedetailed)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -189,6 +191,83 @@ Includes after extracting into an isolated scope (EXTR_SKIP protects this method
 the passed variables do not leak into the caller's scope. The template directive's with=/only is
 built on top of this method; it is generally used for scenarios needing "explicit vars + isolated inclusion".
 
+
+## validate()
+
+Structural diagnostics (non-fatal): collects all template structure errors and returns an array of messages.
+
+### Syntax
+
+```php
+public static function validate(string $template): array
+```
+
+### Parameters
+
+- `$template` (string) - template source
+
+### Return value
+
+array - diagnostic messages (empty array for valid templates)
+
+### Example
+
+```php
+$diags = Zandy_Template::validate($tpl);
+foreach ($diags as $msg) {
+    echo $msg, "\n";
+}
+```
+
+## validateDetailed()
+
+Structured structural diagnostics (v1.13.0): adds an error code, line number,
+fix suggestion and source snippet to each diagnostic from validate() — ready
+for IDE plugins and CI integration.
+
+### Syntax
+
+```php
+public static function validateDetailed(string $template): array
+```
+
+### Parameters
+
+- `$template` (string) - template source
+
+### Return value
+
+array - diagnostic entries with fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `code` | string | Error code (table below) |
+| `level` | string | `error` |
+| `line` | int | Template line number (0 when not extractable) |
+| `message` | string | Original diagnostic message (same as validate()) |
+| `suggestion` | string | Fix suggestion |
+| `snippet` | string | Source line snippet (truncated at 160 chars + …) |
+
+Error codes:
+
+| Code | Meaning |
+|---|---|
+| ZTE101 | Unclosed block |
+| ZTE102 | Unexpected close |
+| ZTE103 | Interleaved nesting |
+| ZTE104 | Branch placement (elseif/else/duplicate else) |
+| ZTE105 | Loop empty-state attachment |
+| ZTE106 | switch child placement |
+| ZTE107 | Duplicate default |
+| ZTE100 | Other structural error |
+
+### Example
+
+```php
+foreach (Zandy_Template::validateDetailed($tpl) as $d) {
+    printf("[%s] line %d: %s\n  suggestion: %s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
+}
+```
 
 ## getTemplateVars()
 

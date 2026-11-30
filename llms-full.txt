@@ -289,6 +289,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
+| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZTE101-107）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
 | eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
 
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
@@ -1429,6 +1430,8 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 - [outCache()](#outcache)
 - [includeTemplate()](#includetemplate)
 - [includeCompiledWithVars()](#includecompiledwithvars)
+- [validate()](#validate)
+- [validateDetailed()](#validatedetailed)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -1610,6 +1613,82 @@ include 返回值（失败 false）。
 传入变量不泄漏到调用方作用域。template 指令的 with=/only 即构建于
 此方法之上；一般用于需要"显式变量集 + 隔离包含"的自定义场景。
 
+
+## validate()
+
+结构诊断（不 halt）：收集全部模板结构错误，返回消息数组。
+
+### 语法
+
+```php
+public static function validate(string $template): array
+```
+
+### 参数
+
+- `$template` (string) - 模板内容
+
+### 返回值
+
+array - 诊断消息列表（合法模板返回空数组）
+
+### 使用示例
+
+```php
+$diags = Zandy_Template::validate($tpl);
+foreach ($diags as $msg) {
+    echo $msg, "\n";
+}
+```
+
+## validateDetailed()
+
+结构化结构诊断（v1.13.0）：在 validate() 基础上为每条诊断附加错误码、
+行号、修复建议与源码片段，便于 IDE 插件与 CI 集成消费。
+
+### 语法
+
+```php
+public static function validateDetailed(string $template): array
+```
+
+### 参数
+
+- `$template` (string) - 模板内容
+
+### 返回值
+
+array - 诊断列表，每项字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `code` | string | 错误码（见下表） |
+| `level` | string | `error` |
+| `line` | int | 模板行号（无法提取时为 0） |
+| `message` | string | 原始诊断消息（与 validate() 一致） |
+| `suggestion` | string | 修复建议 |
+| `snippet` | string | 出错行源码片段（超 160 字符截断加 …） |
+
+错误码表：
+
+| 错误码 | 含义 |
+|---|---|
+| ZTE101 | 未闭合块 |
+| ZTE102 | 多余闭合 |
+| ZTE103 | 交错嵌套 |
+| ZTE104 | 分支位置（elseif/else/重复 else） |
+| ZTE105 | 循环空态挂靠 |
+| ZTE106 | switch 子块位置 |
+| ZTE107 | 重复 default |
+| ZTE100 | 其他结构错误 |
+
+### 使用示例
+
+```php
+foreach (Zandy_Template::validateDetailed($tpl) as $d) {
+    printf("[%s] 第 %d 行：%s\n  建议：%s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
+}
+```
 
 ## getTemplateVars()
 
