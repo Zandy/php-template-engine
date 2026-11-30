@@ -357,6 +357,10 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
         if (!file_exists($parentFile)) {
             Zandy_Template::halt("模板继承错误：父模板文件不存在 - $parentFile", true);
         }
+        // 路径边界校验：父模板必须位于模板目录之内（../ 可读取目录外任意文件）
+        if (!Zandy_Template::isTemplatePathInTplDir($parentFile, $tplDir)) {
+            Zandy_Template::halt('模板继承错误：父模板路径越界（模板目录之外）- ' . $parentFile, true);
+        }
     }
 
     $parentContent = file_get_contents($parentFile);

@@ -11,6 +11,7 @@ This document provides the complete API reference for the Zandy_Template templat
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
 - [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
+- [mapCompiledLine()](#mapcompiledline)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -302,6 +303,42 @@ foreach (array_keys(Zandy_Template::getRegisteredFunctions()['after']) as $name)
     echo $name, "\n";   // upper / lower / escape / ...
 }
 ```
+
+## mapCompiledLine()
+
+Compiled line → template line (v1.14.0 runtime error locating)
+
+### Syntax
+
+```php
+public static function mapCompiledLine(int $compiledLine, array|null $sourceMap = null): ?int
+```
+
+### Parameters
+
+- `$compiledLine` (int) - compiled artifact line (as found in an exception stack trace)
+- `$sourceMap` (array|null) - mapping table (defaults to the latest compile's source map)
+
+### Return value
+
+int|null - template line; null when unmapped (falls back to the nearest earlier mapped line)
+
+### Example
+
+```php
+try {
+    Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+} catch (Throwable $e) {
+    $tplLine = Zandy_Template::mapCompiledLine($e->getLine());
+    echo "Template line ", var_export($tplLine, true), ": ", $e->getMessage();
+}
+```
+
+> **Automatic mode**: with `siteConf['tpl_error_map'] = true` (PHP 7+),
+> outString performs the mapping itself and throws
+> `Zandy_Template_RuntimeException` — with `templateFile` / `templateLine`
+> properties and a "（template line N）" message prefix; the original
+> exception stays in `getPrevious()`.
 
 ## getTemplateVars()
 
