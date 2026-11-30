@@ -416,7 +416,28 @@ class Zandy_Template
         return $r;
     }
 
-    /**
+        /**
+     * 带显式变量包含编译产物（template with= 传参的运行时支撑，v1.12.0 E）
+     *
+     * 在独立作用域 extract 后 include——with 变量不泄漏到调用方作用域。
+     * 传入变量集通常为 get_defined_vars() 与 with 表达式的合并（with 优先）。
+     * EXTR_SKIP 保护本方法参数名不被同名变量覆盖。
+     *
+     * @param string $compiledFile 编译产物路径
+     * @param array $vars 变量集
+     * @return mixed include 返回值（失败 false）
+     * @access public
+     * @static
+     */
+    public static function includeCompiledWithVars($compiledFile, $vars)
+    {
+        if (is_array($vars)) {
+            extract($vars, EXTR_SKIP);
+        }
+        return include $compiledFile;
+    }
+
+/**
      * 安全地 include 模板文件（推荐用于 outCache 方式）
      *
      * 使用示例：
@@ -3451,6 +3472,13 @@ class Zandy_Template
                     $rest = substr($body, 9);
                     if (preg_match('/([^\}\s]+)/', $rest, $am)) {
                         $arg = $am[1];
+                        // with= 传参（v1.12.0 E）：文件名后的 with= 表达式
+                        //（不透明 PHP 串——短数组 ["k"=>v] 无 } 歧义；含 } 的
+                        // 表达式如闭包不可用，改用变量传递）
+                        $withExpr = null;
+                        if (preg_match('/\bwith\s*=\s*(.+)$/s', $rest, $wm)) {
+                            $withExpr = trim($wm[1]);
+                        }
                         $md5 = uniqid('zte') . mt_rand(1, 999999);
                         $vExp = var_export($arg, true);
                         $tplDirExp = var_export($tplDir, true);
@@ -3458,7 +3486,12 @@ class Zandy_Template
                         $paramsMsg = var_export($arg . ', ' . $tplDir . ', ' . $cacheDir, true);
                         $includeCode = "\$tpl_{$md5} = Zandy_Template::outCache({$vExp}, {$tplDirExp}, {$cacheDirExp});"
                             . "if(empty(\$tpl_{$md5})){Zandy_Template::halt('template file: ' . \$tpl_{$md5} . '; gettype: ' . gettype(\$tpl_{$md5}) . '; params:' . {$paramsMsg});}"
-                            . "\${$md5} = require \$tpl_{$md5};"
+                            . ($withExpr !== null
+                                // 上下文继承 + with 覆盖（with 优先），独立作用域
+                                // include——with 变量不泄漏回调用方作用域
+                                ? "\$__zte_with_{$md5}__ = array_merge(get_defined_vars(), (array)(" . $withExpr . "));"
+                                . "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, \$__zte_with_{$md5}__);"
+                                : "\${$md5} = require \$tpl_{$md5};")
                             . "if(\${$md5}===false){Zandy_Template::halt('template file: ' . {$tplDirExp} . {$vExp} . '<br><br>include compiled file failed.', true);}";
                         return self::wrapCodeBlock($EOB, $includeCode);
                     }

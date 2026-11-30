@@ -989,7 +989,20 @@ require_once 'plugins/builtin.php';
   其后的内容在循环结束后输出（历史版本编译失败，现已支持此写法）
 
 
-## 空白控制修饰符
+
+## template 传参（with=）
+
+```html
+<!--{template child.htm}-->                            <!-- 传统包含：子模板继承当前作用域全部变量 -->
+<!--{template child.htm with=["k"=>"v"]}-->            <!-- with 传参：数组表达式，键值注入子模板 -->
+<!--{template child.htm with=$data}-->                 <!-- 表达式：变量/函数返回的数组均可 -->
+```
+
+- **上下文继承**：with 之外，子模板仍继承调用方作用域全部变量（与无 with 一致）
+- **覆盖优先**：with 键与上下文同名时 with 生效
+- **作用域隔离**：with 注入的变量只在子模板内有效，不泄漏回调用方（独立作用域 include）
+- with 表达式是直通 PHP，但**不能含 `}`**（与指令定界符冲突）——闭包等复杂表达式改用变量传递
+\n## 空白控制修饰符
 
 ```html
 A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空白 → AX -->
@@ -1066,6 +1079,10 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "空白控制·闭合标签双侧", "tpl": "A <!--{if $a}-->X<!--{-/if-}--> B", "vars": {"a": true}, "expect": "A XB"},
   {"name": "空白控制·无空白无副作用", "tpl": "A<!--{-if $a-}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
   {"name": "空白控制·跨行修剪", "tpl": "A\n\n<!--{-if $a}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
+  {"name": "template with 基本传参", "tpl": "<!--{template child.htm with=[\"k\"=>\"v\"]}-->", "files": {"child.htm": "K={$k}"}, "expect": "K=v"},
+  {"name": "template with 覆盖上下文", "tpl": "<!--{template child.htm with=[\"a\"=>\"new\"]}-->", "vars": {"a": "old"}, "files": {"child.htm": "{$a}"}, "expect": "new"},
+  {"name": "template with 继承上下文", "tpl": "<!--{template child.htm with=[\"b\"=>\"B\"]}-->", "vars": {"a": "A"}, "files": {"child.htm": "{$a}-{$b}"}, "expect": "A-B"},
+  {"name": "template with 作用域隔离", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"inner\"]}-->[{$tmp}]", "vars": {"tmp": "outer"}, "files": {"child.htm": "{$tmp}"}, "expect": "inner[outer]"},
   {"name": "未知指令原样保留", "tpl": "X<!--{custom-thing a=1}-->Y", "expect": "X<!--{custom-thing a=1}-->Y"},
   {"name": "CSS 花括号不误吞", "tpl": "<style>.a{color:red}</style>", "expect": "<style>.a{color:red}</style>"}
 ]
