@@ -82,6 +82,8 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 
 # 模板语法参考
 
+> [English](syntax.en.md) | 中文
+
 本文档提供 Zandy_Template 模板引擎的完整语法参考。
 
 ## 目录
@@ -1390,6 +1392,8 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 
 # API 参考
 
+> [English](api.en.md) | 中文
+
 本文档提供 Zandy_Template 模板引擎的完整 API 参考。
 
 ## 目录
@@ -1979,6 +1983,8 @@ Zandy_Template::loadBuiltinPlugins();
 
 # 使用指南
 
+> [English](usage.en.md) | 中文
+
 本文档提供 Zandy_Template 模板引擎的详细使用指南。
 
 ## 目录
@@ -2500,6 +2506,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 # 安全指南
 
+> [English](security.en.md) | 中文
+
 本文档提供 Zandy_Template 模板引擎的安全使用指南。
 
 ## 目录
@@ -2920,6 +2928,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 # Zandy_Template 性能优化指南
 
+> [English](performance.en.md) | 中文
+
 > 本文档提供 Zandy_Template 模板引擎的性能优化建议和最佳实践。
 
 ## 目录
@@ -3204,6 +3214,8 @@ echo "运行时间: {$runtime_time}ms/次\n";
 ---
 
 # Loop 指令完整特性文档
+
+> [English](loop.en.md) | 中文
 
 ## 一、基本语法格式（6种）
 

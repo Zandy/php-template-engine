@@ -1,5 +1,7 @@
 # Zandy_Template 性能优化指南
 
+> [English](performance.en.md) | 中文
+
 > 本文档提供 Zandy_Template 模板引擎的性能优化建议和最佳实践。
 
 ## 目录
