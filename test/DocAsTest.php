@@ -1,0 +1,121 @@
+<?php
+/**
+ * 文档即测试（v1.10.0，#31）：syntax.md 语法速查表可执行化
+ *
+ * docs/syntax.md 的「语法速查表（可执行规范）」JSON 块是机器可读的语法
+ * 规范：每个条目含模板片段、变量、站点配置、预期输出。本测试逐条编译
+ * 渲染并断言逐字节一致——文档与引擎行为永不漂移（改行为必须同步改表，
+ * 改表必须同步改行为，否则红灯）。
+ */
+require_once __DIR__ . '/../Template.php';
+require_once __DIR__ . '/../plugins/filters.php';
+
+class DocAsTest
+{
+    private $pass = 0;
+    private $fail = 0;
+
+    private function assert($condition, $message)
+    {
+        if ($condition) {
+            $this->pass++;
+            echo "✓ PASS: {$message}\n";
+        } else {
+            $this->fail++;
+            echo "✗ FAIL: {$message}\n";
+        }
+    }
+
+    /** 从 syntax.md 提取 tpl-spec JSON 块 */
+    private static function extractSpec()
+    {
+        $doc = file_get_contents(dirname(__DIR__) . '/docs/syntax.md');
+        if (!preg_match('/```json tpl-spec\n(.*?)\n```/s', $doc, $m)) {
+            return null;
+        }
+        $spec = json_decode($m[1], true);
+        return is_array($spec) ? $spec : null;
+    }
+
+    /** 渲染编译产物（压制 warning——行号噪音；ParseError/Throwable 消息化） */
+    private static function render($code)
+    {
+        $level = error_reporting();
+        error_reporting($level & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED);
+        ob_start();
+        try {
+            extract($GLOBALS, EXTR_SKIP);
+            eval($code);
+            $out = ob_get_clean();
+        } catch (Throwable $e) {
+            ob_end_clean();
+            error_reporting($level);
+            return get_class($e) . ': ' . $e->getMessage();
+        } catch (Exception $e) {
+            ob_end_clean();
+            error_reporting($level);
+            return get_class($e) . ': ' . $e->getMessage();
+        }
+        error_reporting($level);
+        return $out;
+    }
+
+    public function run()
+    {
+        if (!defined('ZTE_DOC_CONST')) {
+            define('ZTE_DOC_CONST', 'DOCV');
+        }
+        $spec = self::extractSpec();
+        $this->assert($spec !== null, 'syntax.md 存在可执行的 tpl-spec JSON 块（文档即测试的规范载体）');
+        if ($spec === null) {
+            echo "\n===== 文档即测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
+            return false;
+        }
+        $this->assert(count($spec) >= 20, '语法速查表覆盖核心语法面（≥20 条目，实际 ' . count($spec) . '）');
+
+        $tplDir = sys_get_temp_dir() . '/zte_doc_' . uniqid() . '/';
+        if (!is_dir($tplDir)) {
+            mkdir($tplDir, 0777, true);
+        }
+        foreach ($spec as $entry) {
+            $name = isset($entry['name']) ? $entry['name'] : '(未命名)';
+            $ok = isset($entry['tpl'], $entry['expect']);
+            if (!$ok) {
+                $this->assert(false, "条目结构完整（name/tpl/expect）：{$name}");
+                continue;
+            }
+            // 站点配置：默认空（auto_escape 关），条目可覆盖
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => dirname($tplDir),
+                'tplCacheBaseDir' => $tplDir . 'cache/',
+                'tplDir' => $tplDir,
+            );
+            if (!is_dir($tplDir . 'cache/')) {
+                mkdir($tplDir . 'cache/', 0777, true);
+            }
+            if (isset($entry['siteConf']) && is_array($entry['siteConf'])) {
+                foreach ($entry['siteConf'] as $k => $v) {
+                    $GLOBALS['siteConf'][$k] = $v;
+                }
+            }
+            // 变量注入（条目自带，自包含）
+            $vars = isset($entry['vars']) && is_array($entry['vars']) ? $entry['vars'] : array();
+            foreach ($vars as $k => $v) {
+                $GLOBALS[$k] = $v;
+            }
+            $code = Zandy_Template::parse($entry['tpl'], $tplDir, $tplDir . 'cache/');
+            $out = self::render($code);
+            $this->assert($out === $entry['expect'], "语法表[{$name}] 渲染逐字节一致（期望 " . var_export($entry['expect'], true) . "，实际 " . var_export($out, true) . "）");
+            foreach ($vars as $k => $v) {
+                unset($GLOBALS[$k]);
+            }
+        }
+
+        echo "\n===== 文档即测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
+        return $this->fail === 0;
+    }
+}
+
+$test = new DocAsTest();
+$ok = $test->run();
+exit($ok ? 0 : 1);

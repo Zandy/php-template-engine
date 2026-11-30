@@ -986,3 +986,50 @@ require_once 'plugins/builtin.php';
 - `<!--{loop-else}-->` / `<!--{foreach-else}-->`：数组为空时执行 else 分支（经典语义）
 - `<!--{for-else}-->`：for 循环无 else 语义——该标签视为**循环结束**，
   其后的内容在循环结束后输出（历史版本编译失败，现已支持此写法）
+
+## 语法速查表（可执行规范）
+
+> 本表是**机器可读的语法规范**（文档即测试，#31）：`test/DocAsTest.php`
+> 逐条编译渲染并断言与「预期输出」逐字节一致。修改引擎行为必须同步改表，
+> 修改本表必须同步改行为——否则测试红灯。条目自包含（vars/siteConf 随条目携带）。
+
+```json tpl-spec
+[
+  {"name": "变量输出·简单", "tpl": "Hello {$name}", "vars": {"name": "Zandy"}, "expect": "Hello Zandy"},
+  {"name": "变量输出·数组访问", "tpl": "{$user['name']}", "vars": {"user": {"name": "Zandy"}}, "expect": "Zandy"},
+  {"name": "变量输出·多维数组", "tpl": "{$a['b']['c']}", "vars": {"a": {"b": {"c": "deep"}}}, "expect": "deep"},
+  {"name": "变量表达式（算术）", "tpl": "N={$a+1}", "vars": {"a": 41}, "expect": "N=42"},
+  {"name": "条件 if/elseif/else", "tpl": "<!--{if $n > 10}-->大<!--{elseif $n > 5}-->中<!--{else}-->小<!--{/if}-->", "vars": {"n": 7}, "expect": "中"},
+  {"name": "loop 格式1（键值）", "tpl": "<!--{loop $rows AS $k => $v}-->[{$k}={$v}]<!--{/loop}-->", "vars": {"rows": {"a": "1", "b": "2"}}, "expect": "[a=1][b=2]"},
+  {"name": "loop 格式6（仅值）", "tpl": "<!--{loop $rows $r}-->{$r};<!--{/loop}-->", "vars": {"rows": ["x", "y"]}, "expect": "x;y;"},
+  {"name": "循环索引 $_zte_loop", "tpl": "<!--{loop $rows AS $r}-->{$_zte_loop->index}:{$r} <!--{/loop}-->", "vars": {"rows": ["a", "b"]}, "expect": "0:a 1:b "},
+  {"name": "loop-else 空态分支", "tpl": "<!--{loop $rows AS $r}-->{$r}<!--{loop-else}-->空<!--{/loop}-->", "vars": {"rows": []}, "expect": "空"},
+  {"name": "foreach + else", "tpl": "<!--{foreach $rows as $r}-->{$r}<!--{foreach-else}-->空<!--{/foreach}-->", "vars": {"rows": ["p"]}, "expect": "p"},
+  {"name": "for 循环", "tpl": "<!--{for $i = 0; $i < 3; $i++}-->{$i}<!--{/for}-->", "expect": "012"},
+  {"name": "嵌套循环", "tpl": "<!--{loop $grid AS $row}--><!--{loop $row AS $c}-->{$c}<!--{/loop}-->;<!--{/loop}-->", "vars": {"grid": [["a", "b"], ["c"]]}, "expect": "ab;c;"},
+  {"name": "switch/case/break-case/default", "tpl": "<!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->", "vars": {"x": "b"}, "expect": "BD"},
+  {"name": "literal 字面块", "tpl": "<!--{literal}-->{$raw} <!--{if $x}-->y<!--{/if}--><!--{/literal}-->", "expect": "{$raw} <!--{if $x}-->y<!--{/if}-->"},
+  {"name": "autoescape js 上下文", "tpl": "<!--{autoescape js}-->{$s}<!--{/autoescape}-->", "vars": {"s": "a\"b"}, "expect": "\"a\\u0022b\""},
+  {"name": "autoescape url 上下文", "tpl": "<!--{autoescape url}-->{$q}<!--{/autoescape}-->", "vars": {"q": "a b&c"}, "expect": "a%20b%26c"},
+  {"name": "autoescape html 上下文", "tpl": "<!--{autoescape html}-->{$h}<!--{/autoescape}-->", "vars": {"h": "<b>"}, "expect": "&lt;b&gt;"},
+  {"name": "trans 复数化（other）", "tpl": "<!--{trans key=\"k\" count=\"$n\" zero=\"无\" one=\"1 个\" other=\"%d 个\"}-->", "vars": {"n": 3}, "expect": "3 个"},
+  {"name": "trans 复数化（one）", "tpl": "<!--{trans key=\"k\" count=\"$n\" zero=\"无\" one=\"1 个\" other=\"%d 个\"}-->", "vars": {"n": 1}, "expect": "1 个"},
+  {"name": "过滤器 upper", "tpl": "{$s|upper}", "vars": {"s": "abc"}, "expect": "ABC"},
+  {"name": "过滤器 lower", "tpl": "{$s|lower}", "vars": {"s": "ABC"}, "expect": "abc"},
+  {"name": "过滤器 escape", "tpl": "{$s|escape}", "vars": {"s": "<b>"}, "expect": "&lt;b&gt;"},
+  {"name": "过滤器链 upper|escape", "tpl": "{$s|upper|escape}", "vars": {"s": "<x>"}, "expect": "&lt;X&gt;"},
+  {"name": "auto_escape 开启（默认转义）", "tpl": "{$s}", "vars": {"s": "<b>"}, "siteConf": {"auto_escape": true}, "expect": "&lt;b&gt;"},
+  {"name": "auto_escape 开启 + raw 禁用", "tpl": "{$s|raw}", "vars": {"s": "<b>"}, "siteConf": {"auto_escape": true}, "expect": "<b>"},
+  {"name": "set 赋值", "tpl": "<!--{set $v = 'S'}-->{$v}", "expect": "S"},
+  {"name": "php 块", "tpl": "<!--{php}-->$pv = 7<!--{/php}-->{$pv}", "expect": "7"},
+  {"name": "模板注释（剥离）", "tpl": "A<!--{* 注释 <!--{if $x}--> *}-->B", "expect": "AB"},
+  {"name": "echo 表达式", "tpl": "{echo strtoupper($s)}", "vars": {"s": "up"}, "expect": "UP"},
+  {"name": "is 测试（not empty）", "tpl": "<!--{if $a is not empty}-->有<!--{/if}-->", "vars": {"a": 1}, "expect": "有"},
+  {"name": "is 测试（empty）", "tpl": "<!--{if $a is empty}-->空<!--{/if}-->", "expect": "空"},
+  {"name": "is 测试（链式）", "tpl": "<!--{if $a is not empty and $b is empty}-->CH<!--{/if}-->", "vars": {"a": 1, "b": 0}, "expect": "CH"},
+  {"name": "LANG 语言包", "tpl": "{LANG greet}", "vars": {"_LANG": {"greet": "你好"}}, "expect": "你好"},
+  {"name": "PHP 常量输出", "tpl": "{ZTE_DOC_CONST}", "expect": "DOCV"},
+  {"name": "未知指令原样保留", "tpl": "X<!--{custom-thing a=1}-->Y", "expect": "X<!--{custom-thing a=1}-->Y"},
+  {"name": "CSS 花括号不误吞", "tpl": "<style>.a{color:red}</style>", "expect": "<style>.a{color:red}</style>"}
+]
+```
