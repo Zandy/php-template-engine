@@ -25,7 +25,6 @@
 - ⚠️ **曾按字面渲染的坏模板现在编译期 503**：未闭合指令标签/注释、多余或错配的闭合标签、跨家族交错嵌套（if→loop→/if→/loop）此前静默通过（产物损坏或字面残留），现在编译期 halt 并报模板行号。升级前建议用 `Zandy_Template::validate($template)` 批量预检存量模板
 - loop 内裸 else（`<!--{else}-->` 写在 loop 里）从"产物乱嵌 if 链"变为编译期 halt 并定向提示改用 `<!--{loop-else}-->`
 - 沙箱与 strict_variables 均默认关闭，开启方式见 docs/syntax.md；literal/autoescape/trans 块为新增语法，存量模板不受影响
-- 编译内核已切换为 token 编译器：模板编译产物形状不同（EOB/内部变量名），任何对产物字符串做正则匹配的下游代码需改用渲染输出对比；渲染输出与 v1.8 逐字节一致（59 文件影子语料验收）
 - 新增 audit() 审计 API：开发环境可对存量模板批量定位"未转义直出"的输出点（XSS 风险面）
 - ENT_SUBSTITUTE 生效后非法 UTF-8 输出替代符（U+FFFD）而非吞空；composer php 约束 >=5.6.0（无上限）：官方测试范围 PHP 5.6-8.6
 
@@ -40,13 +39,13 @@
 - **新增：沙箱模式**（siteConf `tpl_sandbox`）——编译期禁用 php/include/include_once 指令与超全局访问（$_GET 等 8 项），诊断含模板行号
 - **新增：strict_variables**（siteConf `tpl_strict_variables`，P5-1）——简单变量输出编译 isset 检查，未定义变量运行期告警不中断渲染（默认关闭，静默哲学不变）
 - **防护：registerDirective 内置名冲突拒绝**——插件指令与内置指令同名时拒绝注册并告警（此前会静默注册永不执行的处理器）
-- **修复：验证开关语义收紧**——setValidationEnabled(false) 时残缺标签按字面渲染（与 v1.8 语义一致），验证开启时编译期 halt
+- **修复：验证开关语义收紧**——setValidationEnabled(false) 时残缺标签按字面渲染（与 v1.7.2 语义一致），验证开启时编译期 halt
 
 **升级须知**：
 - ⚠️ **曾按字面渲染的坏模板现在编译期 503**：未闭合指令标签/注释、多余或错配的闭合标签、跨家族交错嵌套（if→loop→/if→/loop）此前静默通过（产物损坏或字面残留），现在编译期 halt 并报模板行号。升级前建议用 `Zandy_Template::validate($template)` 批量预检存量模板
 - loop 内裸 else（`<!--{else}-->` 写在 loop 里）从"产物乱嵌 if 链"变为编译期 halt 并定向提示改用 `<!--{loop-else}-->`
 - 沙箱与 strict_variables 均默认关闭，开启方式见 docs/syntax.md；literal 块为新增语法，存量模板不受影响
-- 编译内核已切换为 token 编译器：模板编译产物形状不同（EOB/内部变量名），任何对产物字符串做正则匹配的下游代码需改用渲染输出对比；渲染输出与 v1.8 逐字节一致（59 文件影子语料验收）
+- 编译内核已切换为 token 编译器：模板编译产物形状不同（EOB/内部变量名），任何对产物字符串做正则匹配的下游代码需改用渲染输出对比；渲染输出与 v1.7.2 逐字节一致（59 文件影子语料验收）
 
 ## v1.7.2（正确性与缓存）
 

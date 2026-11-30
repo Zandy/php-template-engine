@@ -105,6 +105,9 @@ class CompileLockTest
         });
         // 大模板拉宽编译窗口
         file_put_contents($tplDir . 'c.htm', str_repeat("<!--{loop \$rows AS \$r}--><i>{\$r}</i><!--{/loop}-->", 50) . '<!--{slowcompile}-->');
+        // 回拨模板 mtime：同秒写入会使 tplMtime >= cacheMtime 判过期（主流框架模板 保守语义），
+        // 双重检查将误判失效导致重复编译——测试须确定性
+        touch($tplDir . 'c.htm', time() - 10);
         $children = array();
         for ($i = 0; $i < 4; $i++) {
             $pid = pcntl_fork();
