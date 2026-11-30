@@ -589,7 +589,7 @@ class Zandy_Template
         $tplDir2 = self::validateAndResolvePath($tplDir2, null, false);
         $tplDir2 = self::normalizePathInternal($tplDir2);
         self::validatePathInBase($tplDir2, $tplBaseDir, '$tplDir("' . $tplDir . '") is not a valid tpl path');
-        
+
         $cacheDir2 = '' != $cacheDir ? $cacheDir : $siteConf['tplCacheBaseDir'];
         $cacheDir2 = self::validateAndResolvePath($cacheDir2, null, false);
         $cacheDir2 = self::normalizePathInternal($cacheDir2);
@@ -2099,7 +2099,7 @@ class Zandy_Template
         }
         $normalizedPath = self::normalizePathInternal($path);
         $resolvedPath = realpath($normalizedPath);
-        
+
         if ($resolvedPath === false) {
             if ($required) {
                 $errorMsg = $errorMessage ?: 'Path is not valid: ' . $path;
@@ -2120,7 +2120,7 @@ class Zandy_Template
             }
             return $normalizedPath;
         }
-        
+
         return $resolvedPath . DIRECTORY_SEPARATOR;
     }
 
@@ -2142,12 +2142,12 @@ class Zandy_Template
         if (empty($path) || empty($baseDir)) {
             self::halt($errorMessage, true);
         }
-        
+
         $resolvedPath = realpath($path);
         if ($resolvedPath === false) {
             self::halt($errorMessage, true);
         }
-        
+
         // 边界判定：$path 等于 base（去尾分隔符）或位于 base 内部（"base + 目录分隔符"前缀）。
         // 历史 stripos 包含判定有两缺陷：① 允许 base 字符串出现在路径中段被构造绕过；
         // ② realpath 令 $path 丢失尾分隔符而 base 带之，导致 tplDir == tplBaseDir 被误判 halt。
