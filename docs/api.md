@@ -13,6 +13,7 @@
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
 - [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
+- [mapCompiledLine()](#mapcompiledline)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -302,6 +303,41 @@ foreach (array_keys(Zandy_Template::getRegisteredFunctions()['after']) as $name)
     echo $name, "\n";   // upper / lower / escape / ...
 }
 ```
+
+## mapCompiledLine()
+
+编译产物行号 → 模板行号（v1.14.0 运行时错误定位）
+
+### 语法
+
+```php
+public static function mapCompiledLine(int $compiledLine, array|null $sourceMap = null): ?int
+```
+
+### 参数
+
+- `$compiledLine` (int) - 产物行号（异常 stack trace 中的行号）
+- `$sourceMap` (array|null) - 映射表（默认最近一次编译的 source map）
+
+### 返回值
+
+int|null - 模板行号；无映射返回 null（精确未命中时向前找最近映射行）
+
+### 使用示例
+
+```php
+try {
+    Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+} catch (Throwable $e) {
+    $tplLine = Zandy_Template::mapCompiledLine($e->getLine());
+    echo "模板第 ", var_export($tplLine, true), " 行出错: ", $e->getMessage();
+}
+```
+
+> **自动模式**：`siteConf['tpl_error_map'] = true` 时（PHP 7+），
+> outString 自动完成上述映射并抛出 `Zandy_Template_RuntimeException`
+> ——异常对象带 `templateFile` / `templateLine` 属性，消息前缀含
+> "（模板第 N 行）"；原始异常保留在 `getPrevious()`。
 
 ## getTemplateVars()
 

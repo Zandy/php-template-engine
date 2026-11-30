@@ -292,6 +292,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
 | 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZTE101-107）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
+| 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
 
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
@@ -1435,6 +1436,7 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
 - [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
+- [mapCompiledLine()](#mapcompiledline)
 - [getTemplateVars()](#gettemplatevars)
 - [out()](#out)
 - [outHTML()](#outhtml)
@@ -1724,6 +1726,41 @@ foreach (array_keys(Zandy_Template::getRegisteredFunctions()['after']) as $name)
     echo $name, "\n";   // upper / lower / escape / ...
 }
 ```
+
+## mapCompiledLine()
+
+编译产物行号 → 模板行号（v1.14.0 运行时错误定位）
+
+### 语法
+
+```php
+public static function mapCompiledLine(int $compiledLine, array|null $sourceMap = null): ?int
+```
+
+### 参数
+
+- `$compiledLine` (int) - 产物行号（异常 stack trace 中的行号）
+- `$sourceMap` (array|null) - 映射表（默认最近一次编译的 source map）
+
+### 返回值
+
+int|null - 模板行号；无映射返回 null（精确未命中时向前找最近映射行）
+
+### 使用示例
+
+```php
+try {
+    Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+} catch (Throwable $e) {
+    $tplLine = Zandy_Template::mapCompiledLine($e->getLine());
+    echo "模板第 ", var_export($tplLine, true), " 行出错: ", $e->getMessage();
+}
+```
+
+> **自动模式**：`siteConf['tpl_error_map'] = true` 时（PHP 7+），
+> outString 自动完成上述映射并抛出 `Zandy_Template_RuntimeException`
+> ——异常对象带 `templateFile` / `templateLine` 属性，消息前缀含
+> "（模板第 N 行）"；原始异常保留在 `getPrevious()`。
 
 ## getTemplateVars()
 

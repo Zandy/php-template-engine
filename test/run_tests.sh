@@ -47,6 +47,18 @@ run_test DiagnosticsTest.php
 echo "0f. 运行产物确定性测试..."
 run_test DeterminismTest.php
 
+# 运行 validate CLI 测试（v1.14.0：批量结构诊断 CLI 退出码/JSON/安静模式）
+echo "0g. 运行 validate CLI 测试..."
+run_test ValidateCliTest.php
+
+# 运行格式合规测试（v1.14.0：PhpStorm 默认风格 CI 守卫）
+echo "0h. 运行格式合规测试..."
+run_test CodeStyleTest.php
+
+# 运行运行时错误映射测试（v1.14.0：tpl_error_map 异常包装/行号反查）
+echo "0i. 运行运行时错误映射测试..."
+run_test RuntimeErrorMapTest.php
+
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php
@@ -58,6 +70,10 @@ run_test CompileLockTest.php
 # 运行沙箱策略对象测试（v1.11：P5-4/T1）
 echo "0g. 运行沙箱策略对象测试..."
 run_test SandboxPolicyTest.php
+
+# 运行安全加固测试（v1.14.x：8 类沙箱/路径穿越缺陷回归）
+echo "0g2. 运行安全加固测试..."
+run_test SecurityHardeningTest.php
 
 # 运行文档即测试（v1.10：#31，syntax.md 语法表可执行化）
 echo "0h. 运行文档即测试..."
