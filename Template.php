@@ -733,6 +733,122 @@ class Zandy_Template
     }
 
     /**
+     * 表达式调用面提取（字符串感知，P5-4）
+     *
+     * 跳过引号字面量（内含的 name( 不误报），识别四类调用面：
+     * 函数调用 name( / 方法调用 ->name( / 属性访问 ->name / 静态调用
+     * Class::name( 与实例化 new Class(。PHP 语言构造（isset/empty/
+     * array/list/unset）由执行层放行。
+     *
+     * @param string $expr 表达式原文
+     * @return array array('functions'=>[], 'methods'=>[], 'properties'=>[], 'statics'=>[])
+     * @access private
+     * @static
+     */
+    private static function extractExpressionCalls($expr)
+    {
+        $calls = array('functions' => array(), 'methods' => array(), 'properties' => array(), 'statics' => array());
+        $len = strlen($expr);
+        $inString = false;
+        $stringChar = '';
+        $i = 0;
+        while ($i < $len) {
+            $ch = $expr[$i];
+            if ($inString) {
+                if ($ch === '\\') {
+                    $i += 2;
+                    continue;
+                }
+                if ($ch === $stringChar) {
+                    $inString = false;
+                }
+                $i++;
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $inString = true;
+                $stringChar = $ch;
+                $i++;
+                continue;
+            }
+            if (ctype_alpha($ch) || $ch === '_') {
+                $start = $i;
+                while ($i < $len && (ctype_alnum($expr[$i]) || $expr[$i] === '_')) {
+                    $i++;
+                }
+                $name = substr($expr, $start, $i - $start);
+                // 前一非空白字符与后一非空白字符
+                $k = $start - 1;
+                while ($k >= 0 && ($expr[$k] === ' ' || $expr[$k] === "\t")) {
+                    $k--;
+                }
+                $prev = $k >= 0 ? $expr[$k] : '';
+                $j = $i;
+                while ($j < $len && ($expr[$j] === ' ' || $expr[$j] === "\t")) {
+                    $j++;
+                }
+                $next = $j < $len ? $expr[$j] : '';
+                if ($next === '(') {
+                    if ($prev === '>') {
+                        $calls['methods'][] = $name;
+                    } elseif ($prev === ':') {
+                        $calls['statics'][] = $name;
+                    } elseif ($prev === '$') {
+                        // 变量函数 $fn(...)：无法静态判定，交由超全局/变量检查兜底
+                    } else {
+                        // new Class( 实例化归入 statics（策略按类名管控）
+                        $calls['functions'][] = $name;
+                    }
+                } elseif ($prev === '>') {
+                    $calls['properties'][] = $name;
+                }
+                continue;
+            }
+            $i++;
+        }
+        return $calls;
+    }
+
+    /**
+     * 沙箱策略执行（P5-4）：表达式调用面逐一过白名单，未列出即 halt
+     *
+     * @param string $expr 表达式原文
+     * @param Zandy_Template_SandboxPolicy $policy 策略对象
+     * @param int $line 模板行号（诊断用）
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function enforceSandboxPolicy($expr, $policy, $line)
+    {
+        $builtin = array('isset', 'empty', 'array', 'list', 'unset');
+        $calls = self::extractExpressionCalls($expr);
+        foreach ($calls['functions'] as $fn) {
+            if (in_array(strtolower($fn), $builtin, true)) {
+                continue; // PHP 语言构造是语法非函数，永远放行
+            }
+            if (!$policy->isFunctionAllowed($fn)) {
+                self::halt('沙箱策略：禁止调用函数 ' . $fn . '（第 ' . $line . ' 行）', true);
+            }
+        }
+        foreach ($calls['methods'] as $m) {
+            if (!$policy->isMethodAllowed($m)) {
+                self::halt('沙箱策略：禁止调用方法 ' . $m . '（第 ' . $line . ' 行）', true);
+            }
+        }
+        foreach ($calls['properties'] as $p) {
+            if (!$policy->isPropertyAllowed($p)) {
+                self::halt('沙箱策略：禁止访问属性 ' . $p . '（第 ' . $line . ' 行）', true);
+            }
+        }
+        foreach ($calls['statics'] as $s) {
+            if (!$policy->isStaticAllowed($s)) {
+                self::halt('沙箱策略：禁止静态调用/实例化 ' . $s . '（第 ' . $line . ' 行）', true);
+            }
+        }
+    }
+
+    /**
      * 编译缓存新鲜度判定（outCache 编译分支与编译锁双重检查共用）
      *
      * contentIntegrityCheck 开启（siteConf 或 TPL_CONTENT_INTEGRITY_CHECK 常量）：
@@ -2776,6 +2892,16 @@ class Zandy_Template
         $prodLine = 1;
         $sourceMap = array();
         $sandbox = isset($GLOBALS['siteConf']['tpl_sandbox']) && $GLOBALS['siteConf']['tpl_sandbox'];
+        // P5-4 策略对象：数组配置自动转对象；未配置时保持 v1.8.0 行为
+        $sandboxPolicy = null;
+        if ($sandbox && isset($GLOBALS['siteConf']['tpl_sandbox_policy'])) {
+            $policyConfig = $GLOBALS['siteConf']['tpl_sandbox_policy'];
+            if ($policyConfig instanceof Zandy_Template_SandboxPolicy) {
+                $sandboxPolicy = $policyConfig;
+            } elseif (is_array($policyConfig)) {
+                $sandboxPolicy = Zandy_Template_SandboxPolicy::fromArray($policyConfig);
+            }
+        }
         // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义
         $escCtx = array();
         $emit = function ($chunk, $tplLine = null) use (&$out, &$prodLine, &$sourceMap) {
@@ -2802,6 +2928,9 @@ class Zandy_Template
                 $awaitSwitchCase = false;
                 if ($sandbox && in_array($t['kind'], array('var', 'echo'), true) && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['raw'])) {
                     self::halt('沙箱模式：禁用超全局变量访问（第 ' . $t['line'] . ' 行）', true);
+                }
+                if ($sandboxPolicy !== null && in_array($t['kind'], array('var', 'echo'), true)) {
+                    self::enforceSandboxPolicy(isset($t['expr']) ? $t['expr'] : $t['raw'], $sandboxPolicy, $t['line']);
                 }
                 $topCtx = !empty($escCtx) ? $escCtx[count($escCtx) - 1] : null;
                 $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
@@ -2872,6 +3001,9 @@ class Zandy_Template
                 // 表达式承载指令：沙箱下禁用超全局访问
                 if ($sandbox && in_array($t['name'], array('if', 'elseif', 'for', 'foreach', 'loop', 'set', 'switch', 'case', 'break-case', 'trans'), true) && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['body'])) {
                     self::halt('沙箱模式：禁用超全局变量访问（第 ' . $t['line'] . ' 行）', true);
+                }
+                if ($sandboxPolicy !== null && in_array($t['name'], array('if', 'elseif', 'for', 'foreach', 'loop', 'set', 'switch', 'case', 'break-case', 'trans'), true)) {
+                    self::enforceSandboxPolicy($t['body'], $sandboxPolicy, $t['line']);
                 }
                 // 循环家族（旧阶段 5）：开标签物化+栈初始化、else 挂靠、闭合弹栈，
                 // 逐字对照旧流水线 5.2/5.3/5.4/5.5 的替换串
@@ -4239,6 +4371,110 @@ class Zandy_Template
     // }}}
 
 } // End class
+
+
+/**
+ * 沙箱策略对象（v1.11.0，P5-4）：函数/方法/属性/静态调用四级白名单
+ *
+ * 编译期沙箱（tpl_sandbox=true）从布尔开关升级为可配置策略：
+ * 配置 tpl_sandbox_policy 后，表达式中的函数调用/方法调用/属性访问/
+ * 静态调用按白名单逐一校验，未列出的编译期 halt（含模板行号）。
+ * PHP 语言构造（isset/empty/array/list/unset）是语法非函数，永远放行。
+ *
+ * 配置形态（二选一）：
+ *   - 策略对象：$policy = new Zandy_Template_SandboxPolicy();
+ *               $policy->allowFunction('strtoupper')->allowMethod('getName');
+ *   - 数组：array('functions' => array('strtoupper'), 'methods' => array('getName'),
+ *                'properties' => array('name'), 'statics' => array('Foo'))
+ *
+ * @access public
+ */
+class Zandy_Template_SandboxPolicy
+{
+    /** @var array 函数白名单（小写键） */
+    private $functions = array();
+    /** @var array 方法白名单（小写键） */
+    private $methods = array();
+    /** @var array 属性白名单（小写键） */
+    private $properties = array();
+    /** @var array 静态调用/实例化白名单（小写键） */
+    private $statics = array();
+
+    /** 放行函数（链式） */
+    public function allowFunction($name)
+    {
+        $this->functions[strtolower($name)] = true;
+        return $this;
+    }
+
+    /** 放行方法（链式） */
+    public function allowMethod($name)
+    {
+        $this->methods[strtolower($name)] = true;
+        return $this;
+    }
+
+    /** 放行属性（链式） */
+    public function allowProperty($name)
+    {
+        $this->properties[strtolower($name)] = true;
+        return $this;
+    }
+
+    /** 放行静态调用/实例化类（链式） */
+    public function allowStatic($name)
+    {
+        $this->statics[strtolower($name)] = true;
+        return $this;
+    }
+
+    public function isFunctionAllowed($name)
+    {
+        return isset($this->functions[strtolower($name)]);
+    }
+
+    public function isMethodAllowed($name)
+    {
+        return isset($this->methods[strtolower($name)]);
+    }
+
+    public function isPropertyAllowed($name)
+    {
+        return isset($this->properties[strtolower($name)]);
+    }
+
+    public function isStaticAllowed($name)
+    {
+        return isset($this->statics[strtolower($name)]);
+    }
+
+    /** 数组配置 → 策略对象 */
+    public static function fromArray($config)
+    {
+        $policy = new self();
+        if (isset($config['functions']) && is_array($config['functions'])) {
+            foreach ($config['functions'] as $name) {
+                $policy->allowFunction($name);
+            }
+        }
+        if (isset($config['methods']) && is_array($config['methods'])) {
+            foreach ($config['methods'] as $name) {
+                $policy->allowMethod($name);
+            }
+        }
+        if (isset($config['properties']) && is_array($config['properties'])) {
+            foreach ($config['properties'] as $name) {
+                $policy->allowProperty($name);
+            }
+        }
+        if (isset($config['statics']) && is_array($config['statics'])) {
+            foreach ($config['statics'] as $name) {
+                $policy->allowStatic($name);
+            }
+        }
+        return $policy;
+    }
+}
 
 /**
  * 实例化 API 薄包装（v1.9.0，共存期开始）
