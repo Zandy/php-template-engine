@@ -4009,6 +4009,81 @@ class Zandy_Template
     }
 
     /**
+     * 结构化结构诊断（v1.13.0）：validate() 的增强版——每条诊断含
+     * 错误码 / 行号 / 修复建议 / 源码片段，便于 IDE 插件与 CI 集成消费。
+     *
+     * 错误码表（基于结构扫描器诊断消息分类）：
+     *   ZTE101 未闭合块     ZTE102 多余闭合     ZTE103 交错嵌套
+     *   ZTE104 分支位置     ZTE105 循环空态挂靠 ZTE106 switch 子块位置
+     *   ZTE107 重复 default ZTE100 其他结构错误
+     *
+     * @param string $template 模板内容
+     * @return array 诊断列表：array(array('code','level','line','message','suggestion','snippet'))
+     * @access public
+     * @static
+     */
+    public static function validateDetailed($template)
+    {
+        $messages = array();
+        self::scanDirectiveStructure($template, $messages);
+        $lines = explode("\n", $template);
+        // 分类规则（顺序敏感：复合特征优先——交错嵌套/switch 子块等消息
+        // 同时含"未闭合"字样，必须排在 ZTE101 之前）
+        $rules = array(
+            'ZTE103' => '交错嵌套',
+            'ZTE107' => "重复的 'default'",
+            'ZTE106' => 'switch',
+            'ZTE105' => '空态分支应使用专用标记',
+            'ZTE104' => "'else'",
+            'ZTE102' => '多余的',
+            'ZTE101' => '未闭合',
+        );
+        $suggestions = array(
+            'ZTE101' => '补上对应的闭合标签（如 <!--{/if}-->）',
+            'ZTE102' => '删除多余的闭合标签，或补上对应的开启指令',
+            'ZTE103' => '调整嵌套顺序为后开先闭：块必须按开启的逆序关闭',
+            'ZTE104' => '条件分支（elseif/else）只能位于 if 块内，且 else 之后不得再有 elseif；同一 if 只能有一个 else',
+            'ZTE105' => '循环的空态分支使用专用标记：loop-else / foreach-else / for-else',
+            'ZTE106' => 'case/default/break-case/break-default 必须直接位于 switch 块内，不能包在 if/loop 里',
+            'ZTE107' => '每个 switch 只保留一个 default（含 break-default）',
+            'ZTE100' => '检查该行附近的块结构是否成对闭合',
+        );
+        $out = array();
+        $seen = array();
+        foreach ($messages as $msg) {
+            $msg = (string)$msg;
+            if (isset($seen[$msg])) {
+                continue; // 同一诊断不重复报告（交错嵌套会触发多轮配对检查）
+            }
+            $seen[$msg] = true;
+            $line = preg_match('/第 (\d+) 行/', $msg, $lm) ? (int)$lm[1] : 0;
+            $code = 'ZTE100';
+            foreach ($rules as $c => $needle) {
+                if ($c !== 'ZTE100' && strpos($msg, $needle) !== false) {
+                    $code = $c;
+                    break;
+                }
+            }
+            $snippet = '';
+            if ($line > 0 && isset($lines[$line - 1])) {
+                $snippet = trim($lines[$line - 1]);
+                if (preg_match_all('/./us', $snippet) > 160) {
+                    $snippet = preg_replace('/^(.{0,160}).*$/su', '\\1…', $snippet);
+                }
+            }
+            $out[] = array(
+                'code' => $code,
+                'level' => 'error',
+                'line' => $line,
+                'message' => $msg,
+                'suggestion' => $suggestions[$code],
+                'snippet' => $snippet,
+            );
+        }
+        return $out;
+    }
+
+    /**
      * 读取最近一次 token 编译的 source map（产物行号 → 模板行号）
      *
      * @return array
@@ -4725,6 +4800,14 @@ class Zandy_Template_Engine
     {
         return $this->withSiteConf(function () use ($template) {
             return Zandy_Template::validate($template);
+        });
+    }
+
+    /** 结构化结构诊断（v1.13.0，委托静态） */
+    public function validateDetailed($template)
+    {
+        return $this->withSiteConf(function () use ($template) {
+            return Zandy_Template::validateDetailed($template);
         });
     }
 

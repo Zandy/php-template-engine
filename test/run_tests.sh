@@ -39,6 +39,10 @@ run_test TokenCompileTest.php
 echo "0d. 运行 Phase 3 测试..."
 run_test Phase3Test.php
 
+# 运行结构化诊断测试（v1.13.0：validateDetailed 错误码/建议/片段）
+echo "0e. 运行结构化诊断测试..."
+run_test DiagnosticsTest.php
+
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php

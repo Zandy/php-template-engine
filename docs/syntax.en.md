@@ -205,6 +205,7 @@ Use `{ }` (concise, does not break the structure)
 | Sandbox mode | `tpl_sandbox => true` | Disables the `php`/`include`/`include_once` directives and superglobal access ($_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION) at compile time; diagnostics include the template line number |
 | Strict variables | `tpl_strict_variables => true` | Simple variable output compiles an isset check; undefined variables raise a runtime warning (rendering is not interrupted); off by default (silently outputs empty) |
 | Structural diagnostics | `Zandy_Template::validate($tpl)` | Collects every structural error and returns a diagnostics array (no halt); batch pre-check for existing templates before an upgrade |
+| Structured diagnostics | `Zandy_Template::validateDetailed($tpl)` | Each diagnostic carries an error code (ZTE101-107) / line / fix suggestion / source snippet — ready for IDE and CI consumption |
 | eval fallback | `tpl_eval_fallback` (set `false` to disable) | On by default: when both exec and opcache are missing, eval provides the syntax fallback (**it executes the compiled artifact once in full**, equivalent to include side effects — templates with write operations fire twice per compile cycle); when disabled, environments missing both degrade to "cannot validate" plus an error_log warning |
 
 ## Instantiation API (v1.9+, static entry points @deprecated since v1.10)
