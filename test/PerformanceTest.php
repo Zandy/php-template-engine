@@ -85,6 +85,10 @@ class PerformanceTest {
         
         $tempFile = tempnam(sys_get_temp_dir(), 'zte_perf_') . '.htm';
         file_put_contents($tempFile, $template);
+        // 模板 mtime 拨到过去：freshness 判定是保守的 >=（模板与缓存同秒
+        // 时无法区分先后，宁可重编译）——不拨 past 则同秒创建的缓存在
+        // 计时迭代中被反复重编译，运行期性能测量失真
+        touch($tempFile, time() - 3600);
         
         $tplDir = dirname($tempFile) . '/';
         $cacheDir = sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/';
@@ -181,6 +185,10 @@ class PerformanceTest {
         
         $tempFile = tempnam(sys_get_temp_dir(), 'zte_perf_') . '.htm';
         file_put_contents($tempFile, $template);
+        // 模板 mtime 拨到过去：freshness 判定是保守的 >=（模板与缓存同秒时
+        // 无法区分先后，宁可重编译）——不拨 past 则同秒创建的缓存必被判
+        // 陈旧，后续渲染会多重编译一次，mtime 断言失真
+        touch($tempFile, time() - 3600);
         
         $tplDir = dirname($tempFile) . '/';
         $cacheDir = sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/';
@@ -195,24 +203,37 @@ class PerformanceTest {
         );
         $GLOBALS['var'] = '测试';
         
-        // 首次编译（包含编译时间）
+        // 确定性缓存验证（不赌时序——历史教训：毫秒级计时断言在负载
+        // 抖动/模拟器环境下随机误红；缓存是否生效是确定性事实，应直接断言）
         $start1 = microtime(true);
         $html1 = Zandy_Template::outString(basename($tempFile), $tplDir, $cacheDir);
         $time1 = (microtime(true) - $start1) * 1000;
-        
-        // 第二次使用缓存（不包含编译时间）
+        // 定位缓存产物文件（深层嵌套结构，递归查找编译产物 .php，排除 .lock）
+        $cacheFile = '';
+        $rii = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($cacheDir, FilesystemIterator::SKIP_DOTS));
+        foreach ($rii as $f) {
+            if (substr($f->getFilename(), -4) === '.php') {
+                $cacheFile = $f->getPathname();
+                break;
+            }
+        }
+        $mtime1 = $cacheFile !== '' ? filemtime($cacheFile) : 0;
+        // 间隔 2 秒（mtime 粒度 1 秒）后再次渲染：若重编译则 mtime 必变
+        sleep(2);
+        clearstatcache();
         $start2 = microtime(true);
         $html2 = Zandy_Template::outString(basename($tempFile), $tplDir, $cacheDir);
         $time2 = (microtime(true) - $start2) * 1000;
+        clearstatcache();
+        $mtime2 = $cacheFile !== '' ? filemtime($cacheFile) : 0;
         
         $this->assert(!empty($html1) && !empty($html2), '缓存效果：两次都能正常输出');
-        // 允许 20% 容差：毫秒级计时受环境负载抖动影响大（历史实现严格 <，
-        // CI 上经常以 1-3% 的差距随机失败），此断言的本意是"缓存没有明显变慢"
-        $this->assert($time2 <= $time1 * 1.2, '缓存效果：使用缓存不得明显慢于首次编译（首次: ' . round($time1, 2) . 'ms, 缓存: ' . round($time2, 2) . 'ms）');
+        $this->assert($html1 === $html2, '缓存效果：首次编译与缓存渲染输出逐字节一致');
+        $this->assert($cacheFile !== '' && $mtime1 > 0, '缓存效果：编译缓存产物已生成');
+        $this->assert($mtime2 === $mtime1, '缓存效果：再次渲染未触发重编译（缓存 mtime 不变）');
         
-        echo "  首次编译: " . round($time1, 2) . "ms\n";
-        echo "  使用缓存: " . round($time2, 2) . "ms\n";
-        echo "  性能提升: " . round(($time1 - $time2) / $time1 * 100, 1) . "%\n";
+        echo "  首次编译: " . round($time1, 2) . "ms（信息性，不参与断言）\n";
+        echo "  使用缓存: " . round($time2, 2) . "ms（信息性，不参与断言）\n";
         
         unlink($tempFile);
         if (file_exists($cacheDir)) {

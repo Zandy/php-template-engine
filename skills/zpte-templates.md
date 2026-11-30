@@ -40,7 +40,8 @@ ZPTE（Zandy_Template）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 H
 <!--{trans key="k" count="$n" zero="无" one="1个" other="%d个"}-->  i18n 复数化
 <!--{trans key="welcome" name="$user"}-->               命名占位符 {name}
 <!--{set $v = 'x'}-->  <!--{php}-->...<!--{/php}-->
-<!--{template header.htm}-->  <!--{include file.php}-->
+<!--{template header.htm}-->  <!--{template child.htm with=["k"=>"v"]}--> 传参（隔离不泄漏）
+<!--{include file.php}-->
 <!--{extends base.htm}--><!--{block name="content"}-->...<!--{/block}-->  继承（插件）
 <!--{cache key="k" time="60"}-->...<!--{/cache}-->       片段缓存（插件）
 <!--{* 模板注释，编译时移除 *}-->

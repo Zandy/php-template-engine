@@ -98,6 +98,12 @@ class DocAsTest
                     $GLOBALS['siteConf'][$k] = $v;
                 }
             }
+            // 伴随模板文件（template/include 指令条目需要被包含文件真实存在）
+            if (isset($entry['files']) && is_array($entry['files'])) {
+                foreach ($entry['files'] as $fn => $content) {
+                    file_put_contents($tplDir . $fn, $content);
+                }
+            }
             // 变量注入（条目自带，自包含）
             $vars = isset($entry['vars']) && is_array($entry['vars']) ? $entry['vars'] : array();
             foreach ($vars as $k => $v) {
