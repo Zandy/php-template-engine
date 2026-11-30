@@ -136,6 +136,7 @@ class DocAsTest
         }
 
         $this->testLlmsFullSync();
+        $this->testSkillBilingualSync();
 
         echo "\n===== 文档即测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
@@ -153,6 +154,44 @@ class DocAsTest
         @unlink($tmp);
         $committed = is_file($root . '/llms-full.txt') ? file_get_contents($root . '/llms-full.txt') : '';
         $this->assert($rc === 0 && $generated !== '' && $generated === $committed, 'llms-full.txt 与源文档同步（文档变更后须重新生成）');
+    }
+
+    /**
+     * skill 中英双语版结构同步（面向全球：双版本手工维护，结构漂移即红灯）
+     *
+     * 跨语言可机械比对的项：章节数/子章节数/代码块数/陷阱条目数/
+     * 22 个内置过滤器清单（英文标识符两版必须完全一致）
+     */
+    private function testSkillBilingualSync()
+    {
+        $root = dirname(__DIR__);
+        $zhFile = $root . '/skills/zpte-templates.md';
+        $enFile = $root . '/skills/zpte-templates.en.md';
+        $this->assert(is_file($zhFile) && is_file($enFile), 'skill 中英双语版均存在（zpte-templates.md / zpte-templates.en.md）');
+        if (!is_file($zhFile) || !is_file($enFile)) {
+            return;
+        }
+        $zh = file_get_contents($zhFile);
+        $en = file_get_contents($enFile);
+        $count = function($s, $pattern) {
+            return preg_match_all($pattern, $s);
+        };
+        $this->assert($count($zh, '/^## /m') === $count($en, '/^## /m'), 'skill 双语版章节数一致（## 级别）');
+        $this->assert($count($zh, '/^### /m') === $count($en, '/^### /m'), 'skill 双语版子章节数一致（### 级别）');
+        $this->assert(substr_count($zh, "```") === substr_count($en, "```"), 'skill 双语版代码块数一致');
+        $this->assert($count($zh, '/^\d+\. /m') === $count($en, '/^\d+\. /m'), 'skill 双语版陷阱条目数一致');
+        // 22 个内置过滤器清单（英文标识符，两版必须逐一相同）
+        $extractFilters = function($s) {
+            if (preg_match('/^upper lower escape truncate.*$/m', $s, $m1) && preg_match('/^length number_format.*$/m', $s, $m2)) {
+                $names = preg_split('/\s+/', trim($m1[0] . ' ' . $m2[0]));
+                sort($names);
+                return $names;
+            }
+            return array();
+        };
+        $zhFilters = $extractFilters($zh);
+        $enFilters = $extractFilters($en);
+        $this->assert(count($zhFilters) === 22 && $zhFilters === $enFilters, 'skill 双语版 22 个内置过滤器清单逐一相同（实际 ' . count($zhFilters) . '/' . count($enFilters) . '）');
     }
 }
 
