@@ -12,6 +12,10 @@
 - **新增：模板预编译 CLI**（C）——`php scripts/precompile.php <模板目录>
   <缓存目录>` 部署期递归预热全部模板缓存，首请求零编译延迟；逐文件
   结果 + 汇总，任一失败退出码 1
+- **新增：AI 文档层**——llms.txt（AI 助手结构化项目导览，llmstxt.org
+  标准）+ llms-full.txt（全文档单文件版 3422 行，生成器 + DocAsTest
+  同步测试防漂移）+ skills/zpte-templates.md（可分发 AI 助手技能
+  文件：语法/22 过滤器/模式/七陷阱——装进 AI 编码助手即会写模板）
 - **新增：eval 兜底开关**（`tpl_eval_fallback`，默认开）——eval 语法兜底会
   完整执行一次编译产物（与 include 副作用等价），含写操作的模板每编译周期
   双触发；关闭后 exec+opcache 双缺环境降级为无法校验 + error_log 告警
