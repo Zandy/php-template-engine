@@ -2163,7 +2163,7 @@ class Zandy_Template
 
     /**
      * is 测试类型清单（单一来源——守卫/链式/组合/单格式注册全部从此拼接，
-     * 新增类型只改这一处；v1.12.0 由 4 类型扩到 9 类型）
+     * 新增类型只改这一处；v1.12.0 由 4 类型扩到 9 类型，v1.13.0 扩到 11 类型）
      *
      * @return array 类型名列表
      * @access private
@@ -3850,8 +3850,8 @@ class Zandy_Template
             $s
         );
 
-        // 单格式 is 测试统一注册（v1.12.0 循环化：类型清单驱动，9 类型 ×
-        // is/is not 共 18 条）——每种类型先注册 "is not X" 再注册 "is X"
+        // 单格式 is 测试统一注册（v1.12.0 循环化：类型清单驱动，11 类型 ×
+        // is/is not 共 22 条）——每种类型先注册 "is not X" 再注册 "is X"
         //（顺序敏感：避免 "is empty" 误匹配 "is not empty" 的前缀）
         foreach (self::testTypeNames() as $testType) {
             foreach (array(true, false) as $negate) {
