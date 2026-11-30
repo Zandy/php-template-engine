@@ -1,5 +1,10 @@
 # 更新日志
 
+## v1.10.0（共存期稳定：静态 API 进入 @deprecated 退役标记段）
+
+- **标记：静态 API @deprecated**（仅注释，不删除、无运行时行为变化）——parse/out/outCache/outString/outHTML/outEval/includeTemplate/getTemplateVars/loadBuiltinPlugins/check_syntax 十个静态入口标记退役（v1.10 起共存期，迁移指引指向 `new Zandy_Template_Engine([...])` 实例化 API）；IDE 与静态分析工具即刻可见迁移提示
+- 1.x 深水区（P5-4 沙箱策略对象 / P5-5 IDE 工具链 / P5-6 扩展协议化）按"持续演进"节奏在 v1.11.x 陆续落地，不设版本门槛
+
 ## v1.9.0（实例化 API 上线，共存期开始）
 
 - **新增：实例化 API 薄包装**（Phase 4 非破坏部分，#30）——`new Zandy_Template_Engine([...])`（宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`）：配置对象化（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等，键与 siteConf 一致），委托既有静态实现；parse/outString/outCache/validate/getLastSourceMap/registerDirective/registerFunction 全套实例入口；**静态 API 全保留兼容——双轨并存，本类不替代任何静态入口**
