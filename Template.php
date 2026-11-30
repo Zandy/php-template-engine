@@ -559,7 +559,7 @@ class Zandy_Template
             $error_level = E_ALL;
         } else {
             // PHP 8.4 以下版本，包含配置文件（避免在 PHP 8.4+ 中解析时访问 E_STRICT）
-            require __DIR__ . '/Template_error_level.php';
+            require __DIR__ . '/Template_error_reporting.php';
         }
         set_error_handler("zte_error_handler", $error_level);
         // }}}
@@ -1339,7 +1339,7 @@ class Zandy_Template
         if (PHP_VERSION_ID >= 70000) {
             require __DIR__ . '/Template_parse_error_70.php';
         } else {
-            require __DIR__ . '/Template_parse_error.php';
+            require __DIR__ . '/Template_parse_error_56.php';
         }
 
         $obcontent = ob_get_clean();

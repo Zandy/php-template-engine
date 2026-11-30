@@ -1,6 +1,6 @@
 <?php
 /**
- * ParseError 处理 - PHP 5.6 版本
+ * ParseError 处理 - PHP 5.6 版本（与 Template_parse_error_70.php 对称命名）
  * 
  * PHP 5.6 中语法错误不会抛出异常，只会输出到缓冲区
  * 注意：@eval 会抑制错误输出，但 error_get_last() 可以获取错误信息
