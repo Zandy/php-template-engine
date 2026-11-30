@@ -3,77 +3,80 @@
 > 本文件由 scripts/build-llms-full.sh 自动生成——请勿手工编辑。
 > 源文档变更后重新生成：bash scripts/build-llms-full.sh
 
-# ZPTE Template Engine（Zandy_Template）
+# ZPTE Template Engine (Zandy_Template)
 
-> PHP 5.6-8.6 单文件模板引擎：HTML 注释定界语法（浏览器可直接预览未编译模板）、
-> token 编译内核（行号级结构诊断）、零外部依赖。
+> Single-file PHP template engine for PHP 5.6-8.6: HTML-comment-delimited syntax
+> (uncompiled templates preview directly in the browser), token-based compile
+> kernel (line-level structural diagnostics), zero external dependencies.
 
-## 核心事实
+## Key Facts
 
-- 单文件核心 `Template.php` + `plugins/` 目录，无 composer 依赖
-- 语法：`<!--{指令}-->` 逻辑控制 + `{$var}` 输出——模板是纯 HTML 超集
-- 编译产物为 heredoc 包装的 PHP，缓存在 `tplCacheBaseDir`，带并发编译锁
-- PHP 5.6-8.6 单代码库全兼容；实例化 API（v1.9+）与静态 API 双轨并存
+- Single-file core `Template.php` + `plugins/` directory, no composer dependencies
+- Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset
+- Compiles to heredoc-wrapped PHP, cached in `tplCacheBaseDir`, with a concurrent compile lock
+- One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
 
-## 文档
+## Documentation
 
-- [语法参考](docs/syntax.md)——含可执行语法表（36+ 条目，DocAsTest 逐字节验证）
-- [扩展协议](docs/extensions.md)——插件开发契约 v1.0（指令/过滤器/校验器）
-- [API 参考](docs/api.md)——含静态 API 退役时间线
-- [使用指南](docs/usage.md) / [安全指南](docs/security.md) / [性能指南](docs/performance.md)
-- [AI 助手技能文件](skills/zpte-templates.md)——装进 AI 编码助手即会写 ZPTE 模板（[English](skills/zpte-templates.en.md)）
+- [Syntax reference](docs/syntax.md) — includes an executable syntax table (100+ entries, byte-exact DocAsTest verification)
+- [Extension protocol](docs/extensions.md) — plugin contract v1.0 (directives/filters/validators); [English](docs/extensions.en.md)
+- [API reference](docs/api.md) — includes the static API retirement timeline
+- [Usage guide](docs/usage.md) / [Security guide](docs/security.md) / [Performance guide](docs/performance.md)
+- [AI assistant skill](skills/zpte-templates.md) — install into your AI coding assistant to write ZPTE templates ([English](skills/zpte-templates.en.md))
 
-## 关键 API
+## Key APIs
 
 ```php
-Zandy_Template::parse($tplSource);                    // 编译模板源码
-Zandy_Template::outCache($file, $tplDir, $cacheDir);  // 编译文件→缓存路径
-Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // 渲染为字符串
-new Zandy_Template_Engine($config);                   // 实例化 API（配置对象化）
-Zandy_Template::validate($tplSource);                 // 结构诊断数组（不 halt）
-Zandy_Template::audit($tplSource);                    // 未转义输出点审计
+Zandy_Template::parse($tplSource);                    // compile template source
+Zandy_Template::outCache($file, $tplDir, $cacheDir);  // compile file → cache path
+Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
+new Zandy_Template_Engine($config);                   // instantiated API (config object)
+Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
+Zandy_Template::audit($tplSource);                    // unescaped-output audit
 ```
 
-## 指令速览
+## Directive Overview
 
-`if/elseif/else`、`loop`（6 格式 + `$_zte_loop` 元数据 + `loop-else`）、
-`foreach/for`（+ else 形态）、`switch/case/default/break-case`、
-`literal`（字面输出）、`autoescape js|url|css|html`（上下文转义块）、
-`trans`（i18n 复数化 + 命名占位符）、`set`、`php`、`template（with= 传参 / only 隔离）/include/include_once`、
-`extends/block/parent`（继承，插件）、`cache`（片段缓存，插件）
+`if/elseif/else`, `loop` (6 formats + `$_zte_loop` metadata + `loop-else`),
+`foreach/for` (+ else forms), `switch/case/default/break-case`,
+`literal` (verbatim output), `autoescape js|url|css|html` (context escaping blocks),
+`trans` (i18n pluralization + named placeholders), `set`, `php`,
+`template (with= passing / only isolation)/include/include_once`,
+`extends/block/parent` (inheritance, plugin), `cache` (fragment cache, plugin),
+whitespace control `<!--{- -}-->`
 
-## 内置过滤器（22）
+## Built-in Filters (22)
 
 upper / lower / escape / truncate / default / nl2br / date / raw /
 capitalize / title / trim / length / number_format / json / slice /
 first / last / reverse / merge / round / abs / url_encode
 
-链式：`{$v|truncate:50|upper|escape}`；数组类与 json 链用：`{$arr|reverse|json}`
+Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|reverse|json}`
 
-## 按需插件（plugins/ 目录，显式 require_once 引入，不进 builtin 自动加载链）
+## On-Demand Plugins (in plugins/, explicit require_once — NOT in the builtin auto-load chain)
 
-- pagination——`{$p|page_links:$tp,?page=%d}` 分页链接 HTML
-- asset——`{"css/app.css"|asset}` 资源版本号 `?v=<mtime>`
-- text——`slug` / `excerpt:100` / `mask:3,4`
-- number——`filesize` / `money:"¥"` / `percent:1`
-- nav——`nav_active` 路径命中 / `query_merge` query 合并
-- seo——`<!--{seo_meta ...}-->` / `seo_og` / `seo_jsonld $data` 指令
+- pagination — `{$p|page_links:$tp,?page=%d}` pagination links HTML
+- asset — `{"css/app.css"|asset}` asset version `?v=<mtime>`
+- text — `slug` / `excerpt:100` / `mask:3,4`
+- number — `filesize` / `money:"¥"` / `percent:1`
+- nav — `nav_active` path matching / `query_merge` query merging
+- seo — `<!--{seo_meta ...}-->` / `seo_og` / `seo_jsonld $data` directives
 
-## 编译开关（siteConf）
+## Compile Switches (siteConf)
 
-| 开关 | 说明 |
+| Switch | Description |
 |---|---|
-| `auto_escape` | 输出自动 HTML 转义（默认关） |
-| `tpl_sandbox` | 编译期沙箱（禁 php/include/超全局） |
-| `tpl_sandbox_policy` | 沙箱策略对象（函数/方法/属性/静态四级白名单） |
-| `tpl_strict_variables` | 未定义变量运行期告警 |
-| `tpl_eval_fallback` | eval 语法兜底（默认开；关闭防双执行副作用） |
-| `template_vars_mode` | 变量访问模式（open/explicit/whitelist） |
+| `auto_escape` | auto HTML-escape output (off by default) |
+| `tpl_sandbox` | compile-time sandbox (no php/include/superglobals) |
+| `tpl_sandbox_policy` | sandbox policy object (four-level whitelists) |
+| `tpl_strict_variables` | runtime warnings for undefined variables |
+| `tpl_eval_fallback` | eval syntax fallback (on by default; disable to avoid double-execution side effects) |
+| `template_vars_mode` | variable access mode (open/explicit/whitelist) |
 
-## 工具
+## Tools
 
-- `scripts/precompile.php <模板目录> <缓存目录>`——部署期预编译全部模板
-- `test/run_tests.sh`——全量测试（600+ 断言）
+- `scripts/precompile.php <tplDir> <cacheDir>` — deploy-time precompilation of all templates
+- `test/run_tests.sh` — full test suite (670+ assertions)
 
 ---
 
@@ -1239,6 +1242,8 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 ---
 
 # 扩展协议（v1.11.0，协议版本 1.0）
+
+> [English](extensions.en.md) | 中文
 
 > 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
 > 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有

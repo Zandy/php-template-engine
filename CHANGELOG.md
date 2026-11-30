@@ -42,6 +42,39 @@
   不误裁 heredoc 结构，右修剪由下一静态段消费（紧邻指令自动失效）；
   输出语法 {...} 不支持（与减法歧义）；5 个语法表条目逐字节验证
 
+## v1.12.0 (English) — Capability expansion: whitespace control / template params / is-tests / on-demand plugins
+
+- **Added: whitespace control modifiers** — `<!--{-if $a-}-->` trim markers
+  (left trim cuts static whitespace before the tag, right trim cuts it after;
+  closing tags supported; output syntax `{...}` excluded due to subtraction
+  ambiguity); 5 byte-exact syntax-table entries
+- **Added: template with= parameter passing** — `<!--{template x.htm with=["k"=>"v"]}-->`
+  context inheritance + with-override precedence + scope isolation
+  (independent-scope include via `Zandy_Template::includeCompiledWithVars()`);
+  **only modifier**: `with=[...] only` passes only the with array, bare `only`
+  includes with an empty context (component isolation)
+- **Added: is-test types 4 → 9** — int/string/bool/float/numeric aligned with
+  PHP functions; single/negated/chained/omitted-subject forms all supported;
+  type list converged to a single source (`testTypeNames()`)
+- **Added: six on-demand plugins** (in plugins/, NOT in the builtin auto-load
+  chain — explicit require_once): pagination (page_links), asset (mtime
+  version fingerprints), text (slug/excerpt/mask), number (filesize/money/
+  percent), nav (nav_active/query_merge), seo (seo_meta/seo_og/seo_jsonld);
+  filter argument convention: `$`-prefixed = expression pass-through,
+  otherwise string literal, comma-separated multiple params
+- **Added: examples** — whitespace_control / template_with / is_tests /
+  ondemand_plugins demo pairs
+- **Docs**: filter argument wrapping convention in the extension protocol;
+  security guide gains sandbox policy + eval fallback switch sections;
+  performance guide gains precompile CLI + compile lock sections;
+  README/README.en bilingual; skill files bilingual (zh/en) with a
+  structural sync test; llms.txt in English
+- **Testing infrastructure**: DocAsTest harness `plugins` field (per-entry
+  on-demand plugin loading) + `expect_pattern` assertions + chdir
+  normalization; cache-effectiveness test de-flaked (deterministic mtime
+  assertions replace single-sample timing)
+
+
 ## v1.11.0（退役期满清理：旧正则流水线删除）
 
 - **新增：内置过滤器库扩充 8→22**（A）——capitalize/title/trim/length/
