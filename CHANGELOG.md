@@ -54,10 +54,13 @@
   套 custom-loop）从「外层错位截断 + 孤立闭合标签残留」（实测
   `AXYXYZ<!--{/custom-loop}-->B`）修复为完整嵌套循环（`AXYYZXYYZB`）；
   由内向外逐层替换保证 heredoc 接管契约 EOB 守恒，handler 契约零变化；
-  迭代上限 200 防病态模板。能力边界（syntax.md 已知限制章节 + 锁定测试）：
-  静态文本循环体嵌套完全可用；循环体内 `{$var}` 输出指令的嵌套混合形态
-  受 heredoc 契约限制（结构正确、变量值不输出）——契约改造属编译模型
-  类大工程登记 deferred；单层形态（含 `{$var}`）不受影响
+  迭代上限 200 防病态模板
+- **契约 v2（混合体分段）**：`registerDirective` 第四参 `$options['contract'] = 2`——
+  handler 第一参收文本/PHP 混合体分段（`segmentArtifactContent()` 解析，
+  `mixSegmentsToPhp()` 拼接），**嵌套循环体内的 `{$var}` 输出指令完整可用**
+  （历史 heredoc 文本化限制解除）；内置 custom-loop 已迁移契约 v2 为样板；
+  旧契约零破坏（缺省 v1，`contract=2 + before` 降级告警）；切分器边界
+  归属（EOB; 保留在 PHP 段段首）经产物字节级 round-trip 验证
 - **模板继承 literal 穿透**：extends/block 预处理加 literal 保护区——
   literal 内的字面 `<!--{block}-->` 不再被收集为可覆盖块、字面
   `<!--{extends}-->` 不再参与继承判定与首行越位误报（与 macros /
