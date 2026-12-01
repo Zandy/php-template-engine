@@ -573,9 +573,9 @@ public static function registerDirective(
 
 #### 参数
 
-- `$name` (string) - 指令名称（如 `when`, `custom-loop`）
-- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串
-- `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
+- `$name` (string) - 指令名称（如 `when`, `custom-loop`），不能与内置指令同名（同名注册会被拒绝并触发告警）
+- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串；`$context` 为上下文数组，包含 `tplDir`（模板目录）、`cacheDir`（缓存目录）、`EOB`（heredoc 结束标识符）、`tplFileName`（模板文件名）
+- `$position` (string) - 执行位置：`'before'`（核心功能之前，作用于模板源）或 `'after'`（核心功能之后，作用于编译产物，默认）
 
 #### 返回值
 
@@ -584,10 +584,12 @@ public static function registerDirective(
 #### 使用示例
 
 ```php
-// 注册自定义指令
-Zandy_Template::registerDirective('when', function($matches, $tplDir, $cacheDir, $EOB) {
-    $condition = $matches[1];
-    return "\r\n$EOB;\r\nif ($condition) {echo <<<$EOB\r\n";
+// 注册自定义指令（单行语法，参考 examples/plugin_demo.php 的 when 实现）
+Zandy_Template::registerDirective('when', function($content, $params, $context) {
+    $EOB = $context['EOB'];
+    // $params 是开始标签中的参数部分（如 "$user->isAdmin()"）
+    // 参考内置 if：先关闭当前 heredoc，再开始 if 块
+    return "\r\n$EOB;\r\nif ($params) {echo <<<$EOB\r\n";
 }, 'after');
 
 // 使用自定义指令

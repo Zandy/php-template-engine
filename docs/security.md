@@ -176,15 +176,23 @@ $GLOBALS['siteConf']['tpl_eval_fallback'] = false;
 ### 路径验证代码
 
 ```php
-// 模板路径验证
-if (!$tplDir2 || !$tplBaseDir || false === stripos($tplDir2, $tplBaseDir)) {
+// 模板路径验证（validatePathInBase：realpath 消解后做边界前缀比较）
+$resolvedPath = realpath($path); // 消解 ../、符号链接与多余分隔符
+if ($resolvedPath === false) {
+    self::halt('$tplDir is not a valid tpl path', true);
+}
+// 边界判定：路径等于边界目录（去尾分隔符）或位于其内部（"边界目录 + 目录分隔符"前缀）。
+// 不可用 stripos 之类字符串包含判定：边界目录字符串出现在路径中段会被构造绕过，
+// 尾分隔符差异也会把「模板目录 == 边界目录」误判为越界。
+$base = rtrim($tplBaseDir, '/\\');
+if ($resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEPARATOR)) {
     self::halt('$tplDir is not a valid tpl path', true);
 }
 
-// 缓存路径验证
-if (!$cacheDir2 || !$tplCacheBaseDir || false === stripos(realpath($cacheDir2), $tplCacheBaseDir)) {
-    self::halt('cache path is not valid', true);
-}
+// 缓存路径验证共用同一边界语义（realpath + 前缀比较）；
+// 缓存文件写入另经 isCachePathSafe()：位于缓存目录内（realpath 边界）且不是符号链接。
+// 对「当前不存在、越界后才存在」的目标，编译期还有词法路径判定（按分量消解 . 与 .. 后
+// 前缀比较）作为第二道边界。
 ```
 
 ### 安全建议

@@ -377,7 +377,8 @@ $code = $engine->parse('{$x}');                              // 编译
 $diags = $engine->validate($tpl);                            // 结构诊断
 ```
 
-- 配置键与 siteConf 一致（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等）
+- `tplDir` / `cacheDir` 为实例便捷键：`cacheDir` 联动 siteConf 的 `tplCacheBaseDir`（未显式配置 `tplCacheBaseDir` 时取 `rtrim(cacheDir, '/') . '/'`；空字符串视为未配置，回退既有 siteConf），`tplDir` 联动 `tplBaseDir`（取其父目录）——siteConf 层面并无 `cacheDir` 键，缓存侧原生键为 `tplCacheBaseDir`（outHTML 另有 `cacheHTMLDir` 回退）
+- 其余配置键与 siteConf 一致（auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等）
 - 宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`
 - **静态 API 全保留兼容（双轨并存）**；实例配置叠加 siteConf 执行、退出自动还原
 - **v1.10 起静态编译/渲染入口（parse/out/outCache/outString 等）标记 @deprecated**：仅注释提示（IDE/静态分析可见），不删除、无运行时行为变化；v2.0 移除
@@ -996,7 +997,7 @@ zte_reset_fragment_cache_stats();
 
 ### 注意事项
 
-1. **缓存目录**：缓存文件存储在 `{cacheDir}/fragments/` 目录下
+1. **缓存目录**：缓存文件存储在「缓存基目录/fragments/」下——缓存基目录取显式传入的 `$cacheDir` 参数，为空时回退 siteConf 的 `tplCacheBaseDir`（Engine 实例的 `cacheDir` 便捷键同样联动到该键）
 2. **缓存键唯一性**：确保不同模板使用不同的缓存键，避免冲突
 3. **依赖变化**：`depends` 属性值变化时，缓存会自动失效
 4. **条件缓存**：`if` 条件为假时，内容会执行但不缓存
@@ -2113,9 +2114,9 @@ public static function registerDirective(
 
 #### 参数
 
-- `$name` (string) - 指令名称（如 `when`, `custom-loop`）
-- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串
-- `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
+- `$name` (string) - 指令名称（如 `when`, `custom-loop`），不能与内置指令同名（同名注册会被拒绝并触发告警）
+- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串；`$context` 为上下文数组，包含 `tplDir`（模板目录）、`cacheDir`（缓存目录）、`EOB`（heredoc 结束标识符）、`tplFileName`（模板文件名）
+- `$position` (string) - 执行位置：`'before'`（核心功能之前，作用于模板源）或 `'after'`（核心功能之后，作用于编译产物，默认）
 
 #### 返回值
 
@@ -2124,10 +2125,12 @@ public static function registerDirective(
 #### 使用示例
 
 ```php
-// 注册自定义指令
-Zandy_Template::registerDirective('when', function($matches, $tplDir, $cacheDir, $EOB) {
-    $condition = $matches[1];
-    return "\r\n$EOB;\r\nif ($condition) {echo <<<$EOB\r\n";
+// 注册自定义指令（单行语法，参考 examples/plugin_demo.php 的 when 实现）
+Zandy_Template::registerDirective('when', function($content, $params, $context) {
+    $EOB = $context['EOB'];
+    // $params 是开始标签中的参数部分（如 "$user->isAdmin()"）
+    // 参考内置 if：先关闭当前 heredoc，再开始 if 块
+    return "\r\n$EOB;\r\nif ($params) {echo <<<$EOB\r\n";
 }, 'after');
 
 // 使用自定义指令
@@ -2388,6 +2391,20 @@ $GLOBALS['siteConf'] = array(
   任何内容变化必定失效重编译、内容未变绝不误伤。
   开销约 34µs/请求（15KB 模板实测）；开启后旧格式缓存（无校验头）自动
   失效重编译补齐。也可用常量 `define('TPL_CONTENT_INTEGRITY_CHECK', true)`
+- `alarmEmailThrottle` - 可选，告警邮件频控窗口（秒），默认 300，设为 0 关闭
+  频控（v1.10.0 引入）。严重错误触发告警邮件时，同一错误签名（消息正文 md5）
+  在窗口期内只发一封，批量升级/坏模板场景防止告警通道被轰炸；
+  分级门控（仅严重错误发信）不受本键影响
+- `tpl_debug_full` - 可选，`<!--{debug-info}-->` 指令 `full`/`all` 参数的
+  能力门控（布尔，默认关闭，v1.7.1 引入）。需同时开启 `tpl_debug` 才有
+  任何输出；本键未开启时 full/all 降级为基础信息（变量转储与调用堆栈
+  不输出）
+- `tpl_cache_host_whitelist` - 可选，编译缓存目录 host 分段白名单（字符串
+  数组，v1.14.0 引入）。配置后名单内 host（大小写不敏感）的编译产物独立
+  存放于 `<tplCacheBaseDir>/ztec/<host>/` 分段，名单外统一归入
+  `ztec/default/`；未配置时同样统一 `ztec/default/`（host 隔离由缓存键的
+  md5 盐承担，随机 Host 头不再创建新目录）。定义 `PROJECT_NAME` 常量时
+  按项目名分段且优先于本键
 
 ## 快速开始
 
@@ -3029,15 +3046,23 @@ $GLOBALS['siteConf']['tpl_eval_fallback'] = false;
 ### 路径验证代码
 
 ```php
-// 模板路径验证
-if (!$tplDir2 || !$tplBaseDir || false === stripos($tplDir2, $tplBaseDir)) {
+// 模板路径验证（validatePathInBase：realpath 消解后做边界前缀比较）
+$resolvedPath = realpath($path); // 消解 ../、符号链接与多余分隔符
+if ($resolvedPath === false) {
+    self::halt('$tplDir is not a valid tpl path', true);
+}
+// 边界判定：路径等于边界目录（去尾分隔符）或位于其内部（"边界目录 + 目录分隔符"前缀）。
+// 不可用 stripos 之类字符串包含判定：边界目录字符串出现在路径中段会被构造绕过，
+// 尾分隔符差异也会把「模板目录 == 边界目录」误判为越界。
+$base = rtrim($tplBaseDir, '/\\');
+if ($resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEPARATOR)) {
     self::halt('$tplDir is not a valid tpl path', true);
 }
 
-// 缓存路径验证
-if (!$cacheDir2 || !$tplCacheBaseDir || false === stripos(realpath($cacheDir2), $tplCacheBaseDir)) {
-    self::halt('cache path is not valid', true);
-}
+// 缓存路径验证共用同一边界语义（realpath + 前缀比较）；
+// 缓存文件写入另经 isCachePathSafe()：位于缓存目录内（realpath 边界）且不是符号链接。
+// 对「当前不存在、越界后才存在」的目标，编译期还有词法路径判定（按分量消解 . 与 .. 后
+// 前缀比较）作为第二道边界。
 ```
 
 ### 安全建议
