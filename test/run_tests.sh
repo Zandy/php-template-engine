@@ -171,6 +171,9 @@ run_test PluginDefectsTest.php
 # 运行块级插件嵌套回归测试（v1.15.0 C1：栈式配对替代非贪婪块匹配）
 run_test NestedBlockPluginTest.php
 
+# 运行块级插件契约 v2 测试（混合体分段直出：嵌套循环体输出指令完整可用）
+run_test ContractV2Test.php
+
 # 运行定界符组合矩阵测试（任意可配置定界符：8 组合 × 核心语法电池 + 守卫 + fuzz）
 echo "0l. 运行定界符组合矩阵测试..."
 run_test DelimiterMatrixTest.php
