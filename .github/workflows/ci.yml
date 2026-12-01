@@ -44,7 +44,8 @@ jobs:
           for f in plugins/*.php; do php -l "$f"; done
 
       - name: composer.json 合法性校验
-        run: php -r 'json_decode(file_get_contents("composer.json")); exit(json_last_error() === JSON_ERROR_NONE ? 0 : 1);'
+        run: |
+          php -r 'json_decode(file_get_contents("composer.json")); exit(json_last_error() === JSON_ERROR_NONE ? 0 : 1);'
 
       - name: 运行全套测试套件
         run: bash test/run_tests.sh
