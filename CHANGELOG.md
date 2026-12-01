@@ -74,12 +74,37 @@
   mkdir 竞态、无参插件块、多级继承 leaf block、片段缓存首节点、
   嵌套缓存层级、trans %d、扩展名大小写、`{$$x}` 守卫
 
-### 测试与验证
+### 第四轮深挖修复（fuzz + 并发 + 架构，36 项）
+
+- **fuzz 正确性 10 项**：tplDir 尾斜杠统一 / extends 首行线性判定（正则
+  回溯爆炸修复）/ for `$i--` 不再被空白控制吞掉 / 片段缓存确定性
+  （去 microtime）/ 过滤器链顶层三元补括号 / 循环外 break·continue 校验 /
+  空参开标签明确 halt / 指令与输出表达式编译期语法预检 / 过滤器匹配
+  要求 `$`（CSS `color|upper` 不再误编译）
+- **并发 9 项**：check_syntax 窗口 503 修复（先 lint 临时文件再 rename）/
+  编译中模板改写静默截断（产物 MD5 指纹默认比对）/ 锁超时
+  `tpl_lock_timeout`（默认 30s，超时降级+告警）/ 片段缓存读路径容错 /
+  outHTML 编译锁 / forceRefresh 锁内合并 / include 产物被删有限重试
+  （stat 缓存 clearstatcache 关键修复）/ 包含环检测（`tpl_include_max_depth`
+  默认 32）/ 锁降级 error_log
+- **架构 P0 9 项**：outHTML/outEval 纳入 tplBaseDir 边界 / seo_jsonld 参数
+  过策略 / 插件正则穿透 literal 修复（literal 区域保护）/ HTTP_HOST 白名单
+  化（随机 Host 不再建目录）/ 配置 fail-open 严格化（whitelist 空名单/
+  未知 mode 明确报错）/ 片段缓存运行时 ob try/finally / validator 每编译
+  仅一次（源模板）/ 阶段间全局状态 try/finally 恢复 / 嵌套 parse 静态
+  状态保存恢复（前缀隔离不变量）
+- **架构 P1 8 项**：Engine 实例 API 补齐 17 个委托方法（静态 35 方法全部
+  可用，v2.0 迁移路线打通）/ composer 插件总是启用文档化 / debug-info
+  变量 __zte_ 前缀 / Engine::parse 路径规范化 / 缺失 tplDir 明确诊断 /
+  outHTML 空目录修复 / check_syntax 真实语义（true/halt）/ 插件重复
+  注册 warning
+
+### 测试与验证### 测试与验证
 - 新增套件：SecurityHardening(35)/SecurityCore(74)/SecurityPathInfo(24)/
   OutputSafety(15)/RuntimeErrorMap(16)/ValidateCli(15)/PluginDefects(17)/
   CodeStyle(2)/PerfRegression(19)/SemanticsLoop(16)/SemanticsCompile(21)/
   SemanticsCache(11)/Determinism(6)/Diagnostics(21)
-- 全套 974 PASS；docker 5.6/7.4/8.6 全绿
+- 全套 1231 PASS；docker 5.6/7.4/8.6 全绿
 - 文档：api/syntax/security/extensions 中英同步 + llms-full 重新生成
 
 
