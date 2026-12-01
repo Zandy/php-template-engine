@@ -521,6 +521,7 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                 "                // 缓存目录创建失败，记录错误但继续执行\n" .
                 "                error_log('Fragment cache: Failed to create cache directory: ' . \$fragmentCacheDir);\n" .
                 "            }\n" .
+                "            @chmod(\$fragmentCacheDir, 0755);\n" .
                 "        }\n" .
                 "        // 写入缓存（带错误处理）\n" .
                 "        \$fragmentCacheData = array(\n" .
@@ -537,13 +538,18 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
 
             $generateCacheCode .= $tagsCode .
                 "        );\n" .
-                "        // 原子写：临时文件 + rename，避免并发读到半截缓存\n" .
-                "        \$fragmentTmpFile = \$fragmentCacheFile . uniqid('w', true);\n" .
-                "        if (@file_put_contents(\$fragmentTmpFile, serialize(\$fragmentCacheData)) !== false) {\n" .
-                "            @rename(\$fragmentTmpFile, \$fragmentCacheFile);\n" .
-                "        } else {\n" .
-                "            // 缓存写入失败，记录错误但继续执行\n" .
-                "            error_log('Fragment cache: Failed to write cache file: ' . \$fragmentCacheFile);\n" .
+                "        // V2-11：tempnam 随机临时文件（目录内）+ 符号链接复核 + 0644 + rename 原子替换\n" .
+                "        if (!is_link(\$fragmentCacheFile)) {\n" .
+                "            \$fragmentTmpFile = @tempnam(\$fragmentCacheDir, '.ztef');\n" .
+                "            if (\$fragmentTmpFile !== false && @file_put_contents(\$fragmentTmpFile, serialize(\$fragmentCacheData)) !== false) {\n" .
+                "                @chmod(\$fragmentTmpFile, 0644);\n" .
+                "                @rename(\$fragmentTmpFile, \$fragmentCacheFile);\n" .
+                "                @chmod(\$fragmentCacheFile, 0644);\n" .
+                "            } else {\n" .
+                "                if (\$fragmentTmpFile !== false) { @unlink(\$fragmentTmpFile); }\n" .
+                "                // 缓存写入失败，记录错误但继续执行\n" .
+                "                error_log('Fragment cache: Failed to write cache file: ' . \$fragmentCacheFile);\n" .
+                "            }\n" .
                 "        }\n";
 
             if ($enableCompress) {
@@ -960,9 +966,10 @@ if (!function_exists('zte_fragment_cache')) {
             }
         }
 
-        // 确保缓存目录存在
+        // 确保缓存目录存在（V2-11：0755，不随 umask 放大）
         if (!is_dir($fragmentCacheDir)) {
             @mkdir($fragmentCacheDir, 0755, true);
+            @chmod($fragmentCacheDir, 0755);
         }
 
         // 写入缓存
@@ -980,10 +987,16 @@ if (!function_exists('zte_fragment_cache')) {
             $fragmentCacheData['tags'] = $tags;
         }
 
-        // 原子写：临时文件 + rename，避免并发读到半截缓存
-        $fragmentTmpFile = $fragmentCacheFile . uniqid('w', true);
-        if (@file_put_contents($fragmentTmpFile, serialize($fragmentCacheData)) !== false) {
-            @rename($fragmentTmpFile, $fragmentCacheFile);
+        // V2-11：tempnam 随机临时文件（目录内）+ 符号链接复核 + 0644 + rename 原子替换
+        if (!is_link($fragmentCacheFile)) {
+            $fragmentTmpFile = @tempnam($fragmentCacheDir, '.ztef');
+            if ($fragmentTmpFile !== false && @file_put_contents($fragmentTmpFile, serialize($fragmentCacheData)) !== false) {
+                @chmod($fragmentTmpFile, 0644);
+                @rename($fragmentTmpFile, $fragmentCacheFile);
+                @chmod($fragmentCacheFile, 0644);
+            } elseif ($fragmentTmpFile !== false) {
+                @unlink($fragmentTmpFile);
+            }
         }
 
         // 输出内容

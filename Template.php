@@ -238,10 +238,66 @@ class Zandy_Template
         if ($send_email) {
             self::sendAlarmEmail($msg, E_ERROR);
         }
+        // V2-10：生产模式（tpl_debug 关闭）错误页脱敏——
+        // 完整诊断先写 error_log（运维可查），页面只输出绝对路径已替换的诊断，
+        // 避免向终端用户泄露部署目录结构。开发模式保持原文（调试便利）。
+        if (!self::isDebugMode()) {
+            @error_log('Zandy_Template halt: ' . strip_tags((string)$msg));
+            $msg = self::redactAbsolutePaths($msg);
+        }
         echo $msg;
         // 退出码 255：halt 语义为"模板渲染失败"。
         // 历史 die() 退出码 0，导致测试套件中途中止也被 CI 报成通过（评审 S8 的核心失败模式）
         exit(255);
+    }
+
+    /**
+     * 是否开启调试模式（`siteConf['tpl_debug']` 或 `TPL_DEBUG` 常量）
+     *
+     * 生产模式下错误页必须脱敏（V2-10），开发模式保留完整诊断。
+     *
+     * @return bool
+     * @access private
+     * @static
+     */
+    private static function isDebugMode()
+    {
+        if (isset($GLOBALS['siteConf']['tpl_debug']) && $GLOBALS['siteConf']['tpl_debug']) {
+            return true;
+        }
+        return defined('TPL_DEBUG') && TPL_DEBUG;
+    }
+
+    /**
+     * 错误信息脱敏：把绝对路径替换为占位符（V2-10）
+     *
+     * 规则保守——Unix 路径要求至少两级目录（避免误伤 `</p>` 等 HTML 标签），
+     * Windows 路径按盘符识别。相对模板名、配置键名、行号等诊断关键片段保留，
+     * 既有测试与运维定位依赖这些关键字。
+     *
+     * @param string $msg 错误信息
+     * @return string
+     * @access private
+     * @static
+     */
+    private static function redactAbsolutePaths($msg)
+    {
+        $msg = (string)$msg;
+        // Windows 盘符路径：C:\foo\bar 或 C:/foo/bar
+        // 负向后顾排除 "http:" 这类协议前缀（p: 前面是字母，不是盘符起始）
+        $msg = preg_replace(
+            '#(?<![A-Za-z])[A-Za-z]:[\\\\/](?:[^\s<>"\'\\\\/]+[\\\\/])*[^\s<>"\'\\\\/]*#',
+            '[路径已隐藏]',
+            $msg
+        );
+        // Unix 绝对路径：至少两级目录才视为路径；
+        // 负向后顾排除 URL（"http://host/path" 的第二个斜杠前是 ':' 或 '/'）
+        $msg = preg_replace(
+            '#(?<![\w:/])/(?:[A-Za-z0-9._~+\-@%]+/)+[A-Za-z0-9._~+\-@%]*#',
+            '[路径已隐藏]',
+            $msg
+        );
+        return $msg;
     }
 
     /**
@@ -256,20 +312,34 @@ class Zandy_Template
      * $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
      * $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
      *
+     * 沙箱模式（`tpl_sandbox` 开启）下只注入显式传递的 vars：
+     * - 不注入 `siteConf`（可经它读取模板目录、缓存目录等内部路径）；
+     * - 不按 open/whitelist/explicit 模式注入任何全局变量。
+     * 沙箱模板需要的数据必须通过 `$vars` 参数显式传入；非沙箱模式保持
+     * 历史语义（open 注入全部全局变量，各模式均注入 siteConf）。
+     *
      * @param array|null $explicitVars 显式传递的变量（优先级最高，如果提供则忽略配置）
      * @return array 提取的变量数组
      */
     private static function extractTemplateVars($explicitVars = null)
     {
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $sandbox = !empty($siteConf['tpl_sandbox']);
 
         // 如果提供了显式变量，直接使用（优先级最高）
         if ($explicitVars !== null && is_array($explicitVars)) {
-            // 始终包含 siteConf（模板引擎需要）
-            if (isset($GLOBALS['siteConf'])) {
+            // 非沙箱模式始终包含 siteConf（模板引擎历史约定）；
+            // 沙箱模式不注入——siteConf 含内部路径等敏感配置（V2-09）
+            if (!$sandbox && isset($GLOBALS['siteConf'])) {
                 $explicitVars['siteConf'] = $GLOBALS['siteConf'];
             }
             return $explicitVars;
+        }
+
+        // 沙箱模式（V2-09）：未显式传参时不注入任何全局变量，
+        // 模板数据必须由调用方通过 $vars 明确提供
+        if ($sandbox) {
+            return array();
         }
 
         // 根据配置模式提取变量
@@ -819,6 +889,10 @@ class Zandy_Template
      */
     public static function outCache($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false)
     {
+        // V2-13：模板名在进入任何文件系统调用（substr/is_readable/拼接）之前校验；
+        // PHP 8 的 is_readable() 遇 NUL 字节抛未捕获 ValueError（500），
+        // 超长名字在部分平台产生 ENAMETOOLONG，统一改为友好 halt。
+        self::validateTemplateName($tplFileName);
         // {{{ 接管 error handler
         if (!function_exists('zte_error_handler')) {
             // PHP 8.0+ 移除了 $errcontext 参数，需要兼容处理
@@ -910,7 +984,7 @@ class Zandy_Template
         if (0 !== strpos($cacheDir2, $expectedCachePrefix)) {
             self::halt('"' . $cacheDir2 . '" is not a valid cache path', true);
         }
-        self::mkdir($cacheDir2, 0777, true);
+        self::mkdir($cacheDir2, 0755, true);
         self::validatePathInBase($cacheDir2, $tplCacheBaseDir, '"' . $cacheDir2 . '" is not a valid cache path');
         // {{{ 为了安全和能正确的创建目录
         $cacheDir2 = str_replace(array(
@@ -952,7 +1026,7 @@ class Zandy_Template
             $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
             $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
             if (!file_exists($cacheRealDir)) {
-                Zandy_Template::mkdir($cacheRealDir, 0777, true);
+                Zandy_Template::mkdir($cacheRealDir, 0755, true);
             }
             // 纵深防御：写入/删除目标必须位于缓存根目录内且不是符号链接
             if (!self::isCachePathSafe($cacheRealFilename, $tplCacheBaseDir)) {
@@ -990,45 +1064,15 @@ class Zandy_Template
                     */
 
 
-                    // write to tmp file, then move to overt file lock race condition
-                    $_tmp_file = $cacheRealFilename . uniqid('wrt', true);
-                    if (!file_put_contents($_tmp_file, $r, LOCK_EX)) {
-                        self::halt("unable to write tmp file " . htmlspecialchars($_tmp_file, ENT_QUOTES, 'UTF-8'), true);
-                        return false;
-                    }
-
-                    /**
-                     * Windows' rename() fails if the destination exists,
-                     * Linux' rename() properly handles the overwrite.
-                     * Simply unlink()ing a file might cause other processes
-                     * currently reading that file to fail, but linux' rename()
-                     * seems to be smart enough to handle that for us.
-                     */
-                    if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-                        // remove original file
-                        unlink($cacheRealFilename);
-                        // rename tmp file
-                        $success = rename($_tmp_file, $cacheRealFilename);
-                    } else {
-                        // rename tmp file
-                        $success = rename($_tmp_file, $cacheRealFilename);
-                        if (!$success) {
-                            // remove original file
-                            unlink($cacheRealFilename);
-                            // rename tmp file
-                            $success = rename($_tmp_file, $cacheRealFilename);
-                        }
-                    }
-
-
-                    // rename 失败（磁盘满/权限/文件被锁）：清理临时文件并按失败契约中止，
-                    // 不得返回一个不存在的缓存路径（调用方 include 会告警且页面空白）。
-                    // 必须位于编译分支内部且先于语法检查——缓存命中路径 $success 未定义，
-                    // 对不存在（rename 失败）的文件先 check_syntax 会得到误导性的 "File not found"
-                    if (!$success) {
-                        @unlink($_tmp_file);
+                    // V2-11：tempnam 临时文件（目录内随机名）+ 符号链接复核 +
+                    // 0644 + rename 原子替换。失败（磁盘满/权限/文件被锁）按失败
+                    // 契约中止，不得返回一个不存在的缓存路径（调用方 include 会
+                    // 告警且页面空白）。必须位于编译分支内部且先于语法检查——
+                    // 缓存命中路径不经过本分支，对不存在产物先 check_syntax 会得到
+                    // 误导性的 "File not found"
+                    if (!self::writeCacheFileAtomic($cacheRealFilename, $r)) {
                         restore_error_handler();
-                        self::halt('unable to move tmp file to ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+                        self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
                         return false;
                     }
 
@@ -1053,7 +1097,9 @@ class Zandy_Template
             restore_error_handler();
             return $cacheRealFilename;
         } else {
-            $msg = '<p>The template file <b>' . htmlspecialchars($f, ENT_QUOTES, 'UTF-8') . '</b> does not exists!</p>';
+            // V2-10：页面只显示模板名（不含部署绝对路径），完整路径写 error_log
+            @error_log('Zandy_Template 模板不存在：' . $f);
+            $msg = '<p>The template file <b>' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '</b> does not exists!</p>';
             self::halt($msg, true);
             die();
             //return false;
@@ -1481,6 +1527,59 @@ class Zandy_Template
         fclose($fp);
     }
 
+    /**
+     * 原子写入缓存文件（V2-11）
+     *
+     * 安全约定：
+     * - 临时文件用 `tempnam()` 在目标目录内创建（不可预测文件名，默认 0600），
+     *   不再使用 `<目标> + uniqid()` 的可预测命名；
+     * - 写入前复核目标与临时文件都不是符号链接（防写入被重定向到缓存目录之外）；
+     * - 最终文件 chmod 0644（目录由 mkdir 统一 0755）；
+     * - rename 原子替换，Windows 下先 unlink 目标（rename 不覆盖已存在文件）。
+     *
+     * @param string $target 目标文件
+     * @param string $content 文件内容
+     * @return bool 成功返回 true
+     * @access private
+     * @static
+     */
+    private static function writeCacheFileAtomic($target, $content)
+    {
+        if (is_link($target)) {
+            return false;
+        }
+        $dir = dirname($target);
+        $tmp = @tempnam($dir, '.ztew');
+        if ($tmp === false || !is_string($tmp)) {
+            return false;
+        }
+        // tempnam 在目标目录不可写时会回退系统临时目录：必须在目标目录内才继续
+        $realDir = realpath($dir);
+        $realTmpDir = realpath(dirname($tmp));
+        if ($realDir === false || $realTmpDir === false || $realDir !== $realTmpDir) {
+            @unlink($tmp);
+            return false;
+        }
+        if (is_link($tmp)) {
+            @unlink($tmp);
+            return false;
+        }
+        if (false === @file_put_contents($tmp, $content, LOCK_EX)) {
+            @unlink($tmp);
+            return false;
+        }
+        @chmod($tmp, 0644);
+        if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' && file_exists($target)) {
+            @unlink($target);
+        }
+        if (!@rename($tmp, $target)) {
+            @unlink($tmp);
+            return false;
+        }
+        @chmod($target, 0644);
+        return true;
+    }
+
 
     /**
      * 检查 PHP 文件的语法是否正确
@@ -1564,6 +1663,25 @@ class Zandy_Template
             // 构建完整的错误信息，包含编译后的文件名、原模板文件名和出错行数
             $compiled_file = $filename; // 编译后的文件名
             $template_file = !empty($tplName) ? $tplName : $filename; // 原模板文件名
+
+            // V2-10：生产模式输出不含绝对路径与产物行内容的通用错误页；
+            // 完整诊断（路径、出错行上下文）写入 error_log 供运维定位。
+            if (!self::isDebugMode()) {
+                $displayTpl = !empty($tplName) ? basename($tplName) : '模板';
+                $lineInfo = $error_line > 0 ? '，第 ' . $error_line . ' 行' : '';
+                @error_log(
+                    'Zandy_Template 语法错误：模板 ' . $template_file
+                    . '；编译产物 ' . $compiled_file
+                    . '；行 ' . $error_line
+                    . '；详情 ' . $error_message
+                );
+                self::halt(
+                    '<div style="border: 1px solid #c00; padding: 8px; font-size: 13px;">'
+                    . '模板语法错误（' . htmlspecialchars($displayTpl, ENT_QUOTES, 'UTF-8') . $lineInfo . '）'
+                    . '，请联系管理员查看服务器错误日志。</div>',
+                    true
+                );
+            }
 
             if ($error_line > 0) {
                 $explode = explode("\n", file_get_contents($filename));
@@ -1964,6 +2082,8 @@ class Zandy_Template
      */
     public static function outHTML($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML, $vars = null)
     {
+        // V2-13：文件系统调用前校验模板名（NUL 字节 / 超长）
+        self::validateTemplateName($tplFileName);
         //global $siteConf;
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         // 注意：extract 用户变量延迟到编译分支内（eval 之前）——
@@ -2040,48 +2160,15 @@ class Zandy_Template
                 $r = ob_get_clean();
                 $cacheRealDir = dirname($cacheDir . $tplFileName);
                 if (!file_exists($cacheRealDir)) {
-                    Zandy_Template::mkdir($cacheRealDir, 0777, true);
+                    Zandy_Template::mkdir($cacheRealDir, 0755, true);
                 }
                 // 纵深防御：写入/删除目标必须位于缓存目录内且不是符号链接
                 if (!self::isCachePathSafe($cacheRealFilename, $cacheDir)) {
                     return false;
                 }
-                //file_put_contents($cacheRealFilename, $r, LOCK_EX);
-
-
-                // write to tmp file, then move to overt file lock race condition
-                $_tmp_file = $cacheRealFilename . uniqid('wrt', true);
-                if (!file_put_contents($_tmp_file, $r, LOCK_EX)) {
-                    self::halt("unable to write tmp file " . htmlspecialchars($_tmp_file, ENT_QUOTES, 'UTF-8'), true);
-                    return false;
-                }
-
-                /**
-                 * Windows' rename() fails if the destination exists,
-                 * Linux' rename() properly handles the overwrite.
-                 * Simply unlink()ing a file might cause other processes
-                 * currently reading that file to fail, but linux' rename()
-                 * seems to be smart enough to handle that for us.
-                 */
-                if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-                    // remove original file
-                    unlink($cacheRealFilename);
-                    // rename tmp file
-                    $success = rename($_tmp_file, $cacheRealFilename);
-                } else {
-                    // rename tmp file
-                    $success = rename($_tmp_file, $cacheRealFilename);
-                    if (!$success) {
-                        // remove original file
-                        unlink($cacheRealFilename);
-                        // rename tmp file
-                        $success = rename($_tmp_file, $cacheRealFilename);
-                    }
-                }
-                // rename 失败：清理临时文件并返回 false（文档定义的失败行为），
-                // 不得返回一个不存在的缓存路径
-                if (!$success) {
-                    @unlink($_tmp_file);
+                // V2-11：tempnam 临时文件 + 符号链接复核 + 0644 + rename 原子替换
+                // 写入失败返回 false（文档定义的失败行为），不得返回不存在的路径
+                if (!self::writeCacheFileAtomic($cacheRealFilename, $r)) {
                     return false;
                 }
 
@@ -2133,6 +2220,8 @@ class Zandy_Template
      */
     public static function outEval($tplFileName, $tplDir = '')
     {
+        // V2-13：文件系统调用前校验模板名（NUL 字节 / 超长）
+        self::validateTemplateName($tplFileName);
         //global $siteConf;
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         // 模板目录：参数为空字符串（或非字符串）时回退到配置；仅非空字符串视为有效配置
@@ -2561,6 +2650,31 @@ class Zandy_Template
     }
 
     /**
+     * 模板名校验（V2-13）：NUL 字节 / 超长
+     *
+     * 模板名可能来自路由参数，进入 `is_readable()`、`realpath()`、路径拼接等
+     * 文件系统调用前必须拒绝非法字符——PHP 8 对含 NUL 的路径抛 ValueError
+     * （未被既有 halt 契约捕获，表现为 500）。上限 4096 字节与常见文件系统一致。
+     *
+     * @param string $name 模板名
+     * @return void 失败时 halt（不返回）
+     * @access private
+     * @static
+     */
+    private static function validateTemplateName($name)
+    {
+        if (!is_string($name)) {
+            return; // 非字符串形态交由既有类型契约处理
+        }
+        if (strpos($name, "\0") !== false) {
+            self::halt('模板名非法：不得包含 NUL 字节', true);
+        }
+        if (strlen($name) > 4096) {
+            self::halt('模板名过长（超过 4096 字节长度上限）', true);
+        }
+    }
+
+    /**
      * 给目录路径补齐尾部分隔符
      *
      * 保证拼接生成的缓存文件位于目录内部，而不是与目录名拼成同级文件名
@@ -2689,6 +2803,13 @@ class Zandy_Template
                 self::halt($errorMessage !== null ? $errorMessage : 'Path is not valid: not set', true);
             }
             return $path;
+        }
+        // V2-13：目录/缓存路径同样不得包含 NUL 字节或超长
+        if (strpos($path, "\0") !== false) {
+            self::halt('路径非法：不得包含 NUL 字节', true);
+        }
+        if (strlen($path) > 4096) {
+            self::halt('路径过长（超过 4096 字节长度上限）', true);
         }
         $normalizedPath = self::normalizePathInternal($path);
         $resolvedPath = realpath($normalizedPath);
@@ -2893,7 +3014,7 @@ class Zandy_Template
      * // 递归创建多层目录
      * Zandy_Template::mkdir('/path/to/deep/nested/dir', 0755, true);
      */
-    public static function mkdir($pathname, $mode = 0777, $recursive = null, $context = null)
+    public static function mkdir($pathname, $mode = 0755, $recursive = null, $context = null)
     {
         if (file_exists($pathname)) {
             return true;
@@ -4125,6 +4246,8 @@ class Zandy_Template
                     $rest = substr($body, 9);
                     if (preg_match('/([^\}\s]+)/', $rest, $am)) {
                         $arg = $am[1];
+                        // V2-13：编译期即拒绝 NUL/超长模板名（运行期 outCache 仍复核）
+                        self::validateTemplateName($arg);
                         // with= 传参（v1.12.0）：文件名后的 with= 表达式
                         //（不透明 PHP 串——短数组 ["k"=>v] 无 } 歧义；含 } 的
                         // 表达式如闭包不可用，改用变量传递）
@@ -4623,6 +4746,14 @@ class Zandy_Template
             if ('' !== $tplFileName) {
                 $GLOBALS['__zte_fragment_tpl_file_prev'] = isset($GLOBALS['__zte_fragment_tpl_file']) ? $GLOBALS['__zte_fragment_tpl_file'] : null;
                 $GLOBALS['__zte_fragment_tpl_file'] = $tplFileName;
+                $zteFragOwned = true;
+            } elseif (!isset($GLOBALS['__zte_fragment_tpl_file'])) {
+                // V2-08：顶层匿名 parse（无文件名且无外层标识）用模板内容哈希参与
+                // 片段缓存键——历史实现 fileId 为空，同 tplDir 下所有匿名模板共用
+                // 键盐，cache key 相同即互相串内容。内容哈希确定性且不同内容隔离；
+                // 嵌套递归 parse（外层已设置标识）继续继承外层标识。
+                $GLOBALS['__zte_fragment_tpl_file_prev'] = null;
+                $GLOBALS['__zte_fragment_tpl_file'] = '@content:' . md5($s);
                 $zteFragOwned = true;
             }
             $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
@@ -5449,9 +5580,35 @@ class Zandy_Template_SandboxPolicy
         return isset($this->properties[strtolower($name)]);
     }
 
+    /**
+     * 静态调用/实例化是否放行
+     *
+     * 支持两种白名单条目形态（V2-12，与文档一致）：
+     * - 普通条目（`Foo` / `bar`）：类名或方法名单维度命中即放行
+     *   （历史数组配置 `array('Foo', 'bar')` 的兼容语义）；
+     * - 组合条目（`MyClass::fmt`）：类名段与方法名段分别匹配——
+     *   调用方必须同时通过类名与方法名校验，避免只写 `format`
+     *   就放行任意类的同名方法（类名未校验）。
+     *
+     * @param string $name 类名或方法名
+     * @return bool
+     */
     public function isStaticAllowed($name)
     {
-        return isset($this->statics[strtolower($name)]);
+        $key = strtolower($name);
+        if (isset($this->statics[$key])) {
+            return true;
+        }
+        foreach ($this->statics as $entry => $unused) {
+            $pos = strpos($entry, '::');
+            if ($pos === false) {
+                continue;
+            }
+            if (substr($entry, 0, $pos) === $key || substr($entry, $pos + 2) === $key) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
