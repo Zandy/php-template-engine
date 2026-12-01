@@ -46,6 +46,11 @@ Zandy_Template::registerFunction('escape', function ($value, $params = '') {
 // 无 mbstring 扩展依赖——所有环境行为一致（历史实现按环境分叉：有 mbstring 按字符、
 // 无则 substr 按字节截断中文产生乱码，同一模板跨环境输出不一致）
 Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
+    // v1.14.0：参数 $ 开头按表达式直通（与插件参数约定一致），其余按字面量；
+    // 表达式模式须运行时拼接进正则（单引号正则内变量不插值）
+    if ($params !== '' && $params[0] === '$') {
+        return "preg_replace('/^(.{0,' . " . $params . " . '}).*/su', '\\\\1', $value)";
+    }
     $length = !empty($params) ? (int)$params : 50;
     return "preg_replace('/^(.{0," . $length . "}).*/su', '\\\\1', $value)";
 }, 'after');
@@ -53,8 +58,8 @@ Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
 // 注册 default 过滤器：默认值
 Zandy_Template::registerFunction('default', function ($value, $params = '') {
     $default = !empty($params) ? $params : "''";
-    // 如果参数是字符串，需要加引号
-    if (!preg_match('/^[\'"]/', $default)) {
+    // v1.14.0：$ 开头按表达式直通；引号包裹原样；其余按字符串字面量
+    if ($default !== "''" && $default[0] !== '$' && !preg_match('/^[\'"]/', $default)) {
         $default = "'" . addslashes($default) . "'";
     }
     return "empty($value) ? $default : $value";
@@ -68,8 +73,8 @@ Zandy_Template::registerFunction('nl2br', function ($value, $params = '') {
 // 注册 date 过滤器：日期格式化
 Zandy_Template::registerFunction('date', function ($value, $params = '') {
     $format = !empty($params) ? $params : "'Y-m-d H:i:s'";
-    // 如果参数不是字符串格式，需要加引号
-    if (!preg_match('/^[\'"]/', $format)) {
+    // v1.14.0：$ 开头按表达式直通；引号包裹原样；其余按字符串字面量
+    if ($format[0] !== '$' && !preg_match('/^[\'"]/', $format)) {
         $format = "'" . addslashes($format) . "'";
     }
     return "date($format, is_numeric($value) ? $value : strtotime($value))";
@@ -125,12 +130,21 @@ Zandy_Template::registerFunction('json', function ($value, $params = '') {
 // slice：切片，参数 "偏移[,长度]"——数组 array_slice / 字符串 UTF-8 字符切片
 Zandy_Template::registerFunction('slice', function ($value, $params = '') {
     $parts = !empty($params) ? explode(',', $params) : array('0');
-    $offset = (int)$parts[0];
+    // v1.14.0：各项 $ 开头按表达式直通，其余按整数；表达式模式运行时拼接进正则
+    $offExpr = trim($parts[0]) !== '' && trim($parts[0])[0] === '$';
+    $offCode = $offExpr ? trim($parts[0]) : (string)(int)$parts[0];
     if (isset($parts[1]) && trim($parts[1]) !== '') {
-        $length = (int)$parts[1];
-        return "(is_array($value) ? array_slice($value, $offset, $length) : preg_replace('/^(.{0," . $offset . "})(.{" . $length . "}).*$/su', '\\\\2', $value))";
+        $lenExpr = trim($parts[1])[0] === '$';
+        $lenCode = $lenExpr ? trim($parts[1]) : (string)(int)$parts[1];
+        if ($offExpr || $lenExpr) {
+            return "(is_array($value) ? array_slice($value, " . $offCode . ", " . $lenCode . ") : preg_replace('/^(.{0,' . " . $offCode . " . '})(.{' . " . $lenCode . " . '}).*$/su', '\\\\2', $value))";
+        }
+        return "(is_array($value) ? array_slice($value, $offCode, $lenCode) : preg_replace('/^(.{0," . $offCode . "})(.{" . $lenCode . "}).*$/su', '\\\\2', $value))";
     }
-    return "(is_array($value) ? array_slice($value, $offset) : preg_replace('/^(.{0," . $offset . "})(.*)$/su', '\\\\2', $value))";
+    if ($offExpr) {
+        return "(is_array($value) ? array_slice($value, " . $offCode . ") : preg_replace('/^(.{0,' . " . $offCode . " . '})(.*)$/su', '\\\\2', $value))";
+    }
+    return "(is_array($value) ? array_slice($value, $offCode) : preg_replace('/^(.{0," . $offCode . "})(.*)$/su', '\\\\2', $value))";
 }, 'after');
 
 // first：数组首元素或字符串首字符（UTF-8 安全）
