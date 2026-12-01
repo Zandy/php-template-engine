@@ -73,9 +73,13 @@ Zandy_Template::registerValidator(function ($s) {
 });
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
-Zandy_Template::registerDirective('custom-loop', function ($content, $params, $context) {
+// 契约 v2（v1.15.0）：handler 第一参收混合体分段数组（['t'|'p', 内容]）——
+// 文本段经 mixSegmentsToPhp 包 heredoc、产物 PHP 段（如嵌套块/输出指令的
+// 编译产物）原样直出——嵌套循环体内的输出指令从此完全可用。
+Zandy_Template::registerDirective('custom-loop', function ($segments, $params, $context) {
     $EOB = $context['EOB'];
     $params = trim($params);
+    if (getenv('ZTE_DUMP_SEGS')) { echo 'SEGSDUMP:' . json_encode($segments) . "\n"; }
 
     // C1：参数直接拼进 foreach(...)——沙箱/策略下复用核心表达式检查
     Zandy_Template::checkExpressionAllowed($params);
@@ -95,7 +99,8 @@ Zandy_Template::registerDirective('custom-loop', function ($content, $params, $c
         if (!preg_match($safeArrayExpr, $arr)) {
             Zandy_Template::halt('custom-loop 语法错误：数组表达式必须是变量/下标/属性访问形态（实际：' . $arr . '）', true);
         }
-        return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } echo <<<$EOB\r\n";
+        $body = Zandy_Template::mixSegmentsToPhp($segments, $EOB);
+        return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { " . $body . "\r\n} } echo <<<$EOB\r\n";
     } else {
         // 简单格式：$arr
         $arr = $params;
@@ -103,6 +108,7 @@ Zandy_Template::registerDirective('custom-loop', function ($content, $params, $c
         if (!preg_match($safeArrayExpr, $arr)) {
             Zandy_Template::halt('custom-loop 语法错误：数组表达式必须是变量/下标/属性访问形态（实际：' . $arr . '）', true);
         }
-        return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } echo <<<$EOB\r\n";
+        $body = Zandy_Template::mixSegmentsToPhp($segments, $EOB);
+        return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { " . $body . "\r\n} } echo <<<$EOB\r\n";
     }
-}, 'after');
+}, 'after', array('contract' => 2));

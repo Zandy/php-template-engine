@@ -76,7 +76,7 @@ echo "\n\n";
 $template1b = <<<'TPL'
 <!--{custom-loop $rows as $row}-->
   <tr><!--{custom-loop $row as $cell}-->
-    <td>cell</td>
+    <td>{$cell}</td>
   <!--{/custom-loop}-->
   </tr>
 <!--{/custom-loop}-->
@@ -92,9 +92,8 @@ echo "嵌套块模板内容:\n";
 echo $template1b . "\n\n";
 
 $phpCode1b = Zandy_Template::parse($template1b);
-echo "执行结果（外层 2 行 × 内层行内元素数；注意：循环体内为静态文本——\n";
-echo "块插件循环体内的 {\$var} 输出指令在嵌套形态下受 heredoc 接管契约限制，\n";
-echo "单层形态正常（见示例 1），混合形态见 syntax.md 已知限制）:\n";
+echo "执行结果（外层 2 行 × 内层行内元素数；custom-loop 为契约 v2——\n";
+echo "嵌套循环体内的 {\$var} 输出指令完整可用（v1.15.0 契约 v2 分段直出））:\n";
 extract($vars1b);
 eval($phpCode1b);
 echo "\n\n";

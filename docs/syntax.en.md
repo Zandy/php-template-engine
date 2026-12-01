@@ -1074,17 +1074,17 @@ full nested block and replaces layer by layer from the inside out — nested
 loop structure and inner data-source independence are correct (the legacy
 greedy truncation + orphan close-tag leak is fixed).
 
-**Known limitations** (the compilation-model boundary of the heredoc
-takeover contract):
+**Capability forms** (contract v2, v1.15.0):
 
-- With **static text** loop bodies, nesting works fully (recommended form)
-- When the loop body contains `{$var}` output directives: the **single-layer**
-  form works (artifact segments are preserved intact); in the **nested** form
-  the inner PHP segments get text-wrapped by the outer heredoc envelope (loop
-  structure is correct, variable values are not emitted) — the contract
-  rework (handlers receiving mixed bodies with PHP segments emitted verbatim)
-  is a compilation-model project registered in deferred items
-- Locking tests: `test/NestedBlockPluginTest.php` (case 9)
+- Loop bodies with **static text** or `{$var}` output directives **both nest
+  fully** — custom-loop has migrated to contract v2 (handlers receive
+  text/PHP mixed segments joined via `mixSegmentsToPhp()`), so output
+  directives inside nested loop bodies work completely (the legacy heredoc
+  text-wrapping limitation is resolved)
+- Legacy-contract (v1, string content) plugins remain limited in the nested
+  +output form — **migrating to contract v2 removes the limitation**
+  (locking tests: `test/ContractV2Test.php`; NestedBlockPluginTest case 9
+  is a positive assertion)
 
 ### Custom Plugins
 
