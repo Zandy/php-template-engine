@@ -63,6 +63,10 @@ run_test RuntimeErrorMapTest.php
 echo "0j. 运行输出安全测试..."
 run_test OutputSafetyTest.php
 
+# 运行变异逃逸点补测（v1.14.0：沙箱切换缓存失效/is_link/lang 引号/url 矩阵）
+echo "0k. 运行变异逃逸点补测..."
+run_test MutationGapTest.php
+
 # 运行循环语义边界测试（正确性阶段 4：M1/M2/M3/M4/M5/M13/M14）
 echo "0j2. 运行循环语义边界测试..."
 run_test SemanticsLoopTest.php

@@ -5760,7 +5760,9 @@ class Zandy_Template
         if ($kind === 'lang') {
             $langKey = $t['key'];
             $langKeySafe = addslashes($langKey);
-            $langKeyText = str_replace(array('\\', '$'), array('\\\\', '\\$'), $langKey);
+            // v1.14.0：回退文本走单引号 echo——单引号也需转义（key 含 ' 时
+            // 破坏产物字符串，历史只转义 \ 与 $）
+            $langKeyText = str_replace(array('\\', '$', "'"), array('\\\\', '\\$', "\\'"), $langKey);
             $end = self::getHeredocEnd($EOB);
             $start = self::getHeredocStart($EOB);
             // v1.14.0：命中/回退分支改用 echo 直出——不再依赖 heredoc 的
