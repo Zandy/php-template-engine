@@ -85,6 +85,16 @@ $GLOBALS['siteConf'] = array(
   `ztec/default/`；未配置时同样统一 `ztec/default/`（host 隔离由缓存键的
   md5 盐承担，随机 Host 头不再创建新目录）。定义 `PROJECT_NAME` 常量时
   按项目名分段且优先于本键
+- `tplRequireBaseDir` - 可选，路径边界校验收紧开关（布尔，默认关闭，
+  v1.15.0 引入）。设为 true 后，`tplBaseDir` 未配置时 outHTML/outEval
+  直接拒绝渲染（fail-closed，与 outCache 契约对齐）；默认关闭时保持
+  历史放行行为并输出一次性 error_log 提示。部署环境就绪后建议开启。
+  详见 security.md「模板根目录边界」
+- `forceRefreshCache` - 可选，全局强制刷新开关（布尔，默认关闭，
+  引擎初版即有）。设为 true 时所有 outCache/outHTML 调用视为强制刷新
+  （等效于每次调用传 forceRefreshCache=true，无需逐调用点改动）；
+  也可用常量 `TPL_FORCE_CACHE` 等效开启。典型场景：CI 预热校验、
+  发布窗口全量重编译；并发编译锁下真正等待过锁时自动合并（v1.14.0）
 
 ## 快速开始
 
