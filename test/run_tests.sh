@@ -174,6 +174,10 @@ run_test NestedBlockPluginTest.php
 # 运行块级插件契约 v2 测试（混合体分段直出：嵌套循环体输出指令完整可用）
 run_test ContractV2Test.php
 
+# 运行语法维度嵌套矩阵测试（v1.16.0：include/template 跨文件/cache 交叉/macro 嵌套/
+# set 作用域/表达式×宿主矩阵/fuzz v2——为流式编译重构护住行为）
+run_test SyntaxDimensionMatrixTest.php
+
 # 运行定界符组合矩阵测试（任意可配置定界符：8 组合 × 核心语法电池 + 守卫 + fuzz）
 echo "0l. 运行定界符组合矩阵测试..."
 run_test DelimiterMatrixTest.php

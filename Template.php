@@ -3297,14 +3297,17 @@ private static function escapeHaltHtml($value)
             $EOB = self::generateEOB($s);
             $zteFragOwned = false;
             $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
-            // D5：结构校验产出的 token 流直接交给核心编译复用（未开启校验时核心自行词法）
-            $tokens = null;
+            // B4（v1.16.0）流式编译：诊断与编译各自以生成器流消费词法（词法
+            // 两遍、token 零物化——编译内存峰值消除 token 数组驻留；D5 的
+            // 单次词法+数组复用形态退役，时间换内存，编译为部署期一次性成本）。
+            // 未开启校验时编译单遍词法（更省）。
+            $diag = null;
             if (self::$enableValidation) {
-                $diag = null;
-                self::scanDirectiveStructure($s, $diag, $tokens);
+                self::scanDirectiveStructureGen($s, $diag);
             }
+            $tokGen = self::lexTokenStreamGen($s);
             $cacheDir = self::normalizePath($cacheDir);
-            $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
+            $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokGen);
             return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
         } finally {
             self::$compileSeq = $savedCompileSeq;
@@ -4904,7 +4907,7 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function lexTokenStream($s, &$diagnostics = null)
+    private static function lexTokenStreamGen($s, &$diagnostics = null)
     {
         $collecting = $diagnostics !== null;
         $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
@@ -4912,7 +4915,7 @@ private static function escapeHaltHtml($value)
         $vLeft = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
         $leftLen = strlen($left);
         $rightLen = strlen($right);
-        $tokens = array();
+        
         $len = strlen($s);
         $scan = 0;          // 扫描指针（已判定区域之后）
         $staticStart = 0;   // 待刷新静态段的起点
@@ -4996,14 +4999,14 @@ private static function escapeHaltHtml($value)
                     if (self::$enableValidation) {
                         if ($collecting) {
                             $diagnostics[] = "模板语法错误：第 {$line} 行存在未闭合的指令标签";
-                            $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
-                            return $tokens;
+                            yield array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                            return;
                         }
                         self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
                     }
                     // 验证关闭：与旧正则流水线同语义——残缺标签连同余文按字面渲染
-                    $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
-                    return $tokens;
+                    yield array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                    return;
                 }
                 $body = trim(substr($s, $bodyStart, $end - $bodyStart));
                 // 空白控制修饰符（v1.12.0）：<!--{- 修剪标签前空白、-}--> 修剪
@@ -5040,14 +5043,14 @@ private static function escapeHaltHtml($value)
                         if (self::$enableValidation) {
                             if ($collecting) {
                                 $diagnostics[] = "模板语法错误：第 {$line} 行的模板注释未闭合";
-                                $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
-                                return $tokens;
+                                yield array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                                return;
                             }
                             self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'" . $left . "*' 后未找到 '" . $commentCloser . "'）", true);
                         }
                         // 验证关闭：注释头连同余文按字面渲染（旧正则不匹配 → 字面）
-                        $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
-                        return $tokens;
+                        yield array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                        return;
                     }
                     $afterTag = $commentEnd + strlen($commentCloser);
                     $cuts[] = array($lPos, $afterTag - $lPos);
@@ -5095,7 +5098,7 @@ private static function escapeHaltHtml($value)
                     if ($lPos > $staticStart) {
                         $staticText = self::buildStaticText($s, $staticStart, $lPos, $cuts);
                         if ($staticText !== '') {
-                            $tokens[] = array('type' => 'static', 'text' => $staticText, 'line' => $staticLine);
+                            yield array('type' => 'static', 'text' => $staticText, 'line' => $staticLine);
                         }
                     }
                     $cuts = array();
@@ -5111,14 +5114,14 @@ private static function escapeHaltHtml($value)
                             $afterTag = $closer + strlen($closerSeq);
                             $rawBody = substr($s, $tagEnd, $closer - $tagEnd);
                             $rawSpan = substr($s, $lPos, $afterTag - $lPos);
-                            $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan, 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
-                            $tokens[] = array('type' => 'directive', 'name' => '/' . $tagName, 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + self::countLineBreaks($rawBody, 0, strlen($rawBody)), 'raw' => '');
+                            yield array('type' => 'directive', 'name' => $tagName, 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan, 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
+                            yield array('type' => 'directive', 'name' => '/' . $tagName, 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + self::countLineBreaks($rawBody, 0, strlen($rawBody)), 'raw' => '');
                         } else {
                             // 无闭合：只出开 token，块栈按 EOF 未闭合拦截（验证开启时）
-                            $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
+                            yield array('type' => 'directive', 'name' => $tagName, 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
                         }
                     } elseif ($tagName !== '') {
-                        $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos), 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
+                        yield array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos), 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
                     }
                     if ($afterTag > $linePos) {
                         $line += self::lineDelta($s, $linePos, $afterTag, $hasCr);
@@ -5152,7 +5155,7 @@ private static function escapeHaltHtml($value)
                 $linePos = $vPos;
             }
             if ($vPos > $staticStart) {
-                $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $vPos, $cuts), 'line' => $staticLine);
+                yield array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $vPos, $cuts), 'line' => $staticLine);
                 $staticLine = $line;
             }
             $cuts = array();
@@ -5169,7 +5172,7 @@ private static function escapeHaltHtml($value)
             } elseif ($kind === 'lang') {
                 $tok['key'] = $m[1];
             }
-            $tokens[] = $tok;
+            yield $tok;
             // v1.14.0：兼容纯 CR 行尾（历史只数 \n，纯 \r 文件行号全为 1）
             $line += self::lineDelta($s, $vPos, $endPos, $hasCr);
             $linePos = $endPos;
@@ -5183,7 +5186,29 @@ private static function escapeHaltHtml($value)
                 $line += self::lineDelta($s, $linePos, $len, $hasCr);
                 $linePos = $len;
             }
-            $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+            yield array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+        }
+        return;
+    }
+
+    /**
+     * 词法流物化形态（数组返回）——诊断 API/既有测试/token 复用路径使用。
+     *
+     * B4（v1.16.0）流式编译：编译主路径已改用 lexTokenStreamGen() 生成器
+     * 流式消费（token 不物化，编译内存峰值消除 token 数组驻留）；本方法
+     * 保留数组形态兼容既有消费方。
+     *
+     * @param string $s 模板内容
+     * @param array|null &$diagnostics 词法诊断（引用收集）
+     * @return array token 数组
+     * @access private
+     * @static
+     */
+    private static function lexTokenStream($s, &$diagnostics = null)
+    {
+        $tokens = array();
+        foreach (self::lexTokenStreamGen($s, $diagnostics) as $t) {
+            $tokens[] = $t;
         }
         return $tokens;
     }
@@ -5331,25 +5356,15 @@ private static function escapeHaltHtml($value)
         // 前置阶段：继承/宏/片段缓存/before 插件（原始目录，与 parse 原顺序一致）
         $zteFragOwned = false;
         $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
-        // 结构扫描（与 parse 同位：前置之后、核心编译之前）
-        // D5：校验的 token 流复用给核心编译
-        $tokens = null;
+        // B4（v1.16.0）流式编译：诊断 Gen 一遍 + 编译 Gen 一遍（token 零物化；
+        // B4 v1.15.0 的 offset 生命周期管理随数组形态退役——生成器流天然释放）
+        $diag = null;
         if (self::$enableValidation) {
-            $diag = null;
-            self::scanDirectiveStructure($s, $diag, $tokens);
-            if ($tokens !== null) {
-                // B4（v1.15.0）：offset 字段生命周期——仅结构扫描消费（dirs 收集
-                // 时已内联复制），扫描完成后逐 token 释放（5000 token 场景省
-                // ~8B×2×N 的结构开销；走查不读 offset，零行为影响）
-                foreach ($tokens as $i => $t) {
-                    if (is_array($t) && isset($t['offset'])) {
-                        unset($tokens[$i]['offset']);
-                    }
-                }
-            }
+            self::scanDirectiveStructureGen($s, $diag);
         }
+        $tokGen = self::lexTokenStreamGen($s);
         $cacheDir = self::normalizePath($cacheDir);
-        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
+        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokGen);
         return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
     }
 
@@ -6852,6 +6867,44 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
+    /**
+     * 指令层结构扫描——流式形态（B4 v1.16.0 编译内存现代化）
+     *
+     * 与 scanDirectiveStructure() 同一校验逻辑，但消费 lexTokenStreamGen()
+     * 生成器流：诊断遍历不做 token 数组物化（编译内存峰值消除 token 驻留）。
+     * 编译主路径（compileViaTokens）使用本方法 + 第二遍生成器流完成
+     * "诊断+编译"双消费（词法两遍、零物化——时间换内存，编译为部署期
+     * 一次性成本）。诊断 API（validateDetailed 等）仍用物化形态。
+     *
+     * @param string $s 模板内容
+     * @param array|null &$diagnostics 诊断收集（引用）
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function scanDirectiveStructureGen($s, &$diagnostics = null)
+    {
+        $dirs = array();
+        foreach (self::lexTokenStreamGen($s, $diagnostics) as $t) {
+            if ($t['type'] === 'directive') {
+                // body 一并下传：break/continue 仅在校验"会被编译的形态"
+                //（body 恰为指令名）时才做上下文检查（F-06）
+                $dirs[] = array('name' => $t['name'], 'offset' => $t['offset'], 'line' => $t['line'], 'body' => $t['body']);
+            }
+        }
+        self::validateBlockStack($dirs, $diagnostics);
+        // M15：参数级语义校验与编译期一致——validate 能报出的问题必须是
+        // 编译期会 halt 的同类问题（autoescape 上下文 / trans 参数）
+        $paramDiagnostics = self::scanDirectiveParams($dirs);
+        foreach ($paramDiagnostics as $paramMessage) {
+            if ($diagnostics !== null) {
+                $diagnostics[] = $paramMessage;
+            } else {
+                self::halt($paramMessage, true);
+            }
+        }
+    }
+
     private static function scanDirectiveStructure($s, &$diagnostics = null, &$tokensOut = null)
     {
         $tokens = self::lexTokenStream($s, $diagnostics);
