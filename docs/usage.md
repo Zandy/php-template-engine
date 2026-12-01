@@ -52,6 +52,12 @@ $GLOBALS['siteConf'] = array(
 - `cacheHTMLDir` - 可选，HTML 缓存专用目录（仅非空字符串视为有效配置；未配置时回退到 `tplCacheBaseDir`）
 - `tplDir` - 当前模板目录，模板文件的查找路径
 - `tplCacheMaxTime` - 缓存过期时间（秒），默认 3 小时
+- `tpl_lock_timeout` - 可选，编译锁等待总超时（秒），默认 30。持有者卡死
+  （调试器冻结、`php -l`  hang、NFS 卡顿）时，等待方超时后降级为无锁编译并
+  `error_log` 告警，不再无限期排队
+- `tpl_include_max_depth` - 可选，`template` 指令嵌套包含深度上限，默认 32。
+  超过上限或检测到包含环（同一模板在包含栈中重复出现）即 halt 明确诊断，
+  不再无界递归耗尽内存
 - `contentIntegrityCheck` - 可选，编译缓存内容完整性校验（默认关闭）。
   开启后编译产物头部嵌入模板内容 md5（ZTE-TPL-MD5），命中时以内容比对取代
   mtime 比较：模板 mtime 被回拨/丢失/同秒精度边界等场景全部免疫，

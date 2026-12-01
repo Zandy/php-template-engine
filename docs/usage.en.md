@@ -50,6 +50,12 @@ $GLOBALS['siteConf'] = array(
 - `cacheHTMLDir` - Optional, dedicated directory for HTML cache (only a non-empty string counts as a valid setting; falls back to `tplCacheBaseDir` when unset)
 - `tplDir` - Current template directory, the lookup path for template files
 - `tplCacheMaxTime` - Cache expiry time (seconds), 3 hours by default
+- `tpl_lock_timeout` - Optional, total wait timeout for the compile lock (seconds), 30 by default.
+  When the lock holder is stuck (debugger freeze, `php -l` hang, NFS stall), waiters degrade to
+  lock-free compilation after the timeout and emit an `error_log` warning instead of queueing forever
+- `tpl_include_max_depth` - Optional, maximum nesting depth of `template` directive includes, 32 by default.
+  Exceeding the limit or detecting an include cycle (the same template reappearing in the include stack)
+  halts with a clear diagnostic instead of recursing until memory is exhausted
 - `contentIntegrityCheck` - Optional, compiled cache content integrity check (off by default).
   Once enabled, the md5 of the template content is embedded in the header of the compiled artifact (ZTE-TPL-MD5), and on a hit a content
   comparison replaces the mtime comparison: scenarios such as a rolled-back/lost template mtime or same-second precision boundaries are all immune,

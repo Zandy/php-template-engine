@@ -487,6 +487,37 @@ if ($code !== false) {
 }
 ```
 
+## check_syntax()
+
+检查编译产物（PHP 文件）的语法是否正确
+
+### 语法
+
+```php
+public static function check_syntax(string $filename, string $tplName = '', bool $unlinkOnFailure = false): bool
+```
+
+### 参数
+
+- `$filename` (string) - 要检查的 PHP 文件路径
+- `$tplName` (string) - 模板名称（可选，用于错误信息显示）
+- `$unlinkOnFailure` (bool) - 语法错误时在 halt 前删除被检文件（内部编译流程使用）
+
+### 返回值与失败契约
+
+- **语法正确**：返回 `true`
+- **语法错误**：不返回错误字符串——按引擎统一失败契约 `halt()`（输出错误页并
+  `exit(255)`）。调用方无法通过返回值拿到错误详情；完整诊断（路径、出错行
+  上下文）写入 error_log
+
+### 使用示例
+
+```php
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+$result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
+// 能执行到这里即语法正确（$result === true）；语法错误已在内部 halt
+```
+
 ## 缓存模式常量
 
 ### ZANDY_TEMPLATE_CACHE_MOD_PHPC (1)

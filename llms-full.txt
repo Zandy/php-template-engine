@@ -1305,7 +1305,13 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 |---|---|---|---|
 | 指令插件 | `registerDirective($name, $handler, $position)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |
 | 过滤器插件 | `registerFunction($name, $handler, $position)` | 自定义 `{$var\|name:param}` 过滤器 | 同上 |
-| 校验器插件 | `registerValidator($validator)` | 编译期模板校验（可 halt） | 前置阶段（源模板）+ 插件阶段 |
+| 校验器插件 | `registerValidator($validator)` | 编译期模板校验（可 halt） | 前置阶段（源模板，每次编译仅执行一次） |
+
+> **Composer 安装说明**：通过 Composer 安装时，`composer.json` 的 `autoload.files`
+> 会自动加载全部内置插件（模板继承、宏、片段缓存、filters、debug-info 等）——
+> 它们**总是启用**，无需（也不能重复）手动注册；手动安装则需自行
+> `require_once` 所需插件文件。编写自定义插件时请假设内置插件已存在
+> （同名重复注册会被忽略并触发 `E_USER_WARNING` 提示）。
 
 `$position`：`'before'`（默认 `'after'`）——before 插件在核心编译**之前**
 处理源模板（可做语法预处理/转换）；after 插件在核心编译**之后**的产物
@@ -1955,6 +1961,37 @@ if ($code !== false) {
 }
 ```
 
+## check_syntax()
+
+检查编译产物（PHP 文件）的语法是否正确
+
+### 语法
+
+```php
+public static function check_syntax(string $filename, string $tplName = '', bool $unlinkOnFailure = false): bool
+```
+
+### 参数
+
+- `$filename` (string) - 要检查的 PHP 文件路径
+- `$tplName` (string) - 模板名称（可选，用于错误信息显示）
+- `$unlinkOnFailure` (bool) - 语法错误时在 halt 前删除被检文件（内部编译流程使用）
+
+### 返回值与失败契约
+
+- **语法正确**：返回 `true`
+- **语法错误**：不返回错误字符串——按引擎统一失败契约 `halt()`（输出错误页并
+  `exit(255)`）。调用方无法通过返回值拿到错误详情；完整诊断（路径、出错行
+  上下文）写入 error_log
+
+### 使用示例
+
+```php
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+$result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
+// 能执行到这里即语法正确（$result === true）；语法错误已在内部 halt
+```
+
 ## 缓存模式常量
 
 ### ZANDY_TEMPLATE_CACHE_MOD_PHPC (1)
@@ -2258,6 +2295,12 @@ $GLOBALS['siteConf'] = array(
 - `cacheHTMLDir` - 可选，HTML 缓存专用目录（仅非空字符串视为有效配置；未配置时回退到 `tplCacheBaseDir`）
 - `tplDir` - 当前模板目录，模板文件的查找路径
 - `tplCacheMaxTime` - 缓存过期时间（秒），默认 3 小时
+- `tpl_lock_timeout` - 可选，编译锁等待总超时（秒），默认 30。持有者卡死
+  （调试器冻结、`php -l`  hang、NFS 卡顿）时，等待方超时后降级为无锁编译并
+  `error_log` 告警，不再无限期排队
+- `tpl_include_max_depth` - 可选，`template` 指令嵌套包含深度上限，默认 32。
+  超过上限或检测到包含环（同一模板在包含栈中重复出现）即 halt 明确诊断，
+  不再无界递归耗尽内存
 - `contentIntegrityCheck` - 可选，编译缓存内容完整性校验（默认关闭）。
   开启后编译产物头部嵌入模板内容 md5（ZTE-TPL-MD5），命中时以内容比对取代
   mtime 比较：模板 mtime 被回拨/丢失/同秒精度边界等场景全部免疫，

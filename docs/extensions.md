@@ -12,7 +12,13 @@
 |---|---|---|---|
 | 指令插件 | `registerDirective($name, $handler, $position)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |
 | 过滤器插件 | `registerFunction($name, $handler, $position)` | 自定义 `{$var\|name:param}` 过滤器 | 同上 |
-| 校验器插件 | `registerValidator($validator)` | 编译期模板校验（可 halt） | 前置阶段（源模板）+ 插件阶段 |
+| 校验器插件 | `registerValidator($validator)` | 编译期模板校验（可 halt） | 前置阶段（源模板，每次编译仅执行一次） |
+
+> **Composer 安装说明**：通过 Composer 安装时，`composer.json` 的 `autoload.files`
+> 会自动加载全部内置插件（模板继承、宏、片段缓存、filters、debug-info 等）——
+> 它们**总是启用**，无需（也不能重复）手动注册；手动安装则需自行
+> `require_once` 所需插件文件。编写自定义插件时请假设内置插件已存在
+> （同名重复注册会被忽略并触发 `E_USER_WARNING` 提示）。
 
 `$position`：`'before'`（默认 `'after'`）——before 插件在核心编译**之前**
 处理源模板（可做语法预处理/转换）；after 插件在核心编译**之后**的产物

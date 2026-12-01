@@ -70,7 +70,9 @@ Zandy_Template::registerDirective('debug-info', function ($content, $params, $co
     $lines[] = '    // fail-closed：调试模式未开启，零输出';
     $lines[] = '} else {';
     $lines[] = '    $__zte_di_params = ' . $paramsExp . ';';
-    $lines[] = '    $full = !empty($GLOBALS[\'siteConf\'][\'tpl_debug_full\']); // full 能力（vars+堆栈）由配置门控';
+    // B-10：内部变量统一 __zte_ 前缀——历史实现用 $full/$showVars/$showStack，
+    // 会覆盖并 unset 模板同名变量（$full 是常见业务变量名）
+    $lines[] = '    $__zte_full = !empty($GLOBALS[\'siteConf\'][\'tpl_debug_full\']); // full 能力（vars+堆栈）由配置门控';
     $lines[] = '    $__zte_di = array(';
     $lines[] = '        \'模板文件\' => ' . $tplFileExp . ',';
     $lines[] = '        \'模板目录\' => ' . $tplDirExp . ',';
@@ -80,9 +82,9 @@ Zandy_Template::registerDirective('debug-info', function ($content, $params, $co
     $lines[] = '        \'模板引擎版本\' => \'Zandy_Template\',';
     $lines[] = '        \'内存使用\' => number_format(memory_get_usage() / 1024 / 1024, 2) . \' MB（峰值 \' . number_format(memory_get_peak_usage() / 1024 / 1024, 2) . \' MB）\',';
     $lines[] = '    );';
-    $lines[] = '    $showVars = ($__zte_di_params === \'vars\') || $full;';
-    $lines[] = '    $showStack = ($__zte_di_params === \'stack\') || $full;';
-    $lines[] = '    if ($showVars) {';
+    $lines[] = '    $__zte_showVars = ($__zte_di_params === \'vars\') || $__zte_full;';
+    $lines[] = '    $__zte_showStack = ($__zte_di_params === \'stack\') || $__zte_full;';
+    $lines[] = '    if ($__zte_showVars) {';
     $lines[] = '        $__zte_raw_vars = Zandy_Template::getTemplateVars();';
     $lines[] = '        foreach ($__zte_raw_vars as $__zte_k => $__zte_v) {';
     $lines[] = '            $__zte_hidden = false;';
@@ -94,7 +96,7 @@ Zandy_Template::registerDirective('debug-info', function ($content, $params, $co
     $lines[] = '        }';
     $lines[] = '        unset($__zte_raw_vars, $__zte_k, $__zte_v, $__zte_hidden, $__zte_w);';
     $lines[] = '    }';
-    $lines[] = '    if ($showStack) {';
+    $lines[] = '    if ($__zte_showStack) {';
     $lines[] = '        $__zte_di[\'调用堆栈\'] = print_r(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), true);';
     $lines[] = '    }';
     $lines[] = '    echo \'<div style="background:#f5f5f5;border:1px solid #ddd;padding:15px;margin:10px 0;font-family:monospace;font-size:12px;line-height:1.5;">\';';
@@ -103,7 +105,7 @@ Zandy_Template::registerDirective('debug-info', function ($content, $params, $co
     $lines[] = '    echo htmlspecialchars(print_r($__zte_di, true), ENT_QUOTES, \'UTF-8\');';
     $lines[] = '    echo \'</pre>\';';
     $lines[] = '    echo \'</div>\';';
-    $lines[] = '    unset($__zte_di_params, $full, $showVars, $showStack, $__zte_di);';
+    $lines[] = '    unset($__zte_di_params, $__zte_full, $__zte_showVars, $__zte_showStack, $__zte_di);';
     $lines[] = '}';
 
     // 生成代码嵌入 heredoc 结构（与原实现一致的包装方式）

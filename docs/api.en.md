@@ -488,6 +488,39 @@ if ($code !== false) {
 }
 ```
 
+## check_syntax()
+
+Checks whether a compiled artifact (PHP file) is syntactically valid
+
+### Syntax
+
+```php
+public static function check_syntax(string $filename, string $tplName = '', bool $unlinkOnFailure = false): bool
+```
+
+### Parameters
+
+- `$filename` (string) - Path of the PHP file to check
+- `$tplName` (string) - Template name (optional, used in error messages)
+- `$unlinkOnFailure` (bool) - Delete the checked file before halt on syntax error (used by the internal compile pipeline)
+
+### Return Value and Failure Contract
+
+- **Valid syntax**: returns `true`
+- **Syntax error**: does NOT return an error string — follows the engine's unified
+  failure contract: `halt()` (renders an error page and `exit(255)`). Callers cannot
+  obtain error details via the return value; full diagnostics (path, failing line
+  context) are written to error_log
+
+### Usage Example
+
+```php
+$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+$result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
+// Reaching this line means the syntax is valid ($result === true);
+// a syntax error would have halted inside
+```
+
 ## Cache Mode Constants
 
 ### ZANDY_TEMPLATE_CACHE_MOD_PHPC (1)

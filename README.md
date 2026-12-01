@@ -29,6 +29,11 @@ composer require zandy/php-template-engine
 **注意**：
 - Composer 2.x 本身要求 PHP 7.2.5+，如果您的项目使用 PHP 5.6 - 7.2.4，请使用 Composer 1.x 或手动安装方式
 - 模板引擎本身支持 PHP 5.6 - 8.6
+- **插件加载差异**：Composer 安装时，`autoload.files` 会自动加载全部内置插件
+  （模板继承、宏、片段缓存、filters、debug-info 等）——这些插件**总是启用**；
+  手动安装只加载 `Template.php`，需自行 `require_once` 所需插件文件。
+  同一模板在两种安装方式下行为可能不同（如 `<!--{extends}-->` 在 Composer
+  安装下被继承插件处理，手动安装未加载继承插件时按未知指令原样保留）
 
 #### 方式2：手动安装
 
