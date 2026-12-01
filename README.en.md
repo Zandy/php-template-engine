@@ -218,6 +218,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 - [API Reference](docs/api.md) — complete API documentation
 - [Syntax Reference](docs/syntax.md) — complete template syntax
 - [Security Guide](docs/security.md) — secure usage
+- [Editor Support](docs/editor.md) — LSP-hub IDE ecosystem (VSCode/JetBrains/Neovim/Zed)
 - [Extension Protocol](docs/extensions.md) — plugin development contract
 - [Examples](examples/README.md) — usage examples
 

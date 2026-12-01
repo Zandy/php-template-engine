@@ -1,0 +1,69 @@
+# 编辑器支持
+
+ZPTE 的 IDE 支持采用 **LSP（Language Server Protocol）中心架构**——业界标准形态：
+语义能力（诊断/补全/悬停/定义跳转/大纲/折叠/语义着色）由独立后端
+**zpte-language-server** 统一供给，VSCode / JetBrains / Neovim / Zed 全部原生
+支持 LSP——一处实现，全 IDE 共享，零漂移。
+
+```
+zpte-language-server = 唯一语义后端
+  ├─ VSCode    zpte-vscode 扩展（vscode-languageclient 消费）
+  ├─ JetBrains zpte-jetbrains 插件（IntelliJ 2023.2+ 内置 LSP API 消费）
+  ├─ Neovim    nvim-lspconfig 三行接入
+  ├─ Zed       zpte-zed 扩展（tree-sitter 高亮兜底 + LSP 配置）
+  └─ （各平台高亮兜底：TextMate / tree-sitter / vim syntax——平台技术要求）
+```
+
+## 语义后端：zpte-language-server
+
+PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容）。
+
+| LSP 能力 | 说明 |
+|---|---|
+| 诊断（push） | 引擎 `validateDetailed()` 直传——错误码/行号/建议结构化输出 |
+| 补全 | 指令（含闭合）/过滤器/is 测试三上下文，触发字符 `{ \| 空格 / -` |
+| 悬停 | 指令/过滤器/is 类型 Markdown 文档（中英） |
+| 定义跳转 | include/extends/template → tplDir 相对路径解析（自动补 .htm） |
+| 文档大纲 | 块指令层级符号 |
+| 代码折叠 | 块区间 + literal 保护区 |
+| semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现） |
+
+定界符等配置经 `initializationOptions.zpte.delimiters` 贯通（对齐引擎常量守卫语义）。
+
+## 编辑器接入
+
+### VSCode（zpte-vscode 扩展）
+
+语义能力全走 LSP；扩展自带渲染预览（spawn PHP 真实引擎出 Webview）、片段、
+TextMate 高亮。配置键：`zpte.phpPath` / `zpte.enginePath` / `zpte.tplDir` /
+`zpte.delimiters.*` / `zpte.serverPath`（server 随扩展打包，也可外部指定）。
+
+### Neovim（nvim-lspconfig）
+
+```lua
+vim.lsp.start({
+  name = "zpte",
+  cmd = { "/path/to/zpte-language-server/bin/zpte-lsp" },
+  filetypes = { "zpte", "html" },
+})
+```
+
+### JetBrains（zpte-jetbrains 插件）
+
+IntelliJ IDEA / PhpStorm 等 2023.2+ 内置 LSP API——插件注册 zpte-lsp，
+TextMate 高亮开箱即用。设置页可配置 php/server 路径与定界符。
+
+### Zed（zpte-zed 扩展）
+
+tree-sitter 语法树高亮兜底（Zed 平台要求：无 grammar 即无着色）+
+`[language_servers.zpte-lsp]` 配置消费语义后端。
+
+## 仓库清单（自托管平台）
+
+| 仓库 | 角色 |
+|---|---|
+| [zpte-language-server](https://github.com/Zandy/zpte-language-server) | 语义后端（LSP server） |
+| [zpte-vscode](https://github.com/Zandy/zpte-vscode) | VSCode 扩展（LSP client + 预览） |
+| [zpte-jetbrains](https://github.com/Zandy/zpte-jetbrains) | JetBrains 插件（LSP 桥 + TextMate） |
+| [zpte-zed](https://github.com/Zandy/zpte-zed) | Zed 扩展（tree-sitter + LSP 配置） |
+| [zpte-vim](https://github.com/Zandy/zpte-vim) | Vim 8 传统生态高亮兜底（Neovim 走 LSP） |

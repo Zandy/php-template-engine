@@ -61,6 +61,13 @@ Loop 指令的详细功能文档：
 - 内存优化
 - 性能测试
 
+### 6. [编辑器支持](editor.md)
+LSP 中心架构的 IDE 生态（业界标准形态）：
+- zpte-language-server 语义后端（七能力：诊断/补全/悬停/定义/大纲/折叠/semanticTokens）
+- VSCode / JetBrains / Neovim / Zed 接入指引
+- 定界符感知语义着色（引擎定界符任意可配置特性的全 IDE 共享）
+- 各平台高亮兜底（TextMate / tree-sitter / vim syntax）
+
 ## 内部文档
 
 ### [项目全面评估报告](INTERNAL/project_evaluation_2026.md)

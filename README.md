@@ -216,6 +216,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 - [API 参考](docs/api.md) - 完整的 API 文档
 - [语法参考](docs/syntax.md) - 完整的模板语法
 - [安全指南](docs/security.md) - 安全使用指南
+- [编辑器支持](docs/editor.md) - LSP 中心架构的 IDE 生态（VSCode/JetBrains/Neovim/Zed）
 - [示例代码](examples/README.md) - 使用示例
 
 ## 示例代码
