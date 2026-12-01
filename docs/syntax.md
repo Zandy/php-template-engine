@@ -55,6 +55,66 @@
 {time}
 ```
 
+### 定界符配置（任意可组合）
+
+4 个定界符常量支持在 require 引擎之前预定义覆盖（未定义时使用上表默认值）：
+
+```php
+<?php
+// 必须在 require Template.php 之前 define（引擎使用 defined() 守卫，不会覆盖外部预定义值）
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '[%');
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '%]');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{$');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
+
+require_once 'Template.php';
+```
+
+**组合规则与自动消歧**——LOGIC 与 VAR 左定界符存在三种关系，引擎在词法层自动消歧：
+
+| 关系 | 形态 | 示例 | 消歧规则 |
+|------|------|------|----------|
+| 分离 | 两者互不重叠 | `<!--{ }-->` + `{ }` | 纯位置判定：更靠前的候选获胜 |
+| 同位 | 两者相同或互为前缀 | `{ }` + `{ }`、`[[ ]]` + `[[ ]]` | **输出形态优先**：`{$v}`/`{time}`/`{CONST}`/`{echo ...}`/`{LANG ...}`/管道识别成功 → 输出；否则 → 逻辑标签（`{if $x}` 走逻辑，CSS `{color:red}` 非指令名走文本） |
+| 包含 | LOGIC_LEFT 以 VAR_LEFT 结尾 | `<!--{ }-->` + `{ }`、`[[{ }]]` + `{ }` | **LOGIC 先试**：完整配对且 body 首词是已知指令名 → 逻辑标签；否则若输出形态识别成功 → 按 VAR 处理（`[[{$v}]]` → `[[` 静态 + 输出 + `]]` 静态）；其余 → 指令字面保留 |
+
+**编译期校验**（首次使用时）：任一定界符为空字符串或含 NUL 字节 → 明确报错终止。包含/同位形态允许配置（上表消歧兜底）。
+
+**示例**（常用组合，语法面完全一致）：
+
+```php
+// 默认：HTML 注释包裹逻辑 + 花括号输出
+// <!--{if $x}-->...<!--{/if}--> 与 {$v}
+
+// 方括号（逻辑输出同形）
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '[[');
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', ']]');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '[[']);
+define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', ']]');
+// [[if $x]]...[[/if]] 与 [[$v]]
+
+// 主流花括号风格（逻辑输出同形）
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '{');
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '}');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}');
+// {if $x}...{/if} 与 {$v}、CSS {color:red} 保持静态
+
+// 百分号标签 + 定界变量输出
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '[%');
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '%]');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{$');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
+// [%if $x%]...[%/if%] 与 {$$v$}
+```
+
+模板注释、空白控制修饰符、literal 块全部跟随 LOGIC 定界符适配：`[%* 注释 *%]`、`[%if $x-%]`、`[%literal%]...[%/literal%]`。
+
+**已知限制**：
+- LOGIC 与 VAR 同形（如都为 `{ }`）时，静态文本中的花括号必须配平（未配平的 `{` 会被当作残缺标签；配平但非指令名/输出形态的花括号——CSS/JS——保持静态字面，不受影响）
+- 逻辑标签的 body 首词恰为输出形态（`$` 开头、`time`/`now`/`date`/`echo`/`LANG`、全大写常量）时按输出生效——插件指令命名应避开这些形态
+- is 测试语法的链式表达式/尾部条件不得包含右定界符首字符（默认 `}`——与默认组合历史行为一致）
+
 ## 变量输出
 
 ### 基本语法

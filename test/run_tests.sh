@@ -168,6 +168,10 @@ run_test TemplateInheritanceTest.php
 echo "9b. 运行插件缺陷回归测试..."
 run_test PluginDefectsTest.php
 
+# 运行定界符组合矩阵测试（任意可配置定界符：8 组合 × 核心语法电池 + 守卫 + fuzz）
+echo "0l. 运行定界符组合矩阵测试..."
+run_test DelimiterMatrixTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php

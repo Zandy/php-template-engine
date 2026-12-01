@@ -82,13 +82,19 @@ if (!function_exists('zte_fragment_literal_spans')) {
      */
     function zte_fragment_literal_spans($content)
     {
+        // literal 开/闭标签正则由 LOGIC 定界符常量驱动（与
+        // Zandy_Template::protectLiteralBlocks 同构；-? 空白控制适配）
+        $leftQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+        $rightQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $openPattern = '/' . $leftQ . '-?literal-?' . $rightQ . '/is';
+        $closePattern = '/' . $leftQ . '-?\/literal-?' . $rightQ . '/is';
         $spans = array();
         $pos = 0;
         $len = strlen($content);
-        while ($pos < $len && preg_match('/<!--\{-?literal-?\}-->/is', $content, $m, PREG_OFFSET_CAPTURE, $pos)) {
+        while ($pos < $len && preg_match($openPattern, $content, $m, PREG_OFFSET_CAPTURE, $pos)) {
             $start = $m[0][1];
             $bodyStart = $start + strlen($m[0][0]);
-            if (!preg_match('/<!--\{-?\/literal-?\}-->/is', $content, $cm, PREG_OFFSET_CAPTURE, $bodyStart)) {
+            if (!preg_match($closePattern, $content, $cm, PREG_OFFSET_CAPTURE, $bodyStart)) {
                 // 未闭合 literal：余下全部按字面（与词法"无闭合不解析内部"一致）
                 $spans[] = array($start, $len);
                 break;
