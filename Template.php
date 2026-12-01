@@ -60,7 +60,6 @@ defined('ZANDY_TEMPLATE_CACHE_MOD_PHPC') || define('ZANDY_TEMPLATE_CACHE_MOD_PHP
 defined('ZANDY_TEMPLATE_CACHE_MOD_HTML') || define('ZANDY_TEMPLATE_CACHE_MOD_HTML', 2); // cache as a html file and return the html file name
 defined('ZANDY_TEMPLATE_CACHE_MOD_EVAL') || define('ZANDY_TEMPLATE_CACHE_MOD_EVAL', 4); // parsed a file and return as a string for eval
 defined('ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS') || define('ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS', 8); // cache as a html file and return the html file content
-defined('ZANDY_TEMPLATE_CACHE_SIMPLE') || define('ZANDY_TEMPLATE_CACHE_SIMPLE', 0); // 可以设为 0 或 1，与 $GLOBALS['siteConf']['EOF'] 结合使用，取 异或 的值
 /**
  * 模板分隔符定义
  *
@@ -1965,11 +1964,6 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function enforceSandboxPolicy($expr, $policy, $line)
-    {
-        self::enforceSandboxExpression($expr, $policy, $line);
-    }
-
     /**
      * trans 指令的表达式承载面（沙箱检查用）
      *
@@ -3421,25 +3415,6 @@ class Zandy_Template
         return self::isKnownDirective(strtolower($nm[0]));
     }
 
-    /**
-     * 获取转义后的 EOB 模式（用于 heredoc）
-     *
-     * EOB 是动态生成的，无法预编译，但可以缓存转义结果。
-     *
-     * @param string $EOB EOB 标识符
-     * @return string 转义后的 EOB 模式
-     * @access private
-     * @static
-     */
-    private static function getEOBPattern($EOB)
-    {
-        static $eobCache = [];
-        if (!isset($eobCache[$EOB])) {
-            $eobCache[$EOB] = preg_quote($EOB, '/');
-        }
-        return $eobCache[$EOB];
-    }
-
     // }}}
 
     // {{{ 循环处理系统
@@ -3692,22 +3667,6 @@ class Zandy_Template
         } else {
             return $end . "\r\n" . $start;
         }
-    }
-
-    /**
-     * 包装模板内容为 heredoc 语法
-     *
-     * 将整个模板内容包装为 heredoc 输出块
-     *
-     * @param string $content 模板内容
-     * @param string $EOB End Of Block 标识符
-     * @return string 包装后的内容
-     * @access private
-     * @static
-     */
-    private static function wrapContentWithHeredoc($content, $EOB)
-    {
-        return self::getHeredocStart($EOB) . $content . self::getHeredocEnd($EOB) . "\r\n";
     }
 
     /**
@@ -5062,6 +5021,11 @@ class Zandy_Template
      * @return string 编译产物 PHP 代码
      * @access private
      * @static
+     *
+     * 测试专用入口：生产编译路径不经过本方法（parse → compileViaTokensCore
+     * 直连）。保留它作为「完整 token 编译管线」的唯一编排点（BOM/tplDir
+     * 规范化/前置阶段/结构扫描/后置阶段），供影子比对测试反射调用——
+     * 删除需同步改造 TokenCompileTest 影子渲染。
      */
     private static function compileViaTokens($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
