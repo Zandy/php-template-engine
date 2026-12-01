@@ -17,22 +17,11 @@
 
 require_once __DIR__ . '/../Template.php';
 
-class ConcurrencyFixTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class ConcurrencyFixTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($cond, $msg)
-    {
-        if ($cond) {
-            $this->pass++;
-            echo "✓ PASS: {$msg}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$msg}\n";
-        }
-    }
-
     private function makeEnv()
     {
         $tplDir = sys_get_temp_dir() . '/zte_concfix_' . uniqid() . '/';
@@ -81,8 +70,7 @@ class ConcurrencyFixTest
         $this->testD02MidCompileRewriteDetected();
         $this->testD02UnchangedContentStillHitsCache();
 
-        echo "\n===== 并发高危修复测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('并发高危修复测试');
     }
 
     // ==================== D-01 check_syntax 窗口 ====================
@@ -107,15 +95,15 @@ class ConcurrencyFixTest
             . 'Zandy_Template::outCache("bad.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
-        $this->assert($rc === 255 && strpos($out, 'NO_HALT') === false, 'D-01 语法错误模板仍按契约 halt(255)');
-        $this->assert(stripos($out, 'syntax') !== false || stripos($out, 'Parse error') !== false, 'D-01 halt 诊断仍为语法错误（非"文件不存在"误判）');
+        $this->assertTrue($rc === 255 && strpos($out, 'NO_HALT') === false, 'D-01 语法错误模板仍按契约 halt(255)');
+        $this->assertTrue(stripos($out, 'syntax') !== false || stripos($out, 'Parse error') !== false, 'D-01 halt 诊断仍为语法错误（非"文件不存在"误判）');
 
         // 缓存目录不得留下坏产物（.php）或临时文件残渣（.ztew*）
         $artifacts = $this->findFiles($cacheDir, '.php');
-        $this->assert(empty($artifacts), 'D-01 lint 失败后缓存目录无坏产物（实际 ' . count($artifacts) . ' 个）');
+        $this->assertTrue(empty($artifacts), 'D-01 lint 失败后缓存目录无坏产物（实际 ' . count($artifacts) . ' 个）');
         $temps = $this->findFiles($cacheDir, '.ztew');
         $temps = array_merge($temps, glob($cacheDir . '*/.ztew*') ?: array(), glob($cacheDir . '*/*/.ztew*') ?: array(), glob($cacheDir . '*/*/*/.ztew*') ?: array());
-        $this->assert(empty($temps), 'D-01 lint 失败后无 .ztew 临时文件残渣（实际 ' . count($temps) . ' 个）');
+        $this->assertTrue(empty($temps), 'D-01 lint 失败后无 .ztew 临时文件残渣（实际 ' . count($temps) . ' 个）');
     }
 
     /** 正常编译路径不回归：产物生成、语法检查通过、可渲染 */
@@ -125,12 +113,12 @@ class ConcurrencyFixTest
         file_put_contents($tplDir . 'ok.htm', 'OK={$x}');
         touch($tplDir . 'ok.htm', time() - 10);
         $cache = Zandy_Template::outCache('ok.htm', $tplDir, $tplDir . 'cache/');
-        $this->assert(is_string($cache) && is_file($cache), 'D-01 正常编译产物生成');
+        $this->assertTrue(is_string($cache) && is_file($cache), 'D-01 正常编译产物生成');
         $out = Zandy_Template::outString('ok.htm', $tplDir, $tplDir . 'cache/', false, array('x' => 'V'));
-        $this->assert($out === 'OK=V', 'D-01 正常编译渲染正确（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue($out === 'OK=V', 'D-01 正常编译渲染正确（实际: ' . var_export($out, true) . '）');
         // 临时文件不残留
         $temps = $this->findFiles($tplDir . 'cache/', '.ztew');
-        $this->assert(empty($temps), 'D-01 正常编译后无临时文件残渣');
+        $this->assertTrue(empty($temps), 'D-01 正常编译后无临时文件残渣');
     }
 
     /**
@@ -150,7 +138,7 @@ class ConcurrencyFixTest
         $cacheDir = $tplDir . 'cache/';
         // 先编译一次确定产物路径
         $artifact = Zandy_Template::outCache('race.htm', $tplDir, $cacheDir, true);
-        $this->assert(is_string($artifact) && is_file($artifact), 'D-01 竞态前置：产物已生成');
+        $this->assertTrue(is_string($artifact) && is_file($artifact), 'D-01 竞态前置：产物已生成');
 
         $pid = pcntl_fork();
         if ($pid === 0) {
@@ -174,7 +162,7 @@ class ConcurrencyFixTest
         }
         // 等子进程结束
         pcntl_waitpid($pid, $status);
-        $this->assert($survived, 'D-01 清缓存竞态下 30 次强制重编译全部存活（lint 作用于临时文件）');
+        $this->assertTrue($survived, 'D-01 清缓存竞态下 30 次强制重编译全部存活（lint 作用于临时文件）');
     }
 
     // ==================== D-02 编译中模板被改写 ====================
@@ -206,8 +194,8 @@ class ConcurrencyFixTest
         list($rc, $out) = $this->runScript($code);
         $o1 = preg_match('/OUT1=([A-Za-z0-9+\/=]*)/', $out, $m1) ? base64_decode($m1[1]) : null;
         $o2 = preg_match('/OUT2=([A-Za-z0-9+\/=]*)/', $out, $m2) ? base64_decode($m2[1]) : null;
-        $this->assert($o1 === 'V1-X', 'D-02 首次编译渲染 V1（实际: ' . var_export($o1, true) . '）');
-        $this->assert($o2 === 'V2-X', 'D-02 产物 mtime 比模板新但内容指纹不符→重编译渲染 V2（实际: ' . var_export($o2, true) . '）');
+        $this->assertTrue($o1 === 'V1-X', 'D-02 首次编译渲染 V1（实际: ' . var_export($o1, true) . '）');
+        $this->assertTrue($o2 === 'V2-X', 'D-02 产物 mtime 比模板新但内容指纹不符→重编译渲染 V2（实际: ' . var_export($o2, true) . '）');
     }
 
     /** 内容未变（仅 mtime 回拨）不得引发重复编译——MD5 比对命中即新鲜 */
@@ -228,8 +216,8 @@ class ConcurrencyFixTest
         touch($tplDir . 'hit.htm', time() - 50);
         $out = Zandy_Template::outString('hit.htm', $tplDir, $cacheDir, false, array('x' => '1'));
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        $this->assert(count($lines) === 1, 'D-02 内容未变时 MD5 比对命中缓存（编译计数 = 1，实际 ' . count($lines) . '）');
-        $this->assert($out === 'H=1', 'D-02 缓存命中渲染正确（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue(count($lines) === 1, 'D-02 内容未变时 MD5 比对命中缓存（编译计数 = 1，实际 ' . count($lines) . '）');
+        $this->assertTrue($out === 'H=1', 'D-02 缓存命中渲染正确（实际: ' . var_export($out, true) . '）');
     }
 }
 

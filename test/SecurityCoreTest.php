@@ -19,39 +19,16 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class SecurityCoreTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class SecurityCoreTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
     private $skip = 0;
-    /** @var array 本套件创建的临时根目录 */
-    private static $roots = array();
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     private function skip($message)
     {
         $this->skip++;
         echo "- SKIP: {$message}\n";
-    }
-
-    /** 创建隔离根目录：root/tpl/ 为模板目录，root/cache/ 为缓存目录 */
-    private static function makeRoot()
-    {
-        $root = sys_get_temp_dir() . '/zte_sc_' . uniqid() . '/';
-        @mkdir($root . 'tpl/', 0777, true);
-        @mkdir($root . 'cache/', 0777, true);
-        self::$roots[] = $root;
-        return $root;
     }
 
     private static function writeFile($path, $content)
@@ -73,12 +50,18 @@ class SecurityCoreTest
         );
     }
 
-    /** 子进程执行 PHP 片段（模板编译/渲染通用外壳） */
-    private static function runPhp($body, $root = null)
+    /**
+     * 子进程执行 PHP 片段（$zte_root 已定义，Template.php 已加载）
+     *
+     * 套件外壳保留并改名（runSnippet）：stderr 合流进 stdout（2>&1），与
+     * TestKit::runPhp 的 stdout/stderr 分流形态不同，按套件现有行为为准；
+     * 签名与基类不兼容（无 &$stderr 参数），同名遮蔽会触发 LSP fatal。
+     */
+    public static function runSnippet($body, $root = null)
     {
         $baseDir = dirname(__DIR__);
         if ($root === null) {
-            $root = self::makeRoot();
+            $root = self::makeRoot('zte_sc_');
         }
         $code = "<?php\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
@@ -102,7 +85,7 @@ class SecurityCoreTest
     private static function runTemplate($template, array $opts = array())
     {
         $baseDir = dirname(__DIR__);
-        $root = isset($opts['root']) ? $opts['root'] : self::makeRoot();
+        $root = isset($opts['root']) ? $opts['root'] : self::makeRoot('zte_sc_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         @mkdir($tplDir, 0777, true);
@@ -154,7 +137,7 @@ class SecurityCoreTest
     {
         $out = self::runTemplate($template, $opts);
         $ok = strpos($out, 'PARSE_OK') === false && strpos($out, '沙箱') !== false;
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 240)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 240)));
     }
 
     /** 断言编译被拦截（自定义关键字） */
@@ -162,7 +145,7 @@ class SecurityCoreTest
     {
         $out = self::runTemplate($template, $opts);
         $ok = strpos($out, 'PARSE_OK') === false && strpos($out, $keyword) !== false;
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 240)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 240)));
     }
 
     /** 断言编译放行 */
@@ -170,7 +153,7 @@ class SecurityCoreTest
     {
         $out = self::runTemplate($template, $opts);
         $ok = strpos($out, 'PARSE_OK') !== false;
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 240)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 240)));
     }
 
     public function run()
@@ -420,7 +403,7 @@ class SecurityCoreTest
 
     private function testParamOverrideProtection()
     {
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_sc_');
         self::writeFile($root . 'tpl/a.htm', 'TPL-A');
         self::writeFile($root . 'decoy/secret.htm', 'SECRET-TEMPLATE');
         @mkdir($root . 'cache/', 0777, true);
@@ -434,8 +417,8 @@ class SecurityCoreTest
             . '$out = Zandy_Template::outString("a.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true, '
             . 'array("tplDir" => $zte_root . "/decoy/", "tplFileName" => "secret.htm"));'
             . 'echo "OUT[" . $out . "]";';
-        $out = self::runPhp($body, $root);
-        $this->assert(
+        $out = self::runSnippet($body, $root);
+        $this->assertTrue(
             strpos($out, 'SECRET-TEMPLATE') === false && strpos($out, 'OUT[TPL-A]') !== false,
             '3.1 outString 的 vars 不得覆盖 tplDir/tplFileName —— 实际: ' . substr($out, 0, 200)
         );
@@ -451,8 +434,8 @@ class SecurityCoreTest
             . 'array("tplDir" => $zte_root . "/decoy/", "tplFileName" => "secret.htm"));'
             . '$out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
-        $out = self::runPhp($body, $root);
-        $this->assert(
+        $out = self::runSnippet($body, $root);
+        $this->assertTrue(
             strpos($out, 'SECRET-TEMPLATE') === false,
             '3.1 includeTemplate 的 vars 不得覆盖 tplDir/tplFileName —— 实际: ' . substr($out, 0, 200)
         );
@@ -472,8 +455,8 @@ class SecurityCoreTest
                 . '"tplCacheBaseDir" => $zte_root . "/cache/"'
                 . ");\n"
                 . 'Zandy_Template::outString("c3.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);';
-            self::runPhp($body, $root);
-            $this->assert(
+            self::runSnippet($body, $root);
+            $this->assertTrue(
                 file_exists($marker) && file_get_contents($marker) === 'KEEP',
                 '3.2 outString 异常路径不得删除模板指定的任意文件（C3）'
             );
@@ -493,8 +476,8 @@ class SecurityCoreTest
             . '"cacheHTMLDir" => $zte_root . "/cache/"'
             . ");\n"
             . 'Zandy_Template::outHTML("c2.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);';
-        $out = self::runPhp($body, $root);
-        $this->assert(
+        $out = self::runSnippet($body, $root);
+        $this->assertTrue(
             !file_exists($target),
             '3.3 outHTML 模板覆盖 cacheRealFilename 不得写入任意文件（C2）'
         );
@@ -512,12 +495,12 @@ class SecurityCoreTest
             . '@symlink(' . var_export($victim, true) . ', $cache);'
             . '$again = Zandy_Template::outCache("a.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
             . 'echo "AGAIN[" . var_export($again, true) . "]";';
-        $out = self::runPhp($body, $root);
-        $this->assert(
+        $out = self::runSnippet($body, $root);
+        $this->assertTrue(
             file_get_contents($victim) === 'VICTIM-ORIGINAL',
             '3.4 缓存目标符号链接不得导致外部文件被写入'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($out, 'AGAIN[false]') !== false || strpos($out, '沙箱') !== false || strpos($out, '缓存') !== false,
             '3.4 缓存目标为符号链接时编译应失败（拒绝写入）—— 实际: ' . substr($out, 0, 200)
         );
@@ -527,7 +510,7 @@ class SecurityCoreTest
 
     private function testCacheKeys()
     {
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_sc_');
         self::writeFile($root . 'tpl/a.htm', 'A-{$x}');
         self::writeFile($root . 'tplB/a.htm', 'B-{$x}');
         @mkdir($root . 'tplB/', 0777, true);
@@ -554,14 +537,14 @@ class SecurityCoreTest
             . '$GLOBALS["siteConf"]["tpl_strict_variables"] = true;'
             . '$p5 = Zandy_Template::outCache("a.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
             . 'echo "STR[" . ($p4 === $p5 ? "SAME" : "DIFF") . "]";';
-        $out = self::runPhp($body, $root);
-        $this->assert(strpos($out, 'ESC[DIFF]') !== false, '5.1 outCache 缓存键纳入 auto_escape');
-        $this->assert(strpos($out, 'SBX[DIFF]') !== false, '5.1 outCache 缓存键纳入 tpl_sandbox');
-        $this->assert(strpos($out, 'POL[DIFF]') !== false, '5.1 outCache 缓存键纳入 tpl_sandbox_policy');
-        $this->assert(strpos($out, 'STR[DIFF]') !== false, '5.1 outCache 缓存键纳入 tpl_strict_variables');
+        $out = self::runSnippet($body, $root);
+        $this->assertTrue(strpos($out, 'ESC[DIFF]') !== false, '5.1 outCache 缓存键纳入 auto_escape');
+        $this->assertTrue(strpos($out, 'SBX[DIFF]') !== false, '5.1 outCache 缓存键纳入 tpl_sandbox');
+        $this->assertTrue(strpos($out, 'POL[DIFF]') !== false, '5.1 outCache 缓存键纳入 tpl_sandbox_policy');
+        $this->assertTrue(strpos($out, 'STR[DIFF]') !== false, '5.1 outCache 缓存键纳入 tpl_strict_variables');
 
         // H2：先无沙箱编译，再开沙箱不得复用旧产物
-        $root2 = self::makeRoot();
+        $root2 = self::makeRoot('zte_sc_');
         self::writeFile($root2 . 'tpl/s.htm', '{echo system("echo ZTE")}');
         $body = '$GLOBALS["siteConf"] = array('
             . '"tplDir" => $zte_root . "/tpl/",'
@@ -576,8 +559,8 @@ class SecurityCoreTest
             . '$GLOBALS["siteConf"]["tpl_sandbox_policy"] = array("functions" => array(), "methods" => array(), "properties" => array(), "statics" => array());'
             . '$p2 = Zandy_Template::outCache("s.htm", $zte_root . "/tpl/", $zte_root . "/cache/", false);'
             . 'echo "PARSE_OK";';
-        $out = self::runPhp($body, $root2);
-        $this->assert(
+        $out = self::runSnippet($body, $root2);
+        $this->assertTrue(
             strpos($out, 'FIRST_OK') !== false && strpos($out, 'PARSE_OK') === false && strpos($out, '沙箱') !== false,
             '5.2 开启沙箱后不得复用无沙箱编译产物（H2）—— 实际: ' . substr($out, 0, 240)
         );
@@ -597,45 +580,17 @@ class SecurityCoreTest
             . '$_SERVER["HTTP_HOST"] = "b.example.com";'
             . '$p4 = Zandy_Template::outHTML("a.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
             . 'echo "HOST[" . ($p3 === $p4 ? "SAME" : "DIFF") . "]";';
-        $out = self::runPhp($body, $root);
-        $this->assert(strpos($out, 'DIR[DIFF]') !== false, '5.3 outHTML 缓存键纳入 tplDir（H3）');
-        $this->assert(strpos($out, 'HOST[DIFF]') !== false, '5.3 outHTML 缓存键纳入 host（H3）');
+        $out = self::runSnippet($body, $root);
+        $this->assertTrue(strpos($out, 'DIR[DIFF]') !== false, '5.3 outHTML 缓存键纳入 tplDir（H3）');
+        $this->assertTrue(strpos($out, 'HOST[DIFF]') !== false, '5.3 outHTML 缓存键纳入 host（H3）');
     }
 
-    /** 递归清理临时目录 */
+    /** 递归清理临时目录（A5 公共基建：委托 TestKit::cleanupRoots） */
     private function cleanup()
     {
-        foreach (self::$roots as $root) {
-            self::removeDir($root);
-        }
-        self::$roots = array();
+        TestKit::cleanupRoots();
     }
 
-    private static function removeDir($dir)
-    {
-        if (!is_dir($dir)) {
-            @unlink($dir);
-            return;
-        }
-        $items = scandir($dir);
-        if ($items === false) {
-            return;
-        }
-        foreach ($items as $item) {
-            if ($item === '.' || $item === '..') {
-                continue;
-            }
-            $path = $dir . DIRECTORY_SEPARATOR . $item;
-            if (is_link($path)) {
-                @unlink($path);
-            } elseif (is_dir($path)) {
-                self::removeDir($path);
-            } else {
-                @unlink($path);
-            }
-        }
-        @rmdir($dir);
-    }
 }
 
 $test = new SecurityCoreTest();

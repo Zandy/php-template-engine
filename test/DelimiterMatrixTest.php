@@ -22,10 +22,11 @@
  * 编写守则：halt 会 die 的用例一律子进程验证；模板片段一律单引号拼接。
  */
 
-class DelimiterMatrixTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class DelimiterMatrixTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
     private $baseDir;
     /** 夹具目录（惰性创建，template/include 用例的子模板所在） */
     private $fixtureDir;
@@ -35,25 +36,13 @@ class DelimiterMatrixTest
         $this->baseDir = dirname(__DIR__);
     }
 
-    private function assert($cond, $msg)
-    {
-        if ($cond) {
-            $this->pass++;
-            echo "✓ PASS: {$msg}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$msg}\n";
-        }
-    }
-
     public function run()
     {
         $this->testMatrixBatteries();
         $this->testConstantGuards();
         $this->testRandomFuzz();
 
-        echo "\n===== 定界符组合矩阵测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('定界符组合矩阵测试');
     }
 
     // ==================== 组合矩阵 ====================
@@ -184,25 +173,25 @@ class DelimiterMatrixTest
                 );
                 $label = strtoupper($name) . "/{$cn}";
                 if (!isset($results[$cn])) {
-                    $this->assert(false, "{$label}：子进程无结果（模板: " . $this->clip($tpl) . '）');
+                    $this->assertTrue(false, "{$label}：子进程无结果（模板: " . $this->clip($tpl) . '）');
                     continue;
                 }
                 $r = $results[$cn];
                 if ($r['status'] !== 'OK') {
-                    $this->assert(false, "{$label}：编译/渲染失败——" . $this->clip($r['msg']) . '（模板: ' . $this->clip($tpl) . '）');
+                    $this->assertTrue(false, "{$label}：编译/渲染失败——" . $this->clip($r['msg']) . '（模板: ' . $this->clip($tpl) . '）');
                     continue;
                 }
                 $label .= '（' . $this->clip($tpl, 46) . '）';
                 if (is_array($cv[1])) {
                     // 正则匹配器
-                    $this->assert((bool)preg_match($cv[1][0], $r['out']), "{$label}：输出匹配 {$cv[1][0]}（实际: " . $this->clip($r['out']) . '）');
+                    $this->assertTrue((bool)preg_match($cv[1][0], $r['out']), "{$label}：输出匹配 {$cv[1][0]}（实际: " . $this->clip($r['out']) . '）');
                 } else {
                     $expect = str_replace(
                         array('{L}', '{R}', '{VL}', '{VR}', '{V}', '{PV}'),
                         array($d[0], $d[1], $d[2], $d[3], 'hello', phpversion()),
                         $cv[1]
                     );
-                    $this->assert($r['out'] === $expect, "{$label}：输出一致（实际: " . $this->clip($r['out']) . '，期望: ' . $this->clip($expect) . '）');
+                    $this->assertTrue($r['out'] === $expect, "{$label}：输出一致（实际: " . $this->clip($r['out']) . '，期望: ' . $this->clip($expect) . '）');
                 }
             }
         }
@@ -214,19 +203,19 @@ class DelimiterMatrixTest
     {
         // 空 LOGIC_LEFT：首次使用（parse）时 halt 明确报错
         $r = $this->runGuardEx(array('', '}-->', '{', '}'));
-        $this->assert($r['halted'] && strpos($r['msg'], '定界符') !== false, '守卫：LOGIC_LEFT 为空串 → halt 明确报错（' . $this->clip($r['msg']) . '）');
+        $this->assertTrue($r['halted'] && strpos($r['msg'], '定界符') !== false, '守卫：LOGIC_LEFT 为空串 → halt 明确报错（' . $this->clip($r['msg']) . '）');
 
         // 空 VAR_RIGHT：halt
         $r = $this->runGuardEx(array('<!--{', '}-->', '{', ''));
-        $this->assert($r['halted'] && strpos($r['msg'], '定界符') !== false, '守卫：VAR_RIGHT 为空串 → halt 明确报错（' . $this->clip($r['msg']) . '）');
+        $this->assertTrue($r['halted'] && strpos($r['msg'], '定界符') !== false, '守卫：VAR_RIGHT 为空串 → halt 明确报错（' . $this->clip($r['msg']) . '）');
 
         // NUL 字节：halt（NUL 可绕过文件系统/协议层校验，属安全面）
         $r = $this->runGuardEx(array("{\0", "\0}", '{', '}'));
-        $this->assert($r['halted'] && strpos($r['msg'], '定界符') !== false, '守卫：LOGIC 定界符含 NUL → halt（' . $this->clip($r['msg']) . '）');
+        $this->assertTrue($r['halted'] && strpos($r['msg'], '定界符') !== false, '守卫：LOGIC 定界符含 NUL → halt（' . $this->clip($r['msg']) . '）');
 
         // 包含形态（LOGIC_LEFT 以 VAR_LEFT 结尾）允许配置——消歧兜底生效
         $r = $this->runGuardEx(array('[[{', '}]]', '{', '}'), '[[{$v}]]', '[[hello]]');
-        $this->assert(!$r['halted'] && $r['msg'] === 'OK', '守卫：LOGIC_LEFT 以 VAR_LEFT 结尾 → 允许配置且消歧正确（' . $this->clip($r['msg']) . '）');
+        $this->assertTrue(!$r['halted'] && $r['msg'] === 'OK', '守卫：LOGIC_LEFT 以 VAR_LEFT 结尾 → 允许配置且消歧正确（' . $this->clip($r['msg']) . '）');
 
         // require 前外部预定义：引擎守卫不覆盖既有常量
         $script = 'define("ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT", "[[");
@@ -254,7 +243,7 @@ $out = ob_get_clean();
 echo ($okConst && $out === "hello") ? "GUARD_OK" : "GUARD_FAIL:" . $out;
 ';
         $r = $this->runScriptRaw($this->wrapScript($script));
-        $this->assert($r['code'] === 0 && strpos($r['out'], 'GUARD_OK') !== false, '守卫：require 前外部预定义 4 常量生效且不被引擎覆盖（' . $this->clip($r['out']) . '）');
+        $this->assertTrue($r['code'] === 0 && strpos($r['out'], 'GUARD_OK') !== false, '守卫：require 前外部预定义 4 常量生效且不被引擎覆盖（' . $this->clip($r['out']) . '）');
     }
 
     // ==================== 随机组合 fuzz（固定种子） ====================
@@ -283,7 +272,7 @@ echo ($okConst && $out === "hello") ? "GUARD_OK" : "GUARD_FAIL:" . $out;
                 echo "    status={$r['status']} lint=" . var_export($r['lint'], true) . ' det=' . var_export($r['render1'] === $r['render2'], true) . ' ' . $this->clip($r['msg'], 90) . "\n";
             }
         }
-        $this->assert($failures === 0, "fuzz：16 组随机定界符组合 × 随机模板——编译/产物 lint/渲染确定性全部成立（{$ran} 执行）");
+        $this->assertTrue($failures === 0, "fuzz：16 组随机定界符组合 × 随机模板——编译/产物 lint/渲染确定性全部成立（{$ran} 执行）");
     }
 
     /** 从字符池随机生成 1~3 字符定界符 */

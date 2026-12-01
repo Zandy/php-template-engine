@@ -20,16 +20,17 @@
 
 require_once __DIR__ . '/../Template.php';
 
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
 // 抑制预期的 PHP Warning（未定义变量是测试的一部分）
 // 这些警告不影响测试结果，但会让输出更清晰
 $oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
 
-class BasicFeaturesTest
+class BasicFeaturesTest extends TestKit
 {
     private $tplDir;
     private $cacheDir;
-    private $passed = 0;
-    private $failed = 0;
 
     public function __construct()
     {
@@ -62,7 +63,7 @@ class BasicFeaturesTest
         $template = '{$test_var}';
         $result = $this->parseTemplate($template);
 
-        $this->assert($result === '测试变量', '变量输出测试');
+        $this->assertTrue($result === '测试变量', '变量输出测试');
         unset($GLOBALS['test_var'], $GLOBALS['test_array']);
     }
 
@@ -74,17 +75,17 @@ class BasicFeaturesTest
         $template = '{time}';
         $result = $this->parseTemplate($template);
 
-        $this->assert(is_numeric($result) && $result > 0, 'time 函数测试');
+        $this->assertTrue(is_numeric($result) && $result > 0, 'time 函数测试');
 
         $template = '{now}';
         $result = $this->parseTemplate($template);
 
-        $this->assert(preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $result), 'now 函数测试');
+        $this->assertTrue(preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $result), 'now 函数测试');
 
         $template = '{date "Y-m-d"}';
         $result = $this->parseTemplate($template);
 
-        $this->assert(preg_match('/^\d{4}-\d{2}-\d{2}$/', $result), 'date 函数测试');
+        $this->assertTrue(preg_match('/^\d{4}-\d{2}-\d{2}$/', $result), 'date 函数测试');
     }
 
     /**
@@ -95,7 +96,7 @@ class BasicFeaturesTest
         $template = '{PHP_VERSION}';
         $result = $this->parseTemplate($template);
 
-        $this->assert(!empty($result), 'PHP 常量测试');
+        $this->assertTrue(!empty($result), 'PHP 常量测试');
     }
 
     /**
@@ -109,7 +110,7 @@ class BasicFeaturesTest
     {
         // 已定义常量正常输出
         $result1 = $this->parseTemplate('{PHP_VERSION}');
-        $this->assert(strpos($result1, PHP_VERSION) !== false, '已定义常量正常输出；实际: ' . var_export($result1, true));
+        $this->assertTrue(strpos($result1, PHP_VERSION) !== false, '已定义常量正常输出；实际: ' . var_export($result1, true));
 
         // 未定义常量安全降级
         $threw = null;
@@ -119,8 +120,8 @@ class BasicFeaturesTest
         } catch (Throwable $e) {
             $threw = $e;
         }
-        $this->assert($threw === null, '未定义常量不得抛出 PHP 8 Error；异常: ' . ($threw ? $threw->getMessage() : '无'));
-        $this->assert($result2 === '', '未定义常量安全降级为空输出；实际: ' . var_export($result2, true));
+        $this->assertTrue($threw === null, '未定义常量不得抛出 PHP 8 Error；异常: ' . ($threw ? $threw->getMessage() : '无'));
+        $this->assertTrue($result2 === '', '未定义常量安全降级为空输出；实际: ' . var_export($result2, true));
     }
 
     /**
@@ -132,7 +133,7 @@ class BasicFeaturesTest
         $template = '{echo $test_num * 2}';
         $result = $this->parseTemplate($template);
 
-        $this->assert($result === '20', 'echo 表达式测试');
+        $this->assertTrue($result === '20', 'echo 表达式测试');
         unset($GLOBALS['test_num']);
     }
 
@@ -145,7 +146,7 @@ class BasicFeaturesTest
         $template = '{LANG welcome}';
         $result = $this->parseTemplate($template);
 
-        $this->assert($result === '欢迎', '语言包测试');
+        $this->assertTrue($result === '欢迎', '语言包测试');
         unset($GLOBALS['_LANG']);
     }
 
@@ -181,7 +182,7 @@ class BasicFeaturesTest
 
         $html = Zandy_Template::outString('loops.htm', $this->tplDir, $this->cacheDir);
 
-        $this->assert(strpos($html, '张三') !== false || strpos($html, '李四') !== false, 'loop 循环测试');
+        $this->assertTrue(strpos($html, '张三') !== false || strpos($html, '李四') !== false, 'loop 循环测试');
         unset($GLOBALS['users'], $GLOBALS['products'], $GLOBALS['emptyArray'], $GLOBALS['categories'], $GLOBALS['categoriesWithEmpty']);
     }
 
@@ -193,7 +194,7 @@ class BasicFeaturesTest
         $template = '<!--{for $i = 0; $i < 3; $i++}-->{$i}<!--{/for}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '0') !== false && strpos($result, '1') !== false && strpos($result, '2') !== false, 'for 循环测试');
+        $this->assertTrue(strpos($result, '0') !== false && strpos($result, '1') !== false && strpos($result, '2') !== false, 'for 循环测试');
         if (strpos($result, '0') === false) {
             echo "\n[诊断5.6] $name 输出: ", var_export($result, true), "\n";
         }
@@ -210,7 +211,7 @@ class BasicFeaturesTest
         $template = '<!--{for $i = 0; $i < 2; $i++}-->N{$i}<!--{for-else}-->E<!--{/for}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert($result === 'N0N1E', 'for-else 测试（循环体执行后输出 for-else 后的内容）；实际: ' . var_export($result, true));
+        $this->assertTrue($result === 'N0N1E', 'for-else 测试（循环体执行后输出 for-else 后的内容）；实际: ' . var_export($result, true));
     }
 
     /**
@@ -235,7 +236,7 @@ class BasicFeaturesTest
         $GLOBALS['items'] = array('x', 'y', 'z');
         $html = Zandy_Template::outString('foreach_demo.htm', $this->tplDir, $this->cacheDir);
 
-        $this->assert(strpos($html, 'x') !== false && strpos($html, 'y') !== false, 'foreach 循环测试');
+        $this->assertTrue(strpos($html, 'x') !== false && strpos($html, 'y') !== false, 'foreach 循环测试');
         unset($GLOBALS['items']);
     }
 
@@ -249,7 +250,7 @@ class BasicFeaturesTest
         $template = '<!--{if $condition}-->true<!--{else}-->false<!--{/if}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, 'true') !== false, 'if 条件测试');
+        $this->assertTrue(strpos($result, 'true') !== false, 'if 条件测试');
         unset($GLOBALS['condition']);
     }
 
@@ -275,7 +276,7 @@ class BasicFeaturesTest
         $GLOBALS['status'] = 1;
         $html = Zandy_Template::outString('switch_demo.htm', $this->tplDir, $this->cacheDir);
 
-        $this->assert(strpos($html, '状态为 1') !== false, 'Switch 语句测试');
+        $this->assertTrue(strpos($html, '状态为 1') !== false, 'Switch 语句测试');
         unset($GLOBALS['status']);
     }
 
@@ -287,7 +288,7 @@ class BasicFeaturesTest
         $GLOBALS['pageTitle'] = '测试';
         $html = Zandy_Template::outString('page.htm', $this->tplDir, $this->cacheDir);
 
-        $this->assert(strpos($html, 'header') !== false || strpos($html, 'footer') !== false, '模板包含测试');
+        $this->assertTrue(strpos($html, 'header') !== false || strpos($html, 'footer') !== false, '模板包含测试');
         unset($GLOBALS['pageTitle']);
     }
 
@@ -299,7 +300,7 @@ class BasicFeaturesTest
         $template = '<!--{*这是注释*}-->内容';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '这是注释') === false && strpos($result, '内容') !== false, '模板注释测试');
+        $this->assertTrue(strpos($result, '这是注释') === false && strpos($result, '内容') !== false, '模板注释测试');
     }
 
     /**
@@ -310,7 +311,7 @@ class BasicFeaturesTest
         $template = '<!--{php}-->$test = "PHP代码块";echo $test;<!--{/php}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, 'PHP代码块') !== false, 'PHP 代码块测试');
+        $this->assertTrue(strpos($result, 'PHP代码块') !== false, 'PHP 代码块测试');
     }
 
     /**
@@ -322,7 +323,7 @@ class BasicFeaturesTest
         $template = '<!--{set $count = count($items)}-->数量: {$count}';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '数量: 3') !== false, 'set 变量测试');
+        $this->assertTrue(strpos($result, '数量: 3') !== false, 'set 变量测试');
         unset($GLOBALS['items']);
     }
 
@@ -361,7 +362,7 @@ class BasicFeaturesTest
         rmdir($tempDir);
         unset($GLOBALS['siteConf']);
 
-        $this->assert(strpos($result, '包含的文件内容') !== false, 'include 测试');
+        $this->assertTrue(strpos($result, '包含的文件内容') !== false, 'include 测试');
     }
 
     /**
@@ -401,7 +402,7 @@ class BasicFeaturesTest
         unset($GLOBALS['siteConf']);
 
         // include_once 应该只包含一次
-        $this->assert(strpos($result, '包含的文件内容（只执行一次）') !== false, 'include_once 测试');
+        $this->assertTrue(strpos($result, '包含的文件内容（只执行一次）') !== false, 'include_once 测试');
     }
 
     /**
@@ -428,7 +429,7 @@ class BasicFeaturesTest
 
         $html = Zandy_Template::outString('lang_demo.htm', $this->tplDir, $this->cacheDir);
 
-        $this->assert(strpos($html, '欢迎使用') !== false || strpos($html, '你好') !== false, '语言包测试');
+        $this->assertTrue(strpos($html, '欢迎使用') !== false || strpos($html, '你好') !== false, '语言包测试');
 
         unset($GLOBALS['_LANG']);
     }
@@ -444,7 +445,7 @@ class BasicFeaturesTest
         $template = '<!--{loop $items AS $item}-->索引: {$_zte_loop->index}, 迭代: {$_zte_loop->iteration}, 总数: {$_zte_loop->length}<!--{/loop}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '索引: 0') !== false && strpos($result, '迭代: 1') !== false && strpos($result, '总数: 3') !== false, '循环索引测试');
+        $this->assertTrue(strpos($result, '索引: 0') !== false && strpos($result, '迭代: 1') !== false && strpos($result, '总数: 3') !== false, '循环索引测试');
 
         unset($GLOBALS['items']);
     }
@@ -458,7 +459,7 @@ class BasicFeaturesTest
         $template = '<!--{loop $emptyArray as $v}-->{$v}<!--{loop-else}-->数组为空<!--{/loop}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '数组为空') !== false, 'loop-else 测试');
+        $this->assertTrue(strpos($result, '数组为空') !== false, 'loop-else 测试');
         unset($GLOBALS['emptyArray']);
     }
 
@@ -476,7 +477,7 @@ class BasicFeaturesTest
         $expected = '价格 $total 元 C:\\new\\tab.txt JS模板 ${user} 结束';
         $result = $this->parseTemplate($template);
 
-        $this->assert($result === $expected, '静态文本逐字保真（$ 与反斜杠不被处理）'
+        $this->assertTrue($result === $expected, '静态文本逐字保真（$ 与反斜杠不被处理）'
             . '；实际: ' . var_export($result, true) . ' 期望: ' . var_export($expected, true));
     }
 
@@ -489,7 +490,7 @@ class BasicFeaturesTest
         $template = '<!--{foreach $emptyArray as $v}-->{$v}<!--{foreach-else}-->数组为空<!--{/foreach}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '数组为空') !== false, 'foreach-else 测试');
+        $this->assertTrue(strpos($result, '数组为空') !== false, 'foreach-else 测试');
         unset($GLOBALS['emptyArray']);
     }
 
@@ -504,17 +505,17 @@ class BasicFeaturesTest
         $result = $this->parseTemplate($template);
 
         // break 会跳出 switch，所以只应该包含 "值为1"
-        $this->assert(strpos($result, '值为1') !== false && strpos($result, '值为2') === false && strpos($result, '默认值') === false, 'break-case 测试：value=1');
+        $this->assertTrue(strpos($result, '值为1') !== false && strpos($result, '值为2') === false && strpos($result, '默认值') === false, 'break-case 测试：value=1');
 
         // 测试 value=2：匹配 case 2（通过 break-case 2），输出"值为2"，然后 break，不会执行 default
         $GLOBALS['value'] = 2;
         $result2 = $this->parseTemplate($template);
-        $this->assert(strpos($result2, '值为2') !== false && strpos($result2, '默认值') === false, 'break-case 测试：value=2');
+        $this->assertTrue(strpos($result2, '值为2') !== false && strpos($result2, '默认值') === false, 'break-case 测试：value=2');
 
         // 测试 value=999：不匹配任何 case，执行 default，输出"默认值"
         $GLOBALS['value'] = 999;
         $result3 = $this->parseTemplate($template);
-        $this->assert(strpos($result3, '默认值') !== false, 'break-case 测试：value=999（default）');
+        $this->assertTrue(strpos($result3, '默认值') !== false, 'break-case 测试：value=999（default）');
 
         unset($GLOBALS['value']);
     }
@@ -528,7 +529,7 @@ class BasicFeaturesTest
         $template = '<!--{switch $value * 2}--><!--{case 10}-->值为 10 (5 * 2)<!--{break}--><!--{case 20}-->值为 20<!--{break}--><!--{default}-->其他值<!--{/switch}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '值为 10 (5 * 2)') !== false, 'Switch 表达式测试');
+        $this->assertTrue(strpos($result, '值为 10 (5 * 2)') !== false, 'Switch 表达式测试');
         unset($GLOBALS['value']);
     }
 
@@ -545,7 +546,7 @@ class BasicFeaturesTest
         $template = '<!--{switch strtolower($title)}--><!--{case "abc"}-->A<!--{break}--><!--{default}-->D<!--{/switch}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, 'A') !== false && strpos($result, 'D') === false, 'Switch 括号表达式测试（strtolower 匹配 case）；实际: ' . var_export($result, true));
+        $this->assertTrue(strpos($result, 'A') !== false && strpos($result, 'D') === false, 'Switch 括号表达式测试（strtolower 匹配 case）；实际: ' . var_export($result, true));
         unset($GLOBALS['title']);
     }
 
@@ -559,7 +560,7 @@ class BasicFeaturesTest
         $result = $this->parseTemplate($template);
 
         // day=3 时，匹配 case 3，输出"星期三"，然后因为没有 break，继续执行 case 4，输出"星期四"
-        $this->assert(strpos($result, '星期三') !== false && strpos($result, '星期四') !== false, 'Switch break-case fall-through 测试');
+        $this->assertTrue(strpos($result, '星期三') !== false && strpos($result, '星期四') !== false, 'Switch break-case fall-through 测试');
         unset($GLOBALS['day']);
     }
 
@@ -575,12 +576,12 @@ class BasicFeaturesTest
         // value=1 时，匹配 case 1，输出"值为 1"
         // break-default 的实现是 break;default:，但 break 会跳出 switch，所以不会执行 default
         // 因此只应该包含"值为 1"，不包含"默认值（fall-through）"
-        $this->assert(strpos($result, '值为 1') !== false, 'Switch break-default fall-through 测试');
+        $this->assertTrue(strpos($result, '值为 1') !== false, 'Switch break-default fall-through 测试');
 
         // 测试 value=999（不匹配任何 case）时，应该执行 default
         $GLOBALS['value'] = 999;
         $result2 = $this->parseTemplate($template);
-        $this->assert(strpos($result2, '默认值（fall-through）') !== false, 'Switch break-default：不匹配时执行 default');
+        $this->assertTrue(strpos($result2, '默认值（fall-through）') !== false, 'Switch break-default：不匹配时执行 default');
 
         unset($GLOBALS['value']);
     }
@@ -593,18 +594,18 @@ class BasicFeaturesTest
         $GLOBALS['value'] = 1;
         $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
 
-        $this->assert(strpos($html, '只有 case 1') !== false, 'Switch 只有 case 测试');
+        $this->assertTrue(strpos($html, '只有 case 1') !== false, 'Switch 只有 case 测试');
 
         $GLOBALS['value'] = 2;
         $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
 
-        $this->assert(strpos($html, '只有 case 2') !== false, 'Switch 只有 case 测试（case 2）');
+        $this->assertTrue(strpos($html, '只有 case 2') !== false, 'Switch 只有 case 测试（case 2）');
 
         $GLOBALS['value'] = 999;
         $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
 
         // 没有匹配的 case 且没有 default，应该不输出任何内容
-        $this->assert(strpos($html, '只有 case') === false, 'Switch 只有 case 测试（无匹配）');
+        $this->assertTrue(strpos($html, '只有 case') === false, 'Switch 只有 case 测试（无匹配）');
 
         unset($GLOBALS['value']);
     }
@@ -617,7 +618,7 @@ class BasicFeaturesTest
         $GLOBALS['value'] = 999;
         $html = Zandy_Template::outString('switch_default_only.htm', $this->tplDir, $this->cacheDir);
 
-        $this->assert(strpos($html, '只有 default') !== false, 'Switch 只有 default 测试');
+        $this->assertTrue(strpos($html, '只有 default') !== false, 'Switch 只有 default 测试');
 
         unset($GLOBALS['value']);
     }
@@ -632,9 +633,9 @@ class BasicFeaturesTest
         $result = $this->parseTemplate($template);
 
         // index=1 时应该跳过，所以不应该包含 "项目 1: item2"
-        $this->assert(strpos($result, '项目 0:') !== false, 'continue 在循环中：正确输出 index 0');
-        $this->assert(strpos($result, '项目 1:') === false, 'continue 在循环中：正确跳过 index 1');
-        $this->assert(strpos($result, '项目 2:') !== false, 'continue 在循环中：正确输出 index 2');
+        $this->assertTrue(strpos($result, '项目 0:') !== false, 'continue 在循环中：正确输出 index 0');
+        $this->assertTrue(strpos($result, '项目 1:') === false, 'continue 在循环中：正确跳过 index 1');
+        $this->assertTrue(strpos($result, '项目 2:') !== false, 'continue 在循环中：正确输出 index 2');
 
         unset($GLOBALS['items']);
     }
@@ -654,8 +655,8 @@ class BasicFeaturesTest
         $template = '{$cnTitle|truncate:5}';
         $result = $this->parseTemplate($template);
 
-        $this->assert($result === '五个中文字', 'truncate 中文按字符截断；实际: ' . var_export($result, true));
-        $this->assert(preg_match('//u', $result) === 1, 'truncate 截断结果必须是合法 UTF-8');
+        $this->assertTrue($result === '五个中文字', 'truncate 中文按字符截断；实际: ' . var_export($result, true));
+        $this->assertTrue(preg_match('//u', $result) === 1, 'truncate 截断结果必须是合法 UTF-8');
 
         unset($GLOBALS['cnTitle']);
     }
@@ -673,39 +674,39 @@ class BasicFeaturesTest
         $GLOBALS['name'] = 'hello world';
         $template1 = '{$name|upper}';
         $result1 = $this->parseTemplate($template1);
-        $this->assert(strpos($result1, 'HELLO WORLD') !== false, '过滤器链：单个过滤器');
+        $this->assertTrue(strpos($result1, 'HELLO WORLD') !== false, '过滤器链：单个过滤器');
 
         // 测试场景2：过滤器链（两个过滤器）
         $GLOBALS['name'] = 'hello <script>alert("XSS")</script> world';
         $template2 = '{$name|upper|escape}';
         $result2 = $this->parseTemplate($template2);
         // 应该输出转义后的内容，包含 &lt; 或 &gt; 等转义字符
-        $this->assert(strpos($result2, 'HELLO') !== false && (strpos($result2, '&lt;') !== false || strpos($result2, '&gt;') !== false), '过滤器链：两个过滤器');
+        $this->assertTrue(strpos($result2, 'HELLO') !== false && (strpos($result2, '&lt;') !== false || strpos($result2, '&gt;') !== false), '过滤器链：两个过滤器');
 
         // 测试场景3：过滤器链（带参数）
         $GLOBALS['text'] = 'This is a long text that will be truncated';
         $template3 = '{$text|truncate:10|upper|escape}';
         $result3 = $this->parseTemplate($template3);
-        $this->assert(strpos($result3, 'THIS IS A') !== false, '过滤器链：带参数');
+        $this->assertTrue(strpos($result3, 'THIS IS A') !== false, '过滤器链：带参数');
 
         // 测试场景4：过滤器链（多个过滤器）
         $GLOBALS['text'] = 'HELLO WORLD THIS IS A TEST';
         $template4 = '{$text|lower|truncate:15|escape}';
         $result4 = $this->parseTemplate($template4);
-        $this->assert(strpos($result4, 'hello world thi') !== false, '过滤器链：多个过滤器');
+        $this->assertTrue(strpos($result4, 'hello world thi') !== false, '过滤器链：多个过滤器');
 
         // 测试场景5：数组变量过滤器链
         $GLOBALS['user'] = array('name' => 'john doe');
         $template5 = '{$user[\'name\']|upper|escape}';
         $result5 = $this->parseTemplate($template5);
-        $this->assert(strpos($result5, 'JOHN DOE') !== false, '过滤器链：数组变量');
+        $this->assertTrue(strpos($result5, 'JOHN DOE') !== false, '过滤器链：数组变量');
 
         // 测试场景6：引号参数（参数中包含 | 字符）
         $GLOBALS['name'] = 'hello world';
         $template6 = '{$name|truncate:"10|20"|upper|escape}';
         $result6 = $this->parseTemplate($template6);
         // 参数 "10|20" 应该被正确解析，只取 10
-        $this->assert(strpos($result6, 'HELLO WORL') !== false, '过滤器链：引号参数');
+        $this->assertTrue(strpos($result6, 'HELLO WORL') !== false, '过滤器链：引号参数');
 
         unset($GLOBALS['name'], $GLOBALS['text'], $GLOBALS['user']);
     }
@@ -720,7 +721,7 @@ class BasicFeaturesTest
         $result = $this->parseTemplate($template);
 
         // continue 会跳过 3，所以不应该包含 3
-        $this->assert(strpos($result, '1') !== false && strpos($result, '2') !== false && strpos($result, '4') !== false && strpos($result, '5') !== false, 'continue 测试');
+        $this->assertTrue(strpos($result, '1') !== false && strpos($result, '2') !== false && strpos($result, '4') !== false && strpos($result, '5') !== false, 'continue 测试');
         unset($GLOBALS['items']);
     }
 
@@ -790,68 +791,68 @@ class BasicFeaturesTest
         // 测试 is empty
         $template = '<!--{if $emptyVar is empty}-->EMPTY<!--{/if}--><!--{if $nonEmptyVar is empty}-->WRONG<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'EMPTY') !== false && strpos($result, 'WRONG') === false, 'is empty 测试');
+        $this->assertTrue(strpos($result, 'EMPTY') !== false && strpos($result, 'WRONG') === false, 'is empty 测试');
 
         // 测试 is not empty
         $template = '<!--{if $nonEmptyVar is not empty}-->NOT_EMPTY<!--{/if}--><!--{if $emptyVar is not empty}-->WRONG<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'NOT_EMPTY') !== false && strpos($result, 'WRONG') === false, 'is not empty 测试');
+        $this->assertTrue(strpos($result, 'NOT_EMPTY') !== false && strpos($result, 'WRONG') === false, 'is not empty 测试');
 
         // 测试 is null
         $template = '<!--{if $nullVar is null}-->NULL<!--{/if}--><!--{if $nonNullVar is null}-->WRONG<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'NULL') !== false && strpos($result, 'WRONG') === false, 'is null 测试');
+        $this->assertTrue(strpos($result, 'NULL') !== false && strpos($result, 'WRONG') === false, 'is null 测试');
 
         // 测试 is not null
         $template = '<!--{if $nonNullVar is not null}-->NOT_NULL<!--{/if}--><!--{if $nullVar is not null}-->WRONG<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'NOT_NULL') !== false && strpos($result, 'WRONG') === false, 'is not null 测试');
+        $this->assertTrue(strpos($result, 'NOT_NULL') !== false && strpos($result, 'WRONG') === false, 'is not null 测试');
 
         // 测试 is array
         $template = '<!--{if $arrayVar is array}-->ARRAY<!--{/if}--><!--{if $nonArrayVar is array}-->WRONG<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'ARRAY') !== false && strpos($result, 'WRONG') === false, 'is array 测试');
+        $this->assertTrue(strpos($result, 'ARRAY') !== false && strpos($result, 'WRONG') === false, 'is array 测试');
 
         // 测试 is not array
         $template = '<!--{if $nonArrayVar is not array}-->NOT_ARRAY<!--{/if}--><!--{if $arrayVar is not array}-->WRONG<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'NOT_ARRAY') !== false && strpos($result, 'WRONG') === false, 'is not array 测试');
+        $this->assertTrue(strpos($result, 'NOT_ARRAY') !== false && strpos($result, 'WRONG') === false, 'is not array 测试');
 
         // 测试 is object
         $template = '<!--{if $objectVar is object}-->OBJECT<!--{/if}--><!--{if $arrayVar is object}-->WRONG<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'OBJECT') !== false && strpos($result, 'WRONG') === false, 'is object 测试');
+        $this->assertTrue(strpos($result, 'OBJECT') !== false && strpos($result, 'WRONG') === false, 'is object 测试');
 
         // 测试 is not object
         $template = '<!--{if $stringVar is not object}-->NOT_OBJECT<!--{/if}--><!--{if $objectVar is not object}-->WRONG<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'NOT_OBJECT') !== false && strpos($result, 'WRONG') === false, 'is not object 测试');
+        $this->assertTrue(strpos($result, 'NOT_OBJECT') !== false && strpos($result, 'WRONG') === false, 'is not object 测试');
 
         // 测试链式语法：and
         $template = '<!--{if $arrayVar is array and is not empty}-->CHAIN_AND<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'CHAIN_AND') !== false, '链式语法 and 测试');
+        $this->assertTrue(strpos($result, 'CHAIN_AND') !== false, '链式语法 and 测试');
 
         // 测试链式语法：&&
         $template = '<!--{if $arrayVar is array && is not empty}-->CHAIN_AND2<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'CHAIN_AND2') !== false, '链式语法 && 测试');
+        $this->assertTrue(strpos($result, 'CHAIN_AND2') !== false, '链式语法 && 测试');
 
         // 测试链式语法：or
         $template = '<!--{if $emptyArray is array or is empty}-->CHAIN_OR<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'CHAIN_OR') !== false, '链式语法 or 测试');
+        $this->assertTrue(strpos($result, 'CHAIN_OR') !== false, '链式语法 or 测试');
 
         // 测试链式语法：||
         $template = '<!--{if $emptyArray is array || is empty}-->CHAIN_OR2<!--{/if}-->';
         $result = $this->parseTemplate($template);
-        $this->assert(strpos($result, 'CHAIN_OR2') !== false, '链式语法 || 测试');
+        $this->assertTrue(strpos($result, 'CHAIN_OR2') !== false, '链式语法 || 测试');
 
         // 测试混合写法：is 测试 + 函数调用（守卫修复后正确转换，rest 原样拼接）
         // 历史行为：整句放弃原样保留 → 非法 PHP；现应转换为 is_array(...) && !empty(...)
         $template = '<!--{if $arrayVar is array && !empty($arrayVar)}-->MIXED<!--{/if}-->';
         $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
-        $this->assert(strpos($code, 'is_array($arrayVar) && !empty($arrayVar)') !== false, '混合写法（is 测试 + 函数调用）应正确转换');
+        $this->assertTrue(strpos($code, 'is_array($arrayVar) && !empty($arrayVar)') !== false, '混合写法（is 测试 + 函数调用）应正确转换');
 
         // 清理
         foreach (array('emptyVar', 'nullVar', 'arrayVar', 'nonEmptyVar', 'nonNullVar', 'nonArrayVar', 'emptyArray', 'objectVar', 'stringVar') as $key) {
@@ -872,14 +873,14 @@ class BasicFeaturesTest
         $template = '<!--{macro name="formatDate" date="" format="Y-m-d"}-->{echo date($format, strtotime($date))}<!--{/macro}--><!--{call name="formatDate" date="2026-01-15" format="Y-m-d H:i:s"}-->';
         $result = $this->parseTemplate($template);
         // 应该包含格式化后的日期（date() 函数已执行）
-        $this->assert(strpos($result, '2026-01-15') !== false, '宏定义：基本调用（字符串参数）');
+        $this->assertTrue(strpos($result, '2026-01-15') !== false, '宏定义：基本调用（字符串参数）');
 
         // 测试场景2：变量参数
         $GLOBALS['postDate'] = '2026-01-15';
         $template = '<!--{macro name="formatDate2" date="" format="Y-m-d"}-->{echo date($format, strtotime($date))}<!--{/macro}--><!--{call name="formatDate2" date="$postDate" format="Y-m-d H:i:s"}-->';
         $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
         // 应该包含变量引用（在 PHP 代码中）
-        $this->assert(strpos($code, '$postDate') !== false, '宏定义：变量参数');
+        $this->assertTrue(strpos($code, '$postDate') !== false, '宏定义：变量参数');
         unset($GLOBALS['postDate']);
 
         // 测试场景3：多个参数
@@ -887,27 +888,27 @@ class BasicFeaturesTest
         $GLOBALS['currentUser'] = array('name' => 'Test User', 'email' => 'test@example.com');
         $result = $this->parseTemplate($template);
         // 应该包含用户卡片代码
-        $this->assert(strpos($result, 'user-card') !== false, '宏定义：多个参数');
+        $this->assertTrue(strpos($result, 'user-card') !== false, '宏定义：多个参数');
         unset($GLOBALS['currentUser']);
 
         // 测试场景4：使用默认参数
         $template = '<!--{macro name="greet" name="Guest"}-->Hello, {$name}!<!--{/macro}--><!--{call name="greet"}-->';
         $result = $this->parseTemplate($template);
         // 应该包含默认参数值
-        $this->assert(strpos($result, 'Guest') !== false, '宏定义：使用默认参数');
+        $this->assertTrue(strpos($result, 'Guest') !== false, '宏定义：使用默认参数');
 
         // 测试场景5：覆盖默认参数
         $template = '<!--{macro name="greet2" name="Guest"}-->Hello, {$name}!<!--{/macro}--><!--{call name="greet2" name="World"}-->';
         $result = $this->parseTemplate($template);
         // 应该包含覆盖的参数值
-        $this->assert(strpos($result, 'World') !== false && strpos($result, 'Guest') === false, '宏定义：覆盖默认参数');
+        $this->assertTrue(strpos($result, 'World') !== false && strpos($result, 'Guest') === false, '宏定义：覆盖默认参数');
 
         // 测试场景6：宏定义被移除（不输出到最终模板）
         $template = 'BEFORE<!--{macro name="test" param="value"}-->MACRO_CONTENT<!--{/macro}-->AFTER';
         $result = $this->parseTemplate($template);
         // 宏定义应该被移除
-        $this->assert(strpos($result, 'MACRO_CONTENT') === false, '宏定义：宏定义被移除');
-        $this->assert(strpos($result, 'BEFORE') !== false && strpos($result, 'AFTER') !== false, '宏定义：宏定义移除后保留其他内容');
+        $this->assertTrue(strpos($result, 'MACRO_CONTENT') === false, '宏定义：宏定义被移除');
+        $this->assertTrue(strpos($result, 'BEFORE') !== false && strpos($result, 'AFTER') !== false, '宏定义：宏定义移除后保留其他内容');
     }
 
     /**
@@ -920,7 +921,7 @@ class BasicFeaturesTest
     {
         $template = '<!--{macro name="m3" title="Hi"}-->{$title}<!--{/macro}--><!--{call name="m3" title="Hi"}-->';
         $result = $this->parseTemplate($template);
-        $this->assert($result === 'Hi', '宏定义：字符串参数输出位置直接输出字面值；实际: ' . var_export($result, true));
+        $this->assertTrue($result === 'Hi', '宏定义：字符串参数输出位置直接输出字面值；实际: ' . var_export($result, true));
     }
 
     /**
@@ -932,7 +933,7 @@ class BasicFeaturesTest
     {
         $template = 'BEFORE<!--{call name="not_exist"}-->AFTER';
         $result = $this->parseTemplate($template);
-        $this->assert($result === 'BEFORE<!--{call name="not_exist"}-->AFTER', '宏定义：未定义的宏调用保留原样；实际: ' . var_export($result, true));
+        $this->assertTrue($result === 'BEFORE<!--{call name="not_exist"}-->AFTER', '宏定义：未定义的宏调用保留原样；实际: ' . var_export($result, true));
     }
 
     /**
@@ -947,7 +948,7 @@ class BasicFeaturesTest
         $template = '<!--{foreach $feItems AS $fi}-->[{$fi}]<!--{foreach-else}-->EMPTY<!--{/foreach}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert($result === '[a][b]', 'foreach-else 非空数组正常遍历；实际: ' . var_export($result, true));
+        $this->assertTrue($result === '[a][b]', 'foreach-else 非空数组正常遍历；实际: ' . var_export($result, true));
         unset($GLOBALS['feItems']);
     }
 
@@ -964,7 +965,7 @@ class BasicFeaturesTest
         $template = '<!--{macro name="mv" user="$testTom"}-->Hello {$user}<!--{/macro}--><!--{call name="mv" user="$testTom"}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert($result === 'Hello Tom', '宏定义：变量参数输出位置正常插值；实际: ' . var_export($result, true));
+        $this->assertTrue($result === 'Hello Tom', '宏定义：变量参数输出位置正常插值；实际: ' . var_export($result, true));
         unset($GLOBALS['testTom']);
     }
 
@@ -1006,12 +1007,12 @@ class BasicFeaturesTest
         if (empty($fragFiles)) {
             $fragFiles = glob($fragDir . '*');
         }
-        $this->assert(!empty($fragFiles), '片段缓存文件应已生成');
+        $this->assertTrue(!empty($fragFiles), '片段缓存文件应已生成');
         $fragFile = $fragFiles[0];
 
         // 断言 1：缓存数据嵌入 compiler_version 字段且为当前世代
         $data = zte_fragment_unserialize(file_get_contents($fragFile));
-        $this->assert(is_array($data) && isset($data['compiler_version']) && $data['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+        $this->assertTrue(is_array($data) && isset($data['compiler_version']) && $data['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
             '片段缓存数据应嵌入当前编译器世代');
 
         // 二次渲染：世代匹配，正常命中
@@ -1026,9 +1027,9 @@ class BasicFeaturesTest
         ob_start();
         eval($code);
         $out = ob_get_clean();
-        $this->assert(strpos($out, 'G1') !== false, '世代不匹配时应失效重渲染（输出正确内容）');
+        $this->assertTrue(strpos($out, 'G1') !== false, '世代不匹配时应失效重渲染（输出正确内容）');
         $data2 = zte_fragment_unserialize(file_get_contents($fragFile));
-        $this->assert(isset($data2['compiler_version']) && $data2['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+        $this->assertTrue(isset($data2['compiler_version']) && $data2['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
             '失效重渲染后应写入当前世代');
 
         // 断言 3：模拟升级前旧格式（无 compiler_version 字段）→ 应失效重渲染补齐
@@ -1039,7 +1040,7 @@ class BasicFeaturesTest
         eval($code);
         ob_get_clean();
         $data4 = zte_fragment_unserialize(file_get_contents($fragFile));
-        $this->assert(isset($data4['compiler_version']) && $data4['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+        $this->assertTrue(isset($data4['compiler_version']) && $data4['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
             '旧格式缓存（无世代字段）应失效重渲染并补齐世代字段');
 
         if ($originalSiteConf !== null) {
@@ -1085,8 +1086,8 @@ class BasicFeaturesTest
             ob_end_clean();
         }
 
-        $this->assert($parseOk, '片段缓存：块后紧跟指令编译产物语法合法');
-        $this->assert(strpos($out, 'FRAG') !== false && strpos($out, 'A') !== false, '片段缓存：块后指令正常渲染；实际: ' . var_export($out, true));
+        $this->assertTrue($parseOk, '片段缓存：块后紧跟指令编译产物语法合法');
+        $this->assertTrue(strpos($out, 'FRAG') !== false && strpos($out, 'A') !== false, '片段缓存：块后指令正常渲染；实际: ' . var_export($out, true));
 
         if ($originalSiteConf !== null) {
             $GLOBALS['siteConf'] = $originalSiteConf;
@@ -1133,7 +1134,7 @@ class BasicFeaturesTest
         eval($code1);
         $result1 = ob_get_clean();
         unlink($tempFile);
-        $this->assert(strpos($result1, 'Cache Content: Value1') !== false, '片段缓存：基本功能（第一次执行）');
+        $this->assertTrue(strpos($result1, 'Cache Content: Value1') !== false, '片段缓存：基本功能（第一次执行）');
 
         // 第二次执行，应该从缓存读取
         $tempFile2 = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
@@ -1147,8 +1148,8 @@ class BasicFeaturesTest
         $result2 = ob_get_clean();
         unlink($tempFile2);
         // 应该还是 Value1（从缓存读取）
-        $this->assert(strpos($result2, 'Cache Content: Value1') !== false, '片段缓存：从缓存读取');
-        $this->assert(strpos($result2, 'Value2') === false, '片段缓存：缓存生效，不执行新内容');
+        $this->assertTrue(strpos($result2, 'Cache Content: Value1') !== false, '片段缓存：从缓存读取');
+        $this->assertTrue(strpos($result2, 'Value2') === false, '片段缓存：缓存生效，不执行新内容');
 
         // 清理缓存
         if (is_dir($fragmentCacheDir)) {
@@ -1172,7 +1173,7 @@ class BasicFeaturesTest
         $template = '<!--{cache key="$cacheKey" time="60"}--><p>Dynamic Key: {$testVar}</p><!--{/cache}-->';
         $result = $this->parseTemplate($template);
         // 应该包含内容
-        $this->assert(strpos($result, 'Dynamic Key: Value3') !== false, '片段缓存：变量 key');
+        $this->assertTrue(strpos($result, 'Dynamic Key: Value3') !== false, '片段缓存：变量 key');
         unset($GLOBALS['cacheKey'], $GLOBALS['testVar']);
 
         // 测试场景3：变量 time
@@ -1181,14 +1182,14 @@ class BasicFeaturesTest
         $template = '<!--{cache key="test3" time="$cacheTime"}--><p>Variable Time: {$testVar}</p><!--{/cache}-->';
         $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
         // 应该包含变量 time
-        $this->assert(strpos($code, '$cacheTime') !== false, '片段缓存：变量 time');
+        $this->assertTrue(strpos($code, '$cacheTime') !== false, '片段缓存：变量 time');
         unset($GLOBALS['cacheTime'], $GLOBALS['testVar']);
 
         // 测试场景4：默认 time（3600秒）
         $template = '<!--{cache key="test4"}--><p>Default Time</p><!--{/cache}-->';
         $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
         // 应该包含默认时间 3600
-        $this->assert(strpos($code, '3600') !== false, '片段缓存：默认 time');
+        $this->assertTrue(strpos($code, '3600') !== false, '片段缓存：默认 time');
 
         // 测试场景5：缓存目录自动创建
         $testCacheDir5 = realpath(sys_get_temp_dir()) . '/zte_fragment_cache_test5_' . uniqid() . '/';
@@ -1218,7 +1219,7 @@ class BasicFeaturesTest
         unlink($tempFile);
 
         // 缓存目录应该被创建
-        $this->assert(is_dir($fragmentCacheDir5), '片段缓存：自动创建缓存目录');
+        $this->assertTrue(is_dir($fragmentCacheDir5), '片段缓存：自动创建缓存目录');
 
         // 清理
         if (is_dir($fragmentCacheDir5)) {
@@ -1273,7 +1274,7 @@ class BasicFeaturesTest
         $outA = $renderOne('A<!--{cache key="shared" time="60"}-->内容A<!--{/cache}-->');
         $outB = $renderOne('B<!--{cache key="shared" time="60"}-->内容B<!--{/cache}-->');
 
-        $this->assert(strpos($outB, '内容B') !== false, '片段缓存：不同模板共用 key 不得串内容（B 应输出自己的内容）；实际: ' . var_export($outB, true));
+        $this->assertTrue(strpos($outB, '内容B') !== false, '片段缓存：不同模板共用 key 不得串内容（B 应输出自己的内容）；实际: ' . var_export($outB, true));
 
         // 清理
         if ($originalSiteConf !== null) {
@@ -1319,14 +1320,14 @@ class BasicFeaturesTest
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
-            $this->assert(false, '片段缓存：含 Z 文本编译产物语法合法；异常: ' . $e->getMessage());
+            $this->assertTrue(false, '片段缓存：含 Z 文本编译产物语法合法；异常: ' . $e->getMessage());
         }
 
-        $this->assert(strpos($out, 'Zandy 站点标题') !== false && strpos($out, '片段X内容') !== false, '片段缓存：含 Z 文本完整渲染；实际: ' . var_export($out, true));
+        $this->assertTrue(strpos($out, 'Zandy 站点标题') !== false && strpos($out, '片段X内容') !== false, '片段缓存：含 Z 文本完整渲染；实际: ' . var_export($out, true));
 
         // 行为断言：片段缓存运行时代码必须作为 PHP 执行（生成缓存文件），而不是字面输出
         $fragFiles = glob($testCacheDir . 'fragments/*');
-        $this->assert(!empty($fragFiles), '片段缓存：渲染后必须生成缓存文件（运行时代码不得沦为字面文本）；实际生成: ' . count($fragFiles) . ' 个');
+        $this->assertTrue(!empty($fragFiles), '片段缓存：渲染后必须生成缓存文件（运行时代码不得沦为字面文本）；实际生成: ' . count($fragFiles) . ' 个');
 
         // 清理
         if ($originalSiteConf !== null) {
@@ -1377,8 +1378,8 @@ class BasicFeaturesTest
             ob_end_clean();
         }
 
-        $this->assert($parseOk, '片段缓存：块内含指令时编译产物语法合法');
-        $this->assert(strpos($out, '[1]') !== false && strpos($out, '[2]') !== false, '片段缓存：块内 loop 正常渲染；实际: ' . var_export($out, true));
+        $this->assertTrue($parseOk, '片段缓存：块内含指令时编译产物语法合法');
+        $this->assertTrue(strpos($out, '[1]') !== false && strpos($out, '[2]') !== false, '片段缓存：块内 loop 正常渲染；实际: ' . var_export($out, true));
 
         unset($GLOBALS['fragItems']);
         if ($originalSiteConf !== null) {
@@ -1425,17 +1426,6 @@ class BasicFeaturesTest
     /**
      * 断言方法
      */
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->passed++;
-            echo "✓ PASS: $message\n";
-        } else {
-            $this->failed++;
-            echo "✗ FAIL: $message\n";
-        }
-    }
-
     /**
      * 运行所有测试
      */
@@ -1503,11 +1493,11 @@ class BasicFeaturesTest
         echo "\n========================================\n";
         echo "测试结果汇总\n";
         echo "========================================\n";
-        echo "通过: {$this->passed}\n";
-        echo "失败: {$this->failed}\n";
-        echo "总计: " . ($this->passed + $this->failed) . "\n";
+        echo "通过: {$this->pass}\n";
+        echo "失败: {$this->fail}\n";
+        echo "总计: " . ($this->pass + $this->fail) . "\n";
 
-        if ($this->failed === 0) {
+        if ($this->fail === 0) {
             echo "\n✓ 所有测试通过！\n";
             return true;
         } else {

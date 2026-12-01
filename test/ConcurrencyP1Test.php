@@ -41,22 +41,11 @@
 
 require_once __DIR__ . '/../Template.php';
 
-class ConcurrencyP1Test
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class ConcurrencyP1Test extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($cond, $msg)
-    {
-        if ($cond) {
-            $this->pass++;
-            echo "✓ PASS: {$msg}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$msg}\n";
-        }
-    }
-
     private function makeEnv()
     {
         $tplDir = sys_get_temp_dir() . '/zte_concp1_' . uniqid() . '/';
@@ -122,8 +111,7 @@ class ConcurrencyP1Test
         // C 组：批次 2 文档遗留
         $this->testC1ValidatorDocsUpdated();
 
-        echo "\n===== 并发中危 + 架构 P1 修复测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('并发中危 + 架构 P1 修复测试');
     }
 
     // ==================== A-1 flock 超时 ====================
@@ -182,12 +170,12 @@ class ConcurrencyP1Test
         pcntl_waitpid($waiter, $st2);
 
         $elapsed = file_exists($elapsedFile) ? (float)file_get_contents($elapsedFile) : -1;
-        $this->assert(
+        $this->assertTrue(
             !$blockedAt25 && $elapsed >= 0 && $elapsed < 2.0,
             'A-1 持有者卡死时等待方在 tpl_lock_timeout(1s) 内降级完成（实际 ' . round($elapsed, 3) . 's' . ($blockedAt25 ? '，2.5s 时仍阻塞' : '') . '）'
         );
         $log = (string)@file_get_contents($logFile);
-        $this->assert(
+        $this->assertTrue(
             strpos($log, '编译锁') !== false && strpos($log, '超时') !== false,
             'A-1 锁超时后 error_log 留告警（含原因）'
         );
@@ -205,11 +193,11 @@ class ConcurrencyP1Test
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'f.htm', '<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->');
         $compiled = Zandy_Template::parse('<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->', $tplDir, $tplDir . 'cache/');
-        $this->assert(
+        $this->assertTrue(
             strpos($compiled, '@file_get_contents($fragmentCacheFile)') !== false,
             'A-2 片段缓存读路径生成代码使用 @file_get_contents（删除竞态告警不入页面）'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($compiled, '$fragmentCacheRaw === false') !== false,
             'A-2 片段缓存读失败按缓存 miss 处理（生成代码含 false 分支）'
         );
@@ -244,7 +232,7 @@ class ConcurrencyP1Test
         }
         file_put_contents($stop, 'stop');
         pcntl_waitpid($child, $st);
-        $this->assert(
+        $this->assertTrue(
             $bad === 0 && $renders > 0,
             'A-2 片段缓存删除竞态下 ' . $renders . ' 次渲染零告警入页面（实际异常 ' . $bad . ' 次）'
         );
@@ -290,13 +278,13 @@ class ConcurrencyP1Test
             pcntl_waitpid($p, $st);
         }
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        $this->assert(
+        $this->assertTrue(
             count($lines) === 1,
             'A-3 outHTML 并发冷启动只解析 1 次（6 进程实际 ' . count($lines) . ' 次）'
         );
         // 产物内容正确
         $html = Zandy_Template::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/', false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, array('x' => 'V'));
-        $this->assert(
+        $this->assertTrue(
             is_string($html) && strpos($html, 'A') !== false,
             'A-3 outHTML 并发后产物内容正确（HTML_CONTENTS 模式可读）'
         );
@@ -340,7 +328,7 @@ class ConcurrencyP1Test
             pcntl_waitpid($p, $st);
         }
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        $this->assert(
+        $this->assertTrue(
             count($lines) === 1,
             'A-4 forceRefreshCache 并发合并：5 进程编译计数为 1（实际 ' . count($lines) . '）'
         );
@@ -358,7 +346,7 @@ class ConcurrencyP1Test
         Zandy_Template::outCache('seq.htm', $tplDir, $tplDir . 'cache/', true);
         Zandy_Template::outCache('seq.htm', $tplDir, $tplDir . 'cache/', true);
         $lines2 = file($counter2, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        $this->assert(
+        $this->assertTrue(
             count($lines2) === 2,
             'A-4 顺序两次 forceRefresh 仍各自重编译（计数 2，实际 ' . count($lines2) . '）——合并不削弱顺序语义'
         );
@@ -382,14 +370,14 @@ class ConcurrencyP1Test
         ob_start();
         $r = Zandy_Template::includeCompiledWithVars($artifact, array('x' => 'V'));
         $incOut = ob_get_clean();
-        $this->assert(
+        $this->assertTrue(
             $r === false && strpos($incOut, 'Warning') === false && strpos($incOut, 'include') === false,
             'A-5 includeCompiledWithVars 对缺失产物返回 false 且零告警入输出'
         );
 
         // template 指令生成代码：is_file 复检 + 缺失重编译 + 仍缺失明确 halt
         $compiled = Zandy_Template::parse('X<!--{template a.htm}-->Y', $tplDir, $tplDir . 'cache/', 'host.htm');
-        $this->assert(
+        $this->assertTrue(
             strpos($compiled, 'is_file($tpl_') !== false,
             'A-5 template 指令生成代码含 is_file 复检（产物缺失重编译）'
         );
@@ -432,7 +420,7 @@ class ConcurrencyP1Test
         }
         file_put_contents($stop, 'stop');
         pcntl_waitpid($child, $st);
-        $this->assert(
+        $this->assertTrue(
             $bad === 0 && $renders > 0,
             'A-5 清缓存竞态下 ' . $renders . ' 次渲染零告警入页面/零静默截断（实际异常 ' . $bad . ' 次）'
         );
@@ -473,11 +461,11 @@ class ConcurrencyP1Test
             . 'Zandy_Template::outString("a.htm");' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
-        $this->assert(
+        $this->assertTrue(
             $rc === 255 && strpos($out, '包含环') !== false && strpos($out, 'NO_HALT') === false,
             'A-6 自包含模板 halt(255) 且诊断含"包含环"（rc=' . $rc . '）'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($out, 'Allowed memory size') === false,
             'A-6 自包含不再耗尽内存（无 OOM fatal）'
         );
@@ -493,7 +481,7 @@ class ConcurrencyP1Test
             . 'Zandy_Template::outString("a.htm");' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
-        $this->assert(
+        $this->assertTrue(
             $rc === 255 && strpos($out, '包含环') !== false,
             'A-6 互相包含（a→b→a）halt(255) 且诊断含"包含环"（rc=' . $rc . '）'
         );
@@ -510,7 +498,7 @@ class ConcurrencyP1Test
             . 'Zandy_Template::outString("t0.htm");' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
-        $this->assert(
+        $this->assertTrue(
             $rc === 255 && strpos($out, '深度超限') !== false,
             'A-6 40 层包含链触发深度上限 halt（诊断含"深度超限"，rc=' . $rc . '）'
         );
@@ -522,7 +510,7 @@ class ConcurrencyP1Test
         }
         file_put_contents($tplDir . 'n5.htm', 'N5-END');
         $out = Zandy_Template::outString('n0.htm', $tplDir, $tplDir . 'cache/');
-        $this->assert(
+        $this->assertTrue(
             strpos($out, 'N5-END') !== false,
             'A-6 正常 5 层嵌套包含渲染成功（含 N5-END）'
         );
@@ -532,7 +520,7 @@ class ConcurrencyP1Test
         file_put_contents($tplDir . 'item.htm', '[I{$x}]');
         file_put_contents($tplDir . 'list.htm', '<!--{loop $rows as $x}--><!--{template item.htm}--><!--{/loop}-->');
         $out = Zandy_Template::outString('list.htm', $tplDir, $tplDir . 'cache/', false, array('rows' => array(1, 2, 3)));
-        $this->assert(
+        $this->assertTrue(
             substr_count($out, '[I') === 3,
             'A-6 循环内重复包含同一模板不误报环（3 次迭代输出 3 次）'
         );
@@ -563,12 +551,12 @@ class ConcurrencyP1Test
         $r = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
         ini_set('error_log', $prevLog === false ? '' : $prevLog);
 
-        $this->assert(
+        $this->assertTrue(
             is_string($r) && is_file($r),
             'A-7 锁不可获取时降级无锁编译仍完成'
         );
         $log = (string)@file_get_contents($logFile);
-        $this->assert(
+        $this->assertTrue(
             strpos($log, '编译锁') !== false && strpos($log, 'a.htm') !== false,
             'A-7 锁不可获取 error_log 告警（含模板与原因，不静默）'
         );
@@ -605,37 +593,37 @@ class ConcurrencyP1Test
                 $missing[] = $m;
             }
         }
-        $this->assert(empty($missing), 'B-8 Engine 实例 API 补齐（缺失：' . ($missing ? implode(',', $missing) : '无') . '）');
+        $this->assertTrue(empty($missing), 'B-8 Engine 实例 API 补齐（缺失：' . ($missing ? implode(',', $missing) : '无') . '）');
 
         // ② 行为冒烟：out（PHPC 模式返回产物路径）
         $r = $engine->out('a.htm', array('x' => 'V'));
-        $this->assert(is_string($r) && is_file($r), 'B-8 Engine::out PHPC 模式返回产物路径');
+        $this->assertTrue(is_string($r) && is_file($r), 'B-8 Engine::out PHPC 模式返回产物路径');
 
         // ③ outHTML 返回 HTML 路径
         $r = $engine->outHTML('a.htm', array('x' => 'V'));
-        $this->assert(is_string($r) && is_file($r) && substr($r, -4) === '.htm', 'B-8 Engine::outHTML 返回 HTML 产物路径');
+        $this->assertTrue(is_string($r) && is_file($r) && substr($r, -4) === '.htm', 'B-8 Engine::outHTML 返回 HTML 产物路径');
 
         // ④ outEval 返回可 eval 的 PHP 代码
         $code = $engine->outEval('a.htm');
-        $this->assert(is_string($code) && strpos($code, 'echo') !== false, 'B-8 Engine::outEval 返回 PHP 代码字符串');
+        $this->assertTrue(is_string($code) && strpos($code, 'echo') !== false, 'B-8 Engine::outEval 返回 PHP 代码字符串');
 
         // ⑤ includeTemplate 直接输出
         ob_start();
         $engine->includeTemplate('a.htm', array('x' => 'V'));
         $incOut = ob_get_clean();
-        $this->assert(strpos($incOut, 'A=V') !== false, 'B-8 Engine::includeTemplate 直接输出渲染结果');
+        $this->assertTrue(strpos($incOut, 'A=V') !== false, 'B-8 Engine::includeTemplate 直接输出渲染结果');
 
         // ⑥ getTemplateVars 显式变量
         $vars = $engine->getTemplateVars(array('k' => 'v'));
-        $this->assert(is_array($vars) && isset($vars['k']) && $vars['k'] === 'v', 'B-8 Engine::getTemplateVars 显式变量透传');
+        $this->assertTrue(is_array($vars) && isset($vars['k']) && $vars['k'] === 'v', 'B-8 Engine::getTemplateVars 显式变量透传');
 
         // ⑦ check_syntax 对合法产物返回 true
         $artifact = $engine->outCache('a.htm');
-        $this->assert($engine->check_syntax($artifact, 'a.htm') === true, 'B-8 Engine::check_syntax 合法产物返回 true');
+        $this->assertTrue($engine->check_syntax($artifact, 'a.htm') === true, 'B-8 Engine::check_syntax 合法产物返回 true');
 
         // ⑧ audit 返回数组
         $audit = $engine->audit('{$x}');
-        $this->assert(is_array($audit), 'B-8 Engine::audit 返回数组');
+        $this->assertTrue(is_array($audit), 'B-8 Engine::audit 返回数组');
 
         // ⑨ registerValidator + parse 触发（P0-7：校验器在 parse 前置阶段对源模板执行一次）
         $hit = 0;
@@ -643,40 +631,40 @@ class ConcurrencyP1Test
             $hit++;
         });
         $engine->parse('<!--{if $x}-->a<!--{/if}-->');
-        $this->assert($hit >= 1, 'B-8 Engine::registerValidator 注册的校验器被 parse 触发');
+        $this->assertTrue($hit >= 1, 'B-8 Engine::registerValidator 注册的校验器被 parse 触发');
 
         // ⑩ includeCompiledWithVars 带变量 include 产物
         ob_start();
         $engine->includeCompiledWithVars($artifact, array('x' => 'W'));
         $icwOut = ob_get_clean();
-        $this->assert(strpos($icwOut, 'A=W') !== false, 'B-8 Engine::includeCompiledWithVars 带变量包含产物');
+        $this->assertTrue(strpos($icwOut, 'A=W') !== false, 'B-8 Engine::includeCompiledWithVars 带变量包含产物');
 
         // ⑪ mapCompiledLine 返回 int|null
         $engine->parse('A{$x}B');
         $mapped = $engine->mapCompiledLine(1);
-        $this->assert($mapped === null || is_int($mapped), 'B-8 Engine::mapCompiledLine 返回 int|null');
+        $this->assertTrue($mapped === null || is_int($mapped), 'B-8 Engine::mapCompiledLine 返回 int|null');
 
         // ⑫ 校验开关
         $engine->setValidationEnabled(false);
-        $this->assert($engine->isValidationEnabled() === false, 'B-8 Engine::set/isValidationEnabled 开关');
+        $this->assertTrue($engine->isValidationEnabled() === false, 'B-8 Engine::set/isValidationEnabled 开关');
         $engine->setValidationEnabled(true);
 
         // ⑬ 注册表内省
-        $this->assert(
+        $this->assertTrue(
             is_array($engine->getRegisteredDirectives()) && is_array($engine->getRegisteredFunctions()) && is_array($engine->getRegisteredValidators()),
             'B-8 Engine::getRegistered* 内省返回数组'
         );
 
         // ⑭ 沙箱检查委托（沙箱未开启时放行）
-        $this->assert($engine->checkExpressionAllowed('$x') === true, 'B-8 Engine::checkExpressionAllowed 委托（非沙箱放行）');
+        $this->assertTrue($engine->checkExpressionAllowed('$x') === true, 'B-8 Engine::checkExpressionAllowed 委托（非沙箱放行）');
 
         // ⑮ extends 经 Engine 渲染（继承插件经 withSiteConf 拿到正确 tplDir）
         $out = $engine->outString('child.htm', array('x' => 'V'));
-        $this->assert(strpos($out, 'CHILD-V') !== false, 'B-8 Engine::outString 渲染继承模板');
+        $this->assertTrue(strpos($out, 'CHILD-V') !== false, 'B-8 Engine::outString 渲染继承模板');
 
         // ⑯ loadBuiltinPlugins 可调用（幂等）
         $engine->loadBuiltinPlugins();
-        $this->assert(true, 'B-8 Engine::loadBuiltinPlugins 可调用');
+        $this->assertTrue(true, 'B-8 Engine::loadBuiltinPlugins 可调用');
     }
 
     // ==================== B-9 composer autoload 文档化 ====================
@@ -690,19 +678,19 @@ class ConcurrencyP1Test
         $usage = (string)file_get_contents($base . '/docs/usage.md');
         $extensions = (string)file_get_contents($base . '/docs/extensions.md');
 
-        $this->assert(
+        $this->assertTrue(
             strpos($readme, 'autoload.files') !== false,
             'B-9 README.md 说明 composer 安装时插件随 autoload.files 加载'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($readmeEn, 'autoload.files') !== false,
             'B-9 README.en.md 说明 composer autoload.files 加载插件'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($usage, 'autoload.files') !== false,
             'B-9 docs/usage.md 说明 composer autoload.files 加载插件'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($extensions, 'autoload.files') !== false,
             'B-9 docs/extensions.md（扩展协议）说明 composer autoload.files 加载插件'
         );
@@ -723,7 +711,7 @@ class ConcurrencyP1Test
         ob_start();
         $out = Zandy_Template::outString('di.htm', $tplDir, $tplDir . 'cache/');
         ob_end_clean();
-        $this->assert(
+        $this->assertTrue(
             strpos($out, 'B[USER_FULL_VALUE]') !== false,
             'B-10 debug-info 不覆盖/销毁模板变量 $full（输出含 B[USER_FULL_VALUE]）'
         );
@@ -743,13 +731,13 @@ class ConcurrencyP1Test
             'cacheDir' => rtrim($tplDir . 'cache/', '/'),
         ));
         $out = $engine->parse('<!--{extends "base.htm"}--><!--{block name="body"}-->CHILD<!--{/block}-->');
-        $this->assert(
+        $this->assertTrue(
             is_string($out) && strpos($out, 'CHILD') !== false,
             'B-11 Engine::parse 无尾斜杠 tplDir 时 extends 正常（静态 parse 入口已规范化）'
         );
         file_put_contents($tplDir . 'child.htm', '<!--{extends "base.htm"}--><!--{block name="body"}-->CHILD2<!--{/block}-->');
         $out2 = $engine->outString('child.htm');
-        $this->assert(
+        $this->assertTrue(
             strpos($out2, 'CHILD2') !== false,
             'B-11 Engine::outString 无尾斜杠 tplDir 时继承渲染正常'
         );
@@ -773,15 +761,15 @@ class ConcurrencyP1Test
             . 'Zandy_Template::outCache("a.htm", "", ' . var_export($tplDir . 'cache/', true) . ');' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
-        $this->assert(
+        $this->assertTrue(
             $rc === 255 && strpos($out, 'NO_HALT') === false,
             'B-12 缺失 tplDir 仍按契约 halt(255)'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($out, 'tplDir') !== false && (strpos($out, '未配置') !== false || strpos($out, 'not set') !== false),
             'B-12 halt 诊断明确指出"未配置 tplDir"（非误导性路径错误）'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($out, 'Undefined array key') === false && strpos($out, 'Deprecated') === false,
             'B-12 缺失 tplDir 不再产生 PHP 8 警告/弃用'
         );
@@ -798,18 +786,18 @@ class ConcurrencyP1Test
         $htmlCacheDir = $tplDir . 'cache/html/';
         mkdir($htmlCacheDir, 0777, true);
         $r = Zandy_Template::outHTML('sub/a.htm', $tplDir, $htmlCacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
-        $this->assert(
+        $this->assertTrue(
             is_string($r) && is_file($r),
             'B-13 outHTML 子目录模板渲染成功'
         );
-        $this->assert(
+        $this->assertTrue(
             !is_dir($htmlCacheDir . 'sub'),
             'B-13 outHTML 不再创建无意义目录 cache/html/sub/'
         );
         // 缓存目录不存在时按真实产物路径创建（历史靠错误 mkdir 碰巧创建 cacheDir）
         $freshDir = $tplDir . 'cache/html2/';
         $r2 = Zandy_Template::outHTML('sub/a.htm', $tplDir, $freshDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
-        $this->assert(
+        $this->assertTrue(
             is_string($r2) && is_file($r2) && is_dir($freshDir) && !is_dir($freshDir . 'sub'),
             'B-13 缓存目录不存在时 outHTML 按真实产物路径创建目录并成功'
         );
@@ -823,17 +811,17 @@ class ConcurrencyP1Test
         $base = dirname(__DIR__);
         $src = (string)file_get_contents($base . '/Template.php');
         // docblock 不再声称"语法错误返回错误信息字符串"
-        $this->assert(
+        $this->assertTrue(
             strpos($src, '语法错误返回错误信息字符串') === false,
             'B-14 check_syntax docblock 不再声称"返回错误信息字符串"'
         );
         $apiCn = (string)file_get_contents($base . '/docs/api.md');
         $apiEn = (string)file_get_contents($base . '/docs/api.en.md');
-        $this->assert(
+        $this->assertTrue(
             preg_match('/#+\s*check_syntax/i', $apiCn) === 1 && strpos($apiCn, 'halt') !== false,
             'B-14 docs/api.md 含 check_syntax 章节并说明 halt 语义'
         );
-        $this->assert(
+        $this->assertTrue(
             preg_match('/#+\s*check_syntax/i', $apiEn) === 1 && stripos($apiEn, 'halt') !== false,
             'B-14 docs/api.en.md 含 check_syntax 章节并说明 halt 语义'
         );
@@ -877,15 +865,15 @@ class ConcurrencyP1Test
 
         restore_error_handler();
 
-        $this->assert(
+        $this->assertTrue(
             $dirWarnings === 1 && strpos($warnings[0], $name) !== false,
             'B-15 重复注册指令 trigger_error(E_USER_WARNING) 提示（含名字）'
         );
-        $this->assert(
+        $this->assertTrue(
             $fnWarnings === 1,
             'B-15 重复注册函数 trigger_error(E_USER_WARNING) 提示'
         );
-        $this->assert(
+        $this->assertTrue(
             $freshWarnings === 0,
             'B-15 首次注册不告警'
         );
@@ -894,7 +882,7 @@ class ConcurrencyP1Test
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'd.htm', 'A<!--{' . $name . '}-->B');
         $out = Zandy_Template::outString('d.htm', $tplDir, $tplDir . 'cache/');
-        $this->assert(
+        $this->assertTrue(
             strpos($out, 'AFIRSTB') !== false && strpos($out, 'SECOND') === false,
             'B-15 重复注册仍先到先得（行为不变）'
         );
@@ -909,15 +897,15 @@ class ConcurrencyP1Test
         $extCn = (string)file_get_contents($base . '/docs/extensions.md');
         $extEn = (string)file_get_contents($base . '/docs/extensions.en.md');
         $llms = (string)file_get_contents($base . '/llms-full.txt');
-        $this->assert(
+        $this->assertTrue(
             strpos($extCn, '前置阶段（源模板）+ 插件阶段') === false,
             'C-1 docs/extensions.md validator 执行点不再含过时描述（+ 插件阶段）'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($extEn, 'pre stages (source template) + plugin stage') === false,
             'C-1 docs/extensions.en.md validator 执行点不再含过时描述（+ plugin stage）'
         );
-        $this->assert(
+        $this->assertTrue(
             strpos($llms, '前置阶段（源模板）+ 插件阶段') === false,
             'C-1 llms-full.txt validator 执行点不再含过时描述'
         );

@@ -12,22 +12,11 @@
  * 范围：自写 PHP 文件（排除缓存/生成目录）。
  */
 
-class CodeStyleTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class CodeStyleTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($cond, $msg)
-    {
-        if ($cond) {
-            $this->pass++;
-            echo "✓ PASS: {$msg}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$msg}\n";
-        }
-    }
-
     /** 自写 PHP 文件清单（排除缓存/生成目录） */
     private function files()
     {
@@ -100,7 +89,7 @@ class CodeStyleTest
     public function run()
     {
         $files = $this->files();
-        $this->assert(!empty($files), '找到自写 PHP 文件（' . count($files) . ' 个）');
+        $this->assertTrue(!empty($files), '找到自写 PHP 文件（' . count($files) . ' 个）');
 
         $bad = array();
         foreach ($files as $f) {
@@ -109,7 +98,7 @@ class CodeStyleTest
                 $bad[basename($f)] = $probs;
             }
         }
-        $this->assert(empty($bad), '全部自写 PHP 文件格式合规（违规文件 ' . count($bad) . ' 个）');
+        $this->assertTrue(empty($bad), '全部自写 PHP 文件格式合规（违规文件 ' . count($bad) . ' 个）');
         if (!empty($bad)) {
             $shown = 0;
             foreach ($bad as $name => $probs) {
@@ -121,8 +110,7 @@ class CodeStyleTest
             }
         }
 
-        echo "\n===== 格式合规测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('格式合规测试');
     }
 }
 

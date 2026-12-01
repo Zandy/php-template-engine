@@ -22,10 +22,11 @@
 
 require_once __DIR__ . '/../Template.php';
 
-class FuzzCorrectnessTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class FuzzCorrectnessTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
     private $baseDir;
     private $fixtureDir;
 
@@ -39,17 +40,6 @@ class FuzzCorrectnessTest
             '<html><head><title><!--{block name="title"}-->默认<!--{/block}--></title></head>'
             . '<body><!--{block name="content"}-->父内容<!--{/block}--></body></html>');
         file_put_contents($this->fixtureDir . 'raw.php', '<?php echo "RAW_OK";');
-    }
-
-    private function assert($cond, $msg)
-    {
-        if ($cond) {
-            $this->pass++;
-            echo "✓ PASS: {$msg}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$msg}\n";
-        }
     }
 
     /**
@@ -159,9 +149,9 @@ class FuzzCorrectnessTest
     private function assertCompileLintOk($template, $label, $tplDir = null)
     {
         $r = $this->compileInSubprocess($template, $tplDir);
-        $this->assert($r['ok'], $label . '——编译不 halt' . ($r['ok'] ? '' : '（实际: ' . mb_substr(preg_replace('/\s+/', ' ', $r['output']), 0, 160) . '）'));
+        $this->assertTrue($r['ok'], $label . '——编译不 halt' . ($r['ok'] ? '' : '（实际: ' . mb_substr(preg_replace('/\s+/', ' ', $r['output']), 0, 160) . '）'));
         if ($r['ok']) {
-            $this->assert($this->lintProduct($r['product']), $label . '——产物 php -l 通过');
+            $this->assertTrue($this->lintProduct($r['product']), $label . '——产物 php -l 通过');
         }
     }
 
@@ -170,7 +160,7 @@ class FuzzCorrectnessTest
     {
         $r = $this->compileInSubprocess($template, $tplDir);
         $ok = !$r['ok'] && ($needle === '' || strpos($r['output'], $needle) !== false);
-        $this->assert($ok, $label . '——编译期明确 halt' . ($needle !== '' ? '（含「' . $needle . '」）' : '')
+        $this->assertTrue($ok, $label . '——编译期明确 halt' . ($needle !== '' ? '（含「' . $needle . '」）' : '')
             . ($ok ? '' : '（实际: ' . mb_substr(preg_replace('/\s+/', ' ', $r['output']), 0, 160) . '）'));
     }
 
@@ -188,8 +178,7 @@ class FuzzCorrectnessTest
         $this->testF10FilterRequiresDollar();
         $this->testVerifyPhpRepros();
 
-        echo "\n===== fuzz 正确性修复测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('fuzz 正确性修复测试');
     }
 
     // ==================== F-01 tplDir 无尾斜杠路径拼接 ====================
@@ -201,20 +190,20 @@ class FuzzCorrectnessTest
 
         // extends：无尾斜杠曾拼出 tplparent.htm 报"父模板文件不存在"
         $r = $this->compileInSubprocess('<!--{extends parent.htm}--><!--{block name="title"}-->Q<!--{/block}-->', $noSlash);
-        $this->assert($r['ok'], 'F-01 extends：tplDir 无尾斜杠正常继承编译');
+        $this->assertTrue($r['ok'], 'F-01 extends：tplDir 无尾斜杠正常继承编译');
         if ($r['ok']) {
-            $this->assert(strpos($r['product'], 'Q') !== false, 'F-01 extends：block 覆盖内容进入产物');
+            $this->assertTrue(strpos($r['product'], 'Q') !== false, 'F-01 extends：block 覆盖内容进入产物');
         }
 
         // include：无尾斜杠曾拼出 tplraw.php 误判"路径越界"
         $r = $this->compileInSubprocess('<!--{include raw.php}-->', $noSlash);
-        $this->assert($r['ok'], 'F-01 include：tplDir 无尾斜杠不再误判越界');
+        $this->assertTrue($r['ok'], 'F-01 include：tplDir 无尾斜杠不再误判越界');
 
         // 对照组：带尾斜杠两种形态都成功
         $r = $this->compileInSubprocess('<!--{extends parent.htm}--><!--{block name="title"}-->Q<!--{/block}-->', $withSlash);
-        $this->assert($r['ok'], 'F-01 对照：tplDir 带尾斜杠 extends 正常');
+        $this->assertTrue($r['ok'], 'F-01 对照：tplDir 带尾斜杠 extends 正常');
         $r = $this->compileInSubprocess('<!--{include raw.php}-->', $withSlash);
-        $this->assert($r['ok'], 'F-01 对照：tplDir 带尾斜杠 include 正常');
+        $this->assertTrue($r['ok'], 'F-01 对照：tplDir 带尾斜杠 include 正常');
 
         // 越界防护不回归：../ 穿越仍被拒绝
         $this->assertCompileHalts('<!--{include ../outside.php}-->', 'F-01 守卫：include 路径穿越仍拒绝', '越界', $noSlash);
@@ -227,22 +216,22 @@ class FuzzCorrectnessTest
         // 16 个 HTML 注释即触发 PCRE 回溯爆炸（合法模板误判"不在第一行"）
         $tpl16 = '<!--{extends parent.htm}-->' . str_repeat('<!--x-->', 16);
         $r = $this->compileInSubprocess($tpl16, $this->fixtureDir);
-        $this->assert($r['ok'], 'F-02 extends 后跟 16 个 HTML 注释不再误判（回溯爆炸修复）');
+        $this->assertTrue($r['ok'], 'F-02 extends 后跟 16 个 HTML 注释不再误判（回溯爆炸修复）');
 
         // 对照：15 个注释原本就正常
         $tpl15 = '<!--{extends parent.htm}-->' . str_repeat('<!--x-->', 15);
         $r = $this->compileInSubprocess($tpl15, $this->fixtureDir);
-        $this->assert($r['ok'], 'F-02 对照：15 个注释正常编译');
+        $this->assertTrue($r['ok'], 'F-02 对照：15 个注释正常编译');
 
         // 更多注释（64 个）同样线性通过
         $tpl64 = '<!--{extends parent.htm}-->' . str_repeat('<!--x-->', 64);
         $r = $this->compileInSubprocess($tpl64, $this->fixtureDir);
-        $this->assert($r['ok'], 'F-02 extends 后跟 64 个 HTML 注释正常编译');
+        $this->assertTrue($r['ok'], 'F-02 extends 后跟 64 个 HTML 注释正常编译');
 
         // 前导空白 + 注释混合仍判定为首行
         $tplMix = "\n  <!-- c1 -->\n<!--{extends parent.htm}--><!--{block name=\"title\"}-->M<!--{/block}-->";
         $r = $this->compileInSubprocess($tplMix, $this->fixtureDir);
-        $this->assert($r['ok'], 'F-02 前导空白+注释混合的 extends 判定为首行');
+        $this->assertTrue($r['ok'], 'F-02 前导空白+注释混合的 extends 判定为首行');
 
         // extends 前出现真实文本：仍明确拒绝（不误放）
         $this->assertCompileHalts('X<!--{extends parent.htm}-->', 'F-02 extends 前有文本仍拒绝', '第一行', $this->fixtureDir);
@@ -255,25 +244,25 @@ class FuzzCorrectnessTest
         // $i-- 不得被当作 -}--> 修剪标记
         $tpl = '<!--{for $i = 2; $i > 0; $i--}-->x<!--{/for}-->';
         $r = $this->compileInSubprocess($tpl);
-        $this->assert($r['ok'], 'F-03 for 自减 $i-- 编译不 halt');
+        $this->assertTrue($r['ok'], 'F-03 for 自减 $i-- 编译不 halt');
         if ($r['ok']) {
-            $this->assert($this->lintProduct($r['product']), 'F-03 for 自减产物 php -l 通过');
-            $this->assert(strpos($r['product'], '$i--)') !== false, 'F-03 产物保留完整 $i-- 增量表达式');
+            $this->assertTrue($this->lintProduct($r['product']), 'F-03 for 自减产物 php -l 通过');
+            $this->assertTrue(strpos($r['product'], '$i--)') !== false, 'F-03 产物保留完整 $i-- 增量表达式');
         }
         $r = $this->renderInSubprocess($tpl);
-        $this->assert($r['ok'] && $r['render'] === 'xx', 'F-03 for 自减渲染输出 xx（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === 'xx', 'F-03 for 自减渲染输出 xx（实际: ' . var_export($r['render'], true) . '）');
 
         // 文档形态空白控制不回归：<!--{if $a-}--> 右修剪
         $r = $this->renderInSubprocess('<!--{if $a-}-->   X<!--{/if}-->', array('a' => true));
-        $this->assert($r['ok'] && $r['render'] === 'X', 'F-03 守卫：右修剪 <!--{if $a-}--> 仍生效（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === 'X', 'F-03 守卫：右修剪 <!--{if $a-}--> 仍生效（实际: ' . var_export($r['render'], true) . '）');
 
         // 双侧修剪不回归
         $r = $this->renderInSubprocess('A <!--{if $a}-->X<!--{-/if-}--> B', array('a' => true));
-        $this->assert($r['ok'] && $r['render'] === 'A XB', 'F-03 守卫：闭合标签双侧修剪仍生效（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === 'A XB', 'F-03 守卫：闭合标签双侧修剪仍生效（实际: ' . var_export($r['render'], true) . '）');
 
         // 条件里的自减（$a-- 作条件表达式）不再被截断
         $r = $this->compileInSubprocess('<!--{if $a--}-->Y<!--{/if}-->');
-        $this->assert($r['ok'] && $this->lintProduct($r['product']), 'F-03 if 条件尾部自减 $a-- 产物合法');
+        $this->assertTrue($r['ok'] && $this->lintProduct($r['product']), 'F-03 if 条件尾部自减 $a-- 产物合法');
     }
 
     // ==================== F-04 片段缓存编译不确定 ====================
@@ -292,28 +281,28 @@ class FuzzCorrectnessTest
         $tpl = 'A<!--{cache key="k"}-->x<!--{/cache}-->B';
         $a = Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir);
         $b = Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir);
-        $this->assert($a === $b, 'F-04 片段缓存块两次编译产物逐字节一致');
+        $this->assertTrue($a === $b, 'F-04 片段缓存块两次编译产物逐字节一致');
 
         $tplEmpty = '<!--{cache key="k"}--><!--{/cache}-->';
         $a = Zandy_Template::parse($tplEmpty, $this->fixtureDir, $cacheDir);
         $b = Zandy_Template::parse($tplEmpty, $this->fixtureDir, $cacheDir);
-        $this->assert($a === $b, 'F-04 空片段缓存块两次编译产物逐字节一致');
+        $this->assertTrue($a === $b, 'F-04 空片段缓存块两次编译产物逐字节一致');
 
         // 多次编译（microtime 必然漂移）仍一致
         $c = Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir);
-        $this->assert($a !== null && $c === Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir), 'F-04 第三次编译仍一致（无 microtime 成分）');
+        $this->assertTrue($a !== null && $c === Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir), 'F-04 第三次编译仍一致（无 microtime 成分）');
 
         // 嵌套片段缓存同样确定
         $nested = '<!--{cache key="o"}-->O<!--{cache key="i"}-->I<!--{/cache}-->O<!--{/cache}-->';
         $a = Zandy_Template::parse($nested, $this->fixtureDir, $cacheDir);
         $b = Zandy_Template::parse($nested, $this->fixtureDir, $cacheDir);
-        $this->assert($a === $b, 'F-04 嵌套片段缓存两次编译产物逐字节一致');
+        $this->assertTrue($a === $b, 'F-04 嵌套片段缓存两次编译产物逐字节一致');
 
         // 缓存键不同的两个块不串标记
         $two = '<!--{cache key="k1"}-->x<!--{/cache}--><!--{cache key="k2"}-->y<!--{/cache}-->';
         $a = Zandy_Template::parse($two, $this->fixtureDir, $cacheDir);
         $b = Zandy_Template::parse($two, $this->fixtureDir, $cacheDir);
-        $this->assert($a === $b && strpos($a, 'FRAGMENT_CACHE_MARKER') === false, 'F-04 双缓存块编译确定且无标记残留');
+        $this->assertTrue($a === $b && strpos($a, 'FRAGMENT_CACHE_MARKER') === false, 'F-04 双缓存块编译确定且无标记残留');
     }
 
     // ==================== F-05 过滤器链嵌套三元 ====================
@@ -323,28 +312,28 @@ class FuzzCorrectnessTest
         // PHP 8 下无括号嵌套三元是编译期致命
         $tpl = '{$var|default|default:\'x\'}';
         $r = $this->compileInSubprocess($tpl);
-        $this->assert($r['ok'], 'F-05 default|default 链编译不 halt');
+        $this->assertTrue($r['ok'], 'F-05 default|default 链编译不 halt');
         if ($r['ok']) {
-            $this->assert($this->lintProduct($r['product']), 'F-05 default|default 产物 php -l 通过（嵌套三元已加括号）');
+            $this->assertTrue($this->lintProduct($r['product']), 'F-05 default|default 产物 php -l 通过（嵌套三元已加括号）');
         }
         $r = $this->renderInSubprocess($tpl, array('var' => ''));
-        $this->assert($r['ok'] && $r['render'] === 'x', 'F-05 空值走默认（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === 'x', 'F-05 空值走默认（实际: ' . var_export($r['render'], true) . '）');
         $r = $this->renderInSubprocess($tpl, array('var' => 'V'));
-        $this->assert($r['ok'] && $r['render'] === 'V', 'F-05 非空走原值（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === 'V', 'F-05 非空走原值（实际: ' . var_export($r['render'], true) . '）');
 
         // 三层 default 链
         $r = $this->compileInSubprocess('{$var|default|default|default:\'x\'}');
-        $this->assert($r['ok'] && $this->lintProduct($r['product']), 'F-05 三层 default 链产物合法');
+        $this->assertTrue($r['ok'] && $this->lintProduct($r['product']), 'F-05 三层 default 链产物合法');
 
         // default 后接其他过滤器（三元结果作为函数参数）
         $r = $this->compileInSubprocess('{$var|default:\'ab\'|upper}');
-        $this->assert($r['ok'] && $this->lintProduct($r['product']), 'F-05 default|upper 链产物合法');
+        $this->assertTrue($r['ok'] && $this->lintProduct($r['product']), 'F-05 default|upper 链产物合法');
         $r = $this->renderInSubprocess('{$var|default:\'ab\'|upper}', array('var' => ''));
-        $this->assert($r['ok'] && $r['render'] === 'AB', 'F-05 default|upper 渲染 AB（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === 'AB', 'F-05 default|upper 渲染 AB（实际: ' . var_export($r['render'], true) . '）');
 
         // 普通链不回归（无三元时不应多包括号改变既有产物形态）
         $r = $this->compileInSubprocess('{$var|upper|escape}');
-        $this->assert($r['ok'] && strpos($r['product'], 'htmlspecialchars(strtoupper($var)') !== false, 'F-05 守卫：普通链产物形态不变');
+        $this->assertTrue($r['ok'] && strpos($r['product'], 'htmlspecialchars(strtoupper($var)') !== false, 'F-05 守卫：普通链产物形态不变');
     }
 
     // ==================== F-06 循环外 break/continue ====================
@@ -365,9 +354,9 @@ class FuzzCorrectnessTest
 
         // validate() 一致性：结构诊断能报出（不假阴性）
         $diags = Zandy_Template::validate('<!--{break}-->');
-        $this->assert(!empty($diags), 'F-06 validate() 对循环外 break 给出诊断');
+        $this->assertTrue(!empty($diags), 'F-06 validate() 对循环外 break 给出诊断');
         $diags = Zandy_Template::validate('<!--{loop $a AS $v}--><!--{break}--><!--{/loop}-->');
-        $this->assert(empty($diags), 'F-06 validate() 对 loop 内 break 零诊断');
+        $this->assertTrue(empty($diags), 'F-06 validate() 对 loop 内 break 零诊断');
     }
 
     // ==================== F-07 开标签未编译闭合仍编译 ====================
@@ -383,8 +372,8 @@ class FuzzCorrectnessTest
         $this->assertCompileHalts('<!--{if $x}-->a<!--{elseif}-->b<!--{/if}-->', 'F-07 空 elseif 编译期拒绝', 'elseif');
 
         // validate() 一致性
-        $this->assert(!empty(Zandy_Template::validate('<!--{if}-->x<!--{/if}-->')), 'F-07 validate() 对空 if 给出诊断');
-        $this->assert(!empty(Zandy_Template::validate('<!--{loop $items}-->x<!--{/loop}-->')), 'F-07 validate() 对残缺 loop 给出诊断');
+        $this->assertTrue(!empty(Zandy_Template::validate('<!--{if}-->x<!--{/if}-->')), 'F-07 validate() 对空 if 给出诊断');
+        $this->assertTrue(!empty(Zandy_Template::validate('<!--{loop $items}-->x<!--{/loop}-->')), 'F-07 validate() 对残缺 loop 给出诊断');
     }
 
     // ==================== F-08 指令表达式语法校验 ====================
@@ -411,8 +400,8 @@ class FuzzCorrectnessTest
         $this->assertCompileLintOk('<!--{if $a is not empty}-->x<!--{/if}-->', 'F-08 守卫：is 测试语法不误报');
 
         // validate() 一致性
-        $this->assert(!empty(Zandy_Template::validate('<!--{if ($n > 0}-->x<!--{/if}-->')), 'F-08 validate() 对非法 if 表达式给出诊断');
-        $this->assert(empty(Zandy_Template::validate('<!--{if ($n > 0)}-->x<!--{/if}-->')), 'F-08 validate() 对合法 if 零诊断');
+        $this->assertTrue(!empty(Zandy_Template::validate('<!--{if ($n > 0}-->x<!--{/if}-->')), 'F-08 validate() 对非法 if 表达式给出诊断');
+        $this->assertTrue(empty(Zandy_Template::validate('<!--{if ($n > 0)}-->x<!--{/if}-->')), 'F-08 validate() 对合法 if 零诊断');
     }
 
     // ==================== F-09 输出表达式语法校验 ====================
@@ -436,8 +425,8 @@ class FuzzCorrectnessTest
         $this->assertCompileLintOk('{$obj->prop}', 'F-09 守卫：对象属性输出');
 
         // validate() 一致性
-        $this->assert(!empty(Zandy_Template::validate('{$a b}')), 'F-09 validate() 对非法输出给出诊断');
-        $this->assert(empty(Zandy_Template::validate('{$a + $b}')), 'F-09 validate() 对合法输出零诊断');
+        $this->assertTrue(!empty(Zandy_Template::validate('{$a b}')), 'F-09 validate() 对非法输出给出诊断');
+        $this->assertTrue(empty(Zandy_Template::validate('{$a + $b}')), 'F-09 validate() 对合法输出零诊断');
     }
 
     // ==================== F-10 过滤器匹配面要求 $ ====================
@@ -446,17 +435,17 @@ class FuzzCorrectnessTest
     {
         // CSS/JS 静态文本不得被当作过滤器表达式编译
         $r = $this->renderInSubprocess('p{color|upper}');
-        $this->assert($r['ok'] && $r['render'] === 'p{color|upper}', 'F-10 p{color|upper} 保留字面（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === 'p{color|upper}', 'F-10 p{color|upper} 保留字面（实际: ' . var_export($r['render'], true) . '）');
         $r = $this->renderInSubprocess('A{a|default}B');
-        $this->assert($r['ok'] && $r['render'] === 'A{a|default}B', 'F-10 A{a|default}B 保留字面（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === 'A{a|default}B', 'F-10 A{a|default}B 保留字面（实际: ' . var_export($r['render'], true) . '）');
         $r = $this->renderInSubprocess('.c{color:#fff|upper}');
-        $this->assert($r['ok'] && $r['render'] === '.c{color:#fff|upper}', 'F-10 CSS 规则保留字面（实际: ' . var_export($r['render'], true) . '）');
+        $this->assertTrue($r['ok'] && $r['render'] === '.c{color:#fff|upper}', 'F-10 CSS 规则保留字面（实际: ' . var_export($r['render'], true) . '）');
 
         // 真正的变量过滤器不回归
         $r = $this->renderInSubprocess('{$var|upper}', array('var' => 'abc'));
-        $this->assert($r['ok'] && $r['render'] === 'ABC', 'F-10 守卫：{$var|upper} 仍编译执行');
+        $this->assertTrue($r['ok'] && $r['render'] === 'ABC', 'F-10 守卫：{$var|upper} 仍编译执行');
         $r = $this->renderInSubprocess('{$var|default:\'x\'}', array('var' => ''));
-        $this->assert($r['ok'] && $r['render'] === 'x', 'F-10 守卫：{$var|default} 仍编译执行');
+        $this->assertTrue($r['ok'] && $r['render'] === 'x', 'F-10 守卫：{$var|default} 仍编译执行');
     }
 
     // ==================== verify.php 29 条最小复现回归 ====================
@@ -502,19 +491,19 @@ class FuzzCorrectnessTest
             if ($expect === 'lint') {
                 $r = $this->compileInSubprocess($tpl, $tplDir);
                 $ok = $r['ok'] && $this->lintProduct($r['product']);
-                $this->assert($ok, "复现 {$id}：编译 + php -l 通过");
+                $this->assertTrue($ok, "复现 {$id}：编译 + php -l 通过");
             } elseif ($expect === 'halt') {
                 $r = $this->compileInSubprocess($tpl, $tplDir);
-                $this->assert(!$r['ok'], "复现 {$id}：编译期明确 halt");
+                $this->assertTrue(!$r['ok'], "复现 {$id}：编译期明确 halt");
             } elseif ($expect === 'render') {
                 $r = $this->renderInSubprocess($tpl, array(), $tplDir);
-                $this->assert($r['ok'] && $r['render'] === $expectValue, "复现 {$id}：渲染输出符合预期");
+                $this->assertTrue($r['ok'] && $r['render'] === $expectValue, "复现 {$id}：渲染输出符合预期");
             } elseif ($expect === 'deterministic') {
                 // 同配置两次编译（产物含片段缓存运行期路径，缓存目录必须一致）
                 $sameCache = sys_get_temp_dir() . '/zte_fuzzfix_det_' . uniqid() . '/';
                 $r1 = $this->compileInSubprocess($tpl, $tplDir, array(), $sameCache);
                 $r2 = $this->compileInSubprocess($tpl, $tplDir, array(), $sameCache);
-                $this->assert($r1['ok'] && $r2['ok'] && $r1['product'] === $r2['product'], "复现 {$id}：两次编译产物逐字节一致");
+                $this->assertTrue($r1['ok'] && $r2['ok'] && $r1['product'] === $r2['product'], "复现 {$id}：两次编译产物逐字节一致");
             }
         }
     }

@@ -13,22 +13,11 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class Phase3Test
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class Phase3Test extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     private static function invokePrivate($method, ...$args)
     {
         $m = new ReflectionMethod('Zandy_Template', $method);
@@ -69,8 +58,7 @@ class Phase3Test
         $this->testAlarmEmailThrottle();
         $this->testEvalFallbackSwitch();
 
-        echo "\n===== Phase 3 测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('Phase 3 测试');
     }
 
     // ---------- 1. literal 块 ----------
@@ -84,7 +72,7 @@ class Phase3Test
         $GLOBALS['x'] = true;
         $GLOBALS['a'] = 'z';
         $out = self::renderProduct($code);
-        $this->assert($out === 'A{$var} <!--{if $x}--> {$a|f} B', 'literal 块字面输出（模板语法不解析不插值）');
+        $this->assertTrue($out === 'A{$var} <!--{if $x}--> {$a|f} B', 'literal 块字面输出（模板语法不解析不插值）');
         unset($GLOBALS['var'], $GLOBALS['x'], $GLOBALS['a']);
     }
 
@@ -98,7 +86,7 @@ class Phase3Test
         exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
         @unlink($f);
         $out = implode("\n", $output);
-        $this->assert(strpos($out, '/literal') !== false, 'literal 闭合缺失由块栈拦截（诊断点名 /literal）');
+        $this->assertTrue(strpos($out, '/literal') !== false, 'literal 闭合缺失由块栈拦截（诊断点名 /literal）');
     }
 
     // ---------- 2. source map ----------
@@ -110,7 +98,7 @@ class Phase3Test
         $map = Zandy_Template::getLastSourceMap();
         $ok = is_array($map) && count($map) >= 4;
         // 四个指令 token（2 if + 2 /if）都应登记映射
-        $this->assert($ok, 'source map 收集指令 token 的 产物行→模板行 映射');
+        $this->assertTrue($ok, 'source map 收集指令 token 的 产物行→模板行 映射');
     }
 
     // ---------- 3. validate() 诊断数组 ----------
@@ -122,14 +110,14 @@ class Phase3Test
         $diags = Zandy_Template::validate($t);
         $text = implode("\n", $diags);
         $ok = is_array($diags) && count($diags) >= 2 && strpos($text, '/loop') !== false && strpos($text, '交错') !== false;
-        $this->assert($ok, 'validate() 一次收集全部结构诊断（不 halt）');
+        $this->assertTrue($ok, 'validate() 一次收集全部结构诊断（不 halt）');
     }
 
     private function testValidateValidEmpty()
     {
         $t = '<!--{if $a}--><!--{loop $b AS $v}--><!--{/loop}--><!--{/if}-->';
         $diags = Zandy_Template::validate($t);
-        $this->assert($diags === array(), '合法模板 validate() 返回空数组');
+        $this->assertTrue($diags === array(), '合法模板 validate() 返回空数组');
     }
 
     // ---------- 4. 沙箱模式 ----------
@@ -160,7 +148,7 @@ class Phase3Test
                 echo "  [沙箱缺失] {$c[0]}: " . substr($out, 0, 100) . "\n";
             }
         }
-        $this->assert($allOk, '沙箱模式编译期拦截 php/include/超全局（诊断含"沙箱"）');
+        $this->assertTrue($allOk, '沙箱模式编译期拦截 php/include/超全局（诊断含"沙箱"）');
     }
 
     // ---------- 5. strict_variables（P5-1） ----------
@@ -171,7 +159,7 @@ class Phase3Test
         $code = self::invokePrivate('compileViaTokens', 'V={$maybe};');
         unset($GLOBALS['siteConf']['tpl_strict_variables']);
         $hasCheck = strpos($code, 'isset($maybe)') !== false && strpos($code, 'strict_variables') !== false;
-        $this->assert($hasCheck, 'strict_variables 开启时简单变量输出编译 isset 检查与告警');
+        $this->assertTrue($hasCheck, 'strict_variables 开启时简单变量输出编译 isset 检查与告警');
         // 运行期：未定义 → 告警；已定义 → 正常输出
         $warnings = array();
         set_error_handler(function ($no, $msg) use (&$warnings) {
@@ -182,7 +170,7 @@ class Phase3Test
         $out = self::renderProduct($code);
         restore_error_handler();
         unset($GLOBALS['siteConf']['tpl_strict_variables']);
-        $this->assert(strpos($out, 'V=') === 0 && count($warnings) >= 1 && strpos($warnings[0], '$maybe') !== false, 'strict_variables 未定义变量运行期告警且不中断渲染');
+        $this->assertTrue(strpos($out, 'V=') === 0 && count($warnings) >= 1 && strpos($warnings[0], '$maybe') !== false, 'strict_variables 未定义变量运行期告警且不中断渲染');
     }
 
     // ---------- 7. eval 兜底开关（v1.11.0） ----------
@@ -219,7 +207,7 @@ class Phase3Test
         $off = $runCase(true);
         @unlink($marker);
         $ok = strpos($on, 'MARKER_YES') !== false && strpos($off, 'MARKER_NO') !== false;
-        $this->assert($ok, 'eval 兜底开关：默认开（副作用探针执行）/ tpl_eval_fallback=false（跳过执行）');
+        $this->assertTrue($ok, 'eval 兜底开关：默认开（副作用探针执行）/ tpl_eval_fallback=false（跳过执行）');
     }
 
     // ---------- 6. 告警邮件频控去重（v1.10.0，终审 deferred minor） ----------
@@ -243,7 +231,7 @@ class Phase3Test
         Zandy_Template::sendAlarmEmail('模板语法错误：测试告警Y', E_USER_ERROR);
         $ok = $ok && $GLOBALS['__alarm_count'] === 3;
         unset($GLOBALS['siteConf']);
-        $this->assert($ok, '告警邮件频控去重（同签名窗口去重/异签名各发/0 关闭频控）');
+        $this->assertTrue($ok, '告警邮件频控去重（同签名窗口去重/异签名各发/0 关闭频控）');
     }
 }
 

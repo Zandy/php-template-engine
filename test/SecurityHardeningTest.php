@@ -17,31 +17,29 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class SecurityHardeningTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class SecurityHardeningTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-    /** @var array 本套件创建的临时根目录（run 结束时递归清理） */
-    private static $roots = array();
+    /** @var array 本套件创建的临时根目录（run 结束时递归清理；
+     *  改名 localRoots：基类 TestKit::$roots 为 public static，私有同名遮蔽会触发
+     *  可见性 fatal，本套件 makeRoot 保留本地注册故独立存放） */
+    private static $localRoots = array();
 
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
-    /** 创建隔离沙箱根目录：root/tpl/ 为模板目录，root/ 为目录外区域 */
-    private static function makeRoot()
+    /**
+     * 创建隔离沙箱根目录：root/tpl/ 为模板目录，root/ 为目录外区域
+     *
+     * 套件外壳保留并改名（makeSandboxRoot）：缓存目录在 root/tpl/cache/，
+     * 与 TestKit::makeRoot 的 root/cache/ 布局不同，不委托基类；无参签名
+     * 与基类 makeRoot($prefix) 不兼容，同名遮蔽会触发 LSP fatal。
+     */
+    public static function makeSandboxRoot()
     {
         $root = sys_get_temp_dir() . '/zte_sh_' . uniqid() . '/';
         @mkdir($root . 'tpl/', 0777, true);
         @mkdir($root . 'tpl/cache/', 0777, true);
-        self::$roots[] = $root;
+        self::$localRoots[] = $root;
         return $root;
     }
 
@@ -56,14 +54,18 @@ class SecurityHardeningTest
     /**
      * 子进程编译（可选再渲染），返回子进程 stdout（含 halt 诊断）
      *
+     * 套件外壳保留并改名（runTemplate）：编译+渲染一步构造，与
+     * TestKit::runPhp 的裸片段执行形态不同；签名亦不兼容（无 &$stderr），
+     * 同名遮蔽会触发 LSP fatal。
+     *
      * @param string $template 模板原文
      * @param array $opts root/tplDir/sandbox/policy/plugins/vars/render
      * @return string
      */
-    private static function runPhp($template, array $opts = array())
+    public static function runTemplate($template, array $opts = array())
     {
         $baseDir = dirname(__DIR__);
-        $root = isset($opts['root']) ? $opts['root'] : self::makeRoot();
+        $root = isset($opts['root']) ? $opts['root'] : self::makeSandboxRoot();
         $tplDir = isset($opts['tplDir']) ? $opts['tplDir'] : $root . 'tpl/';
         $cacheDir = rtrim($tplDir, '/\\') . '/cache/';
         @mkdir($cacheDir, 0777, true);
@@ -112,36 +114,36 @@ class SecurityHardeningTest
     /** 断言编译被拦截（未产出编译结果，且诊断含关键字） */
     private function assertHalts($label, $template, array $opts, $keyword = '沙箱')
     {
-        $out = self::runPhp($template, $opts);
+        $out = self::runTemplate($template, $opts);
         $ok = strpos($out, 'PARSE_OK') === false && strpos($out, $keyword) !== false;
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
     }
 
     /** 断言编译放行 */
     private function assertCompiles($label, $template, array $opts)
     {
-        $out = self::runPhp($template, $opts);
+        $out = self::runTemplate($template, $opts);
         $ok = strpos($out, 'PARSE_OK') !== false;
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
     }
 
     /** 断言渲染结果含期望片段 */
     private function assertRenders($label, $template, array $opts, $expected)
     {
-        $out = self::runPhp($template, $opts + array('render' => true));
+        $out = self::runTemplate($template, $opts + array('render' => true));
         $ok = strpos($out, 'OUT[') !== false && strpos($out, $expected) !== false;
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
     }
 
     /** 断言编译放行但渲染期被拦截（运行期边界复核用例） */
     private function assertRenderHalts($label, $template, array $opts, $keyword, $forbidden = '')
     {
-        $out = self::runPhp($template, $opts + array('render' => true));
+        $out = self::runTemplate($template, $opts + array('render' => true));
         $ok = strpos($out, $keyword) !== false;
         if ($forbidden !== '' && strpos($out, $forbidden) !== false) {
             $ok = false;
         }
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
     }
 
     /** 空函数/方法/属性白名单策略（"配置了策略但全部禁止"） */
@@ -162,15 +164,14 @@ class SecurityHardeningTest
         $this->testExtendsPathTraversal();
         $this->cleanup();
 
-        echo "\n===== 安全加固测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('安全加固测试');
     }
 
     // ---------- 1.1 过滤器参数执行任意 PHP ----------
 
     private function testFilterParamExecution()
     {
-        $root = self::makeRoot();
+        $root = self::makeSandboxRoot();
         $opts = array(
             'root' => $root,
             'sandbox' => true,
@@ -195,7 +196,7 @@ class SecurityHardeningTest
 
     private function testTemplateWithExpression()
     {
-        $root = self::makeRoot();
+        $root = self::makeSandboxRoot();
         self::writeFile($root . 'tpl/child.htm', 'CHILD');
         $opts = array(
             'root' => $root,
@@ -327,7 +328,7 @@ class SecurityHardeningTest
 
     private function testIncludePathTraversal()
     {
-        $root = self::makeRoot();
+        $root = self::makeSandboxRoot();
         self::writeFile($root . 'evil.php', '<?php echo "EXECUTED";');
         self::writeFile($root . 'tpl/helper.php', '<?php echo "INC-OK";');
 
@@ -381,7 +382,7 @@ class SecurityHardeningTest
 
     private function testExtendsPathTraversal()
     {
-        $root = self::makeRoot();
+        $root = self::makeSandboxRoot();
         self::writeFile($root . 'outside.txt', '<!--{block name="x"}-->OUTSIDE<!--{/block}-->');
         self::writeFile($root . 'tpl/parent.htm', '<!--{block name="x"}-->PARENT<!--{/block}-->');
         $opts = array('root' => $root, 'plugins' => array('template-inheritance.php'));
@@ -401,13 +402,15 @@ class SecurityHardeningTest
     /** 递归清理本套件临时目录 */
     private function cleanup()
     {
-        foreach (self::$roots as $root) {
+        foreach (self::$localRoots as $root) {
             self::removeDir($root);
         }
-        self::$roots = array();
+        self::$localRoots = array();
     }
 
-    private static function removeDir($dir)
+    // 可见性升为 public：基类 TestKit::removeDir 为 public static，私有同名遮蔽会触发
+    // 可见性 fatal；本套件实现用 scandir+is_link 处理符号链接，保留不委托
+    public static function removeDir($dir)
     {
         if (!is_dir($dir)) {
             return;

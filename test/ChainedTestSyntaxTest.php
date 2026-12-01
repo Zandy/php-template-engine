@@ -12,15 +12,16 @@
 
 require_once __DIR__ . '/../Template.php';
 
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
 // 抑制预期的 PHP Warning（未定义变量是测试的一部分）
 $oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
 
-class ChainedTestSyntaxTest
+class ChainedTestSyntaxTest extends TestKit
 {
     private $tplDir;
     private $cacheDir;
-    private $passed = 0;
-    private $failed = 0;
 
     public function __construct()
     {
@@ -36,19 +37,13 @@ class ChainedTestSyntaxTest
     }
 
     /**
-     * 断言测试结果
+     * 断言测试结果（A5 公共基建：输出与计数委托 TestKit::assertTrue，
+     * 保留历史布尔返回值契约）
      */
     private function assert($condition, $message)
     {
-        if ($condition) {
-            $this->passed++;
-            echo "✓ PASS: {$message}\n";
-            return true;
-        } else {
-            $this->failed++;
-            echo "✗ FAIL: {$message}\n";
-            return false;
-        }
+        $this->assertTrue($condition, $message);
+        return (bool)$condition;
     }
 
     /**
@@ -68,7 +63,7 @@ class ChainedTestSyntaxTest
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
-        $this->assert(strpos($output, 'YES') !== false, '显式指定变量的链式语法（and）：所有条件满足');
+        $this->assertTrue(strpos($output, 'YES') !== false, '显式指定变量的链式语法（and）：所有条件满足');
 
         // 测试条件不满足的情况
         $GLOBALS['var2'] = 'not empty';
@@ -76,7 +71,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, '显式指定变量的链式语法（and）：条件不满足');
+        $this->assertTrue(strpos($output, 'NO') !== false, '显式指定变量的链式语法（and）：条件不满足');
 
         unset($GLOBALS['var1'], $GLOBALS['var2'], $GLOBALS['var3']);
     }
@@ -98,7 +93,7 @@ class ChainedTestSyntaxTest
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
-        $this->assert(strpos($output, 'YES') !== false, '显式指定变量的链式语法（&&）：所有条件满足');
+        $this->assertTrue(strpos($output, 'YES') !== false, '显式指定变量的链式语法（&&）：所有条件满足');
 
         unset($GLOBALS['var1'], $GLOBALS['var2'], $GLOBALS['var3']);
     }
@@ -121,7 +116,7 @@ class ChainedTestSyntaxTest
         $output = ob_get_clean();
 
         // var1 不为空，var2 为空，var3 不为 null，所以条件不满足
-        $this->assert(strpos($output, 'NO') !== false, '显式指定变量的链式语法（or）：所有条件都不满足');
+        $this->assertTrue(strpos($output, 'NO') !== false, '显式指定变量的链式语法（or）：所有条件都不满足');
 
         // 修改 var2 使其满足条件
         $GLOBALS['var2'] = 'not empty';
@@ -129,7 +124,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'YES') !== false, '显式指定变量的链式语法（or）：至少一个条件满足');
+        $this->assertTrue(strpos($output, 'YES') !== false, '显式指定变量的链式语法（or）：至少一个条件满足');
 
         unset($GLOBALS['var1'], $GLOBALS['var2'], $GLOBALS['var3']);
     }
@@ -149,7 +144,7 @@ class ChainedTestSyntaxTest
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
-        $this->assert(strpos($output, 'YES') !== false, '省略变量的链式语法（and）：数组且不为空');
+        $this->assertTrue(strpos($output, 'YES') !== false, '省略变量的链式语法（and）：数组且不为空');
 
         // 测试空数组
         $GLOBALS['var'] = array();
@@ -157,7 +152,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, '省略变量的链式语法（and）：空数组不满足条件');
+        $this->assertTrue(strpos($output, 'NO') !== false, '省略变量的链式语法（and）：空数组不满足条件');
 
         // 测试非数组
         $GLOBALS['var'] = 'string';
@@ -165,7 +160,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, '省略变量的链式语法（and）：非数组不满足条件');
+        $this->assertTrue(strpos($output, 'NO') !== false, '省略变量的链式语法（and）：非数组不满足条件');
 
         unset($GLOBALS['var']);
     }
@@ -191,7 +186,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result);
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'YES') !== false && strpos($output, 'NO') === false, "非空字符串应输出 YES；实际: " . var_export($output, true));
+        $this->assertTrue(strpos($output, 'YES') !== false && strpos($output, 'NO') === false, "非空字符串应输出 YES；实际: " . var_export($output, true));
 
         // null → NO（is not null 不满足）
         $GLOBALS['var'] = null;
@@ -199,7 +194,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS);
         eval($result);
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, 'null 应输出 NO；实际: ' . var_export($output, true));
+        $this->assertTrue(strpos($output, 'NO') !== false, 'null 应输出 NO；实际: ' . var_export($output, true));
 
         // '0' → NO（is not empty 不满足：empty('0') 为 true）
         $GLOBALS['var'] = '0';
@@ -207,7 +202,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS);
         eval($result);
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, "'0' 应输出 NO（empty('0') 为 true）；实际: " . var_export($output, true));
+        $this->assertTrue(strpos($output, 'NO') !== false, "'0' 应输出 NO（empty('0') 为 true）；实际: " . var_export($output, true));
 
         // 0（整数）→ NO
         $GLOBALS['var'] = 0;
@@ -215,7 +210,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS);
         eval($result);
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, '整数 0 应输出 NO；实际: ' . var_export($output, true));
+        $this->assertTrue(strpos($output, 'NO') !== false, '整数 0 应输出 NO；实际: ' . var_export($output, true));
 
         // ''（空字符串）→ NO
         $GLOBALS['var'] = '';
@@ -223,7 +218,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS);
         eval($result);
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, '空字符串应输出 NO；实际: ' . var_export($output, true));
+        $this->assertTrue(strpos($output, 'NO') !== false, '空字符串应输出 NO；实际: ' . var_export($output, true));
 
         unset($GLOBALS['var']);
     }
@@ -247,7 +242,7 @@ class ChainedTestSyntaxTest
             eval($result);
             $output = ob_get_clean();
             $want = $case[1] ? 'YES' : 'NO';
-            $this->assert(strpos($output, $want) !== false, var_export($case[0], true) . " is empty or is null 应输出 {$want}；实际: " . var_export($output, true));
+            $this->assertTrue(strpos($output, $want) !== false, var_export($case[0], true) . " is empty or is null 应输出 {$want}；实际: " . var_export($output, true));
         }
 
         // and 组合：T2 不带 not —— is empty and is null（'' === null 为 false，故 '' 不满足）
@@ -260,7 +255,7 @@ class ChainedTestSyntaxTest
             eval($result);
             $output = ob_get_clean();
             $want = $case[1] ? 'YES' : 'NO';
-            $this->assert(strpos($output, $want) !== false, var_export($case[0], true) . " is empty and is null 应输出 {$want}；实际: " . var_export($output, true));
+            $this->assertTrue(strpos($output, $want) !== false, var_export($case[0], true) . " is empty and is null 应输出 {$want}；实际: " . var_export($output, true));
         }
 
         // or 组合：T2 带 not —— is empty or is not empty（恒真：empty 与 !empty 互补）
@@ -272,7 +267,7 @@ class ChainedTestSyntaxTest
             extract($GLOBALS);
             eval($result);
             $output = ob_get_clean();
-            $this->assert(strpos($output, 'YES') !== false, var_export($val, true) . " is empty or is not empty 应恒输出 YES；实际: " . var_export($output, true));
+            $this->assertTrue(strpos($output, 'YES') !== false, var_export($val, true) . " is empty or is not empty 应恒输出 YES；实际: " . var_export($output, true));
         }
 
         // T1 带 not + T2 不带 not —— is not null and is empty
@@ -285,7 +280,7 @@ class ChainedTestSyntaxTest
             eval($result);
             $output = ob_get_clean();
             $want = $case[1] ? 'YES' : 'NO';
-            $this->assert(strpos($output, $want) !== false, var_export($case[0], true) . " is not null and is empty 应输出 {$want}；实际: " . var_export($output, true));
+            $this->assertTrue(strpos($output, $want) !== false, var_export($case[0], true) . " is not null and is empty 应输出 {$want}；实际: " . var_export($output, true));
         }
 
         unset($GLOBALS['var']);
@@ -325,7 +320,7 @@ class ChainedTestSyntaxTest
                 ob_end_clean();
                 $output = 'PARSE ERROR: ' . $e->getMessage(); // 守卫误拦 → 产物原样保留 → 非法 PHP
             }
-            $this->assert(strpos($output, $case[3]) !== false, "用例{$idx}: var=" . var_export($case[1], true) . " other={$case[2]} 应输出 {$case[3]}；实际: " . var_export($output, true));
+            $this->assertTrue(strpos($output, $case[3]) !== false, "用例{$idx}: var=" . var_export($case[1], true) . " other={$case[2]} 应输出 {$case[3]}；实际: " . var_export($output, true));
         }
         unset($GLOBALS['var'], $GLOBALS['other']);
     }
@@ -353,20 +348,20 @@ class ChainedTestSyntaxTest
             $code = $this->parseInSubprocess($tpl);
             if ($code === null) {
                 // 编译期语法检查明确拒绝（F-08：半转换/不可转换形态不得产出非法 PHP）
-                $this->assert(true, "用例{$idx}: 不可完整转换的 is 测试编译期明确拒绝（F-08 语法校验）");
+                $this->assertTrue(true, "用例{$idx}: 不可完整转换的 is 测试编译期明确拒绝（F-08 语法校验）");
                 continue;
             }
             preg_match('/<!--\\{if (.+?)\\}-->/', $tpl, $tm); // 模板 COND 原文
             preg_match('/if \\((.*?)\\s*\\)\\s*\\{/', $code, $cm); // 产物 COND
             $condT = isset($tm[1]) ? trim($tm[1]) : '';
             $condC = isset($cm[1]) ? trim($cm[1]) : '';
-            $this->assert($condC !== '', "用例{$idx}: 产物中未找到 if 语句");
+            $this->assertTrue($condC !== '', "用例{$idx}: 产物中未找到 if 语句");
             if ($condC === $condT) {
                 continue; // 整句原样保留 → 合法形态（编译期语法检查会明确报错）
             }
             // 已转换形态：COND 不得残留未转换的 is 测试（显式变量式或省略式）
             preg_match_all('/\\$[a-zA-Z_]\\w*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:array|empty|null|object)\\b/i', $condC, $mm);
-            $this->assert(empty($mm[0]), "用例{$idx}: 半转换残留 " . var_export($mm[0], true) . "；COND: " . $condC);
+            $this->assertTrue(empty($mm[0]), "用例{$idx}: 半转换残留 " . var_export($mm[0], true) . "；COND: " . $condC);
         }
     }
 
@@ -413,21 +408,21 @@ class ChainedTestSyntaxTest
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
-        $this->assert(strpos($output, 'YES') !== false, '省略变量的链式语法（or）：空字符串满足条件');
+        $this->assertTrue(strpos($output, 'YES') !== false, '省略变量的链式语法（or）：空字符串满足条件');
 
         $GLOBALS['var'] = null;
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'YES') !== false, '省略变量的链式语法（or）：null 满足条件');
+        $this->assertTrue(strpos($output, 'YES') !== false, '省略变量的链式语法（or）：null 满足条件');
 
         $GLOBALS['var'] = 'hello';
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, '省略变量的链式语法（or）：非空非 null 不满足条件');
+        $this->assertTrue(strpos($output, 'NO') !== false, '省略变量的链式语法（or）：非空非 null 不满足条件');
 
         unset($GLOBALS['var']);
     }
@@ -449,7 +444,7 @@ class ChainedTestSyntaxTest
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
-        $this->assert(strpos($output, 'YES') !== false, '混合语法：显式变量 + 省略变量，所有条件满足');
+        $this->assertTrue(strpos($output, 'YES') !== false, '混合语法：显式变量 + 省略变量，所有条件满足');
 
         // 测试 var3 为空的情况
         $GLOBALS['var3'] = '';
@@ -457,7 +452,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'NO') !== false, '混合语法：var3 为空不满足条件');
+        $this->assertTrue(strpos($output, 'NO') !== false, '混合语法：var3 为空不满足条件');
 
         unset($GLOBALS['var1'], $GLOBALS['var2'], $GLOBALS['var3']);
     }
@@ -475,7 +470,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'YES') !== false, '测试类型组合：array 和 not empty');
+        $this->assertTrue(strpos($output, 'YES') !== false, '测试类型组合：array 和 not empty');
 
         // 测试 null 和 empty 组合
         $tpl = '<!--{if $var1 is null and $var2 is empty}-->YES<!--{else}-->NO<!--{/if}-->';
@@ -486,7 +481,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'YES') !== false, '测试类型组合：null 和 empty');
+        $this->assertTrue(strpos($output, 'YES') !== false, '测试类型组合：null 和 empty');
 
         // 测试 object 和 not null 组合
         $tpl = '<!--{if $var is object and is not null}-->YES<!--{else}-->NO<!--{/if}-->';
@@ -496,7 +491,7 @@ class ChainedTestSyntaxTest
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
-        $this->assert(strpos($output, 'YES') !== false, '测试类型组合：object 和 not null');
+        $this->assertTrue(strpos($output, 'YES') !== false, '测试类型组合：object 和 not null');
 
         unset($GLOBALS['var'], $GLOBALS['var1'], $GLOBALS['var2']);
     }
@@ -519,7 +514,7 @@ class ChainedTestSyntaxTest
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
-        $this->assert(strpos($output, 'YES') !== false, '复杂链式语法：多个变量和测试类型，所有条件满足');
+        $this->assertTrue(strpos($output, 'YES') !== false, '复杂链式语法：多个变量和测试类型，所有条件满足');
 
         unset($GLOBALS['var1'], $GLOBALS['var2'], $GLOBALS['var3'], $GLOBALS['var4']);
     }
@@ -542,7 +537,7 @@ class ChainedTestSyntaxTest
         eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
-        $this->assert(strpos($output, 'YES') !== false, '数组访问的链式语法：正确解析数组键');
+        $this->assertTrue(strpos($output, 'YES') !== false, '数组访问的链式语法：正确解析数组键');
 
         unset($GLOBALS['data']);
     }
@@ -573,11 +568,11 @@ class ChainedTestSyntaxTest
         echo "\n========================================\n";
         echo "测试结果汇总\n";
         echo "========================================\n";
-        echo "通过: {$this->passed}\n";
-        echo "失败: {$this->failed}\n";
-        echo "总计: " . ($this->passed + $this->failed) . "\n";
+        echo "通过: {$this->pass}\n";
+        echo "失败: {$this->fail}\n";
+        echo "总计: " . ($this->pass + $this->fail) . "\n";
 
-        if ($this->failed === 0) {
+        if ($this->fail === 0) {
             echo "\n✓ 所有测试通过！\n";
             return true;
         } else {

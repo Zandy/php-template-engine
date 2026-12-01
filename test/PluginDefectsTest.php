@@ -22,39 +22,11 @@ require_once __DIR__ . '/../Template.php';
 require_once __DIR__ . '/../plugins/template-inheritance.php';
 require_once __DIR__ . '/../plugins/fragment-cache.php';
 
-class PluginDefectsTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class PluginDefectsTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-    /** @var array 本套件创建的临时根目录（run 结束时递归清理） */
-    private static $roots = array();
-
-    private function assertTrue($condition, $message, $detail = '')
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}" . ($detail !== '' ? ' —— ' . $detail : '') . "\n";
-        }
-    }
-
-    /** 创建隔离临时根目录：root/tpl/ 模板目录，root/cache/ 缓存目录 */
-    private static function makeRoot($prefix)
-    {
-        $root = sys_get_temp_dir() . '/' . $prefix . uniqid() . '/';
-        @mkdir($root . 'tpl/', 0777, true);
-        @mkdir($root . 'cache/', 0777, true);
-        self::$roots[] = $root;
-        return $root;
-    }
-
-    private static function writeTemplate($root, $name, $content)
-    {
-        file_put_contents($root . 'tpl/' . $name, $content);
-    }
-
     /**
      * 在子进程中执行场景脚本
      *
@@ -73,7 +45,7 @@ class PluginDefectsTest
     }
 
     /** 子进程公共前置：加载引擎 + 插件 + 站点配置 */
-    private static function bootstrapCode($root)
+    private static function scenarioBootstrap($root)
     {
         $siteConf = array(
             'tplBaseDir' => $root,
@@ -94,7 +66,7 @@ class PluginDefectsTest
         foreach ($files as $name => $content) {
             self::writeTemplate($root, $name, $content);
         }
-        $code = self::bootstrapCode($root);
+        $code = self::scenarioBootstrap($root);
         $code .= 'echo "OUT[" . Zandy_Template::outString(' . var_export($entry, true)
             . ', ' . var_export($root . 'tpl/', true)
             . ', ' . var_export($root . 'cache/', true)
@@ -106,7 +78,7 @@ class PluginDefectsTest
     private static function renderFragment($template, array $vars)
     {
         $root = self::makeRoot('zte_pd_frag_');
-        $code = self::bootstrapCode($root);
+        $code = self::scenarioBootstrap($root);
         $code .= '$tpl = ' . var_export($template, true) . ";\n";
         $code .= '$_cacheDir = ' . var_export($root . 'cache/', true) . ";\n";
         $code .= '$_compiled = Zandy_Template::parse($tpl, ' . var_export($root . 'tpl/', true) . ', $_cacheDir);' . "\n";
@@ -121,17 +93,6 @@ class PluginDefectsTest
     }
 
     /** 递归删除临时目录 */
-    private static function rmrf($dir)
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-        foreach (glob($dir . '*') as $f) {
-            is_dir($f) ? self::rmrf(rtrim($f, '/') . '/') : @unlink($f);
-        }
-        @rmdir($dir);
-    }
-
     public function run()
     {
         echo "========================================\n";
@@ -146,12 +107,9 @@ class PluginDefectsTest
         $this->testFragmentCacheDirectiveFirst();
         $this->testFragmentCacheVariableFirst();
 
-        foreach (self::$roots as $root) {
-            self::rmrf($root);
-        }
+        TestKit::cleanupRoots();
 
-        echo "\n===== 插件缺陷测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('插件缺陷测试');
     }
 
     // ---------- 1.9 模板继承 ----------

@@ -14,14 +14,15 @@
  * 编写守则：所有模板片段一律单引号拼接，杜绝 PHP 双引号插值吃掉变量名 $ 前缀。
  */
 require_once __DIR__ . '/../Template.php';
+
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
 require_once __DIR__ . '/../plugins/builtin.php'; // escape 等过滤器在 filters 插件中
 
-class CrossNestedMatrixTest
+class CrossNestedMatrixTest extends TestKit
 {
     private $tplDir;
     private $cacheDir;
-    private $pass = 0;
-    private $fail = 0;
 
     public function __construct()
     {
@@ -29,17 +30,6 @@ class CrossNestedMatrixTest
         $this->cacheDir = sys_get_temp_dir() . '/zte_matrix_cache_' . uniqid() . '/';
         if (!is_dir($this->cacheDir)) {
             mkdir($this->cacheDir, 0777, true);
-        }
-    }
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
         }
     }
 
@@ -113,14 +103,14 @@ class CrossNestedMatrixTest
         $tpl = '<!--{loop $empty AS $k => $v}-->X<!--{loop-else}--><!--{if true}-->Y<!--{/if}--><!--{/loop}-->';
         $vars = array('empty' => array());
         list($ok, $out, $code, $err) = $this->render($tpl, $vars);
-        $this->assert($ok && strpos($out, 'Y') !== false,
+        $this->assertTrue($ok && strpos($out, 'Y') !== false,
             'loop-else（专用标记）的 else 体含 if 应正常渲染' . ($ok ? '（输出: ' . substr($out, 0, 60) . '）' : "（{$err}）"));
 
         // 对照：foreach-else 的 else 体含 if（既有能力，不得回归）
         $tpl2 = '<!--{foreach $empty2 as $k => $v}-->X<!--{foreach-else}--><!--{if true}-->Z<!--{/if}--><!--{/foreach}-->';
         $vars2 = array('empty2' => array());
         list($ok2, $out2, $code2, $err2) = $this->render($tpl2, $vars2);
-        $this->assert($ok2 && strpos($out2, 'Z') !== false,
+        $this->assertTrue($ok2 && strpos($out2, 'Z') !== false,
             'foreach-else 的 else 体含 if 应正常渲染（对照基线）' . ($ok2 ? '（输出: ' . substr($out2, 0, 60) . '）' : "（{$err2}）"));
     }
 
@@ -144,7 +134,7 @@ class CrossNestedMatrixTest
             $open = $this->loopOpen($f, '$arr', $keyVar, $valVar);
             $tpl = $open . 'X={' . $valVar . '}<!--{/loop}-->';
             list($ok, $out, $code, $err) = $this->render($tpl, array('arr' => $arr));
-            $this->assert($ok && strpos($out, 'X=1') !== false && strpos($out, 'X=2') !== false,
+            $this->assertTrue($ok && strpos($out, 'X=1') !== false && strpos($out, 'X=2') !== false,
                 "单层格式{$f} 基线渲染" . ($ok ? '（输出: ' . substr($out, 0, 50) . '）' : "（{$err}）"));
         }
     }
@@ -175,7 +165,7 @@ class CrossNestedMatrixTest
             $good = $ok
                 && strpos($out, 'B:10') !== false
                 && strpos($out, '20]') !== false;
-            $this->assert($good, "嵌套矩阵 外层格式{$fo}×内层格式{$fi}"
+            $this->assertTrue($good, "嵌套矩阵 外层格式{$fo}×内层格式{$fi}"
                 . ($ok ? '（输出不含预期内容: ' . substr($out, 0, 60) . '）' : "（{$err}）"));
         }
     }
@@ -194,7 +184,7 @@ class CrossNestedMatrixTest
                 $GLOBALS['siteConf']['auto_escape'] = $esc;
                 $vars = array('a' => 2, 's' => 'ab');
                 list($ok, $out, $code, $err) = $this->render($tpl, $vars);
-                $this->assert($ok && strpos($out, $want) !== false,
+                $this->assertTrue($ok && strpos($out, $want) !== false,
                     "表达式 {$tpl} auto_escape=" . var_export($esc, true)
                     . " 应输出 {$want}" . ($ok ? '；实际: ' . substr($out, 0, 50) : "（{$err}）"));
             }
@@ -208,7 +198,7 @@ class CrossNestedMatrixTest
         $GLOBALS['siteConf']['auto_escape'] = true;
         $bad = "a\xB1b";
         list($ok, $out, $code, $err) = $this->render('S={$bad|escape}', array('bad' => $bad));
-        $this->assert($ok && strpos($out, 'a') !== false && strpos($out, 'b') !== false,
+        $this->assertTrue($ok && strpos($out, 'a') !== false && strpos($out, 'b') !== false,
             'escape 非法 UTF-8 应保留可读字符（ENT_SUBSTITUTE）而非吞空；实际: ' . var_export(substr($out, 0, 40), true));
         unset($GLOBALS['siteConf']['auto_escape']);
     }
