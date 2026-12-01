@@ -83,7 +83,7 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // 值采用 Unix 时间戳（秒）：bump 时取当前秒（date +%s）写入，同一天多次
 // 变更也不会撞值，且严格递增。首个时间戳世代涵盖本轮评审批次全部编译修复
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796127293');
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796213988');
 
 
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT_QUOTE',  preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT)); // 20061226
@@ -3595,13 +3595,15 @@ private static function escapeHaltHtml($value)
         }
 
         // 每个循环实例生成专属临时变量（序列号保证同模板多次编译确定性）
+        // B1（v1.15.0）：变量名缩短（__zte_loop_ → __zteL_）——产物体积是
+        // 无 opcache 解析成本的主导项，长前缀 × 6 变量 × 每循环实例线性放大
         $seq = self::$compileSeqPrefix . '_' . (self::$compileSeq++);
-        $srcVar = '$__zte_loop_src_' . $seq . '__';
-        $travVar = '$__zte_loop_trav_' . $seq . '__';
-        $pairVar = '$__zte_loop_pair_' . $seq . '__';
-        $isPairVar = '$__zte_loop_ispair_' . $seq . '__';
-        $iterKeyVar = '$__zte_loop_k_' . $seq . '__';
-        $iterValVar = '$__zte_loop_v_' . $seq . '__';
+        $srcVar = '$__zteL_src_' . $seq . '__';
+        $travVar = '$__zteL_trav_' . $seq . '__';
+        $pairVar = '$__zteL_pair_' . $seq . '__';
+        $isPairVar = '$__zteL_ip_' . $seq . '__';
+        $iterKeyVar = '$__zteL_k_' . $seq . '__';
+        $iterValVar = '$__zteL_v_' . $seq . '__';
 
         // 物化数据源（M2/M3/M14）：
         //  - 表达式只求值一次（历史实现 is_array/instanceof/iterator_to_array
@@ -3627,11 +3629,19 @@ private static function escapeHaltHtml($value)
         // 每个循环实例生成专属的"当前循环对象"变量。
         // 历史实现共享 $__zte_loop_current__：嵌套时内层初始化会覆盖它，
         // 外层循环后续迭代会错误地自增内层对象，$_zte_loop 元数据静默错乱。
-        $loopCurrentVar = '__zte_loop_cur_' . $seq . '__';
+        // （B1：变量名同前缀缩短）
+        $loopCurrentVar = '__zteL_cur_' . $seq . '__';
 
         // 循环对象初始化代码
-        // 创建当前循环对象，parent 指向栈顶元素（父循环）
-        $loop_init = "\$" . $loopCurrentVar . "=(object)array('index'=>-1,'iteration'=>0,'length'=>sizeof($travVar),'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>sizeof($travVar),'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
+        // 创建当前循环对象，parent 指向栈顶元素（父循环）。
+        // B1：sizeof 只调用一次存入局部量（历史 2 次调用），remaining 初值派生；
+        // 局部迭代计数器初始化（见 loop_iter——迭代元数据全部由局部 int 派生，
+        // 历史走对象属性依赖链读，局部量读取更快且键无关）
+        $loopInitLenVar = '$__zteL_n_' . $seq . '__';
+        $loopIterIdxVar = '$__zteL_i_' . $seq . '__';
+        $loop_init = $loopInitLenVar . "=sizeof(" . $travVar . ");"
+            . $loopIterIdxVar . "=-1;"
+            . "\$" . $loopCurrentVar . "=(object)array('index'=>-1,'iteration'=>0,'length'=>" . $loopInitLenVar . ",'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>" . $loopInitLenVar . ",'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
             '$' . $loopStackVar . "[]=\$" . $loopCurrentVar . ";";
 
         // 循环迭代代码：先还原真实键/值（数组直接取键值；Traversable 取对列表元素）
@@ -3640,15 +3650,20 @@ private static function escapeHaltHtml($value)
                 . 'else{' . $key . '=' . $iterKeyVar . ';' . $val . '=' . $iterValVar . ';}'
             : 'if(' . $isPairVar . '){' . $val . '=' . $iterValVar . '[1];}else{' . $val . '=' . $iterValVar . ';}';
 
-        // 更新循环信息并设置全局 $_zte_loop 变量
+        // 更新循环信息并设置全局 $_zte_loop 变量。
+        // B1（v1.15.0）：8 条语句由局部 int 计数器派生（键无关——关联数组键
+        // 可为字符串，历史 ->index++ 形态的键无关性由此保持）。属性名与
+        // 语义完全不变（$_zte_loop->xxx 消费契约保持）；odd 由 even 求反
+        // （省一次取模）；last/remaining 读局部量替代对象属性读。
         $loop_iter = $pairUnpack .
-            "\$" . $loopCurrentVar . "->index++;" .
-            "\$" . $loopCurrentVar . "->iteration++;" .
-            "\$" . $loopCurrentVar . "->first=(\$" . $loopCurrentVar . "->index==0);" .
-            "\$" . $loopCurrentVar . "->last=(\$" . $loopCurrentVar . "->index==\$" . $loopCurrentVar . "->length-1);" .
-            "\$" . $loopCurrentVar . "->even=(\$" . $loopCurrentVar . "->index%2==0);" .
-            "\$" . $loopCurrentVar . "->odd=(\$" . $loopCurrentVar . "->index%2==1);" .
-            "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-\$" . $loopCurrentVar . "->iteration;" .
+            $loopIterIdxVar . "++;" .
+            "\$" . $loopCurrentVar . "->index=" . $loopIterIdxVar . ";" .
+            "\$" . $loopCurrentVar . "->iteration=" . $loopIterIdxVar . "+1;" .
+            "\$" . $loopCurrentVar . "->first=(" . $loopIterIdxVar . "===0);" .
+            "\$" . $loopCurrentVar . "->last=(" . $loopIterIdxVar . "+1===\$" . $loopCurrentVar . "->length);" .
+            "\$" . $loopCurrentVar . "->even=(" . $loopIterIdxVar . "%2===0);" .
+            "\$" . $loopCurrentVar . "->odd=!\$" . $loopCurrentVar . "->even;" .
+            "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-" . $loopIterIdxVar . "-1;" .
             "\$_zte_loop=\$" . $loopCurrentVar . ";";
 
         return self::wrapCodeBlock($EOB, $travPrep .
