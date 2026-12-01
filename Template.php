@@ -1249,7 +1249,64 @@ class Zandy_Template
         // PHP 8 的 is_readable() 遇 NUL 字节抛未捕获 ValueError（500），
         // 超长名字在部分平台产生 ENAMETOOLONG，统一改为友好 halt。
         self::validateTemplateName($tplFileName);
-        // {{{ 接管 error handler
+        // 接管 error handler（安装逻辑见 installZteErrorHandler；A1 拆分）
+        self::installZteErrorHandler();
+        // M8：异常路径（插件校验器/指令处理器抛异常、编译失败等）同样必须
+        // 恢复 error handler——历史实现只在成功路径 restore，用户 handler
+        // 被引擎覆盖后不再恢复。halt() 退出进程时 finally 不执行，无副作用。
+        try {
+
+        if (strtolower(substr($tplFileName, -4)) != '.htm' && strtolower(substr($tplFileName, -5)) != '.html') {
+            $tplFileName .= '.htm';
+        }
+        // ① 校验域：解析并校验模板目录/缓存目录（A1 拆分，halt 文案与顺序保持原样）
+        list($tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir) = self::resolveCacheDirectories($tplDir, $cacheDir);
+        // ② 缓存产物路径域：目录树构造 + 缓存键 + 纵深防御（A1 拆分）
+        $cacheRealFilename = self::buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir);
+        $f = $tplDir2 . $tplFileName; // tpl file full name
+        // 模板名含 ".." 路径分量直接拒绝（v1.14.0：此前朴素 strpos 把
+        // "a..b.htm" 这类合法名也拒绝；改为按路径分量判定——仅当某段
+        // 恰为 ".." 时视为穿越）。缓存文件名由模板名原文拼接，分量
+        // 级遍历已封闭，普通双点串（a..b）不会越出缓存目录。
+        $tplSegments = preg_split('/[\/\\\\]/', $tplFileName);
+        if (in_array('..', $tplSegments, true)) {
+            self::halt('"' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
+        }
+        if (is_readable($f)) {
+            // 模板名穿越校验：模板目录之外的文件不得编译（模板名可能来自路由参数；
+            // 本方法既有失败契约为 halt，与模板缺失行为一致）
+            if (!self::isTemplatePathInTplDir($f, $tplDir2)) {
+                self::halt('"' . htmlspecialchars($f, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
+            }
+            // ③ 锁+编译+写读域：新鲜度判定 → 编译锁 → 编译 → 原子写（A1 拆分）
+            self::ensureCompiledArtifact($cacheRealFilename, $f, $tplFileName, $cacheDir, $forceRefreshCache);
+            return $cacheRealFilename;
+        } else {
+            // V2-10：页面只显示模板名（不含部署绝对路径），完整路径写 error_log
+            @error_log('Zandy_Template 模板不存在：' . $f);
+            $msg = '<p>The template file <b>' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '</b> does not exists!</p>';
+            self::halt($msg, true);
+            die();
+            //return false;
+        }
+        } finally {
+            restore_error_handler();
+        }
+    }
+
+    /**
+     * 安装引擎 error handler（A1 拆分：原 outCache 内联块）
+     *
+     * 引擎叠加告警（日志/邮件）的安装入口：定义 zte_error_handler
+     * （幂等，函数全局唯一）并 set_error_handler 挂载。调用方以
+     * try/finally + restore_error_handler() 配对使用。
+     *
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function installZteErrorHandler()
+    {
         if (!function_exists('zte_error_handler')) {
             // PHP 8.0+ 移除了 $errcontext 参数，需要兼容处理
             function zte_error_handler($errno, $errstr, $errfile, $errline, $errcontext = null)
@@ -1294,16 +1351,23 @@ class Zandy_Template
             require __DIR__ . '/Template_error_reporting.php';
         }
         set_error_handler("zte_error_handler", $error_level);
-        // M8：异常路径（插件校验器/指令处理器抛异常、编译失败等）同样必须
-        // 恢复 error handler——历史实现只在成功路径 restore，用户 handler
-        // 被引擎覆盖后不再恢复。halt() 退出进程时 finally 不执行，无副作用。
-        try {
-        // }}}
+    }
 
-        if (strtolower(substr($tplFileName, -4)) != '.htm' && strtolower(substr($tplFileName, -5)) != '.html') {
-            $tplFileName .= '.htm';
-        }
-        //global $siteConf;
+    /**
+     * 解析并校验模板目录与缓存目录（A1 拆分：原 outCache 内联块——校验域）
+     *
+     * 职责：siteConf 读取、tplBaseDir/tplCacheBaseDir 必需目录解析、
+     * tplDir2/cacheDir2 解析校验与 halt 语义。halt 文案与判定顺序
+     * 与历史实现逐字一致（测试断言依赖）。
+     *
+     * @param string $tplDir 调用方传入的模板目录（可为空 = 用 siteConf['tplDir']）
+     * @param string $cacheDir 调用方传入的缓存目录（可为空 = 用 siteConf['tplCacheBaseDir']）
+     * @return array [模板目录（含尾分隔符）, 缓存根目录（含尾分隔符）, 缓存基目录, 模板基目录]
+     * @access private
+     * @static
+     */
+    private static function resolveCacheDirectories($tplDir, $cacheDir)
+    {
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         // need tplBaseDir tplCacheBaseDir, need tplDir if $tplDir is empty.
         // 使用公共方法验证和解析路径
@@ -1344,6 +1408,27 @@ class Zandy_Template
         }
         // }}}
 
+        return array($tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir);
+    }
+
+    /**
+     * 构造编译产物完整路径并确保目录就绪（A1 拆分：原 outCache 内联块——缓存路径域）
+     *
+     * 职责：host 分段 + 首字母分段 + 模板相对层次 → 缓存目录树创建与
+     * 前缀复核 → 缓存键（世代盐+配置摘要+host 盐）→ 产物目录创建 →
+     * isCachePathSafe 纵深防御。
+     *
+     * @param string $tplFileName 已归一扩展名的模板名
+     * @param string $tplDir2 已校验模板目录
+     * @param string $cacheDir2 已校验缓存根目录
+     * @param string $tplCacheBaseDir 缓存基目录（纵深防御边界）
+     * @param string $tplBaseDir 模板基目录（相对层次计算基准）
+     * @return string 编译产物完整路径
+     * @access private
+     * @static
+     */
+    private static function buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir)
+    {
         // P0-4：目录分段白名单化（随机 Host 头不再创建新目录）；
         // host 隔离改由缓存键承担（下方 md5 盐含 currentHostTag）
         $host = self::hostCacheDirSegment();
@@ -1377,138 +1462,141 @@ class Zandy_Template
             "_"
         ), $cacheDir2);
         // }}}
-        $f = $tplDir2 . $tplFileName; // tpl file full name
-        // 模板名含 ".." 路径分量直接拒绝（v1.14.0：此前朴素 strpos 把
-        // "a..b.htm" 这类合法名也拒绝；改为按路径分量判定——仅当某段
-        // 恰为 ".." 时视为穿越）。缓存文件名由模板名原文拼接，分量
-        // 级遍历已封闭，普通双点串（a..b）不会越出缓存目录。
-        $tplSegments = preg_split('/[\/\\\\]/', $tplFileName);
-        if (in_array('..', $tplSegments, true)) {
-            self::halt('"' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
+        // 缓存键：编译器世代盐 + 编译配置摘要（H2：配置变化不得复用旧产物）。
+        // 配置摘要放在世代盐之前，保持 ".md5.php" 结尾形态向后兼容。
+        // P0-4：host 标识纳入缓存键——目录分段默认归入 ztec/default 后，
+        // 同 host 缓存隔离语义由键保证（不同 host 不共享编译产物）
+        $cacheRealFilename = $cacheDir2 . $tplFileName . '.'
+            . substr(self::compileConfigSignature(), 0, 12) . '.'
+            . md5($tplDir2 . $tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|' . self::currentHostTag()) . '.php';
+        $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
+        $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
+        if (!file_exists($cacheRealDir)) {
+            Zandy_Template::mkdir($cacheRealDir, 0755, true);
         }
-        if (is_readable($f)) {
-            // 模板名穿越校验：模板目录之外的文件不得编译（模板名可能来自路由参数；
-            // 本方法既有失败契约为 halt，与模板缺失行为一致）
-            if (!self::isTemplatePathInTplDir($f, $tplDir2)) {
-                self::halt('"' . htmlspecialchars($f, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
-            }
-            // 缓存键：编译器世代盐 + 编译配置摘要（H2：配置变化不得复用旧产物）。
-            // 配置摘要放在世代盐之前，保持 ".md5.php" 结尾形态向后兼容。
-            // P0-4：host 标识纳入缓存键——目录分段默认归入 ztec/default 后，
-            // 同 host 缓存隔离语义由键保证（不同 host 不共享编译产物）
-            $cacheRealFilename = $cacheDir2 . $tplFileName . '.'
-                . substr(self::compileConfigSignature(), 0, 12) . '.'
-                . md5($f . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|' . self::currentHostTag()) . '.php';
-            $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
-            $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
-            if (!file_exists($cacheRealDir)) {
-                Zandy_Template::mkdir($cacheRealDir, 0755, true);
-            }
-            // 纵深防御：写入/删除目标必须位于缓存根目录内且不是符号链接
-            if (!self::isCachePathSafe($cacheRealFilename, $tplCacheBaseDir)) {
-                self::halt('缓存路径不安全（越界或符号链接）：'
-                    . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
-            }
-            // tplCacheMaxTime default is one day（新鲜度判定见 isCompiledCacheStale）
-            $tplMtime = is_file($f) ? filemtime($f) : false;
-            // 新鲜度判定：contentIntegrityCheck 开启时以产物头 ZTE-TPL-MD5 与当前
-            // 模板内容比对为准（mtime 回拨/丢失/秒级精度边界免疫）；默认 mtime 语义
-            if (self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)) {
-                // 编译锁（#29）：同一缓存文件的并发编译串行化——获锁后双重检查，
-                // 等待期间其他进程已完成编译则直接复用（惊群消解）；
-                // flock 不可用/超时优雅降级为无锁编译（error_log 留痕，见 acquireCompileLock）
-                $lockWaitStart = time();
-                $lockWaited = false;
-                $compileLock = self::acquireCompileLock($cacheRealFilename, $lockWaited);
-                if ($compileLock === null) {
-                    $stillStale = true;
-                } else {
-                    $stillStale = self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache);
-                    // D-06：forceRefresh 并发合并——forceRefresh 下双重检查恒为 stale，
-                    // 会把锁退化为"N 进程串行全量编译"；等待期间产物已被其他进程
-                    // 刷新（mtime 不早于本次等待开始）则直接复用。
-                    // 仅真正等待过锁（$lockWaited）才合并：顺序调用（无竞争）
-                    // 必须保持 forceRefresh "每次都重编译"的语义
-                    if ($stillStale && $lockWaited && self::forceRefreshRequested($forceRefreshCache)
-                        && is_file($cacheRealFilename) && filemtime($cacheRealFilename) >= $lockWaitStart) {
-                        $stillStale = false;
-                    }
-                }
-                if ($stillStale) {
-                    $s = file_get_contents($f);
-                    $tplMd5 = md5($s); // 原始模板内容指纹（compress 之前），嵌入产物头供命中校验
-                    if (function_exists('html_compress')) {
-                        $s = html_compress($s);
-                    }
-                    //$r = Zandy_Template::parse($s, $tplDir, $cacheDir);
-                    $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
-                    // M11：产物头记录模板名（嵌套运行时错误可标注真实子模板）；
-                    // 同时登记本产物的 source map 供异常行号反查
-                    $nameTag = str_replace(array('*/', '<?', '?>'), array('* /', '< ?', '? >'), (string)$tplFileName);
-                    self::$sourceMapRegistry[$cacheRealFilename] = self::$lastSourceMap;
-                    $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZTE-TPL-NAME: ' . $nameTag
-                        . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
-                    /*
-                    $fw = file_put_contents($cacheRealFilename, $r, LOCK_EX);
-                    if (false === $fw)
-                    {
-                        self::halt("save compiled file failed: $cacheRealFilename", true);
-                    }
-                    @chmod($cacheRealFilename, 0777);
-                    */
-
-
-                    // V2-11 + D-01：tempnam 临时文件写入 → 先对临时产物做语法
-                    // 检查 → 通过后再 rename 原子替换。历史顺序（先 rename 后
-                    // lint）存在窗口：lint 期间产物被清缓存/部署删除时，php -l
-                    // 报 "Could not open input file" 被误判为模板语法错误并
-                    // halt(255)——正常运维操作（清缓存/滚动发布）直接打出 503。
-                    // 临时文件在目标目录内创建（不可预测名），写入前复核符号链接，
-                    // 0644 + rename 原子替换；失败按失败契约中止，不得返回不存在
-                    // 的缓存路径。必须位于编译分支内部——缓存命中路径不经过本分支
-                    $tmpArtifact = self::writeCacheTempFile($cacheRealFilename, $r);
-                    if ($tmpArtifact === false) {
-                        self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
-                        return false;
-                    }
-
-                    // 语法检查仅在真正发生编译时执行（本分支内），且作用于临时
-                    // 产物——lint 失败时正式产物从未出现（缓存目录不留坏产物），
-                    // 临时文件由 check_syntax 失败分支清理；历史实现放在 mtime
-                    // 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
-                    // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，
-                    // 且是 DoS 放大器
-                    self::check_syntax($tmpArtifact, $f, true);
-                    if (!self::renameCacheTempFile($tmpArtifact, $cacheRealFilename)) {
-                        @unlink($tmpArtifact);
-                        self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
-                        return false;
-                    }
-
-                    // OPcache 一致性（评审批次 Phase 1）：opcache.validate_timestamps=0
-                    // 的生产环境不会自动检测文件更新，模板改了也无法生效——主动失效
-                    // 编译产物的字节码缓存。check_syntax 之后调用：语法检查若经
-                    // opcache 路径塞入的字节码也一并失效。
-                    if (function_exists('opcache_invalidate')) {
-                        @opcache_invalidate($cacheRealFilename, true);
-                    }
-                }
-                if ($compileLock !== null) {
-                    self::releaseCompileLock($compileLock);
-                }
-            }
-
-            return $cacheRealFilename;
-        } else {
-            // V2-10：页面只显示模板名（不含部署绝对路径），完整路径写 error_log
-            @error_log('Zandy_Template 模板不存在：' . $f);
-            $msg = '<p>The template file <b>' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '</b> does not exists!</p>';
-            self::halt($msg, true);
-            die();
-            //return false;
+        // 纵深防御：写入/删除目标必须位于缓存根目录内且不是符号链接
+        if (!self::isCachePathSafe($cacheRealFilename, $tplCacheBaseDir)) {
+            self::halt('缓存路径不安全（越界或符号链接）：'
+                . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
         }
-        } finally {
-            restore_error_handler();
+        return $cacheRealFilename;
+    }
+
+    /**
+     * 确保编译产物就绪：新鲜度判定 → 编译锁 → 编译 → 原子写（A1 拆分——锁/编译/写读域）
+     *
+     * 职责：mtime 采集、isCompiledCacheStale 判定、编译锁获取与双重检查
+     * （惊群消解 + D-06 forceRefresh 并发合并）、编译与原子写委托
+     * compileAndPersistArtifact、锁释放。
+     *
+     * @param string $cacheRealFilename 编译产物完整路径
+     * @param string $f 模板文件完整路径
+     * @param string $tplFileName 模板名（产物头/parse 透传）
+     * @param string $cacheDir 原始缓存目录参数（parse 透传，保持历史语义）
+     * @param bool $forceRefreshCache 是否强制刷新
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function ensureCompiledArtifact($cacheRealFilename, $f, $tplFileName, $cacheDir, $forceRefreshCache)
+    {
+        // tplCacheMaxTime default is one day（新鲜度判定见 isCompiledCacheStale）
+        $tplMtime = is_file($f) ? filemtime($f) : false;
+        // 新鲜度判定：contentIntegrityCheck 开启时以产物头 ZTE-TPL-MD5 与当前
+        // 模板内容比对为准（mtime 回拨/丢失/秒级精度边界免疫）；默认 mtime 语义
+        if (self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)) {
+            // 编译锁（#29）：同一缓存文件的并发编译串行化——获锁后双重检查，
+            // 等待期间其他进程已完成编译则直接复用（惊群消解）；
+            // flock 不可用/超时优雅降级为无锁编译（error_log 留痕，见 acquireCompileLock）
+            $lockWaitStart = time();
+            $lockWaited = false;
+            $compileLock = self::acquireCompileLock($cacheRealFilename, $lockWaited);
+            if ($compileLock === null) {
+                $stillStale = true;
+            } else {
+                $stillStale = self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache);
+                // D-06：forceRefresh 并发合并——forceRefresh 下双重检查恒为 stale，
+                // 会把锁退化为"N 进程串行全量编译"；等待期间产物已被其他进程
+                // 刷新（mtime 不早于本次等待开始）则直接复用。
+                // 仅真正等待过锁（$lockWaited）才合并：顺序调用（无竞争）
+                // 必须保持 forceRefresh "每次都重编译"的语义
+                if ($stillStale && $lockWaited && self::forceRefreshRequested($forceRefreshCache)
+                    && is_file($cacheRealFilename) && filemtime($cacheRealFilename) >= $lockWaitStart) {
+                    $stillStale = false;
+                }
+            }
+            if ($stillStale) {
+                self::compileAndPersistArtifact($cacheRealFilename, $f, $tplFileName, $cacheDir);
+            }
+            if ($compileLock !== null) {
+                self::releaseCompileLock($compileLock);
+            }
+        }
+    }
+
+    /**
+     * 编译模板并原子写入产物（A1 拆分：原 outCache 内联块——编译/写读域）
+     *
+     * 职责：读模板源 → html_compress → parse 编译 → 产物头
+     * （ZTE-TPL-MD5 / ZTE-TPL-NAME / 沙箱守卫）→ source map 登记 →
+     * tempnam 临时文件写入 → 语法检查 → rename 原子替换 → OPcache 失效。
+     *
+     * @param string $cacheRealFilename 编译产物完整路径
+     * @param string $f 模板文件完整路径
+     * @param string $tplFileName 模板名（产物头/parse 透传）
+     * @param string $cacheDir 原始缓存目录参数（parse 透传，保持历史语义）
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function compileAndPersistArtifact($cacheRealFilename, $f, $tplFileName, $cacheDir)
+    {
+        $s = file_get_contents($f);
+        $tplMd5 = md5($s); // 原始模板内容指纹（compress 之前），嵌入产物头供命中校验
+        if (function_exists('html_compress')) {
+            $s = html_compress($s);
+        }
+        $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
+        // M11：产物头记录模板名（嵌套运行时错误可标注真实子模板）；
+        // 同时登记本产物的 source map 供异常行号反查
+        $nameTag = str_replace(array('*/', '<?', '?>'), array('* /', '< ?', '? >'), (string)$tplFileName);
+        self::$sourceMapRegistry[$cacheRealFilename] = self::$lastSourceMap;
+        $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZTE-TPL-NAME: ' . $nameTag
+            . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
+
+        // V2-11 + D-01：tempnam 临时文件写入 → 先对临时产物做语法
+        // 检查 → 通过后再 rename 原子替换。历史顺序（先 rename 后
+        // lint）存在窗口：lint 期间产物被清缓存/部署删除时，php -l
+        // 报 "Could not open input file" 被误判为模板语法错误并
+        // halt(255)——正常运维操作（清缓存/滚动发布）直接打出 503。
+        // 临时文件在目标目录内创建（不可预测名），写入前复核符号链接，
+        // 0644 + rename 原子替换；失败按失败契约中止，不得返回不存在
+        // 的缓存路径。必须位于编译分支内部——缓存命中路径不经过本分支
+        $tmpArtifact = self::writeCacheTempFile($cacheRealFilename, $r);
+        if ($tmpArtifact === false) {
+            self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+            return;
+        }
+
+        // 语法检查仅在真正发生编译时执行（编译分支内），且作用于临时
+        // 产物——lint 失败时正式产物从未出现（缓存目录不留坏产物），
+        // 临时文件由 check_syntax 失败分支清理；历史实现放在 mtime
+        // 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
+        // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，
+        // 且是 DoS 放大器
+        self::check_syntax($tmpArtifact, $f, true);
+        if (!self::renameCacheTempFile($tmpArtifact, $cacheRealFilename)) {
+            @unlink($tmpArtifact);
+            self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+            return;
+        }
+
+        // OPcache 一致性（评审批次 Phase 1）：opcache.validate_timestamps=0
+        // 的生产环境不会自动检测文件更新，模板改了也无法生效——主动失效
+        // 编译产物的字节码缓存。check_syntax 之后调用：语法检查若经
+        // opcache 路径塞入的字节码也一并失效。
+        if (function_exists('opcache_invalidate')) {
+            @opcache_invalidate($cacheRealFilename, true);
         }
     }
 
