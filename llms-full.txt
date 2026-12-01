@@ -1421,8 +1421,34 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 1. **命名前缀**：插件指令/过滤器名加前缀（`mytag-`）防与内置及他插件冲突
 2. **输出转义**：handler 输出的用户数据必须 `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`
 3. **halt 诊断**：校验失败用 `halt($msg, true)` 并含足够定位信息
-4. **沙箱兼容**：插件生成的表达式会过沙箱策略检查（如启用），函数调用需可被策略放行
+4. **沙箱兼容**：不要把模板属性/参数当 PHP 表达式裸拼——先调用
+   `Zandy_Template::checkExpressionAllowed($expr, $line)`（沙箱/策略不通过会 halt）
 5. **单文件分发**：插件为单 PHP 文件，require 即注册，无构造无状态
+
+## 九、沙箱与插件边界（v1.14.x）
+
+**沙箱只审计模板原文，不审计插件生成的代码。** `tpl_sandbox` 与
+`tpl_sandbox_policy` 在编译期检查的是宿主模板里的表达式与调用面；插件在
+编译流水线中直接生成的 PHP 代码不会再送检。由此产生两条硬性约束：
+
+1. **插件必须可信**：启用插件即信任其代码。只 require 来自可信来源的
+   插件文件，不要加载用户上传、数据库下发或低权限角色可改写的插件。
+2. **不得把参数当表达式拼接**：指令处理器 / 过滤器若要把属性值或参数
+   当作 PHP 表达式使用，必须先用公共检查入口复检，再拼接进产物：
+
+```php
+// 指令插件：属性值作为表达式使用前
+Zandy_Template::checkExpressionAllowed($expr, $line); // 超全局/危险构造/策略白名单
+
+// 过滤器插件：参数作为表达式使用时同样处理
+Zandy_Template::checkExpressionAllowed($arg, $line);
+```
+
+插件内若生成动态文件路径，还需自行做边界校验（`isTemplatePathInTplDir()`、
+`isCachePathSafe()`）；沙箱不会替代这些文件系统边界检查。
+
+沙箱模式下的变量注入也已收紧：`tpl_sandbox` 开启时 `extractTemplateVars()`
+只注入调用方显式传入的 `$vars`，不注入 `siteConf` 与全局变量（V2-09）。
 
 ---
 
@@ -2812,6 +2838,34 @@ $GLOBALS['siteConf']['tpl_sandbox_policy'] = $policy;
 不在白名单内的调用面在**编译期**即被拒绝（带模板行号的诊断），
 不会进入产物。
 
+### 沙箱与插件边界（v1.14.x）
+
+**沙箱只审计模板原文，不审计插件生成的代码。** 编译期沙箱（`tpl_sandbox`）
+与策略白名单检查的是宿主模板里的表达式/调用面；插件（指令处理器、过滤器、
+校验器、before/after 钩子）在编译流水线中直接生成 PHP 代码，这段产物不会
+再经过沙箱审计。因此：
+
+- **启用插件即信任其代码**：只加载可信来源的插件；不要加载用户上传或
+  可被低权限角色修改的插件文件。
+- **插件不得把模板参数当 PHP 表达式裸拼**：过滤器/指令处理器若需要把
+  属性值或参数当作表达式使用，必须先调用
+  `Zandy_Template::checkExpressionAllowed($expr, $line)` 复用核心的
+  超全局/危险构造/策略白名单检查，通过后再拼接。
+- 插件生成的动态文件路径同样要做边界校验（`isTemplatePathInTplDir()` /
+  `isCachePathSafe()`），不要假定沙箱会替你兜底。
+
+```php
+// 指令插件中把属性值当表达式使用前的正确做法
+if (strpos($value, '$') !== false || preg_match('/[A-Za-z_]/', $value)) {
+    Zandy_Template::checkExpressionAllowed($value, $line); // 沙箱/策略不通过会 halt
+}
+```
+
+**沙箱变量注入收紧（V2-09）**：`tpl_sandbox` 开启时 `extractTemplateVars()`
+只注入调用方通过 `$vars` 参数显式传入的变量，不再注入 `siteConf` 与任何
+全局变量。沙箱模板需要的配置项（如 `auto_escape`）应在调用方整理后以显式
+变量传入；非沙箱模式保持历史语义（open/whitelist/explicit 模式不变）。
+
 ### eval 语法兜底开关（v1.11.0）
 
 编译产物默认经临时文件 + `php -l` 校验后 include 执行；当环境缺少
@@ -3096,9 +3150,24 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 - 模板名会做穿越校验（`../` 等分量被拒绝），但仍建议使用白名单路由映射，
   而不是把请求参数直接拼接为模板文件名
+- 模板名在进入文件系统调用前会拒绝 NUL 字节与超过 4096 字节的超长名字
+  （PHP 8 对含 NUL 的路径会抛 `ValueError`）；目录/缓存路径同样受限
 - HTTP_HOST 拼入编译缓存子目录前会做白名单清洗；生产环境建议同时在
   Web 服务器层固定 Host（如 Nginx `server_name` 校验）或定义 `PROJECT_NAME` 常量
 - 显式传入的 `$cacheDir` 参数必须位于 `tplCacheBaseDir` 配置目录内部（边界校验强制）
+- 引擎创建的缓存目录统一 0755、缓存文件 0644（历史版本为 0777）；
+  临时文件使用目标目录内 `tempnam()` 随机名，写入前复核非符号链接
+
+### 错误页信息（V2-10）
+
+`tpl_debug` 关闭（生产默认）时，模板缺失/语法错误等致命错误页面只显示
+模板名与通用提示，**不包含部署绝对路径与编译产物行内容**；完整诊断写入
+`error_log` 供运维定位。开发环境可设置：
+
+```php
+$GLOBALS['siteConf']['tpl_debug'] = true; // 错误页保留路径/产物行/详细错误
+// 或定义常量 TPL_DEBUG
+```
 
 ## 更多信息
 

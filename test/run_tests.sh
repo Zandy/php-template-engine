@@ -79,6 +79,10 @@ run_test SandboxPolicyTest.php
 echo "0g2. 运行安全加固测试..."
 run_test SecurityHardeningTest.php
 
+# 运行安全路径/信息泄露测试（V2-08 ~ V2-13：片段缓存隔离/沙箱注入/错误页脱敏/权限/NUL）
+echo "0g3. 运行安全路径/信息泄露测试..."
+run_test SecurityPathInfoTest.php
+
 # 运行安全核心测试（阶段 1：调用面提取/插件参数/参数覆盖/过滤器复检/缓存键）
 echo "0g3. 运行安全核心测试..."
 run_test SecurityCoreTest.php

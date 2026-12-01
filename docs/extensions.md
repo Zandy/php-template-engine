@@ -142,5 +142,31 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 1. **命名前缀**：插件指令/过滤器名加前缀（`mytag-`）防与内置及他插件冲突
 2. **输出转义**：handler 输出的用户数据必须 `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`
 3. **halt 诊断**：校验失败用 `halt($msg, true)` 并含足够定位信息
-4. **沙箱兼容**：插件生成的表达式会过沙箱策略检查（如启用），函数调用需可被策略放行
+4. **沙箱兼容**：不要把模板属性/参数当 PHP 表达式裸拼——先调用
+   `Zandy_Template::checkExpressionAllowed($expr, $line)`（沙箱/策略不通过会 halt）
 5. **单文件分发**：插件为单 PHP 文件，require 即注册，无构造无状态
+
+## 九、沙箱与插件边界（v1.14.x）
+
+**沙箱只审计模板原文，不审计插件生成的代码。** `tpl_sandbox` 与
+`tpl_sandbox_policy` 在编译期检查的是宿主模板里的表达式与调用面；插件在
+编译流水线中直接生成的 PHP 代码不会再送检。由此产生两条硬性约束：
+
+1. **插件必须可信**：启用插件即信任其代码。只 require 来自可信来源的
+   插件文件，不要加载用户上传、数据库下发或低权限角色可改写的插件。
+2. **不得把参数当表达式拼接**：指令处理器 / 过滤器若要把属性值或参数
+   当作 PHP 表达式使用，必须先用公共检查入口复检，再拼接进产物：
+
+```php
+// 指令插件：属性值作为表达式使用前
+Zandy_Template::checkExpressionAllowed($expr, $line); // 超全局/危险构造/策略白名单
+
+// 过滤器插件：参数作为表达式使用时同样处理
+Zandy_Template::checkExpressionAllowed($arg, $line);
+```
+
+插件内若生成动态文件路径，还需自行做边界校验（`isTemplatePathInTplDir()`、
+`isCachePathSafe()`）；沙箱不会替代这些文件系统边界检查。
+
+沙箱模式下的变量注入也已收紧：`tpl_sandbox` 开启时 `extractTemplateVars()`
+只注入调用方显式传入的 `$vars`，不注入 `siteConf` 与全局变量（V2-09）。
