@@ -71,10 +71,12 @@ defined('ZANDY_TEMPLATE_CACHE_SIMPLE') || define('ZANDY_TEMPLATE_CACHE_SIMPLE', 
  * - 变量输出使用 { } (简洁，不破坏结构)
  *   适用于：{$var}, {$array['key']}, {time}, {now}, {date}, {LANG} 等
  */
-define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '<!--{'); // 逻辑控制语句左分隔符
-define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '}-->'); // 逻辑控制语句右分隔符
-define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{'); // 变量输出左分隔符
-define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
+// define 守卫：允许用户在 require 本文件之前预定义覆盖（定界符任意可配置）。
+// 注意：覆盖值在首次编译时经 validateDelimiterConfig() 校验（空串/NUL 拒绝）
+defined('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT') || define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '<!--{'); // 逻辑控制语句左分隔符
+defined('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT') || define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '}-->'); // 逻辑控制语句右分隔符
+defined('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT') || define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{'); // 变量输出左分隔符
+defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
 
 // 编译产物世代号——不是项目发布版本（两者独立）。
 // 判断标准：这条变更会不会让同一个模板编译出不同的 PHP 代码？
@@ -82,7 +84,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
 // 值采用 Unix 时间戳（秒）：bump 时取当前秒（date +%s）写入，同一天多次
 // 变更也不会撞值，且严格递增。首个时间戳世代涵盖本轮评审批次全部编译修复
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796115910');
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796127293');
 
 
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT_QUOTE',  preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT)); // 20061226
@@ -248,6 +250,19 @@ class Zandy_Template
      * @static
      */
     private static $compiledPatterns = null;
+
+    /**
+     * 定界符形态标记（validateDelimiterConfig 计算，首次使用时）
+     *
+     * 消歧决策用：
+     * - logicLeftEndsWithVarLeft：包含形态（LOGIC_LEFT 以 VAR_LEFT 结尾，如
+     *   <!--{ 含 {、[[{ 含 {）——VAR 候选嵌在 LOGIC 候选内部
+     * - delimitersAmbiguous：同位或包含形态（LOGIC_LEFT === VAR_LEFT，或包含
+     *   形态）——LOGIC 候选不成立时允许回退 VAR/文本
+     *
+     * @var array|null null=尚未校验
+     */
+    private static $delimiterShape = null;
     // }}}
 
     /**
@@ -3074,6 +3089,9 @@ class Zandy_Template
             return;
         }
 
+        // 编译期定界符校验（首次使用时）：空串/NUL 拒绝，形态标记计算
+        self::validateDelimiterConfig();
+
         // 预编译分隔符模式
         $left = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
         $right = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
@@ -3087,7 +3105,107 @@ class Zandy_Template
                 'var_left' => $varLeft,
                 'var_right' => $varRight,
             ],
+            // 输出语法形态正则（\G 锚定在候选位置使用）——全部由 VAR 定界符
+            // 常量驱动（历史实现硬编码 { }，自定义 VAR 定界符组合无法识别）。
+            // 构造约束：默认定界符下与历史硬编码正则逐字符等价。
+            // 字符类排除取定界符"首字符"：默认单字符时与原 [^|}] / [^{}] 一致；
+            // 多字符右定界符（如 -->）时排除首字符是不动点近似（表达式内出现
+            // 该字符属极端形态，由字面回退语义兜底）
+            'output_patterns' => self::buildOutputPatterns(
+                ZANDY_TEMPLATE_DELIMITER_VAR_LEFT,
+                ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT
+            ),
         ];
+    }
+
+    /**
+     * 编译期定界符配置校验（首次使用时执行一次）
+     *
+     * 规则：
+     *   - 任一定界符为空字符串 → halt 明确报错（无法构成可解析的标签语法）
+     *   - 任一定界符含 NUL 字节 → halt（NUL 可绕过文件系统/协议层校验，安全面）
+     *   - LOGIC_LEFT === VAR_LEFT（同位形态）→ 允许，词法输出形态优先消歧
+     *   - LOGIC_LEFT 以 VAR_LEFT 结尾（包含形态）→ 允许，词法回退消歧兜底
+     *
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function validateDelimiterConfig()
+    {
+        if (self::$delimiterShape !== null) {
+            return;
+        }
+        $names = array(
+            'ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT',
+            'ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT',
+            'ZANDY_TEMPLATE_DELIMITER_VAR_LEFT',
+            'ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT',
+        );
+        foreach ($names as $name) {
+            $value = constant($name);
+            if (!is_string($value) || $value === '') {
+                self::halt('模板定界符配置错误：' . $name . ' 不能为空字符串——4 个定界符常量（逻辑/变量的左右定界符）必须为非空字符串，请在 require Template.php 之前 define 覆盖默认值', true);
+            }
+            if (strpos($value, "\0") !== false) {
+                self::halt('模板定界符配置错误：' . $name . ' 含 NUL 字节——定界符不允许包含 NUL（空字节可绕过文件系统与协议层校验）', true);
+            }
+        }
+        $logicLeft = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
+        $varLeft = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
+        $endsWithVar = ($logicLeft !== $varLeft && $varLeft !== ''
+            && strlen($logicLeft) >= strlen($varLeft)
+            && substr($logicLeft, -strlen($varLeft)) === $varLeft);
+        // 记录形态（允许配置，供词法消歧决策使用；同位/包含形态启用回退兜底）
+        self::$delimiterShape = array(
+            'sameLeft' => ($logicLeft === $varLeft),
+            'logicLeftEndsWithVarLeft' => $endsWithVar,
+            'ambiguous' => ($logicLeft === $varLeft || $endsWithVar),
+        );
+    }
+
+    /**
+     * 构建输出语法形态正则表（定界符驱动）
+     *
+     * 8 种输出形态的 \G 锚定正则，全部由 VAR_LEFT/VAR_RIGHT 派生。
+     * 默认定界符（{ }）下与历史硬编码正则匹配语义逐字符等价（含修饰符）。
+     *
+     * 表达式体采用 tempered 点号（(?:(?!右定界符).)）：表达式内可以出现
+     * 右定界符的"首字符"——如 VAR_RIGHT=$} 时 {$echo strtoupper($v)$} 的
+     * $v 不被截断（历史字符类 [^X] 在多字符定界符下会误排除首字符）；
+     * 默认单字符定界符下 tempered 与字符类语义完全一致（每处 } 皆是
+     * 定界符起点）。
+     *
+     * @param string $varLeft 变量输出左定界符
+     * @param string $varRight 变量输出右定界符
+     * @return array kind => 正则（含定界符），按分类优先级排序
+     * @access private
+     * @static
+     */
+    private static function buildOutputPatterns($varLeft, $varRight)
+    {
+        $lq = preg_quote($varLeft, '/');
+        $rq = preg_quote($varRight, '/');
+        // 不跨越右定界符起点的表达式体（tempered 点号 + /s 跨行——历史字符类
+        // 语义：[^|}] 等可跨行）
+        $gNoPipe = '(?:(?!' . $rq . '|\|).)';    // var：再排除管道符
+        $gQuotes = '(?:(?!' . $rq . '|[\'"]).)'; // date：再排除引号
+        $gNoEol = '(?:(?!' . $rq . '|[\r\n]).)'; // echo：再排除换行
+        // 管道形态体同时排除左定界符起点（历史 [^{}] 双侧排除语义；嵌套
+        // 开定界符属静态文本，误匹配会把非法表达式送进编译期校验致 halt）
+        $gNoBoth = '(?:(?!' . $rq . '|' . $lq . ').)';
+        return array(
+            // {$expr}（无管道）
+            'var' => '/\G' . $lq . '(\$' . $gNoPipe . '+)' . $rq . '/s',
+            'time' => '/\G' . $lq . 'time' . $rq . '/i',
+            'now' => '/\G' . $lq . 'now' . $rq . '/i',
+            'date' => '/\G' . $lq . 'date ([\"\'])(' . $gQuotes . '+)\1' . $rq . '/is',
+            'echo' => '/\G' . $lq . 'echo +(' . $gNoEol . '+)' . $rq . '/is',
+            'const' => '/\G' . $lq . '([A-Z_]+)' . $rq . '/',
+            'lang' => '/\G' . $lq . 'LANG (.+?)' . $rq . '/si',
+            // {$expr|filter} 管道形态（分类优先级最低）
+            'pipe' => '/\G' . $lq . '\$' . $gNoBoth . '*\|' . $gNoBoth . '*' . $rq . '/s',
+        );
     }
 
     /**
@@ -3106,6 +3224,113 @@ class Zandy_Template
         return isset(self::$compiledPatterns['delimiters'][$type])
             ? self::$compiledPatterns['delimiters'][$type]
             : preg_quote(constant('ZANDY_TEMPLATE_DELIMITER_' . strtoupper(str_replace('_', '_', $type))), '/');
+    }
+
+    /**
+     * 当前定界符组合是否为"歧义形态"（同位/包含）
+     *
+     * 同位（LOGIC_LEFT === VAR_LEFT）或包含（LOGIC_LEFT 以 VAR_LEFT 结尾）
+     * 时，VAR 候选会与 LOGIC 候选重叠，需要词法消歧。validateDelimiterConfig
+     * 在首次使用时计算形态标记。
+     *
+     * @return bool
+     * @access private
+     * @static
+     */
+    private static function delimiterShapeAmbiguous()
+    {
+        if (self::$delimiterShape === null) {
+            self::validateDelimiterConfig();
+        }
+        return self::$delimiterShape['ambiguous'];
+    }
+
+    /**
+     * 在候选位置做输出语法形态分类（\G 锚定，定界符驱动）
+     *
+     * 分类优先级与历史硬编码形态一致：var / time / now / date / echo /
+     * const / LANG / pipe。正则来自 initCompiledPatterns 的
+     * output_patterns 缓存（由 VAR_LEFT/VAR_RIGHT 派生）。
+     *
+     * @param string $s 模板内容
+     * @param int $pos 候选位置（VAR_LEFT 起点）
+     * @return array|null null=非输出形态；否则 array(kind, m, raw)
+     * @access private
+     * @static
+     */
+    private static function classifyOutputAt($s, $pos)
+    {
+        // 独立词法路径（audit/scanDirectiveStructure 直连）可能尚未初始化缓存
+        self::initCompiledPatterns();
+        foreach (self::$compiledPatterns['output_patterns'] as $kind => $pattern) {
+            if (preg_match($pattern, $s, $m, 0, $pos)) {
+                return array('kind' => $kind, 'm' => $m, 'raw' => $m[0]);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 指令名是否为引擎已知的指令（核心内置 + 插件注册）
+     *
+     * 词法消歧用：包含/同位形态下，LOGIC 候选体首词是已知指令名才按
+     * 指令标签处理；未知首词（如 $v、color:red）且输出形态识别成功时
+     * 回退 VAR/文本。插件指令名（directives_before/after 注册表）一并
+     * 计入——插件标签（when/cache/macro 等）不得被消歧误伤。
+     *
+     * @param string $name 指令名（已小写）
+     * @return bool
+     * @access private
+     * @static
+     */
+    private static function isKnownDirective($name)
+    {
+        static $known = null;
+        if ($known === null) {
+            // 核心内置名（与 registerDirective 的保留名清单同源）
+            $known = array_flip(array(
+                'if', 'elseif', 'else', '/if', 'loop', 'loop-else', '/loop',
+                'foreach', 'foreach-else', '/foreach', 'for', 'for-else', '/for',
+                'switch', 'case', 'default', 'break-case', 'break-default', '/switch',
+                'php', '/php', 'literal', '/literal', 'set', 'template',
+                'include', 'include_once', 'break', 'continue',
+                'autoescape', '/autoescape', 'trans',
+            ));
+            foreach (array('directives_before', 'directives_after') as $slot) {
+                foreach (array_keys(self::$plugins[$slot]) as $pluginName) {
+                    $known[strtolower($pluginName)] = true;
+                }
+            }
+        }
+        return isset($known[$name]);
+    }
+
+    /**
+     * 未闭合候选是否"像指令"（消歧兜底判定）
+     *
+     * 未闭合 LOGIC 候选体首词是已知指令名 → 作者笔误，保持未闭合错误
+     * 诊断（if/include 等漏写右定界符需要明确报错）；'*'（模板注释头）与
+     * '/'（闭合标签）同样保持诊断。其余（CSS/JS 未配平花括号、任意文本）
+     * 兜底为静态文本继续扫描。
+     *
+     * @param string $rawBodyToEof 未闭合候选体（至文末）
+     * @return bool true=保持错误诊断，false=兜底静态文本
+     * @access private
+     * @static
+     */
+    private static function unclosedCandidateIsDirective($rawBodyToEof)
+    {
+        if ($rawBodyToEof === '') {
+            return true; // 空体（左定界符紧邻文末）按错误诊断
+        }
+        $c = $rawBodyToEof[0];
+        if ($c === '*' || $c === '/') {
+            return true; // 未闭合注释/闭合标签：保持明确诊断
+        }
+        if (!preg_match('/^\S+/', $rawBodyToEof, $nm)) {
+            return true;
+        }
+        return self::isKnownDirective(strtolower($nm[0]));
     }
 
     /**
@@ -3213,9 +3438,9 @@ class Zandy_Template
                             return trim(substr($text, $exprStart, $pos - $exprStart));
                         }
                     }
-                    // 检查是否遇到右分隔符 }-->
-                    if (preg_match('/\}\-\-\>/', $remaining, $m, PREG_OFFSET_CAPTURE)) {
-                        if ($m[0][1] === 0) { // 确保 }--> 在当前位置
+                    // 检查是否遇到右分隔符（LOGIC 右定界符常量驱动——历史硬编码 }-->）
+                    if (preg_match('/^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '/', $remaining, $m, PREG_OFFSET_CAPTURE)) {
+                        if ($m[0][1] === 0) { // 确保右定界符在当前位置
                             return trim(substr($text, $exprStart, $pos - $exprStart));
                         }
                     }
@@ -4394,8 +4619,37 @@ class Zandy_Template
             if ($lPos === false && $vPos === false) {
                 break;
             }
-            // 指令标签起点总是早于其内部的花括号（<!--{ 含 {），取更靠前候选
-            $useLogic = ($lPos !== false && ($vPos === false || $lPos <= $vPos));
+            // —— 候选归属消歧（定界符任意组合支持，v1.14.x）——
+            // 三种形态：
+            //   同位（LOGIC_LEFT === VAR_LEFT 或互为前缀，lPos === vPos）：
+            //     输出形态优先探测——{$v}/{time}/{CONST} 等识别成功 → 输出 token；
+            //     全部不匹配 → LOGIC（{if $x} 走逻辑、CSS {color:red} 走文本）
+            //   包含（LOGIC_LEFT 以 VAR_LEFT 结尾，vPos 嵌在 LOGIC_LEFT 内部，如
+            //     [[{ 含 {、<!--{ 含 {）：LOGIC 先试——完整配对 + 已知指令名才
+            //     成立；body 首词非指令名且输出形态识别成功 → 回退按 VAR 处理
+            //   分离（互不重叠）：纯位置判定（原有语义，lPos 更靠前即 LOGIC）
+            $preClassified = null; // 同位形态已完成的输出分类（避免二次正则）
+            $varFallbackPos = false; // 包含形态回退 VAR 的候选位置
+            $useLogic = false;
+            if ($lPos !== false && $lPos === $vPos) {
+                // 同位形态：输出形态优先
+                $preClassified = self::classifyOutputAt($s, $vPos);
+                if ($preClassified === null) {
+                    $useLogic = true;
+                    $varFallbackPos = $vPos; // 未闭合 + 非指令名 body → 静态文本兜底
+                }
+            } elseif ($lPos !== false && $vPos !== false
+                && $vPos > $lPos && $vPos < $lPos + $leftLen
+                && self::delimiterShapeAmbiguous()
+            ) {
+                // 包含形态：LOGIC 先试，失败时回退 VAR（消歧兜底）
+                $useLogic = true;
+                $varFallbackPos = $vPos;
+            } else {
+                // 分离形态：指令标签起点总是早于其内部的花括号，取更靠前候选
+                //（vPos < lPos 或 lPos 之后无 VAR 候选嵌套 → 原有判定语义）
+                $useLogic = ($lPos !== false && ($vPos === false || $lPos < $vPos));
+            }
 
             if ($useLogic) {
                 // 静态段行号预结算（未闭合诊断也要用到标签处的最新行号）
@@ -4407,6 +4661,19 @@ class Zandy_Template
                 $bodyStart = $lPos + $leftLen;
                 $end = strpos($s, $right, $bodyStart);
                 if ($end === false) {
+                    // 消歧形态（同位/包含）兜底：未闭合候选若不是已知指令——按
+                    // 静态文本继续（同位形态下未配平的 CSS/JS 花括号是文本而非
+                    // 缺失标签）；已知指令名（if/include 等笔误）仍按未闭合错误
+                    // 处理给出明确诊断；'*'（未闭合注释）与 '/'（未闭合闭合标签）
+                    // 亦不兜底——默认组合行为不变
+                    $rawBodyToEof = substr($s, $bodyStart);
+                    if ($varFallbackPos !== false && !self::unclosedCandidateIsDirective($rawBodyToEof)) {
+                        $lNext = strpos($s, $left, $lPos + 1);
+                        // 同位形态跳过 1 个字符（VAR 候选起点即该位置，与普通
+                        // 非输出花括号同语义）；包含形态跳过整个 LOGIC 左定界符
+                        $scan = ($lPos === $vPos) ? $lPos + 1 : $lPos + $leftLen;
+                        continue;
+                    }
                     if (self::$enableValidation) {
                         if ($collecting) {
                             $diagnostics[] = "模板语法错误：第 {$line} 行存在未闭合的指令标签";
@@ -4445,8 +4712,11 @@ class Zandy_Template
                 $afterTag = $end + $rightLen;
                 if ($body !== '' && $body[0] === '*') {
                     // 模板注释：透明剥离（与阶段 3 剥离语义一致）——记为切口，
-                    // flush 时从静态文本剔除，相邻静态合并为一段
-                    $commentEnd = strpos($s, '*}-->', $bodyStart);
+                    // flush 时从静态文本剔除，相邻静态合并为一段。
+                    // 闭合序列 '*' + LOGIC 右定界符（历史硬编码 '*}-->'，定界符
+                    // 任意组合下必须跟随 LOGIC_RIGHT 常量，如 [[{* ... *}]]）
+                    $commentCloser = '*' . $right;
+                    $commentEnd = strpos($s, $commentCloser, $bodyStart);
                     if ($commentEnd === false) {
                         if (self::$enableValidation) {
                             if ($collecting) {
@@ -4454,13 +4724,13 @@ class Zandy_Template
                                 $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
                                 return $tokens;
                             }
-                            self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'<!--{*' 后未找到 '*}-->'）", true);
+                            self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'" . $left . "*' 后未找到 '" . $commentCloser . "'）", true);
                         }
                         // 验证关闭：注释头连同余文按字面渲染（旧正则不匹配 → 字面）
                         $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
                         return $tokens;
                     }
-                    $afterTag = $commentEnd + 5;
+                    $afterTag = $commentEnd + strlen($commentCloser);
                     $cuts[] = array($lPos, $afterTag - $lPos);
                     // D2：注释分支同步推进换行结算位置——历史实现只推进 $scan，
                     // 下一轮从冻结的 $staticStart 重数整段前缀（连续注释 O(n²)）
@@ -4474,69 +4744,87 @@ class Zandy_Template
                 // 真指令：刷新其前静态段（行号已预结算，这里只出 token）。
                 // D2：文本延迟到此构建——注释分支不产出静态 token，
                 // 提前构建会让每个注释都把全部已累积切口重放一遍（O(n²)）
-                if ($lPos > $staticStart) {
-                    $staticText = self::buildStaticText($s, $staticStart, $lPos, $cuts);
-                    if ($staticText !== '') {
-                        $tokens[] = array('type' => 'static', 'text' => $staticText, 'line' => $staticLine);
+                // ——消歧形态兜底判定（varFallbackPos 非 false 时）：
+                //   a) VAR 输出形态识别成功 → 该位置按 VAR 处理、LOGIC 开标签
+                //      按文本（[[{$v}]] → [[ + 输出 + ]]；<!--{$v}--> → <!-- +
+                //      输出 + -->，v1.14.x 文档化 refinement）；
+                //   b) 同位形态且 body 首词非已知指令名（CSS/JS 花括号等）→
+                //      静态文本推进 1 字符重扫——渲染逐字节不变，但 region 内
+                //      紧邻的 VAR 候选（如 [[ 前缀后的 [[$c]]）重新暴露；
+                //   c) 其余（未知指令、输出形态不匹配）→ 指令字面保留——默认
+                //      组合行为不变（未知指令 raw 在产物上由插件处理器接管）
+                $fallbackHit = null;
+                $fallbackStatic = false;
+                if ($varFallbackPos !== false && substr($body, 0, 1) !== '/'
+                    && !self::isKnownDirective($tagName)
+                ) {
+                    $fallbackHit = self::classifyOutputAt($s, $varFallbackPos);
+                    if ($fallbackHit === null && $lPos === $vPos) {
+                        $fallbackStatic = true;
                     }
                 }
-                $cuts = array();
-                $staticLine = $line;
-                if ($tagName === 'php' || $tagName === 'literal') {
-                    // 原始捕获家族：php 块体（原始 PHP）与 literal 块体（字面文本）
-                    // 均捕获到首个对应闭合标签——内部语法不 token 化（与旧 (.*?) 语义一致）；
-                    // 块栈配对需要成对 token，闭合 token 一并发出
-                    $closerSeq = $left . ($tagName === 'php' ? '/php' : '/literal') . $right;
-                    $tagEnd = $end + $rightLen;
-                    $closer = strpos($s, $closerSeq, $tagEnd);
-                    if ($closer !== false) {
-                        $afterTag = $closer + strlen($closerSeq);
-                        $rawBody = substr($s, $tagEnd, $closer - $tagEnd);
-                        $rawSpan = substr($s, $lPos, $afterTag - $lPos);
-                        $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan, 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
-                        $tokens[] = array('type' => 'directive', 'name' => '/' . $tagName, 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + self::countLineBreaks($rawBody, 0, strlen($rawBody)), 'raw' => '');
-                    } else {
-                        // 无闭合：只出开 token，块栈按 EOF 未闭合拦截（验证开启时）
-                        $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
+                if ($fallbackHit !== null) {
+                    // 本 LOGIC 候选作废（后续候选重新定位）；scan/staticStart/
+                    // linePos 均不动——静态段原样保留，vPos 即 VAR 候选位置
+                    $lNext = strpos($s, $left, $lPos + 1);
+                    $preClassified = $fallbackHit;
+                } elseif ($fallbackStatic) {
+                    $lNext = strpos($s, $left, $lPos + 1);
+                    $scan = $lPos + 1;
+                    continue;
+                } else {
+                    if ($lPos > $staticStart) {
+                        $staticText = self::buildStaticText($s, $staticStart, $lPos, $cuts);
+                        if ($staticText !== '') {
+                            $tokens[] = array('type' => 'static', 'text' => $staticText, 'line' => $staticLine);
+                        }
                     }
-                } elseif ($tagName !== '') {
-                    $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos), 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
+                    $cuts = array();
+                    $staticLine = $line;
+                    if ($tagName === 'php' || $tagName === 'literal') {
+                        // 原始捕获家族：php 块体（原始 PHP）与 literal 块体（字面文本）
+                        // 均捕获到首个对应闭合标签——内部语法不 token 化（与旧 (.*?) 语义一致）；
+                        // 块栈配对需要成对 token，闭合 token 一并发出
+                        $closerSeq = $left . ($tagName === 'php' ? '/php' : '/literal') . $right;
+                        $tagEnd = $end + $rightLen;
+                        $closer = strpos($s, $closerSeq, $tagEnd);
+                        if ($closer !== false) {
+                            $afterTag = $closer + strlen($closerSeq);
+                            $rawBody = substr($s, $tagEnd, $closer - $tagEnd);
+                            $rawSpan = substr($s, $lPos, $afterTag - $lPos);
+                            $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan, 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
+                            $tokens[] = array('type' => 'directive', 'name' => '/' . $tagName, 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + self::countLineBreaks($rawBody, 0, strlen($rawBody)), 'raw' => '');
+                        } else {
+                            // 无闭合：只出开 token，块栈按 EOF 未闭合拦截（验证开启时）
+                            $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
+                        }
+                    } elseif ($tagName !== '') {
+                        $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos), 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
+                    }
+                    if ($afterTag > $linePos) {
+                        $line += $hasCr ? self::countLineBreaks($s, $linePos, $afterTag) : substr_count($s, "\n", $linePos, $afterTag - $linePos);
+                        $linePos = $afterTag;
+                    }
+                    $scan = $afterTag;
+                    $staticStart = $afterTag;
+                    $staticLine = $line;
+                    continue;
                 }
-                if ($afterTag > $linePos) {
-                    $line += $hasCr ? self::countLineBreaks($s, $linePos, $afterTag) : substr_count($s, "\n", $linePos, $afterTag - $linePos);
-                    $linePos = $afterTag;
-                }
-                $scan = $afterTag;
-                $staticStart = $afterTag;
-                $staticLine = $line;
-                continue;
             }
 
-            // 输出语法分类（\G 锚定在候选位置）
-            $kind = '';
-            $m = array();
-            $endPos = -1;
-            if (preg_match('/\G\{(\$[^|}]+)\}/', $s, $m, 0, $vPos)) {
-                $kind = 'var';
-            } elseif (preg_match('/\G\{time\}/i', $s, $m, 0, $vPos)) {
-                $kind = 'time';
-            } elseif (preg_match('/\G\{now\}/i', $s, $m, 0, $vPos)) {
-                $kind = 'now';
-            } elseif (preg_match('/\G\{date ([\"\'])([^\'\"\}]+)\1\}/i', $s, $m, 0, $vPos)) {
-                $kind = 'date';
-            } elseif (preg_match('/\G\{echo +([^\r\n}]+)\}/i', $s, $m, 0, $vPos)) {
-                $kind = 'echo';
-            } elseif (preg_match('/\G\{([A-Z_]+)\}/', $s, $m, 0, $vPos)) {
-                $kind = 'const';
-            } elseif (preg_match('/\G\{LANG (.+?)\}/si', $s, $m, 0, $vPos)) {
-                $kind = 'lang';
-            } elseif (preg_match('/\G\{\$[^{}]*\|[^{}]*\}/', $s, $m, 0, $vPos)) {
-                $kind = 'pipe';
-            }
-            if ($kind === '') {
-                // 非输出形态的花括号：静态文本继续（CSS/JS 等任意花括号）
-                $scan = $vPos + 1;
-                continue;
+            // 输出语法分类（\G 锚定在候选位置；同位/包含消歧已命中时直接复用）
+            if ($preClassified !== null) {
+                $kind = $preClassified['kind'];
+                $m = $preClassified['m'];
+            } else {
+                $hit = self::classifyOutputAt($s, $vPos);
+                if ($hit === null) {
+                    // 非输出形态的花括号：静态文本继续（CSS/JS 等任意花括号）
+                    $scan = $vPos + 1;
+                    continue;
+                }
+                $kind = $hit['kind'];
+                $m = $hit['m'];
             }
             $raw = $m[0];
             $endPos = $vPos + strlen($raw);
@@ -5052,7 +5340,12 @@ class Zandy_Template
                     $segmentState = 'static'; // 开始标记之后重新进入静态文本
                 } elseif ('static' === $segmentState && '' !== $part) {
                     // 遗留的 {$var|filter}：未注册过滤器 → 编译期点名诊断
-                    if (preg_match_all('/\{\$[^{}]*\|([^{}]+)\}/', $part, $fm)) {
+                    //（检测正则由 VAR 定界符常量驱动——历史硬编码 { }，
+                    // 自定义 VAR 定界符组合的遗留管道同样要被点名）
+                    $stage13Lq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
+                    $stage13Rq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
+                    $stage13NoDelim = '[^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
+                    if (preg_match_all('/' . $stage13Lq . '\$' . $stage13NoDelim . '\|(' . $stage13NoDelim . '+)' . $stage13Rq . '/', $part, $fm)) {
                         foreach ($fm[1] as $fchain) {
                             foreach (explode('|', $fchain) as $fname) {
                                 $fname = trim($fname);
@@ -7071,8 +7364,13 @@ class Zandy_Template
         if (strpos($content, 'literal') === false) {
             return $content;
         }
+        // literal 开/闭标签正则由 LOGIC 定界符常量驱动（历史硬编码 <!--{...}-->，
+        // 定界符任意组合下必须跟随 LOGIC_LEFT/RIGHT，如 [[literal]]...[[/literal]]；
+        // -? 为空白控制修饰符适配，与历史语义一致）
+        $leftQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+        $rightQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
         return preg_replace_callback(
-            '/<!--\{-?literal-?\}-->.*?<!--\{-?\/literal-?\}-->/is',
+            '/(' . $leftQ . '-?literal-?' . $rightQ . ').*?(' . $leftQ . '-?\/literal-?' . $rightQ . ')/is',
             function ($m) use (&$guards) {
                 $token = '__ZTE_LIT_GUARD_' . md5($m[0]) . '__';
                 $guards[$token] = $m[0];

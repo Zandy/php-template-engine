@@ -93,6 +93,7 @@ $GLOBALS['siteConf'] = array(
 - ✅ **is 测试语法**（11 类型：empty/null/array/object/int/string/bool/float/numeric/callable/scalar）与 22 个内置过滤器
 - ✅ **i18n 复数化**（trans 指令 + 命名占位符）
 - ✅ **空白控制修饰符**（`<!--{- -}-->`）
+- ✅ **定界符任意可配置**（4 个常量 require 前预定义覆盖——方括号/花括号/`[% %]` 等任意合理组合，词法自动消歧，见 docs/syntax.md「定界符配置」）
 - ✅ **运行时沙箱策略**（函数/方法/属性/静态四级白名单）
 - ✅ **行号级结构诊断**（编译期拦截嵌套错误；validateDetailed 结构化诊断带错误码/建议/片段）
 - ✅ **运行时错误模板行映射**（tpl_error_map）+ **批量诊断 CLI**（scripts/validate.php，CI 闸门）

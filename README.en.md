@@ -95,6 +95,7 @@ $GLOBALS['siteConf'] = array(
 - ✅ **is-test syntax** (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar) and 22 built-in filters
 - ✅ **i18n pluralization** (trans directive + named placeholders)
 - ✅ **Whitespace control modifiers** (`<!--{- -}-->`)
+- ✅ **Fully configurable delimiters** (pre-define 4 constants before requiring the engine — square brackets, braces, `[% %]`, any reasonable combination with automatic lexical disambiguation; see "Delimiter Configuration" in docs/syntax.en.md)
 - ✅ **Runtime sandbox policy** (four-level whitelists: functions/methods/properties/static calls)
 - ✅ **Line-level structural diagnostics** (validateDetailed: error codes + fix suggestions + source snippets)
 - ✅ **Runtime error → template line mapping** (tpl_error_map) + **batch diagnostics CLI** (scripts/validate.php, CI gate)

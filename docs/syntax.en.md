@@ -53,6 +53,67 @@ Use `{ }` (concise, does not break the structure)
 {time}
 ```
 
+### Delimiter Configuration (Fully Combinable)
+
+The 4 delimiter constants can be pre-defined before requiring the engine (defaults above apply when not defined):
+
+```php
+<?php
+// Must be defined BEFORE requiring Template.php (the engine guards with defined()
+// and never overwrites externally pre-defined values)
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '[%');
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '%]');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{$');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
+
+require_once 'Template.php';
+```
+
+**Combination rules and automatic disambiguation** — the LOGIC and VAR left delimiters fall into three relationships; the lexer disambiguates automatically:
+
+| Relationship | Shape | Example | Disambiguation |
+|------|------|------|----------|
+| Separate | No overlap | `<!--{ }-->` + `{ }` | Pure position: earliest candidate wins |
+| Same-position | Identical, or one is a prefix of the other | `{ }` + `{ }`, `[[ ]]` + `[[ ]]` | **Output form first**: `{$v}` / `{time}` / `{CONST}` / `{echo ...}` / `{LANG ...}` / pipe recognized → output; otherwise → logic tag (`{if $x}` is logic, CSS `{color:red}` is static text) |
+| Containment | LOGIC_LEFT ends with VAR_LEFT | `<!--{ }-->` + `{ }`, `[[{ }]]` + `{ }` | **LOGIC first**: complete pairing AND first word is a known directive name → logic tag; else if an output form is recognized → treated as VAR (`[[{$v}]]` → `[[` static + output + `]]` static); otherwise → directive kept verbatim |
+
+**Compile-time validation** (on first use): any delimiter that is an empty string or contains a NUL byte → clear error and halt. Containment/same-position shapes are allowed (fallback disambiguation above).
+
+**Examples** (common combos; the full syntax surface works identically):
+
+```php
+// Default: HTML-comment-wrapped logic + brace output
+// <!--{if $x}-->...<!--{/if}--> and {$v}
+
+// Square brackets (same shape for logic and output)
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '[[');
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', ']]');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '[[');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', ']]');
+// [[if $x]]...[[/if]] and [[$v]]
+
+// Mainstream brace style (same shape for logic and output)
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '{');
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '}');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}');
+// {if $x}...{/if} and {$v}; CSS {color:red} stays static
+
+// Percent tags + delimited variable output
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '[%');
+define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '%]');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{$');
+define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
+// [%if $x%]...[%/if%] and {$$v$}
+```
+
+Template comments, whitespace control modifiers and literal blocks all follow the LOGIC delimiters: `[%* note *%]`, `[%if $x-%]`, `[%literal%]...[%/literal%]`.
+
+**Known limitations**:
+- When LOGIC and VAR share the same shape (e.g. both `{ }`), braces in static text must be balanced (an unbalanced `{` is treated as a broken tag; balanced braces that are neither a directive name nor an output form — CSS/JS — stay static and are unaffected)
+- When a logic tag body's first word looks exactly like an output form (starts with `$`, `time`/`now`/`date`/`echo`/`LANG`, or an ALL-UPPERCASE constant), it takes effect as output — avoid these shapes when naming plugin directives
+- The chained expression / trailing condition of the `is` test syntax must not contain the first character of the right delimiter (default `}` — same as the historical behavior of the default combo)
+
 ## Variable Output
 
 ### Basic Syntax
