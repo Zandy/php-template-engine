@@ -29,32 +29,59 @@
   BOM/extends 诊断、autoescape 内 trans/LANG 与 |escape 行为；security(.en).md
   补充 autoescape 块对 LANG/trans 的转义例外
 
-## v1.14.0（开发者体验：错误定位 + CI 诊断 + 质量守卫；含安全加固）
+## v1.14.0（开发者体验 + 深度 bug 清除：安全/性能/正确性）
 
-- **新增：运行时错误模板行映射**——`mapCompiledLine()`（产物行→模板行
-  反查）+ `tpl_error_map` 开关（PHP 7+：outString 运行时异常包装为
-  Zandy_Template_RuntimeException，携带模板名/模板行号，原始异常保留
-  在 previous）
-- **新增：validate CLI**（`scripts/validate.php`）——批量结构诊断，
-  退出码 1 作 CI 闸门；`--json` / `--quiet` 选项
-- **新增：格式合规测试**（CodeStyleTest）——PhpStorm 默认风格 CI 守卫
-  （tab/行尾/末尾换行/缩进/单行块），heredoc 内容豁免
-- **安全加固（bug 猎手批次，8 项）**：过滤器参数沙箱绕过 / template
-  with= 沙箱绕过 / policy 变量函数与动态方法调用 / $GLOBALS 超全局遗漏 /
-  switch·trans 检查不可达 / include 路径穿越 / extends 路径穿越
-- **输出安全修复（6 项）**：autoescape 上下文对过滤器与 echo 生效 /
-  静态文本 {$ 不再 ParseError / date 格式串 $ 不插值 / outString 异常
-  不泄漏输出缓冲 / 过滤器名大小写回退 / 模板名含 .. 合法化（仅拒绝
-  路径分量）
-- **回归修复**：循环内 template include 破坏父循环元数据（v1.13.0
-  compileSeq 回归——内容哈希前缀隔离）；$_zte_loop 输出改为正常编译
-  （不再依赖 heredoc 插值）
-- **插件缺陷修复（3 项）**：多级继承 leaf block 覆盖失效（改为整链收集
-  后自底向上合并）/ 片段缓存首节点为指令 503 或静默空（不再剥离外层
-  heredoc，直接嵌入完整 parse 产物）/ 嵌套片段缓存的层级错乱（内层随
-  外层缓存，剥离内层标签——此前每次渲染多输出一层 O/T）
-- **测试**：SecurityHardeningTest（35）/ OutputSafetyTest（15）/
-  RuntimeErrorMapTest（16）/ ValidateCliTest（15）/ CodeStyleTest（2）
+### 新功能（3 项）
+- **运行时错误模板行映射**：`mapCompiledLine()`（产物行→模板行反查）+
+  `tpl_error_map` 开关（PHP 7+：outString 异常包装为
+  Zandy_Template_RuntimeException，携带模板名/行号/原始异常）
+- **validate CLI**（`scripts/validate.php`）：批量结构诊断，退出码 1 作
+  CI 闸门；`--json` / `--quiet`
+- **格式合规测试**（CodeStyleTest）：PhpStorm 默认风格 CI 守卫
+
+### 安全加固（14 项，两轮审计）
+- 表达式检查器重写（token_get_all）：空白/注释/字符串调用/`${...}()`/
+  反引号/裸 include·require·eval 六类绕过全部封堵
+- 插件参数过策略（when/custom-loop/fragment-cache 的裸拼参数 RCE）
+- 路径不可覆盖（outString/outHTML/includeTemplate 的 extract 顺序——
+  任意文件写入/删除）；写入删除前 realpath 边界 + 符号链接校验
+- 过滤器参数剥离后复检；缓存键纳入编译配置（auto_escape/sandbox/
+  policy/strict）+ outHTML 的 tplDir/host
+- 片段缓存跨模板键冲突（无文件名 parse 用内容哈希）；沙箱不注入
+  siteConf/全局；生产错误页去绝对路径；缓存目录 0755/文件 0644；
+  statics 类名+方法名双维校验；模板名 NUL/超长校验
+
+### 性能（4 项缺陷 + 优化）
+- 词法器 O(n²) 消除：16000 指令 2339ms → 16.6ms（141×）
+- 连续注释 O(n²) 消除：20000 注释 9086ms → 7.1ms（1287×）
+- 片段缓存 ≥400 块 PCRE JIT 溢出修复（1000 块 14.9ms 正常渲染）
+- 错误日志上限（10MB 轮转 + 尊重 error_reporting）
+- convertIsTests 早退（编译 -26%）；词法流共享（校验+编译单次 lex）；
+  官方语料 24.3ms → 14.0ms
+
+### 正确性（38 项）
+- 循环：父 `$_zte_loop` 保护 / 数据源单次求值 / Traversable 重复键 /
+  空 Traversable else / foreach 引号感知 / `as` 误切
+- 编译：空 switch / 首 case 前内容诊断 / 首分支 break-case 降级 /
+  autoescape 双转义 / trans·LANG 上下文转义（占位符 XSS）/
+  BOM 剥离 / extends 前文本诊断
+- 缓存：同秒 mtime 内容指纹判定（不重复编译、修改仍失效）/ outHTML
+  `.md5` 边车 / 嵌套损坏产物自愈
+- 诊断：validate 与编译一致（非法 autoescape 上下文/空 trans key）/
+  子模板错误行号（产物头 ZTE-TPL-NAME）/ CR/CRLF 行号统一
+- Engine 空 cacheDir 回退；`template only` 非沙箱注入 siteConf
+- 前期批次：关键字后 Tab/换行、过滤器 `$` 表达式参数、损坏产物恢复、
+  mkdir 竞态、无参插件块、多级继承 leaf block、片段缓存首节点、
+  嵌套缓存层级、trans %d、扩展名大小写、`{$$x}` 守卫
+
+### 测试与验证
+- 新增套件：SecurityHardening(35)/SecurityCore(74)/SecurityPathInfo(24)/
+  OutputSafety(15)/RuntimeErrorMap(16)/ValidateCli(15)/PluginDefects(17)/
+  CodeStyle(2)/PerfRegression(19)/SemanticsLoop(16)/SemanticsCompile(21)/
+  SemanticsCache(11)/Determinism(6)/Diagnostics(21)
+- 全套 974 PASS；docker 5.6/7.4/8.6 全绿
+- 文档：api/syntax/security/extensions 中英同步 + llms-full 重新生成
+
 
 ## v1.13.0（诊断深化 + 测试扩充 + 编译确定性）
 
