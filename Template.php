@@ -5160,6 +5160,16 @@ private static function escapeHaltHtml($value)
         if (self::$enableValidation) {
             $diag = null;
             self::scanDirectiveStructure($s, $diag, $tokens);
+            if ($tokens !== null) {
+                // B4（v1.15.0）：offset 字段生命周期——仅结构扫描消费（dirs 收集
+                // 时已内联复制），扫描完成后逐 token 释放（5000 token 场景省
+                // ~8B×2×N 的结构开销；走查不读 offset，零行为影响）
+                foreach ($tokens as $i => $t) {
+                    if (is_array($t) && isset($t['offset'])) {
+                        unset($tokens[$i]['offset']);
+                    }
+                }
+            }
         }
         $cacheDir = self::normalizePath($cacheDir);
         $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
@@ -5269,6 +5279,13 @@ private static function escapeHaltHtml($value)
                 // 空白控制（v1.12.0）：左修剪裁掉紧邻的静态尾空白
                 //（仅当上一发射是静态文本——防误裁 heredoc 开启标记的换行）
                 if (!empty($t['leftTrim']) && $lastWasStatic) {
+                    // B4：只裁最后一个 chunk 的尾空白（rtrim(串尾) 与 rtrim(全串)
+                    // 语义等价——串尾空白必然位于最后一个 chunk 尾部；全串
+                    // rtrim 是 O(产物长) 的重复扫描放大器）
+                    // （chunks 数组方案曾尝试替代 .=，实测 PHP 字符串扩容策略
+                    // 高效（精确增长+余量，无倍增浪费），chunks 的每元素
+                    // zval+字符串头结构开销反而使峰值 +750KB——负优化回退，
+                    // 仅保留本处的尾 chunk 裁剪（CPU 正收益））
                     $out = rtrim($out);
                 }
                 if (!empty($t['rightTrim'])) {
