@@ -7384,26 +7384,13 @@ private static function escapeHaltHtml($value)
         // 处理自定义指令
         if (!empty($plugins['directives'])) {
             foreach ($plugins['directives'] as $name => $handler) {
-                // 匹配块级语法：<!--{name params}-->content<!--{/name}-->
-                $delimiterLeft = self::getDelimiterPattern('logic_left');
-                $delimiterRight = self::getDelimiterPattern('logic_right');
-                $nameEscaped = preg_quote($name, '/');
-                // v1.14.0：参数可选——无参块指令（<!--{name}-->...<!--{/name}-->）
-                // 此前只匹配单行规则，闭合标签残留且块体未被 handler 处理
-                $pattern = "/" . $delimiterLeft .
-                    $nameEscaped .
-                    "(?:\\s+(.*?))?" .
-                    $delimiterRight .
-                    "(.*?)" .
-                    $delimiterLeft .
-                    "\\/" . $nameEscaped .
-                    $delimiterRight . "/si";
-
-                $s = preg_replace_callback($pattern, function ($m) use ($handler, $context) {
-                    $params = isset($m[1]) ? trim($m[1]) : '';
-                    $content = isset($m[2]) ? $m[2] : '';
-                    return $handler($content, $params, $context);
-                }, $s);
+                // 块级语法：<!--{name params}-->content<!--{/name}-->
+                // v1.15.0 C1：栈式配对 + 迭代分层替代非贪婪 (.*?)——嵌套同名块
+                // 曾错位截断（外层在第一个闭合标签提前消费）+ 孤立闭合标签残留。
+                // 由内向外逐层替换：外层 handler 收到的 content 中内层标签已是
+                // 上一层替换结果（产物代码），heredoc 接管契约（EOB 终止/重开）
+                // 数量守恒，嵌套循环产物语法正确；插件 handler 契约零变化。
+                $s = self::replaceBlockDirectivesBalanced($s, $name, $handler, $context);
 
                 // 匹配单行语法：<!--{name params}--> 或 <!--{name}-->
                 // 注意：参数部分是可选的，使用 \s* 而不是 \s+
@@ -7460,6 +7447,115 @@ private static function escapeHaltHtml($value)
         // 后保护的 raw 块先还原，再还原 nowdoc 段（嵌套形态见入口注释）
         $s = self::restoreLiteralBlocks($s, $rawGuards);
         return self::restoreLiteralBlocks($s, $nowdocGuards);
+    }
+
+    /**
+     * 块级插件指令的栈式配对替换（v1.15.0 C1，parsePlugins 专用）
+     *
+     * 修复历史非贪婪 (.*?) 块匹配的两个嵌套缺陷：
+     *   ① 外层块在第一个闭合标签提前消费——content 错位截断；
+     *   ② 孤立闭合标签残留（进产物被浏览器当 HTML 注释静默吞掉）。
+     *
+     * 算法：每轮收集开/闭标签事件 → 栈式配对 → 贪心选取互不相交的配对
+     *（嵌套子块留下一轮）→ 倒序替换 → 重复直到无配对。由内向外逐层
+     * 替换保证外层 content 中内层标签已是上一层的产物代码；heredoc
+     * 接管契约下 EOB 终止/重开数量守恒，嵌套循环产物语法正确。
+     *
+     * 单层块（无嵌套）一轮完成，与历史 (.*?) 行为逐字节一致。
+     *
+     * @param string $s 内容（源模板或产物）
+     * @param string $name 指令名
+     * @param callable $handler 插件处理器（契约不变：($content, $params, $context)）
+     * @param array $context 插件上下文
+     * @return string 替换后的内容
+     * @access private
+     * @static
+     */
+    private static function replaceBlockDirectivesBalanced($s, $name, $handler, $context)
+    {
+        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
+        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $closeSeq = $left . '/' . $name . $right;
+        // 开标签正则与历史形态一致（参数可选、si 修饰）；name 前的 '/' 使
+        // 闭合标签不会被本正则误匹配
+        $openPat = '/' . preg_quote($left . $name, '/') . '(?:\\s+(.*?))?' . preg_quote($right, '/') . '/si';
+        // 迭代上限：每轮至少消费一层嵌套/一块独立块；超限视为病态模板
+        //（正常模板嵌套深度与块数远低于此），明确报错而非静默截断
+        $rounds = 0;
+        while (true) {
+            if (++$rounds > 200) {
+                self::halt('块级插件 "' . self::escapeHaltHtml($name) . '" 嵌套/块数超过处理上限（200）——模板疑似病态', true);
+            }
+            $opens = array();
+            if (!preg_match_all($openPat, $s, $m, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+                break;
+            }
+            foreach ($m as $hit) {
+                $opens[] = array(
+                    'off' => $hit[0][1],
+                    'len' => strlen($hit[0][0]),
+                    'params' => (isset($hit[1][0]) && $hit[1][0] !== '') ? trim($hit[1][0]) : '',
+                );
+            }
+            $closes = array();
+            $cpos = 0;
+            while (($cpos = strpos($s, $closeSeq, $cpos)) !== false) {
+                $closes[] = $cpos;
+                $cpos += strlen($closeSeq);
+            }
+            if (empty($closes)) {
+                break;
+            }
+            // 栈式配对：按 offset 归并事件流，闭合弹栈顶开标签（最内层优先配对）
+            $events = array();
+            foreach ($opens as $op) {
+                $events[] = array('t' => 'o', 'off' => $op['off'], 'op' => $op);
+            }
+            foreach ($closes as $cOff) {
+                $events[] = array('t' => 'c', 'off' => $cOff);
+            }
+            usort($events, function ($a, $b) {
+                return $a['off'] === $b['off'] ? ($a['t'] === 'o' ? -1 : 1) : $a['off'] - $b['off'];
+            });
+            $stack = array();
+            $pairs = array();
+            foreach ($events as $ev) {
+                if ($ev['t'] === 'o') {
+                    $stack[] = $ev['op'];
+                    continue;
+                }
+                if (empty($stack)) {
+                    continue; // 孤立闭合：结构校验（validateDetailed）负责拦截，此处跳过
+                }
+                $pairs[] = array('open' => array_pop($stack), 'closeOff' => $ev['off']);
+            }
+            if (empty($pairs)) {
+                break;
+            }
+            // 贪心选取互不相交的配对（pairs 按闭合触发顺序≈由内向外；嵌套父块
+            // 与子块重叠被跳过，留下一轮——保证由内向外分层替换）
+            $chosen = array();
+            $lastEnd = -1;
+            foreach ($pairs as $pr) {
+                if ($pr['open']['off'] > $lastEnd) {
+                    $chosen[] = $pr;
+                    $lastEnd = $pr['closeOff'] + strlen($closeSeq);
+                }
+            }
+            if (empty($chosen)) {
+                break;
+            }
+            // 倒序替换（offset 从大到小，避免前移位）
+            usort($chosen, function ($a, $b) {
+                return $b['open']['off'] - $a['open']['off'];
+            });
+            foreach ($chosen as $pr) {
+                $content = substr($s, $pr['open']['off'] + $pr['open']['len'], $pr['closeOff'] - $pr['open']['off'] - $pr['open']['len']);
+                $repl = $handler($content, $pr['open']['params'], $context);
+                $s = substr($s, 0, $pr['open']['off']) . $repl . substr($s, $pr['closeOff'] + strlen($closeSeq));
+            }
+        }
+        return $s;
     }
 
     /**

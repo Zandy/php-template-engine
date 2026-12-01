@@ -168,6 +168,9 @@ run_test TemplateInheritanceTest.php
 echo "9b. 运行插件缺陷回归测试..."
 run_test PluginDefectsTest.php
 
+# 运行块级插件嵌套回归测试（v1.15.0 C1：栈式配对替代非贪婪块匹配）
+run_test NestedBlockPluginTest.php
+
 # 运行定界符组合矩阵测试（任意可配置定界符：8 组合 × 核心语法电池 + 守卫 + fuzz）
 echo "0l. 运行定界符组合矩阵测试..."
 run_test DelimiterMatrixTest.php
