@@ -90,6 +90,7 @@ $GLOBALS['siteConf'] = array(
 - ✅ **Whitespace control modifiers** (`<!--{- -}-->`)
 - ✅ **Runtime sandbox policy** (four-level whitelists: functions/methods/properties/static calls)
 - ✅ **Line-level structural diagnostics** (validateDetailed: error codes + fix suggestions + source snippets)
+- ✅ **Runtime error → template line mapping** (tpl_error_map) + **batch diagnostics CLI** (scripts/validate.php, CI gate)
 - ✅ **Instantiated API** (`Zandy_Template_Engine`, alongside the static API)
 - ✅ **AI-friendly**: llms.txt / llms-full.txt / executable syntax spec (DocAsTest)
 - ✅ **PHP 5.6 - 8.6 compatible**

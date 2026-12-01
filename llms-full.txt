@@ -33,6 +33,8 @@ Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to
 new Zandy_Template_Engine($config);                   // instantiated API (config object)
 Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
 Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZTE101-107 / line / suggestion / snippet
+Zandy_Template::mapCompiledLine($line);               // compiled line → template line (runtime error locating)
+Zandy_Template::checkExpressionAllowed($expr);        // expression policy check (for plugin authors)
 Zandy_Template::audit($tplSource);                    // unescaped-output audit
 ```
 
@@ -73,11 +75,13 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | `tpl_sandbox_policy` | sandbox policy object (four-level whitelists) |
 | `tpl_strict_variables` | runtime warnings for undefined variables |
 | `tpl_eval_fallback` | eval syntax fallback (on by default; disable to avoid double-execution side effects) |
+| `tpl_error_map` | PHP 7+: wrap runtime errors with template file + line (source-map lookup) |
 | `template_vars_mode` | variable access mode (open/explicit/whitelist) |
 
 ## Tools
 
 - `scripts/precompile.php <tplDir> <cacheDir>` — deploy-time precompilation of all templates
+- `scripts/validate.php <tplDir> [--json] [--quiet]` — batch structural diagnostics (exit code 1 = CI gate)
 - `test/run_tests.sh` — full test suite (670+ assertions)
 
 ---
