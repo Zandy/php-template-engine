@@ -421,6 +421,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 - **自动转义**：`{$var}`、`{$var|upper}` 等变量输出语法（仅 `{$` 开头的花括号）
 - **不转义**：`{echo ...}`、`{LANG key}`、`{CONSTANT}`、`<!--{php}-->` 块、include 的子模板输出
+  （`autoescape` 上下文块是例外：块内 `{LANG}` 与 `trans` 输出按上下文转义，
+  显式 `|escape` 也不会被二次转义）
 - **不受影响**：CSS/JS 里的普通花括号（`.a{color:red}`、`{a:1}`）——auto_escape 只认 `{$` 开头
 
 ### 静态文本逐字保真

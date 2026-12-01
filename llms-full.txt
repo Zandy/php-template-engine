@@ -322,7 +322,9 @@ $diags = $engine->validate($tpl);                            // 结构诊断
 ```
 
 - 上下文：`js`（json_encode HEX 全套）/ `url`（rawurlencode）/ `css`（白名单字符过滤）/ `html`（htmlspecialchars）
-- 块内变量输出按上下文转义，优先于 auto_escape/strict_variables；上下文必须为四者之一（否则编译期报模板行号）
+- 块内变量输出按上下文转义，优先于 auto_escape/strict_variables；上下文必须为四者之一（否则编译期报出模板行号，`validate()` 同样报告）
+- 块内 `{LANG}` 与 `<!--{trans}-->` 的输出（含 trans 占位符值）同样按上下文转义
+- 过滤器链中已显式使用 `|escape` 或 `|raw` 时不再叠加上下文转义（`{$v|escape}` 不会被转义两次）
 
 ## trans i18n 复数化块
 
@@ -653,6 +655,11 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 - `break-default` 用于 fall-through：break 后继续执行 default
 - `break` 用于跳出当前 case
 - `continue` 在 switch 中无效，仅用于循环
+- 首个 `case`/`default` 之前只允许空白（自动忽略）；出现输出内容或其他指令时编译期明确报错
+  （不再生成非法 PHP），`validate()` 也会报告结构问题
+- 空 switch（没有任何 case）是合法的，只输出 switch 前后的内容
+- switch 体首个分支写成 `break-case`/`break-default` 时降级为普通 `case`/`default`
+  （没有前置分支可跳出）
 
 ### 示例
 
@@ -687,7 +694,8 @@ require_once 'plugins/template-inheritance.php';
 ```
 
 **说明**：
-- `extends` 指令必须在模板的第一行
+- `extends` 指令必须在模板的第一行（UTF-8 BOM 会被自动剥离，不破坏该判定）
+- `extends` 前存在文本内容时编译期明确报错（历史实现静默失效并丢弃 block 内容）
 - 支持相对路径和绝对路径
 - 支持字符串字面量：`<!--{extends 'base.htm'}-->` 或 `<!--{extends "base.htm"}-->`
 
@@ -1117,6 +1125,8 @@ require_once 'plugins/builtin.php';
 - with 表达式是直通 PHP，但**不能含 `}`**（与指令定界符冲突）——闭包等复杂表达式改用变量传递
 - **only 修饰**（尾部关键字）：`with=[...] only` 只传 with 不继承调用方上下文；
   裸 `only`（无 with）= 空上下文隔离包含——组件化场景（子模板只见显式传入的数据）
+- 非沙箱模式下 `only` 仍会注入引擎配置变量 `$siteConf`（引擎内部约定，常见组件依赖）；
+  沙箱模式（`tpl_sandbox`）出于内部路径保护不注入
 
 ## 宏定义
 
@@ -3138,6 +3148,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 - **自动转义**：`{$var}`、`{$var|upper}` 等变量输出语法（仅 `{$` 开头的花括号）
 - **不转义**：`{echo ...}`、`{LANG key}`、`{CONSTANT}`、`<!--{php}-->` 块、include 的子模板输出
+  （`autoescape` 上下文块是例外：块内 `{LANG}` 与 `trans` 输出按上下文转义，
+  显式 `|escape` 也不会被二次转义）
 - **不受影响**：CSS/JS 里的普通花括号（`.a{color:red}`、`{a:1}`）——auto_escape 只认 `{$` 开头
 
 ### 静态文本逐字保真

@@ -421,6 +421,8 @@ When `$GLOBALS['siteConf']['auto_escape'] = true`:
 
 - **Automatically escaped**: variable output syntax such as `{$var}` and `{$var|upper}` (only braces starting with `{$`)
 - **Not escaped**: `{echo ...}`, `{LANG key}`, `{CONSTANT}`, `<!--{php}-->` blocks, and sub-template output from include
+  (the `autoescape` context block is the exception: `{LANG}` and `trans` output inside it are context-escaped,
+  and an explicit `|escape` is not escaped a second time)
 - **Unaffected**: ordinary curly braces in CSS/JS (`.a{color:red}`, `{a:1}`)—auto_escape only recognizes the `{$` prefix
 
 ### Static Text Preserved Verbatim

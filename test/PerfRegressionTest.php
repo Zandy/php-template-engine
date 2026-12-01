@@ -59,6 +59,28 @@ class PerfRegressionTest
         return $times[(int)(count($times) / 2)];
     }
 
+    /**
+     * 最小值耗时（毫秒）
+     *
+     * D1 的 4000 规模仅约 25ms，中位数在低配/容器环境易被调度抖动抬高，
+     * 导致"规模比例"守卫假阳性（实测同一基线在容器内 6.2×~8.5× 波动）。
+     * 取多轮最小值可剔除噪声（最小值反映真实 CPU 成本），O(n²) 形态
+     * 仍会稳定给出 ~16× 的比例，守卫灵敏度不受影响。
+     */
+    private function minMs($fn, $rounds = 7)
+    {
+        $best = null;
+        for ($i = 0; $i < $rounds; $i++) {
+            $t0 = microtime(true);
+            $fn();
+            $t = (microtime(true) - $t0) * 1000;
+            if ($best === null || $t < $best) {
+                $best = $t;
+            }
+        }
+        return $best;
+    }
+
     private function compile($tpl, $root)
     {
         return Zandy_Template::parse($tpl, $root . 'tpl/', $root . 'cache/');
@@ -116,13 +138,13 @@ class PerfRegressionTest
         $unit = '<a href="/p/{$id}/s" class="c">t</a>';
         $small = str_repeat($unit, 4000);
         $large = str_repeat($unit, 16000);
-        $tSmall = $this->medianMs(function () use ($small, $root) {
+        $tSmall = $this->minMs(function () use ($small, $root) {
             $this->compile($small, $root);
         });
-        $tLarge = $this->medianMs(function () use ($large, $root) {
+        $tLarge = $this->minMs(function () use ($large, $root) {
             $this->compile($large, $root);
         });
-        printf("  [D1] 4000 输出 %.2fms；16000 输出 %.2fms；比例 %.1f×\n", $tSmall, $tLarge, $tLarge / max($tSmall, 0.01));
+        printf("  [D1] 4000 输出 %.2fms；16000 输出 %.2fms；比例 %.1f×（多轮最小值）\n", $tSmall, $tLarge, $tLarge / max($tSmall, 0.01));
         $this->assert($tLarge < 1500, 'D1 16000 输出编译 < 1500ms', sprintf('实际 %.2fms', $tLarge));
         $this->assert($tLarge / max($tSmall, 0.01) < 8, 'D1 编译耗时随规模线性（16000/4000 比例 < 8×）', sprintf('实际 %.1f×', $tLarge / max($tSmall, 0.01)));
 
