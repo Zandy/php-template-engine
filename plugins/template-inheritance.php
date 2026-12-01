@@ -287,7 +287,7 @@ if (!function_exists('zte_replace_block')) {
  * @param string $delimiterLeft 左分隔符（已 preg_quote）
  * @param string $delimiterRight 右分隔符（已 preg_quote）
  * @param array $chain 输出：继承链，chain[0] 为最顶层父模板，末元素为 leaf
- * @param array &$inheritGuards literal 保护区（跨递归累积，最终由调用方还原——C2）
+ * @param array &$inheritGuards literal 保护区（跨递归累积，最终由调用方还原——C2，v1.15.0）
  * @return void
  */
 function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain, &$inheritGuards)
