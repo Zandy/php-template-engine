@@ -290,9 +290,14 @@ if (!function_exists('zte_replace_block')) {
  */
 function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain)
 {
+    // F-01：tplDir 统一规范化（补尾部分隔符）——与核心 parse() 同一约定，
+    // 无尾斜杠时父模板路径曾拼成 "<dir>parent.htm" 报文件不存在
+    $tplDir = Zandy_Template::normalizeTplDir($tplDir);
     // 检测 extends 指令（必须在模板第一行，忽略空白和注释）
-    $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
-    if (!preg_match($extendsPattern, $template, $extendsMatch)) {
+    // F-02：线性扫描判定（核心共享实现）——嵌套量词正则在 16+ 个 HTML
+    // 注释时回溯爆炸，合法模板被误判"extends 不在第一行"
+    $leadingExtends = Zandy_Template::matchLeadingExtends($template);
+    if ($leadingExtends === null) {
         // 没有 extends 指令：继承链的顶层，内容中的 block 标记保持原样
         $chain[] = array(
             'content' => $template,
@@ -302,10 +307,10 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
     }
 
     // 解析父模板路径（支持表达式，如 $condition ? 'parent1.htm' : 'parent2.htm'）
-    $parentPathExpr = trim($extendsMatch[1]);
+    $parentPathExpr = trim($leadingExtends['expr']);
 
-    // 移除 extends 指令
-    $template = preg_replace($extendsPattern, '', $template, 1);
+    // 移除 extends 指令（含其前的空白与注释，与旧正则替换语义一致）
+    $template = substr($template, $leadingExtends['end']);
 
     // 解析父模板路径
     // 如果是表达式（包含 ? : 或变量），需要在运行时计算

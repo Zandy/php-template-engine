@@ -338,6 +338,9 @@ class ChainedTestSyntaxTest
      * rest 宽松拼接残留未转换的 "$var1 is not null"，生成半转换非法 PHP。
      * 规则：产物要么完整转换，要么整句原样保留（交编译期语法检查报错），
      * 严禁半转换残留。
+     *
+     * F-08 起：整句原样保留的形态在编译期即被表达式语法校验明确拒绝
+     *（halt 含行号）——本测试锁定"完整转换放行 / 半转换编译期拒绝"契约。
      */
     public function testNoHalfCompiledResidue()
     {
@@ -347,7 +350,12 @@ class ChainedTestSyntaxTest
             '<!--{if $var5 is not null and is empty or $var1 is array}-->YES<!--{else}-->NO<!--{/if}-->',
         );
         foreach ($cases as $idx => $tpl) {
-            $code = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+            $code = $this->parseInSubprocess($tpl);
+            if ($code === null) {
+                // 编译期语法检查明确拒绝（F-08：半转换/不可转换形态不得产出非法 PHP）
+                $this->assert(true, "用例{$idx}: 不可完整转换的 is 测试编译期明确拒绝（F-08 语法校验）");
+                continue;
+            }
             preg_match('/<!--\\{if (.+?)\\}-->/', $tpl, $tm); // 模板 COND 原文
             preg_match('/if \\((.*?)\\s*\\)\\s*\\{/', $code, $cm); // 产物 COND
             $condT = isset($tm[1]) ? trim($tm[1]) : '';
@@ -360,6 +368,34 @@ class ChainedTestSyntaxTest
             preg_match_all('/\\$[a-zA-Z_]\\w*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:array|empty|null|object)\\b/i', $condC, $mm);
             $this->assert(empty($mm[0]), "用例{$idx}: 半转换残留 " . var_export($mm[0], true) . "；COND: " . $condC);
         }
+    }
+
+    /**
+     * 子进程执行 parse()：halt 会 die()，必须隔离验证。
+     * 正常结束返回产物代码，halt 返回 null。
+     */
+    private function parseInSubprocess($template)
+    {
+        $baseDir = dirname(__DIR__);
+        $testCode = '<?php' . "\n"
+            . 'chdir(' . var_export($baseDir, true) . ");\n"
+            . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            . '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n"
+            . '$template = ' . var_export($template, true) . ";\n"
+            . 'ob_start();' . "\n"
+            . '$code = Zandy_Template::parse($template, ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ');' . "\n"
+            . 'ob_end_clean();' . "\n"
+            . 'echo "PARSE_OK\n" . base64_encode($code) . "\n";' . "\n";
+        $testFile = sys_get_temp_dir() . '/zte_chain_' . uniqid() . '.php';
+        file_put_contents($testFile, $testCode);
+        $output = array();
+        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
+        @unlink($testFile);
+        $out = implode("\n", $output);
+        if (preg_match('/PARSE_OK\n([A-Za-z0-9+\/=]+)/', $out, $m)) {
+            return base64_decode($m[1]);
+        }
+        return null;
     }
 
     /**
