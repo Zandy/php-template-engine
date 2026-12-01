@@ -90,6 +90,7 @@ $GLOBALS['siteConf'] = array(
 - ✅ **空白控制修饰符**（`<!--{- -}-->`）
 - ✅ **运行时沙箱策略**（函数/方法/属性/静态四级白名单）
 - ✅ **行号级结构诊断**（编译期拦截嵌套错误；validateDetailed 结构化诊断带错误码/建议/片段）
+- ✅ **运行时错误模板行映射**（tpl_error_map）+ **批量诊断 CLI**（scripts/validate.php，CI 闸门）
 - ✅ **实例化 API**（`Zandy_Template_Engine`，与静态 API 双轨）
 - ✅ **AI 友好**：llms.txt / llms-full.txt / 可执行语法表（DocAsTest）
 - ✅ **兼容 PHP 5.6 - PHP 8.6**
