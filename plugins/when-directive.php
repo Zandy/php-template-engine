@@ -86,6 +86,10 @@ Zandy_Template::registerValidator(function ($s) {
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
 Zandy_Template::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
+    // C1：参数直接拼进 if(...)——沙箱/策略下复用核心表达式检查
+    if (trim($params) !== '') {
+        Zandy_Template::checkExpressionAllowed($params);
+    }
     return "\r\n$EOB;\r\nif ($params){echo <<<$EOB\r\n";
 }, 'after');
 
@@ -94,6 +98,8 @@ Zandy_Template::registerDirective('else-when', function ($content, $params, $con
     if (empty(trim($params))) {
         return "\r\n$EOB;\r\n}else{echo <<<$EOB\r\n";
     }
+    // C1：同 when，elseif 参数必须过沙箱/策略检查
+    Zandy_Template::checkExpressionAllowed($params);
     return "\r\n$EOB;\r\n}elseif ($params){echo <<<$EOB\r\n";
 }, 'after');
 

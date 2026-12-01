@@ -75,16 +75,34 @@ Zandy_Template::registerValidator(function ($s) {
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
 Zandy_Template::registerDirective('custom-loop', function ($content, $params, $context) {
     $EOB = $context['EOB'];
+    $params = trim($params);
+
+    // C1：参数直接拼进 foreach(...)——沙箱/策略下复用核心表达式检查
+    Zandy_Template::checkExpressionAllowed($params);
+
+    // 结构白名单：数组表达式只允许变量/下标/属性访问形态。
+    // 参数是裸拼接进 foreach(...) 的，含括号/分号/花括号即可注入任意语句。
+    $safeArrayExpr = '/^\$[a-zA-Z_][a-zA-Z0-9_]*(\[[^\[\]]*\])*(->[a-zA-Z_][a-zA-Z0-9_]*)?$/';
 
     // 解析参数，支持 $arr as $item 或 $arr 两种格式
     if (preg_match('/^(\S+)\s+as\s+(\S+)$/i', $params, $matches)) {
         $arr = $matches[1];
         $item = $matches[2];
+        // 循环变量必须是合法 PHP 变量名：否则可注入任意语句（如 "as $x) { ... }"）
+        if (!preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $item)) {
+            Zandy_Template::halt('custom-loop 语法错误：循环变量必须是 $name 形式（实际：' . $item . '）', true);
+        }
+        if (!preg_match($safeArrayExpr, $arr)) {
+            Zandy_Template::halt('custom-loop 语法错误：数组表达式必须是变量/下标/属性访问形态（实际：' . $arr . '）', true);
+        }
         return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } echo <<<$EOB\r\n";
     } else {
         // 简单格式：$arr
         $arr = $params;
         $item = '$item';
+        if (!preg_match($safeArrayExpr, $arr)) {
+            Zandy_Template::halt('custom-loop 语法错误：数组表达式必须是变量/下标/属性访问形态（实际：' . $arr . '）', true);
+        }
         return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } echo <<<$EOB\r\n";
     }
 }, 'after');

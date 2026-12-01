@@ -365,13 +365,37 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
         $fragmentCacheDir = $block['cacheDir'];
         $tplDir = $block['tplDir'];
 
+        // C1：属性值会裸拼进产物 PHP（if 恒为表达式；key/time/depends 以 $
+        // 开头时按表达式直通）——沙箱/策略下复用核心表达式检查。
+        if (class_exists('Zandy_Template')) {
+            foreach (array('key' => $cacheKey, 'time' => $cacheTime, 'if' => $cacheIf, 'tags' => $cacheTags, 'depends' => $cacheDepends) as $attrName => $attrRaw) {
+                if (strpos($attrRaw, "\n") !== false || strpos($attrRaw, "\r") !== false) {
+                    Zandy_Template::halt('fragment-cache 属性非法：' . $attrName . ' 不得包含换行', true);
+                }
+            }
+            if ('' !== trim($cacheIf)) {
+                Zandy_Template::checkExpressionAllowed($cacheIf);
+            }
+            foreach (array($cacheKey, $cacheTime, $cacheDepends) as $attrValue) {
+                if ('' !== $attrValue && $attrValue[0] === '$') {
+                    Zandy_Template::checkExpressionAllowed($attrValue);
+                }
+            }
+        }
+
+        // 注释内嵌值清洗：key/time/if/tags/depends 会出现在 // 与 /* */ 注释中，
+        // 未清洗时 `*/` 可提前闭合块注释注入代码。
+        $commentSafe = function ($value) {
+            return str_replace(array("\r", "\n", '*/'), array(' ', ' ', '* /'), (string)$value);
+        };
+
         // 生成缓存键表达式（用于运行时计算）
         if (preg_match('/^\$/', $cacheKey)) {
             // 变量：在运行时计算
             $cacheKeyExpr = $cacheKey;
         } else {
-            // 字符串字面量：直接使用
-            $cacheKeyExpr = '"' . addslashes($cacheKey) . '"';
+            // 字符串字面量：var_export 单引号转义（防双引号插值）
+            $cacheKeyExpr = var_export($cacheKey, true);
         }
 
         // 生成缓存依赖表达式（如果提供了 depends 属性）
@@ -381,8 +405,8 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                 // 变量：在运行时计算
                 $dependsExpr = $cacheDepends;
             } else {
-                // 字符串字面量：直接使用
-                $dependsExpr = '"' . addslashes($cacheDepends) . '"';
+                // 字符串字面量：var_export 单引号转义（防双引号插值）
+                $dependsExpr = var_export($cacheDepends, true);
             }
         }
 
@@ -431,7 +455,7 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             // 解析标签（逗号分隔）
             $tagsArray = array_map('trim', explode(',', $cacheTags));
             $tagsExpr = 'array(' . implode(', ', array_map(function ($tag) {
-                    return '"' . addslashes($tag) . '"';
+                    return var_export($tag, true);
                 }, $tagsArray)) . ')';
             $tagsCode = "            'tags' => " . $tagsExpr . ",\n";
         }
@@ -457,7 +481,7 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             if (!empty($cacheTags)) {
                 $tagsArray = array_map('trim', explode(',', $cacheTags));
                 $tagsExpr = 'array(' . implode(', ', array_map(function ($tag) {
-                        return '"' . addslashes($tag) . '"';
+                        return var_export($tag, true);
                     }, $tagsArray)) . ')';
                 $helperParams[] = $tagsExpr;
             } else {
@@ -537,20 +561,20 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
         // 生成调试信息（如果启用了调试模式）
         $debugInfo = '';
         if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
-            $debugInfo = "/* Fragment Cache Debug: key=" . $cacheKey .
-                ", time=" . $cacheTime .
-                (!empty($cacheIf) ? ", if=" . $cacheIf : '') .
-                (!empty($cacheTags) ? ", tags=" . $cacheTags : '') .
-                (!empty($cacheDepends) ? ", depends=" . $cacheDepends : '') .
+            $debugInfo = "/* Fragment Cache Debug: key=" . $commentSafe($cacheKey) .
+                ", time=" . $commentSafe($cacheTime) .
+                (!empty($cacheIf) ? ", if=" . $commentSafe($cacheIf) : '') .
+                (!empty($cacheTags) ? ", tags=" . $commentSafe($cacheTags) : '') .
+                (!empty($cacheDepends) ? ", depends=" . $commentSafe($cacheDepends) : '') .
                 " */\n";
         }
 
         // 优化：合并 if/else 分支，进一步减少代码重复
         $phpCode = "\n" . $debugInfo .
-            "// {{{ 模板片段缓存：key=" . $cacheKey . ", time=" . $cacheTime .
-            (!empty($cacheIf) ? ", if=" . $cacheIf : '') .
-            (!empty($cacheTags) ? ", tags=" . $cacheTags : '') .
-            (!empty($cacheDepends) ? ", depends=" . $cacheDepends : '') .
+            "// {{{ 模板片段缓存：key=" . $commentSafe($cacheKey) . ", time=" . $commentSafe($cacheTime) .
+            (!empty($cacheIf) ? ", if=" . $commentSafe($cacheIf) : '') .
+            (!empty($cacheTags) ? ", tags=" . $commentSafe($cacheTags) : '') .
+            (!empty($cacheDepends) ? ", depends=" . $commentSafe($cacheDepends) : '') .
             "\n" .
             "\$fragmentCacheDir = " . var_export($fragmentCacheDir, true) . ";\n" .
             "\$fragmentCacheFile = \$fragmentCacheDir . " . $cacheFileExpr . " . '.cache';\n" .
