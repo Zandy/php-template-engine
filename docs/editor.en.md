@@ -62,7 +62,7 @@ page configures php/server paths and delimiters.
 tree-sitter syntax-tree highlighting fallback (Zed platform requirement: no
 grammar, no highlighting) + `[language_servers.zpte-lsp]` consuming the backend.
 
-## Repositories (自托管平台)
+## Repositories
 
 | Repository | Role |
 |---|---|

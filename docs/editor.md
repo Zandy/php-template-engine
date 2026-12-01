@@ -58,7 +58,7 @@ TextMate 高亮开箱即用。设置页可配置 php/server 路径与定界符�
 tree-sitter 语法树高亮兜底（Zed 平台要求：无 grammar 即无着色）+
 `[language_servers.zpte-lsp]` 配置消费语义后端。
 
-## 仓库清单（自托管平台）
+## 仓库清单
 
 | 仓库 | 角色 |
 |---|---|
