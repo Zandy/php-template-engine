@@ -23,6 +23,12 @@ jobs:
       matrix:
         php: ["5.6", "7.0", "7.1", "7.2", "7.3", "7.4", "8.0", "8.1", "8.2", "8.3", "8.4", "8.5", "8.6"]
     steps:
+      - name: 检出代码（act_runner v6 不再宿主 clone——shell git 显式拉取）
+        run: |
+          apk add --no-cache git >/dev/null 2>&1
+          git clone --depth 1 "$CI_SERVER_URL/$CI_REPO.git" "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE" && git checkout "$GITHUB_SHA"
+
       - name: 环境自检（代码挂载 / PHP 版本 / 关键工具）
         run: |
           test -f test/run_tests.sh || { echo "workspace 未挂载：找不到 test/run_tests.sh"; exit 1; }
