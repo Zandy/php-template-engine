@@ -71,9 +71,24 @@ class SecurityPathInfoTest extends TestKit
         $this->assertTrue(strpos($out, 'C3OK') !== false && strpos($out, 'false') === false,
             'C3 未配 tplBaseDir 时 outEval 保持历史放行（返回编译产物）');
         $this->assertTrue(strpos($stderr, 'tplBaseDir 未配置') !== false,
-            'C3 未配 tplBaseDir 时输出一次性 error_log 提示');
-        $this->assertTrue(strpos($stderr, 'tplBaseDir 未配置') !== false,
-            'C3 未配 tplBaseDir 时输出一次性 error_log 提示');
+            'C3 未配 tplBaseDir 时输出按天 error_log 迁移提醒');
+
+        // 1b. 按天键控：标志置为昨天 → 同请求内再次触发应再次告警（每天一封，
+        //     直至配置 tplBaseDir 或开启 tplRequireBaseDir；alarmEmail 配置时
+        //     另发迁移提醒邮件——运维邮箱主动可见）
+        $body4b = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)
+            . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ");\n"
+            . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . "\$r1 = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . "\$ref = new ReflectionProperty('Zandy_Template', 'tplBaseDirOpenWarned');\n"
+            . "\$ref->setAccessible(true);\n"
+            . "\$ref->setValue(null, date('Ymd', strtotime('-1 day')));\n"
+            . "\$r2 = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . 'echo "DONE";';
+        $err4b = null;
+        self::runPhp($body4b, $err4b);
+        $hits = substr_count($err4b, 'tplBaseDir 未配置');
+        $this->assertTrue($hits === 2, 'C3 迁移提醒按天键控（昨天标志 → 同请求第二次触发再告警）', '实际告警次数: ' . $hits);
 
         // 2. tplRequireBaseDir=true：收紧为拒绝渲染（失败契约 false）
         $body2 = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)

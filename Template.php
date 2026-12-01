@@ -3774,8 +3774,8 @@ private static function escapeHaltHtml($value)
     private static $compileSeq = 0;
     /** 编译期变量名前缀（内容哈希——父子模板同名变量不互相覆盖，v1.14.0 回归修复） */
     private static $compileSeqPrefix = '';
-    /** C3：tplBaseDir 未配置的 fail-open 一次性告警标志（防 error_log 轰炸） */
-    private static $tplBaseDirOpenWarned = false;
+    /** C3：tplBaseDir 未配置的迁移提醒——按天键控（值为 date('Ymd')） */
+    private static $tplBaseDirOpenWarned = '';
     /** B3：outCache 路径解析进程内 memo（键 = 调用参数，容量 128 超限全清） */
     private static $cachePathMemo = array();
 
@@ -4035,10 +4035,25 @@ private static function escapeHaltHtml($value)
             if (isset($siteConf['tplRequireBaseDir']) && $siteConf['tplRequireBaseDir'] === true) {
                 return false;
             }
-            if (self::$tplBaseDirOpenWarned !== true) {
-                self::$tplBaseDirOpenWarned = true;
-                @error_log('Zandy_Template 安全提示：siteConf.tplBaseDir 未配置，outHTML/outEval 的模板路径边界校验被跳过（fail-open）。'
+            // C3 迁移提醒（v1.15.0）：按天键控（date('Ymd')）——每天首条请求告警
+            // 一次直至迁移完成（历史一次性形态易被日志滚动淹没）；alarmEmail
+            // 配置的部署另发迁移提醒邮件（运维邮箱主动可见，独立于
+            // sendAlarmEmail 的分级门控/签名频控——迁移提醒的频控单位是"天"）
+            $warnDay = date('Ymd');
+            if (self::$tplBaseDirOpenWarned !== $warnDay) {
+                self::$tplBaseDirOpenWarned = $warnDay;
+                @error_log('Zandy_Template 安全提示（按天提醒）：siteConf.tplBaseDir 未配置，outHTML/outEval 的模板路径边界校验被跳过（fail-open）。'
                     . '建议配置 tplBaseDir，或设置 tplRequireBaseDir=true 强制校验。');
+                $alarm = isset($siteConf['alarmEmail']) && is_string($siteConf['alarmEmail']) && $siteConf['alarmEmail'] !== '' ? $siteConf['alarmEmail'] : '';
+                if ($alarm !== '' && function_exists('mail')) {
+                    @mail($alarm, '[ZPTE] tplBaseDir 未配置——outHTML/outEval 边界校验跳过（迁移提醒）',
+                        'siteConf.tplBaseDir 未配置：outHTML/outEval 的模板路径边界校验被跳过（fail-open）。\n'
+                        . '迁移建议：\n'
+                        . '  1. 配置 $GLOBALS[\'siteConf\'][\'tplBaseDir\']（推荐）\n'
+                        . '  2. 或设置 tplRequireBaseDir=true 强制校验（fail-closed）\n'
+                        . '本提醒每天发送一次，直至迁移完成。详见 docs/security.md「入口间的边界契约差异」。',
+                        'Content-Type: text/plain; charset=UTF-8');
+                }
             }
             return true;
         }
