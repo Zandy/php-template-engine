@@ -100,7 +100,11 @@ class VariableAccessControlTest
     }
 
     /**
-     * 测试 whitelist 模式 - 空白名单回退到 open 模式
+     * 测试 whitelist 模式 - 空白名单为严格模式（P0-5 行为变更）
+     *
+     * 历史行为：空白名单 fail-open 回落 open（可读全部全局变量）——
+     * 部署方按文档推荐配置白名单模式却漏填列表时反而暴露全部变量。
+     * P0-5 起：空白名单 = 严格模式，只注入 siteConf，不注入任何全局变量。
      */
     public function testWhitelistModeEmpty()
     {
@@ -112,8 +116,9 @@ class VariableAccessControlTest
 
         $vars = Zandy_Template::getTemplateVars();
 
-        // 空白名单应该回退到完全开放模式
-        $this->assert(isset($vars['user']), 'whitelist 模式（空）：回退到 open 模式');
+        // 空白名单为严格模式：不回落 open，全局变量不注入
+        $this->assert(!isset($vars['user']), 'whitelist 模式（空）：严格模式，不注入全局变量 user');
+        $this->assert(isset($vars['siteConf']), 'whitelist 模式（空）：仍注入 siteConf');
 
         unset($GLOBALS['user']);
         unset($GLOBALS['siteConf']['template_vars_mode'], $GLOBALS['siteConf']['template_vars_whitelist']);

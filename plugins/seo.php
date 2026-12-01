@@ -97,6 +97,12 @@ if (!function_exists('zte_seo_parse_attrs')) {
             foreach ($m as $attr) {
                 $v = $attr[2];
                 // $ 开头视为表达式直通，其余按字符串字面量
+                if ($v !== '' && $v[0] === '$') {
+                    // P0-2：表达式直通前必须过核心沙箱/策略检查（与
+                    // custom-loop/fragment-cache 等插件同一契约）——历史实现
+                    // 未检查，沙箱下 $GLOBALS 等超级全局可经属性注入执行
+                    Zandy_Template::checkExpressionAllowed($v);
+                }
                 $pairs[] = var_export($attr[1], true) . ' => ' . ($v !== '' && $v[0] === '$' ? $v : var_export($v, true));
             }
         }
@@ -119,6 +125,11 @@ Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $co
     $expr = trim($params);
     if ($expr === '') {
         $expr = 'array()';
+    } else {
+        // P0-2：参数整体拼进产物 PHP（echo zte_seo_jsonld_tag(<expr>)），
+        // 沙箱/策略下必须过核心表达式检查——历史实现未检查，
+        // <!--{seo_jsonld $GLOBALS["siteConf"]["tplBaseDir"]}--> 可回显内部配置
+        Zandy_Template::checkExpressionAllowed($expr);
     }
     return "\r\n$EOB;\r\necho zte_seo_jsonld_tag(" . $expr . "); echo <<<$EOB\r\n";
 });

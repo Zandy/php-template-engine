@@ -1010,8 +1010,9 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
         );
 
         $cacheFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
-        // 键输入是引擎规范化后的路径（realpath 形态，如 macOS /tmp → /private/tmp）
-        $expectedHash = md5(realpath($tmpTplDir . 't.htm') . '|' . ZANDY_TEMPLATE_COMPILER_VERSION);
+        // 键输入是引擎规范化后的路径（realpath 形态，如 macOS /tmp → /private/tmp）；
+        // P0-4 起 host 标识纳入键盐（CLI 无 HTTP_HOST 时统一为 cli）
+        $expectedHash = md5(realpath($tmpTplDir . 't.htm') . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|cli');
         $this->assert(strpos($cacheFile, '.' . $expectedHash . '.php') !== false,
             '缓存文件名应含编译器世代盐 hash；实际: ' . $cacheFile . '，期望含: ' . $expectedHash);
 
@@ -1439,9 +1440,11 @@ echo "ACCEPTED:" . var_export($r, true);
         file_put_contents($tmpTplDir . $tmpTplName, '<!--{if $ok}-->{$msg}<!--{else}-->empty<!--{/if}-->');
 
         // 临时替换 siteConf：故意不含 cacheHTMLDir，只含标准的 tplCacheBaseDir
+        //（tplBaseDir 必须包含临时模板目录——P0-1 起 outHTML 与 outCache
+        //  同样校验 tplDir 在模板根内）
         $originalSiteConf = $GLOBALS['siteConf'];
         $GLOBALS['siteConf'] = array(
-            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplBaseDir' => dirname($tmpTplDir),
             'tplCacheBaseDir' => $this->cacheDir,
             'tplDir' => $tmpTplDir,
         );
@@ -1497,7 +1500,7 @@ echo "ACCEPTED:" . var_export($r, true);
 
         $originalSiteConf = $GLOBALS['siteConf'];
         $GLOBALS['siteConf'] = array(
-            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplBaseDir' => dirname($tmpTplDir),
             'tplCacheBaseDir' => $this->cacheDir,
             'cacheHTMLDir' => $customHtmlDir,
             'tplDir' => $tmpTplDir,
@@ -1536,7 +1539,17 @@ echo "ACCEPTED:" . var_export($r, true);
             $tmpTplName = 'zero_' . uniqid() . '.htm';
             file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
 
+            // tplBaseDir 必须包含临时模板目录（P0-1 边界校验）
+            $originalSiteConf = $GLOBALS['siteConf'];
+            $GLOBALS['siteConf'] = array(
+                'tplBaseDir' => dirname($tmpTplDir),
+                'tplCacheBaseDir' => $this->cacheDir,
+                'tplDir' => $tmpTplDir,
+            );
+
             $result = Zandy_Template::outHTML($tmpTplName, $tmpTplDir, '0', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+
+            $GLOBALS['siteConf'] = $originalSiteConf;
 
             // '0' 应作为目录名使用：路径以 '0' + 目录分隔符开头，且文件真实存在于目录内
             $this->assert(!empty($result) && is_string($result), "outHTML() 参数 '0' 返回结果正常");
@@ -1567,7 +1580,7 @@ echo "ACCEPTED:" . var_export($r, true);
 
         $originalSiteConf = $GLOBALS['siteConf'];
         $GLOBALS['siteConf'] = array(
-            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplBaseDir' => dirname($tmpTplDir),
             'tplCacheBaseDir' => $this->cacheDir,
             'tplDir' => $tmpTplDir,
         );
@@ -1619,7 +1632,7 @@ echo "ACCEPTED:" . var_export($r, true);
 
         $originalSiteConf = $GLOBALS['siteConf'];
         $GLOBALS['siteConf'] = array(
-            'tplBaseDir' => $originalSiteConf['tplBaseDir'],
+            'tplBaseDir' => dirname($tmpTplDir),
             'tplCacheBaseDir' => $tmpCacheBase,
             'tplDir' => $tmpTplDir,
         );
@@ -1664,7 +1677,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $allLandedInCacheDir = true;
         foreach (array('', 0) as $badCfg) {
             $GLOBALS['siteConf'] = array(
-                'tplBaseDir' => $originalSiteConf2['tplBaseDir'],
+                'tplBaseDir' => dirname($tmpTplDir),
                 'tplCacheBaseDir' => $this->cacheDir,
                 'cacheHTMLDir' => $badCfg,
                 'tplDir' => $tmpTplDir,

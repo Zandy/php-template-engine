@@ -62,9 +62,16 @@ class PerformanceTest
 
         $tplDir = dirname($tempFile) . '/';
 
+        // tplBaseDir 必须包含临时模板目录（P0-1 起 outEval 与 outCache
+        // 同样校验 tplDir 在模板根内）
+        $savedBaseDir = $GLOBALS['siteConf']['tplBaseDir'];
+        $GLOBALS['siteConf']['tplBaseDir'] = dirname($tplDir);
+
         $start = microtime(true);
         $code = Zandy_Template::outEval(basename($tempFile), $tplDir);
         $end = microtime(true);
+
+        $GLOBALS['siteConf']['tplBaseDir'] = $savedBaseDir;
 
         $compileTime = ($end - $start) * 1000; // 转换为毫秒
 

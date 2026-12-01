@@ -68,6 +68,39 @@ if (!function_exists('zte_fragment_unserialize')) {
  * @param string $cacheDir 缓存目录
  * @return string 处理后的模板内容
  */
+if (!function_exists('zte_fragment_literal_spans')) {
+    /**
+     * 提取内容中全部 literal 块的跨度（P0-3）
+     *
+     * literal 承诺"一律不解析"——其中的 cache 标签不得被片段缓存预处理
+     * 转换（历史实现把 literal 内的 cache 块换成运行时缓存代码，生成的
+     * PHP 源码（含绝对路径）被当字面文本打印到页面）。
+     * 入口一次扫描（O(n)），扫描循环内只做位置比较，不重复跑正则。
+     *
+     * @param string $content 模板内容
+     * @return array 跨度列表，每项 array(起点, 终点[不含])，按起点升序
+     */
+    function zte_fragment_literal_spans($content)
+    {
+        $spans = array();
+        $pos = 0;
+        $len = strlen($content);
+        while ($pos < $len && preg_match('/<!--\{-?literal-?\}-->/is', $content, $m, PREG_OFFSET_CAPTURE, $pos)) {
+            $start = $m[0][1];
+            $bodyStart = $start + strlen($m[0][0]);
+            if (!preg_match('/<!--\{-?\/literal-?\}-->/is', $content, $cm, PREG_OFFSET_CAPTURE, $bodyStart)) {
+                // 未闭合 literal：余下全部按字面（与词法"无闭合不解析内部"一致）
+                $spans[] = array($start, $len);
+                break;
+            }
+            $end = $cm[0][1] + strlen($cm[0][0]);
+            $spans[] = array($start, $end);
+            $pos = $end;
+        }
+        return $spans;
+    }
+}
+
 if (!function_exists('zte_preprocess_fragment_cache')) {
     function zte_preprocess_fragment_cache($content, $tplDir = '', $cacheDir = '', $skipNested = false)
     {
@@ -118,12 +151,29 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
         $pos = 0;
         $len = strlen($content);
         $stack = array(); // 栈：存储嵌套的缓存块信息
+        // P0-3：literal 跨度表（入口一次扫描）——扫描指针前方的 cache 标签
+        // 若位于 literal 块内，整个 literal 段按字面跳过
+        $literalSpans = zte_fragment_literal_spans($content);
+        $literalSpanIdx = 0;
 
         while ($pos < $len) {
             // 查找下一个缓存开始标签
             if (preg_match($cacheStartPattern, $content, $startMatch, PREG_OFFSET_CAPTURE, $pos)) {
                 $startPos = $startMatch[0][1];
                 $startLen = strlen($startMatch[0][0]);
+                // P0-3：推进 literal 跨度指针，跳过已越过的跨度
+                while ($literalSpanIdx < count($literalSpans) && $literalSpans[$literalSpanIdx][1] <= $pos) {
+                    $literalSpanIdx++;
+                }
+                if ($literalSpanIdx < count($literalSpans) && $literalSpans[$literalSpanIdx][0] < $startPos) {
+                    // literal 起点在 cache 标签之前：literal 段（含其中的
+                    // cache 标签）按字面附加，扫描指针越过整个 literal 段
+                    $spanEnd = $literalSpans[$literalSpanIdx][1];
+                    $result .= substr($content, $pos, $spanEnd - $pos);
+                    $pos = $spanEnd;
+                    $literalSpanIdx++;
+                    continue;
+                }
                 $cacheKey = trim($startMatch[1][0]);
                 $cacheTime = isset($startMatch[2]) && !empty(trim($startMatch[2][0])) ? trim($startMatch[2][0]) : '3600';
                 $cacheIf = isset($startMatch[3]) && !empty(trim($startMatch[3][0])) ? trim($startMatch[3][0]) : '';
@@ -668,11 +718,17 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             $helperParamsStr = implode(', ', $helperParams);
 
             // 生成辅助函数调用代码
+            // P0-6：ob_start 配 try/finally——块内容抛异常时 finally 清理
+            // 输出缓冲（PHP 5.5+ 支持 finally），异常上抛但缓冲不泄漏
             $generateCacheCode = "        // 使用辅助函数生成缓存\n" .
                 "        zte_fragment_cache(" . $helperParamsStr . ", function() use (\$fragmentCacheDir) {\n" .
                 "            ob_start();\n" .
+                "            try {\n" .
                 $contentCode .
-                "            return ob_get_clean();\n" .
+                "            } finally {\n" .
+                "                \$fragmentCacheContent = ob_get_clean();\n" .
+                "            }\n" .
+                "            return \$fragmentCacheContent;\n" .
                 "        });\n";
         } else {
             // 生成 PHP 代码（优化：减少代码重复，提取公共逻辑）
@@ -687,10 +743,15 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                     "        }\n";
             }
 
+            // P0-6：ob_start 配 try/finally——块内容抛异常时 finally 清理
+            // 输出缓冲（历史实现无清理，异常后缓冲层级 +1 泄漏）
             $generateCacheCode = "        // 生成缓存内容\n" .
                 "        ob_start();\n" .
+                "        try {\n" .
                 $contentCode .
-                "        \$fragmentCacheContent = ob_get_clean();\n" .
+                "        } finally {\n" .
+                "            \$fragmentCacheContent = ob_get_clean();\n" .
+                "        }\n" .
                 $compressCode .
                 "        // 确保缓存目录存在\n" .
                 "        if (!is_dir(\$fragmentCacheDir)) {\n" .
@@ -778,9 +839,15 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                     "        zte_fragment_cache_stats('skip', " . $cacheKeyExpr . ");\n" .
                     "    }\n";
             }
+            // P0-6：跳过分支同样 try/finally——条件不满足直接执行内容时
+            // 块内异常也不得泄漏输出缓冲
             $phpCode .= "    ob_start();\n" .
+                "    try {\n" .
                 $contentCode .
-                "    echo ob_get_clean();\n" .
+                "    } finally {\n" .
+                "        \$fragmentCacheContent = ob_get_clean();\n" .
+                "    }\n" .
+                "    echo \$fragmentCacheContent;\n" .
                 "} else {\n" .
                 "    // 条件满足，检查缓存\n";
         }

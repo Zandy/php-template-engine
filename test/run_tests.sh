@@ -83,6 +83,10 @@ run_test FuzzCorrectnessTest.php
 echo "0j6. 运行并发高危修复测试..."
 run_test ConcurrencyFixTest.php
 
+# 运行架构 P0 修复测试（批次 2：边界/沙箱/literal/Host/配置/ob/validator/全局状态/嵌套编译）
+echo "0j7. 运行架构 P0 修复测试..."
+run_test ArchitectureP0Test.php
+
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php

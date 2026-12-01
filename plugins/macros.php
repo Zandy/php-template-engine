@@ -79,6 +79,12 @@ if (!function_exists('zte_preprocess_macros')) {
         $delimiterLeftPattern = preg_quote($delimiterLeft, '/');
         $delimiterRightPattern = preg_quote($delimiterRight, '/');
 
+        // P0-3：literal 块内容不经过宏处理——literal 承诺"一律不解析"，
+        // 其中的 macro/call 标签必须原样输出（历史实现宏正则在 literal
+        // 内照常定义/展开）。处理完毕统一还原。
+        $literalGuards = array();
+        $content = Zandy_Template::protectLiteralBlocks($content, $literalGuards);
+
         // 清空宏注册表（每个模板文件独立）
         zte_clear_macros();
         $macros = array();
@@ -207,6 +213,7 @@ if (!function_exists('zte_preprocess_macros')) {
         }, $content);
         // }}}
 
-        return $content;
+        // P0-3：还原 literal 保护区
+        return Zandy_Template::restoreLiteralBlocks($content, $literalGuards);
     }
 }
