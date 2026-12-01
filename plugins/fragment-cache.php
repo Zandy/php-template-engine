@@ -94,7 +94,10 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
 
         // {{{ 解析所有缓存块（支持嵌套）
         // 使用栈来正确处理嵌套的缓存块
-        static $markerCounter = 0;
+        // F-04：块序号为函数局部计数（每次顶层调用从 0 开始）——历史实现用
+        // static 计数 + microtime，同一模板两次编译产物不同（确定性破坏）；
+        // 嵌套递归调用（skipNested=true）只剥离标签不生成标记，不消费序号
+        $markerCounter = 0;
 
         // 匹配缓存开始标签的模式（支持 if、tags、depends 属性）
         // 语法：<!--{cache key="..." time="..." if="..." tags="..." depends="..."}-->
@@ -199,9 +202,11 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
                     // 产物首个 heredoc 为空，剥离正则的 \s* 会滑过空 heredoc 的结束标记
                     // 并吃掉指令前缀，随后框架化状态机丢弃首段 → Parse error 或静默空输出。
 
-                    // 生成唯一标记
+                    // 生成唯一标记（F-04：确定性派生——块序号 + 内容哈希，
+                    // 不含 microtime；同内容两次编译产物逐字节一致，
+                    // 同模板内相同 key/time/内容的重复块由序号区分）
                     $markerCounter++;
-                    $marker = '__FRAGMENT_CACHE_MARKER_' . $markerCounter . '_' . md5($cacheKey . $cacheTime . microtime()) . '__';
+                    $marker = '__FRAGMENT_CACHE_MARKER_' . $markerCounter . '_' . md5($cacheKey . $cacheTime . $cacheContent) . '__';
 
                     // 存储块信息和已解析的内容
                     $GLOBALS['__fragment_cache_blocks'][$marker] = array(
@@ -381,6 +386,9 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
         // 内层标记在外层标记的 parsedContent 中，所以需要多次遍历，直到所有标记都被处理
         $maxIterations = 10; // 防止无限循环
         $iteration = 0;
+        // F-04：拆分 heredoc 标识符的确定性序号（不含 microtime）——
+        // 遍历顺序确定，同内容两次编译产物逐字节一致
+        $heredocSeq = 0;
 
         while (!empty($GLOBALS['__fragment_cache_blocks']) && $iteration < $maxIterations) {
             $iteration++;
@@ -434,7 +442,8 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                     // 标记前的静态文本单独成块，避免缓存代码吞掉同一 heredoc 里的既有静态文本
                     $preText = substr($content, $cursor, $markerPos - $cursor);
                     if ('' !== $preText) {
-                        $preId = 'Z_' . md5($preText . microtime() . '_pre') . '_Y';
+                        $preId = 'Z_' . md5($preText . '_pre_' . $heredocSeq) . '_Y';
+                        $heredocSeq++;
                         $replacement .= "echo <<<" . $preId . "\n" . $preText . "\n" . $preId . ";\n";
                     }
                     $replacement .= $cacheCode;
@@ -449,7 +458,8 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                 }
                 $postText = substr($content, $cursor, $hd['close'] - $cursor);
                 if ('' !== $postText) {
-                    $postId = 'Z_' . md5($postText . microtime() . '_post') . '_Y';
+                    $postId = 'Z_' . md5($postText . '_post_' . $heredocSeq) . '_Y';
+                    $heredocSeq++;
                     $replacement .= "echo <<<" . $postId . "\n" . $postText . "\n" . $postId . ";\n";
                 }
                 $edits[] = array($hd['start'], $hd['end'], $replacement);

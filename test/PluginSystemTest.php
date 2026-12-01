@@ -339,11 +339,13 @@ class PluginSystemTest
             Zandy_Template::parse($template, $tplDir, $cacheDir);
 
             // 验证上下文信息
+            // F-01：tplDir 经 normalizeTplDir 统一补尾部分隔符（核心与插件同一约定），
+            // 上下文收到的是规范化后的目录
             return $contextReceived !== null &&
                 isset($contextReceived['tplDir']) &&
                 isset($contextReceived['cacheDir']) &&
                 isset($contextReceived['EOB']) &&
-                $contextReceived['tplDir'] === $tplDir &&
+                $contextReceived['tplDir'] === '/test/templates/' &&
                 $contextReceived['cacheDir'] === $cacheDir;
         });
     }

@@ -75,6 +75,14 @@ run_test SemanticsCompileTest.php
 echo "0j4. 运行缓存语义测试..."
 run_test SemanticsCacheTest.php
 
+# 运行 fuzz 正确性修复测试（批次 1：F-01 ~ F-10 + 29 条最小复现回归）
+echo "0j5. 运行 fuzz 正确性修复测试..."
+run_test FuzzCorrectnessTest.php
+
+# 运行并发高危修复测试（批次 1：D-01 check_syntax 窗口 / D-02 编译中改写）
+echo "0j6. 运行并发高危修复测试..."
+run_test ConcurrencyFixTest.php
+
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php

@@ -725,7 +725,13 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
     }
 
     /**
-     * 测试默认关闭时维持既有 mtime 语义（向后兼容锁定）
+     * 测试默认（开关关闭）下的内容指纹兜底（D-02 修复后的新语义）
+     *
+     * D-02：模板在编译过程中被原地改写时，产物 mtime 比模板新，纯 mtime
+     * 语义会把半成品产物长期视为新鲜（静默内容截断）。修复后
+     * isCompiledCacheStale 在 mtime 判定后默认追加产物头 ZTE-TPL-MD5
+     * 比对——内容修改即使回拨 mtime 也会触发重编译（本测试锁定该新默认；
+     * 修复前的"回拨 mtime 不触发重编译"旧语义随之废止）。
      */
     public function testContentIntegrityCheckDisabledKeepsLegacyBehavior()
     {
@@ -738,20 +744,27 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
             'tplBaseDir' => dirname($tmpTplDir),
             'tplCacheBaseDir' => $this->cacheDir,
             'tplDir' => $tmpTplDir,
-            // 不设置 contentIntegrityCheck —— 默认关闭
+            // 不设置 contentIntegrityCheck —— 默认关闭（D-02 后默认仍有 MD5 兜底）
         );
 
         $cacheFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
         $cacheMtime = filemtime($cacheFile);
 
-        // mtime 回拨 + 内容修改：既有 mtime 语义下不失效（锁定历史行为）
+        // mtime 回拨 + 内容修改：D-02 后默认经产物头 MD5 比对识别，仍触发重编译
         file_put_contents($tmpTplDir . 't.htm', '版本F');
         touch($tmpTplDir . 't.htm', $cacheMtime - 100);
 
         $htmlFile = Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
         $html = file_get_contents($htmlFile);
-        $this->assert(strpos($html, '版本F') === false,
-            '默认（开关关闭）应维持既有 mtime 语义：回拨 mtime 的内容修改不触发重编译');
+        $this->assert(strpos($html, '版本F') !== false,
+            'D-02 默认（开关关闭）内容指纹兜底：回拨 mtime 的内容修改仍触发重编译');
+
+        // 内容不变 + mtime 回拨：不得误伤（MD5 比对命中，应命中缓存）
+        $mtimeAfter = filemtime($htmlFile);
+        touch($tmpTplDir . 't.htm', $cacheMtime - 100);
+        Zandy_Template::outCache('t.htm', $tmpTplDir, $this->cacheDir, false);
+        $this->assert(filemtime($htmlFile) === $mtimeAfter,
+            'D-02 默认（开关关闭）内容未变不应重编译（回拨 mtime 不误伤）');
 
         $GLOBALS['siteConf'] = $originalSiteConf;
         $this->rmdir($tmpTplDir);

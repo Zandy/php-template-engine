@@ -1194,21 +1194,32 @@ class Zandy_Template
                     */
 
 
-                    // V2-11：tempnam 临时文件（目录内随机名）+ 符号链接复核 +
-                    // 0644 + rename 原子替换。失败（磁盘满/权限/文件被锁）按失败
-                    // 契约中止，不得返回一个不存在的缓存路径（调用方 include 会
-                    // 告警且页面空白）。必须位于编译分支内部且先于语法检查——
-                    // 缓存命中路径不经过本分支，对不存在产物先 check_syntax 会得到
-                    // 误导性的 "File not found"
-                    if (!self::writeCacheFileAtomic($cacheRealFilename, $r)) {
+                    // V2-11 + D-01：tempnam 临时文件写入 → 先对临时产物做语法
+                    // 检查 → 通过后再 rename 原子替换。历史顺序（先 rename 后
+                    // lint）存在窗口：lint 期间产物被清缓存/部署删除时，php -l
+                    // 报 "Could not open input file" 被误判为模板语法错误并
+                    // halt(255)——正常运维操作（清缓存/滚动发布）直接打出 503。
+                    // 临时文件在目标目录内创建（不可预测名），写入前复核符号链接，
+                    // 0644 + rename 原子替换；失败按失败契约中止，不得返回不存在
+                    // 的缓存路径。必须位于编译分支内部——缓存命中路径不经过本分支
+                    $tmpArtifact = self::writeCacheTempFile($cacheRealFilename, $r);
+                    if ($tmpArtifact === false) {
                         self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
                         return false;
                     }
 
-                    // 语法检查仅在真正发生编译时执行（本分支内）。
-                    // 历史实现放在 mtime 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
-                    // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，且是 DoS 放大器
-                    self::check_syntax($cacheRealFilename, $f);
+                    // 语法检查仅在真正发生编译时执行（本分支内），且作用于临时
+                    // 产物——lint 失败时正式产物从未出现（缓存目录不留坏产物），
+                    // 临时文件由 check_syntax 失败分支清理；历史实现放在 mtime
+                    // 判断之外：每次请求（包括缓存命中）都执行一次 check_syntax，
+                    // php -l 子进程派生约 40-60ms/模板，页面嵌 10 个模板即 0.5s+，
+                    // 且是 DoS 放大器
+                    self::check_syntax($tmpArtifact, $f, true);
+                    if (!self::renameCacheTempFile($tmpArtifact, $cacheRealFilename)) {
+                        @unlink($tmpArtifact);
+                        self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+                        return false;
+                    }
 
                     // OPcache 一致性（评审批次 Phase 1）：opcache.validate_timestamps=0
                     // 的生产环境不会自动检测文件更新，模板改了也无法生效——主动失效
@@ -1461,6 +1472,70 @@ class Zandy_Template
     }
 
     /**
+     * PHP 语句/表达式语法校验（F-08/F-09：编译期拦截非法表达式）
+     *
+     * 历史实现把指令/输出表达式直接拼进产物，非法表达式（括号不配对、
+     * 引号未闭合、缺 as 的 foreach 等）要到产物 php -l 甚至运行时才暴露，
+     * 且报错位置漂移。此处编译期即判定：
+     *   - PHP 7+：token_get_all(TOKEN_PARSE) 真实解析（ParseError 归一为 false）；
+     *   - PHP 5.x：无 TOKEN_PARSE——闭包定义干跑（eval 只解析不执行闭包体，
+     *     无侧效应；parse 错误在 PHP 5 返回 false，告警经 error handler 吞掉）。
+     *
+     * @param string $stmt 完整 PHP 语句（如 "if (\$x) {}" / "echo (\$a);"）
+     * @return bool 语法合法
+     * @access public（内置插件 when-directive 等复用同一校验）
+     * @static
+     */
+    public static function isPhpStatementSyntaxValid($stmt)
+    {
+        static $canTokenParse = null;
+        if ($canTokenParse === null) {
+            $canTokenParse = PHP_VERSION_ID >= 70000 && defined('TOKEN_PARSE');
+        }
+        if ($canTokenParse) {
+            try {
+                token_get_all('<?php ' . $stmt, TOKEN_PARSE);
+                return true;
+            } catch (ParseError $e) {
+                return false;
+            } catch (Throwable $e) {
+                return false;
+            }
+        }
+        // PHP 5.x 回退：闭包定义干跑（函数体不执行，无侧效应）
+        set_error_handler(function () {
+            return true;
+        });
+        $ok = false;
+        try {
+            $ok = eval('return function () {' . $stmt . '};') !== false;
+        } catch (Exception $e) {
+            $ok = false;
+        }
+        restore_error_handler();
+        return $ok;
+    }
+
+    /**
+     * 表达式语法断言（编译期 halt 形态，F-08/F-09）
+     *
+     * @param string $stmt 完整 PHP 语句
+     * @param int $line 模板行号（0 = 未知，诊断省略行号）
+     * @param string $what 诊断主语（如 "if 条件"、"输出表达式"）
+     * @return void 语法非法时 halt（不返回）
+     * @access public（内置插件复用）
+     * @static
+     */
+    public static function assertExpressionSyntax($stmt, $line, $what)
+    {
+        if (!self::isPhpStatementSyntaxValid($stmt)) {
+            $lineInfo = $line > 0 ? '（第 ' . $line . ' 行）' : '';
+            self::halt('模板语法错误：' . $what . '不是合法的 PHP 表达式' . $lineInfo
+                . '——请检查括号/引号配对与表达式完整性。', true);
+        }
+    }
+
+    /**
      * 沙箱/策略执行主体（超全局 + 危险构造 + 策略白名单）
      *
      * @param string $expr 表达式原文
@@ -1595,12 +1670,14 @@ class Zandy_Template
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
         $contentIntegrityCheck = (isset($siteConf['contentIntegrityCheck']) && $siteConf['contentIntegrityCheck']) || (defined('TPL_CONTENT_INTEGRITY_CHECK') && TPL_CONTENT_INTEGRITY_CHECK);
+        $md5Verified = false;
         if ($contentIntegrityCheck) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
             if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteMd5Match)) {
                 if ($zteMd5Match[1] !== md5_file($f)) {
                     return true;
                 }
+                $md5Verified = true;
             } else {
                 return true;
             }
@@ -1627,6 +1704,24 @@ class Zandy_Template
         }
         if (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime) {
             return true;
+        }
+        // D-02：mtime 判定全部通过后再做产物头内容指纹兜底比对——模板在编译
+        // 过程中被原地改写时（写者先落一半、编译器读到半成品、写者补全后
+        // mtime 推后），产物 mtime 比模板新，上述 mtime 分支全部失效；但产物
+        // 头 ZTE-TPL-MD5 记录的是半成品指纹，与当前模板不符即判 stale 重编译。
+        // 默认启用（成本：读产物头 256B + md5_file 模板）；contentIntegrityCheck
+        // 已校验过则跳过（同一逻辑前置）
+        if (!$md5Verified) {
+            $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
+            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteFinalMd5)) {
+                $currentMd5 = @md5_file($f);
+                if ($currentMd5 !== false && $zteFinalMd5[1] !== $currentMd5) {
+                    return true;
+                }
+            } else {
+                // 无指纹头（异常产物）：无法确认一致性，保守重编译（自愈）
+                return true;
+            }
         }
         return false;
     }
@@ -1733,6 +1828,33 @@ class Zandy_Template
      */
     private static function writeCacheFileAtomic($target, $content)
     {
+        $tmp = self::writeCacheTempFile($target, $content);
+        if ($tmp === false) {
+            return false;
+        }
+        if (!self::renameCacheTempFile($tmp, $target)) {
+            @unlink($tmp);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 写入缓存临时文件（tempnam 阶段，不 rename）
+     *
+     * D-01：语法检查需要在 rename 之前作用于临时文件——先写临时文件、
+     * lint 通过后再 renameCacheTempFile 原子替换，消除"产物写完→lint
+     * 期间产物被清缓存/部署删除→php -l 报 Could not open input file
+     * 被误判为模板语法错误并 halt(255)"的窗口。
+     *
+     * @param string $target 目标文件（仅用于定位目录与形态复核）
+     * @param string $content 文件内容
+     * @return string|false 临时文件路径（失败 false）
+     * @access private
+     * @static
+     */
+    private static function writeCacheTempFile($target, $content)
+    {
         if (is_link($target)) {
             return false;
         }
@@ -1757,11 +1879,27 @@ class Zandy_Template
             return false;
         }
         @chmod($tmp, 0644);
+        return $tmp;
+    }
+
+    /**
+     * 临时文件原子替换为目标文件（rename 阶段）
+     *
+     * @param string $tmp writeCacheTempFile 返回的临时文件路径
+     * @param string $target 目标文件
+     * @return bool 成功返回 true（失败时临时文件由调用方清理）
+     * @access private
+     * @static
+     */
+    private static function renameCacheTempFile($tmp, $target)
+    {
+        if (is_link($target)) {
+            return false;
+        }
         if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' && file_exists($target)) {
             @unlink($target);
         }
         if (!@rename($tmp, $target)) {
-            @unlink($tmp);
             return false;
         }
         @chmod($target, 0644);
@@ -1781,6 +1919,8 @@ class Zandy_Template
      *
      * @param string $filename 要检查的 PHP 文件路径
      * @param string $tplName 模板名称（可选，用于错误信息显示）
+     * @param bool $unlinkOnFailure 语法错误时在 halt 前删除被检文件
+     *        （D-01：编译分支对 tempnam 临时产物 lint——失败不得残留临时文件）
      * @return bool|string 语法正确返回 true，语法错误返回错误信息字符串
      *
      * @example
@@ -1792,7 +1932,7 @@ class Zandy_Template
      * }
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
-    public static function check_syntax($filename, $tplName = '')
+    public static function check_syntax($filename, $tplName = '', $unlinkOnFailure = false)
     {
         $error_message = null;
         $result = false;
@@ -1841,6 +1981,11 @@ class Zandy_Template
         }
 
         if (!$result && $error_message) {
+            // D-01：编译分支对 tempnam 临时产物 lint 时，失败先清理临时文件
+            //（halt 退出后不留 .ztew 残渣——坏模板每个请求重试编译会累积）
+            if ($unlinkOnFailure) {
+                @unlink($filename);
+            }
             // 如果还没有提取到行号，尝试从错误信息中提取
             if ($error_line <= 0) {
                 if (preg_match('/on line (?P<line>\d+)/is', $error_message, $mmm)) {
@@ -2465,6 +2610,9 @@ class Zandy_Template
         self::initCompiledPatterns();
         // M12：容忍 UTF-8 BOM——BOM 会让模板继承的"extends 必须第一行"判定失效
         $s = self::stripUtf8Bom($s);
+        // F-01：tplDir 入口即规范化并补尾部分隔符（前置阶段的继承插件与
+        // 核心编译共用同一约定——无尾斜杠曾致 extends/include 路径拼接缺分隔符）
+        $tplDir = self::normalizeTplDir($tplDir);
         self::$compileSeq = 0;
         self::$compileSeqPrefix = substr(md5($s), 0, 8);
         $EOB = self::generateEOB($s);
@@ -2476,7 +2624,6 @@ class Zandy_Template
             $diag = null;
             self::scanDirectiveStructure($s, $diag, $tokens);
         }
-        $tplDir = self::normalizePath($tplDir);
         $cacheDir = self::normalizePath($cacheDir);
         $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
         return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
@@ -2832,12 +2979,14 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function generateEOB($seed = '')
+    private static function generateEOB($seed = null)
     {
         // v1.13.0 确定性化：标识符由编译输入派生（同内容 → 同产物）——
         // 可复现构建、产物内容哈希校验、CI 预热一致性；历史实现用
-        // microtime+rand，每次编译产物不同。种子留空时退回随机（兼容）。
-        if ($seed === '') {
+        // microtime+rand，每次编译产物不同。
+        // F-04：null 才退回随机——空字符串是合法种子（空模板/空片段缓存块的
+        // 嵌套编译），md5('') 确定性派生，两次编译产物逐字节一致
+        if ($seed === null) {
             $seed = serialize(microtime()) . mt_rand(0, 999999);
         }
         return 'Z_' . md5($seed) . '_Y';
@@ -2916,6 +3065,27 @@ class Zandy_Template
             return $dir;
         }
         return $dir . DIRECTORY_SEPARATOR;
+    }
+
+    /**
+     * 规范化模板目录（F-01：核心与内置插件共用的同一约定）
+     *
+     * 统一分隔符并补齐尾部分隔符——历史实现 parse() 只对 tplDir 做
+     * normalizePath（不补尾斜杠），extends 拼出 "<dir>parent.htm"、
+     * include 拼出 "<dir>raw.php" 后误判越界；README 与文档示例正是
+     * 无尾斜杠写法。空字符串原样返回（调用方按 cwd 语义处理）。
+     *
+     * @param string $tplDir 模板目录（原始值）
+     * @return string 规范化后以目录分隔符结尾的路径（空字符串除外）
+     * @access public（内置插件 template-inheritance 复用同一规范化）
+     * @static
+     */
+    public static function normalizeTplDir($tplDir)
+    {
+        if (!is_string($tplDir) || '' === $tplDir) {
+            return '';
+        }
+        return self::appendDirSeparator(self::normalizePath($tplDir));
     }
 
     /**
@@ -3780,13 +3950,15 @@ class Zandy_Template
                 // 标签后空白（主流引擎 {%- -%} 能力的定界符适配版）——指令体两端紧邻
                 // 定界符的 '-' 剥离为修剪标记（表达式以 '-' 结尾本身是语法错误，
                 // 无歧义）；输出语法 {...} 不支持（与减法歧义）
+                // F-03：指令体以 '--' 结尾时是自减运算符（for 增量 $i-- 是最常见
+                // 写法），不得当作右修剪标记吞掉——仅单个尾随 '-' 才剥离
                 $leftTrim = false;
                 $rightTrim = false;
                 if ($body !== '' && $body[0] === '-') {
                     $leftTrim = true;
                     $body = substr($body, 1);
                 }
-                if ($body !== '' && substr($body, -1) === '-') {
+                if ($body !== '' && substr($body, -1) === '-' && substr($body, -2) !== '--') {
                     $rightTrim = true;
                     $body = substr($body, 0, -1);
                 }
@@ -4045,6 +4217,8 @@ class Zandy_Template
     {
         // M12：容忍 UTF-8 BOM（与 parse 入口一致）
         $s = self::stripUtf8Bom($s);
+        // F-01：tplDir 入口即规范化并补尾部分隔符（与 parse 同一约定）
+        $tplDir = self::normalizeTplDir($tplDir);
         self::$compileSeq = 0;
         self::$compileSeqPrefix = substr(md5($s), 0, 8);
         $EOB = self::generateEOB($s);
@@ -4058,7 +4232,6 @@ class Zandy_Template
             $diag = null;
             self::scanDirectiveStructure($s, $diag, $tokens);
         }
-        $tplDir = self::normalizePath($tplDir);
         $cacheDir = self::normalizePath($cacheDir);
         $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
         return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
@@ -4196,6 +4369,8 @@ class Zandy_Template
                 }
                 if ($t['name'] === 'switch') {
                     $rest = self::directiveArg($t, 7);
+                    // F-08：switch 表达式编译期语法校验
+                    self::assertExpressionSyntax('switch (' . $rest . '){}', $t['line'], "'switch' 表达式");
                     $emit("\r\n" . $EOB . ";\r\nswitch(" . $rest . "){\r\n", $t['line']);
                     $switchStack[] = $switchAwaiting;
                     $switchAwaiting = true;
@@ -4277,9 +4452,9 @@ class Zandy_Template
                 if ($t['name'] === 'loop') {
                     $code = self::compileLoopOpen($t, $EOB, $loopStackVar, $loopSavedVar);
                     if ($code === null) {
-                        // 六格式都不匹配：旧流水线原样保留
-                        $emit($t['raw']);
-                        continue;
+                        // F-07：六格式都不匹配时不得静默原样——/loop 闭合仍编译
+                        //（弹栈 + 闭括号）会致产物括号失衡，编译期明确拒绝
+                        self::halt('模板语法错误：\'loop\' 指令参数无法解析（第 ' . $t['line'] . ' 行）——支持 <!--{loop $arr AS $v}--> / <!--{loop $arr AS $k => $v}--> 等六种格式', true);
                     }
                     $emit($code, $t['line']);
                     $loopStack[] = array('family' => 'loop', 'elseSeen' => false, 'closed' => false);
@@ -4457,11 +4632,16 @@ class Zandy_Template
         // 降级为普通 case/default（无前置分支可跳出），语义等价且产物合法
         $lead = $bare ? '' : 'break;';
         if ($name === 'case') {
-            $code = 'case ' . self::directiveArg($t, 5) . ':';
+            $caseExpr = self::directiveArg($t, 5);
+            // F-08：case 表达式编译期语法校验
+            self::assertExpressionSyntax('switch (0) { case ' . $caseExpr . ': }', $t['line'], "'case' 表达式");
+            $code = 'case ' . $caseExpr . ':';
         } elseif ($name === 'default') {
             $code = 'default:';
         } elseif ($name === 'break-case') {
-            $code = $lead . 'case ' . self::directiveArg($t, 11) . ':';
+            $caseExpr = self::directiveArg($t, 11);
+            self::assertExpressionSyntax('switch (0) { case ' . $caseExpr . ': }', $t['line'], "'break-case' 表达式");
+            $code = $lead . 'case ' . $caseExpr . ':';
         } else {
             $code = $lead . 'default:';
         }
@@ -4487,16 +4667,19 @@ class Zandy_Template
     }
 
     /**
-     * loop 开标签编译：六格式探测 + 表达式提取 + 物化/栈初始化
+     * loop 开标签格式探测（编译与 validate 共用）
      *
      * M14：格式探测必须作用在「数据源表达式之后」的尾部片段上——
      * 历史实现直接对整段（表达式 + 格式）套正则，字符串字面量里的
      * " as " 会被当成格式分隔符，生成非法或错位的 PHP。
-     * 表达式本身由 extractLoopExpression（字符串/括号感知）提取。
      *
-     * @return string|null 生成的 PHP 代码；六格式都不匹配时 null（调用方原样保留）
+     * @param array $t directive token
+     * @return array|null array('expr'=>数据源表达式, 'tail'=>尾部片段,
+     *                      'format'=>1..6, 'matches'=>正则捕获) 或 null（六格式都不匹配）
+     * @access private
+     * @static
      */
-    private static function compileLoopOpen($t, $EOB, $loopStackVar, $loopSavedVar)
+    private static function parseLoopOpenParts($t)
     {
         $body = $t['body'];
         $rest = self::directiveArg($t, 4);
@@ -4520,31 +4703,67 @@ class Zandy_Template
         }
         // 格式1: loop X AS $k => $v
         if (preg_match('/^AS\s+(\S+)\s*=>\s*(\S+)$/i', $tail, $m)) {
-            return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
+            return array('expr' => $expr, 'tail' => $tail, 'format' => 1, 'matches' => $m);
         }
         // 格式2: loop X AS $v
         if (preg_match('/^AS\s+(\S+)$/i', $tail, $m)) {
-            return self::processLoopDirective(array($body, 'loop', $expr, $m[1]), false, $EOB, $loopStackVar, $loopSavedVar);
+            return array('expr' => $expr, 'tail' => $tail, 'format' => 2, 'matches' => $m);
         }
         // 格式3: loop X AS $k $v
         if (preg_match('/^AS\s+(\S+)\s+(\S+)$/i', $tail, $m)) {
-            return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
+            return array('expr' => $expr, 'tail' => $tail, 'format' => 3, 'matches' => $m);
         }
         // 格式4: loop X $k => $v
         if (preg_match('/^(\S+)\s*=>\s*(\S+)$/', $tail, $m)) {
-            return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
+            return array('expr' => $expr, 'tail' => $tail, 'format' => 4, 'matches' => $m);
         }
         // 格式5: loop X $k $v（键值必须是 $ 变量，旧同款校验）
         if (preg_match('/^(\S+)\s+(\S+)$/', $tail, $m)) {
             if (preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[1]) && preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[2])) {
-                return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
+                return array('expr' => $expr, 'tail' => $tail, 'format' => 5, 'matches' => $m);
             }
         }
         // 格式6: loop X $v（值必须是 $ 变量，单行）
         if (preg_match('/^(\S+)$/', $tail, $m)) {
             if (preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[1])) {
-                return self::processLoopDirective(array($body, 'loop', $expr, $m[1]), false, $EOB, $loopStackVar, $loopSavedVar);
+                return array('expr' => $expr, 'tail' => $tail, 'format' => 6, 'matches' => $m);
             }
+        }
+        return null;
+    }
+
+    /**
+     * loop 开标签编译：六格式探测 + 表达式提取 + 物化/栈初始化
+     *
+     * M14：格式探测必须作用在「数据源表达式之后」的尾部片段上——
+     * 历史实现直接对整段（表达式 + 格式）套正则，字符串字面量里的
+     * " as " 会被当成格式分隔符，生成非法或错位的 PHP。
+     * 表达式本身由 extractLoopExpression（字符串/括号感知）提取。
+     *
+     * @return string|null 生成的 PHP 代码；六格式都不匹配时 null（调用方原样保留）
+     */
+    private static function compileLoopOpen($t, $EOB, $loopStackVar, $loopSavedVar)
+    {
+        $parts = self::parseLoopOpenParts($t);
+        if ($parts === null) {
+            return null;
+        }
+        $expr = $parts['expr'];
+        $m = $parts['matches'];
+        $body = $t['body'];
+        switch ($parts['format']) {
+            case 1:
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
+            case 2:
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[1]), false, $EOB, $loopStackVar, $loopSavedVar);
+            case 3:
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
+            case 4:
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
+            case 5:
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
+            case 6:
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[1]), false, $EOB, $loopStackVar, $loopSavedVar);
         }
         return null;
     }
@@ -4583,6 +4802,8 @@ class Zandy_Template
             // 引用遍历（as &$v）保持旧形态——物化副本会破坏引用语义
             return null;
         }
+        // F-08：物化形态同样做编译期语法校验（数据源/as 目标非法在此拦截）
+        self::assertExpressionSyntax('foreach (' . $source . ' as ' . $tail . '){}', $t['line'], "'foreach' 循环表达式");
         $srcVar = '$__zte_fe_src_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         $had = '$' . $hadVar;
         return self::wrapCodeBlock($EOB, $had . '=false;'
@@ -4653,7 +4874,7 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function compileFilterPipe($raw, $EOB, $escCtx = null)
+    private static function compileFilterPipe($raw, $EOB, $escCtx = null, $line = 0)
     {
         $functions = self::$plugins['functions_after'];
         if (empty($functions)) {
@@ -4662,9 +4883,11 @@ class Zandy_Template
         $functionNames = array_keys($functions);
         $functionNamesPattern = implode('|', array_map('preg_quote', $functionNames));
         // 与旧阶段 12 同形：注册名（不分大小写）+ 引号参数 + 链式
+        // F-10：变量段必须以 $、引号或数字开头（与文档 {$var|filter} /
+        // {"path"|asset} / {1536|filesize} 一致）——裸标识符属静态文本
         $pattern = "/" .
             self::getDelimiterPattern('var_left') .
-            "([^|" . self::getDelimiterPattern('var_right') . "]+)" .
+            "((?:\\$|['\"]|[0-9])[^|" . self::getDelimiterPattern('var_right') . "]+)" .
             "\\|" .
             "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
             "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
@@ -4673,7 +4896,35 @@ class Zandy_Template
         if (!preg_match($pattern, $raw, $m)) {
             return array(false, '');
         }
-        return array(true, self::compileFilterMatch(trim($m[1]), $m[2], $EOB, array('functions' => $functions), $escCtx));
+        return array(true, self::compileFilterMatch(trim($m[1]), $m[2], $EOB, array('functions' => $functions), $escCtx, $line));
+    }
+
+    /**
+     * if/elseif 指令体解析（is 测试转换后形态，编译与 validate 共用）
+     *
+     * is 测试语法经 convertIsTests 在同一原始标签上转换，再从转换结果
+     * 取指令体——逐字一致保证（编译产物与 validate 诊断同一表达式）。
+     *
+     * @param array $t directive token
+     * @return string 最终指令体
+     * @access private
+     * @static
+     */
+    private static function resolveIfFamilyBody($t)
+    {
+        $body = $t['body'];
+        $raw = $t['raw'];
+        $converted = self::convertIsTests($raw);
+        if ($converted !== $raw) {
+            $leftC = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
+            $rightC = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            if (substr($converted, 0, strlen($leftC)) === $leftC
+                && substr($converted, -strlen($rightC)) === $rightC
+            ) {
+                $body = trim(substr($converted, strlen($leftC), -strlen($rightC)));
+            }
+        }
+        return $body;
     }
 
     /**
@@ -4691,23 +4942,20 @@ class Zandy_Template
             case 'elseif':
                 // is 测试语法：与旧流水线共用 convertIsTests 同一转换代码路径
                 //（在原始标签上转换，再从转换结果取表达式——逐字一致保证）
-                $raw = $t['raw'];
-                $converted = self::convertIsTests($raw);
-                if ($converted !== $raw) {
-                    $leftC = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-                    $rightC = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-                    if (substr($converted, 0, strlen($leftC)) === $leftC
-                        && substr($converted, -strlen($rightC)) === $rightC
-                    ) {
-                        $body = trim(substr($converted, strlen($leftC), -strlen($rightC)));
-                    }
-                }
+                $body = self::resolveIfFamilyBody($t);
                 if ($name === 'if' && preg_match('/^if\s/', $body)) {
-                    return self::wrapCodeBlock($EOB, 'if (' . substr($body, 3) . '){');
+                    $ifExpr = substr($body, 3);
+                    // F-08：条件表达式编译期语法校验（非法表达式曾直接拼进产物）
+                    self::assertExpressionSyntax('if (' . $ifExpr . '){}', $t['line'], "'if' 条件表达式");
+                    return self::wrapCodeBlock($EOB, 'if (' . $ifExpr . '){');
                 }
                 if ($name === 'elseif' && preg_match('/^elseif\s/', $body)) {
-                    return self::wrapCodeBlock($EOB, '}elseif (' . substr($body, 7) . '){');
+                    $elseifExpr = substr($body, 7);
+                    self::assertExpressionSyntax('if (' . $elseifExpr . '){}', $t['line'], "'elseif' 条件表达式");
+                    return self::wrapCodeBlock($EOB, '}elseif (' . $elseifExpr . '){');
                 }
+                // F-07：开标签缺参数不得静默原样——闭合标签仍编译会致括号失衡
+                self::halt('模板语法错误：\'' . $name . '\' 指令缺少条件表达式（第 ' . $t['line'] . ' 行）——用法 <!--{' . $name . ' $condition}-->...<!--{/if}-->', true);
                 break;
             case 'else':
                 if ($body === 'else') {
@@ -4719,20 +4967,29 @@ class Zandy_Template
                 return self::wrapCodeBlock($EOB, '}');
             case 'for':
                 if (preg_match('/^for\s/', $body)) {
-                    return self::wrapCodeBlock($EOB, 'for(' . substr($body, 4) . '){');
+                    $forExpr = substr($body, 4);
+                    // F-08：for 三段式表达式编译期语法校验
+                    self::assertExpressionSyntax('for (' . $forExpr . '){}', $t['line'], "'for' 循环表达式");
+                    return self::wrapCodeBlock($EOB, 'for(' . $forExpr . '){');
                 }
+                // F-07：开标签缺参数不得静默原样
+                self::halt('模板语法错误：\'for\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）——用法 <!--{for $i = 0; $i < $n; $i++}-->...<!--{/for}-->', true);
                 break;
             case '/for':
                 return self::wrapCodeBlock($EOB, '}');
             case 'foreach':
                 if (preg_match('/^foreach\s/', $body)) {
                     $foreachExpr = trim(substr($body, 8));
+                    // F-08：foreach 表达式编译期语法校验（缺 as 等形态在此拦截）
+                    self::assertExpressionSyntax('foreach (' . $foreachExpr . '){}', $t['line'], "'foreach' 循环表达式");
                     if (preg_match('/^(\S+)\s+as\s+/i', $foreachExpr, $arrMatch)) {
                         $arrVar = $arrMatch[1];
                         return self::wrapCodeBlock($EOB, 'if ((is_array(' . $arrVar . ')&&sizeof(' . $arrVar . ')>0)||' . $arrVar . ' instanceof Traversable){foreach(' . $foreachExpr . '){');
                     }
                     return self::wrapCodeBlock($EOB, 'foreach(' . $foreachExpr . '){');
                 }
+                // F-07：开标签缺参数不得静默原样
+                self::halt('模板语法错误：\'foreach\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）——用法 <!--{foreach $arr as $v}-->...<!--{/foreach}-->', true);
                 break;
             case '/foreach':
                 return self::wrapCodeBlock($EOB, '}}');
@@ -4743,7 +5000,10 @@ class Zandy_Template
                 return self::wrapCodeBlock($EOB, $t['body'] . ';');
             case 'set':
                 if (preg_match('/^set\s/', $body)) {
-                    return self::wrapCodeBlock($EOB, substr($body, 4) . ';');
+                    $setStmt = substr($body, 4);
+                    // F-08：set 赋值语句编译期语法校验
+                    self::assertExpressionSyntax($setStmt . ';', $t['line'], "'set' 赋值表达式");
+                    return self::wrapCodeBlock($EOB, $setStmt . ';');
                 }
                 break;
             case 'template':
@@ -4943,6 +5203,9 @@ class Zandy_Template
             if (strpos($expr, '=') !== false || strpos($expr, ';') !== false) {
                 return $t['raw'];
             }
+            // F-09：输出表达式编译期语法校验——非法表达式（{$ }/{$a b}/{$--}
+            // 等）曾直接拼进产物致 php -l 致命，且换行形态报错位置漂移
+            self::assertExpressionSyntax('echo (' . $expr . ');', $t['line'], '输出表达式');
             // P5-2 上下文感知转义：autoescape 块上下文优先于 auto_escape/strict
             if ($escCtx !== null && $escCtx !== '') {
                 if ($escCtx === 'js') {
@@ -4977,7 +5240,7 @@ class Zandy_Template
         if ($kind === 'pipe') {
             // 已注册过滤器链：与旧阶段 12 同一编译代码路径（v1.14.0：
             // autoescape 上下文同样生效——此前 pipe 分支忽略 escCtx）
-            list($matched, $code) = self::compileFilterPipe($t['raw'], $EOB, $escCtx);
+            list($matched, $code) = self::compileFilterPipe($t['raw'], $EOB, $escCtx, $t['line']);
             if ($matched) {
                 return $code;
             }
@@ -4996,6 +5259,8 @@ class Zandy_Template
             return self::wrapCodeBlock($EOB, "echo date('" . $formatSafe . "');");
         }
         if ($kind === 'echo') {
+            // F-09：echo 表达式编译期语法校验
+            self::assertExpressionSyntax('echo ' . $t['expr'] . ';', $t['line'], 'echo 表达式');
             // v1.14.0：autoescape 上下文内 {echo} 同样按上下文转义（块语义优先）
             if ($escCtx !== null && $escCtx !== '') {
                 return self::wrapCodeBlock($EOB, 'echo ' . self::contextEscapedExpr($t['expr'], $escCtx) . ';');
@@ -5218,6 +5483,65 @@ class Zandy_Template
     }
 
     /**
+     * 定位模板首行的 extends 指令（F-02：线性扫描替代嵌套量词正则）
+     *
+     * 历史实现用 /^\s*(?:<!--.*?-->\s*)*left extends.../ 判定——
+     * (?:<!--.*?-->\s*)* 为嵌套量词，16+ 个 HTML 注释即触发 PCRE 回溯
+     * 爆炸（preg_last_error = Backtrack limit exhausted），合法模板被
+     * 误判"extends 不在第一行"。改为逐段线性扫描：跳过空白与 HTML
+     * 注释后，检查下一个 token 是否为 extends 指令。
+     *
+     * @param string $s 模板内容（BOM 已在入口剥离）
+     * @return array|null array('expr'=>父模板表达式原文, 'end'=>指令结束偏移
+     *                      （含右定界符；其前空白/注释一并计入，供移除用）) 或 null
+     * @access public（内置插件 template-inheritance 复用同一判定）
+     * @static
+     */
+    public static function matchLeadingExtends($s)
+    {
+        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
+        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $len = strlen($s);
+        $pos = 0;
+        while (true) {
+            // 跳过前导空白（与 \s 语义对齐：空格 \t \n \r \v \f）
+            while ($pos < $len) {
+                $c = $s[$pos];
+                if ($c === ' ' || $c === "\t" || $c === "\n" || $c === "\r" || $c === "\v" || $c === "\f") {
+                    $pos++;
+                    continue;
+                }
+                break;
+            }
+            // 先尝试 extends 指令——extends 标签本身以 <!-- 开头，
+            // 必须先于注释跳过判定（与旧正则回溯优先级净效果一致）
+            if (substr($s, $pos, strlen($left)) === $left) {
+                $bodyStart = $pos + strlen($left);
+                $rightPos = strpos($s, $right, $bodyStart);
+                if ($rightPos !== false) {
+                    $body = substr($s, $bodyStart, $rightPos - $bodyStart);
+                    // 与旧正则同语义：extends 关键字大小写不敏感，后随空白 + 非空表达式
+                    if (preg_match('/^extends\s+(.+?)$/is', $body, $m)) {
+                        return array('expr' => $m[1], 'end' => $rightPos + strlen($right));
+                    }
+                }
+            }
+            // 再按注释分块跳过（<!-- 到首个 -->；HTML 注释/模板注释/其他
+            // 指令形态同此规则，与旧正则 (?:<!--.*?-->)* 分块语义一致）
+            if (substr($s, $pos, 4) === '<!--') {
+                $commentEnd = strpos($s, '-->', $pos + 4);
+                if ($commentEnd === false) {
+                    // 未闭合注释：不是首行 extends 形态（与旧正则不匹配语义一致）
+                    return null;
+                }
+                $pos = $commentEnd + 3;
+                continue;
+            }
+            return null;
+        }
+    }
+
+    /**
      * 前置阶段（解析现代化 2b 提取，parse 与 token 编译器共用）：
      * 阶段 1 继承 → 1.5a 宏 → 1.5b 片段缓存（含全局标识管理）→ 1.5c before 插件。
      * 注意：$tplDir/$cacheDir 传原始值（与 parse 原顺序一致——规范化在其后）。
@@ -5236,10 +5560,11 @@ class Zandy_Template
     {
         // 说明：模板继承需要在其他处理之前完成，因为它需要读取父模板并合并
         // 注意：extends 指令必须在模板第一行
+        // F-02：首行判定改线性扫描（matchLeadingExtends）——嵌套量词正则
+        // 在 16+ 个 HTML 注释时回溯爆炸，合法模板被误判"不在第一行"
         $delimiterLeft = self::getDelimiterPattern('logic_left');
         $delimiterRight = self::getDelimiterPattern('logic_right');
-        $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
-        $hasExtends = (bool)preg_match($extendsPattern, $s);
+        $hasExtends = self::matchLeadingExtends($s) !== null;
         if (!$hasExtends && function_exists('zte_preprocess_inheritance')
             && preg_match("/" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is", $s, $extendsAny, PREG_OFFSET_CAPTURE)
         ) {
@@ -5361,7 +5686,9 @@ class Zandy_Template
         $dirs = array();
         foreach ($tokens as $t) {
             if ($t['type'] === 'directive') {
-                $dirs[] = array('name' => $t['name'], 'offset' => $t['offset'], 'line' => $t['line']);
+                // body 一并下传：break/continue 仅在校验"会被编译的形态"
+                //（body 恰为指令名）时才做上下文检查（F-06）
+                $dirs[] = array('name' => $t['name'], 'offset' => $t['offset'], 'line' => $t['line'], 'body' => $t['body']);
             }
         }
         self::validateBlockStack($dirs, $diagnostics);
@@ -5384,6 +5711,9 @@ class Zandy_Template
      * 仅覆盖"参数非法必然导致编译失败"的确定性规则，避免误报：
      *   - autoescape 上下文必须是 js/url/css/html
      *   - trans 的 key / count 显式为空串（产物是非法 PHP）
+     *   - F-07：if/elseif/for/foreach/loop 开标签缺参数（编译期 halt 同规则）
+     *   - F-08：if/elseif/for/foreach/switch/case/set 表达式语法（编译期 halt 同规则）
+     *   - F-09：var/echo 输出表达式语法（编译期 halt 同规则）
      *
      * @param array $tokens 完整 token 流（含指令体）
      * @return array 诊断消息列表
@@ -5393,8 +5723,39 @@ class Zandy_Template
     private static function scanDirectiveParams($tokens)
     {
         $messages = array();
+        // 沙箱/策略开启时跳过表达式语法诊断——编译内核的沙箱检查
+        //（enforceSandboxExpression）必须先于语法校验触发（安全边界优先，
+        // 诊断含「沙箱」字样）；语法校验在编译内核沙箱检查之后仍会执行
+        $sandboxActive = !empty($GLOBALS['siteConf']['tpl_sandbox']);
         foreach ($tokens as $t) {
-            if (!isset($t['type']) || $t['type'] !== 'directive') {
+            if (!isset($t['type'])) {
+                continue;
+            }
+            // F-09：输出表达式语法（与 compileOutputToken 同一校验；
+            // 守卫形态（$$ 变量变量、含 =/; 的互污染形态）按字面保留不校验）
+            if ($t['type'] === 'output') {
+                if ($sandboxActive) {
+                    continue;
+                }
+                if ($t['kind'] === 'var') {
+                    $expr = $t['expr'];
+                    if (strpos($expr, '$$') === 0) {
+                        continue;
+                    }
+                    if (strpos($expr, '=') !== false || strpos($expr, ';') !== false) {
+                        continue;
+                    }
+                    if (!self::isPhpStatementSyntaxValid('echo (' . $expr . ');')) {
+                        $messages[] = '模板语法错误：输出表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                    }
+                } elseif ($t['kind'] === 'echo') {
+                    if (!self::isPhpStatementSyntaxValid('echo ' . $t['expr'] . ';')) {
+                        $messages[] = '模板语法错误：echo 表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                    }
+                }
+                continue;
+            }
+            if ($t['type'] !== 'directive') {
                 continue;
             }
             if ($t['name'] === 'autoescape') {
@@ -5411,6 +5772,64 @@ class Zandy_Template
                 if (preg_match('/\bcount\s*=\s*""/', $t['body'])) {
                     $messages[] = '模板语法错误：trans 的 count 不能为空表达式（第 ' . $t['line'] . ' 行）';
                 }
+                continue;
+            }
+            // F-07/F-08：if 家族（is 测试经 convertIsTests 转换后校验，与编译同路径）
+            if ($t['name'] === 'if' || $t['name'] === 'elseif') {
+                $body = self::resolveIfFamilyBody($t);
+                $keyword = $t['name'];
+                if (!preg_match('/^' . $keyword . '\s/', $body)) {
+                    $messages[] = '模板语法错误：\'' . $keyword . '\' 指令缺少条件表达式（第 ' . $t['line'] . ' 行）';
+                } elseif (!$sandboxActive) {
+                    $expr = substr($body, strlen($keyword));
+                    if (!self::isPhpStatementSyntaxValid('if (' . $expr . '){}')) {
+                        $messages[] = '模板语法错误：\'' . $keyword . '\' 条件表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                    }
+                }
+                continue;
+            }
+            if ($t['name'] === 'for') {
+                if (!preg_match('/^for\s/', $t['body'])) {
+                    $messages[] = '模板语法错误：\'for\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）';
+                } elseif (!$sandboxActive && !self::isPhpStatementSyntaxValid('for (' . substr($t['body'], 4) . '){}')) {
+                    $messages[] = '模板语法错误：\'for\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                }
+                continue;
+            }
+            if ($t['name'] === 'foreach') {
+                if (!preg_match('/^foreach\s/', $t['body'])) {
+                    $messages[] = '模板语法错误：\'foreach\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）';
+                } elseif (!$sandboxActive && !self::isPhpStatementSyntaxValid('foreach (' . trim(substr($t['body'], 8)) . '){}')) {
+                    $messages[] = '模板语法错误：\'foreach\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                }
+                continue;
+            }
+            // F-07：loop 六格式探测（与编译同一 parseLoopOpenParts）
+            if ($t['name'] === 'loop') {
+                if (self::parseLoopOpenParts($t) === null) {
+                    $messages[] = '模板语法错误：\'loop\' 指令参数无法解析（第 ' . $t['line'] . ' 行）';
+                }
+                continue;
+            }
+            if ($t['name'] === 'switch') {
+                if (!$sandboxActive && !self::isPhpStatementSyntaxValid('switch (' . self::directiveArg($t, 7) . '){}')) {
+                    $messages[] = '模板语法错误：\'switch\' 表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                }
+                continue;
+            }
+            if ($t['name'] === 'case' || $t['name'] === 'break-case') {
+                $caseExpr = self::directiveArg($t, $t['name'] === 'case' ? 5 : 11);
+                if (!$sandboxActive && !self::isPhpStatementSyntaxValid('switch (0) { case ' . $caseExpr . ': }')) {
+                    $messages[] = '模板语法错误：\'' . $t['name'] . '\' 表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                }
+                continue;
+            }
+            if ($t['name'] === 'set') {
+                if (!$sandboxActive && preg_match('/^set\s/', $t['body'])
+                    && !self::isPhpStatementSyntaxValid(substr($t['body'], 4) . ';')) {
+                    $messages[] = '模板语法错误：\'set\' 赋值表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                }
+                continue;
             }
         }
         return $messages;
@@ -5713,6 +6132,26 @@ class Zandy_Template
                     }
                     $stack[count($stack) - 1]['defaultSeen'] = true;
                 }
+            } elseif ($name === 'break' || $name === 'continue') {
+                // F-06：break/continue 必须位于 loop/foreach/for/switch 块内——
+                // 循环外产物是顶层 break;/continue;，PHP 编译期致命。
+                // 仅校验会被编译的形态（body 恰为指令名；break 2 等形态按字面保留）
+                $tokBody = isset($tok['body']) ? $tok['body'] : $name;
+                if ($tokBody === $name) {
+                    $inLoopOrSwitch = false;
+                    foreach ($stack as $frame) {
+                        if (in_array($frame['family'], array('loop', 'foreach', 'for', 'switch'), true)) {
+                            $inLoopOrSwitch = true;
+                            break;
+                        }
+                    }
+                    if (!$inLoopOrSwitch) {
+                        $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须位于 loop/foreach/for/switch 块内");
+                        if ($collecting) {
+                            continue;
+                        }
+                    }
+                }
             } elseif (isset($loopElseMap[$name])) {
                 // 循环空态分支：必须直接挂在对应家族的循环上，且每个循环至多一个
                 // （被 if/loop 等块隔开时产物捕获错位，旧实现静默产出损坏 PHP）
@@ -5751,6 +6190,58 @@ class Zandy_Template
     }
 
     /**
+     * 表达式是否在顶层（括号/字符串之外）含三元运算符 ?
+     *
+     * F-05：过滤器 handler 产出（如 default 的 empty($v) ? '' : $v）作为
+     * 下一个过滤器的输入再组合时，无括号嵌套三元在 PHP 8 编译期致命。
+     * 只识别顶层 ?（?? 与 ?: 同样命中，包裹无害），字符串与括号内的
+     * ? 不参与判定。
+     *
+     * @param string $expr 表达式
+     * @return bool
+     * @access private
+     * @static
+     */
+    private static function expressionHasTopLevelTernary($expr)
+    {
+        $len = strlen($expr);
+        $depth = 0;
+        $inString = false;
+        $stringChar = '';
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $expr[$i];
+            if ($inString) {
+                if ($ch === '\\') {
+                    $i++;
+                    continue;
+                }
+                if ($ch === $stringChar) {
+                    $inString = false;
+                    $stringChar = '';
+                }
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $inString = true;
+                $stringChar = $ch;
+                continue;
+            }
+            if ($ch === '(' || $ch === '[' || $ch === '{') {
+                $depth++;
+                continue;
+            }
+            if ($ch === ')' || $ch === ']' || $ch === '}') {
+                $depth--;
+                continue;
+            }
+            if ($ch === '?' && $depth === 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * 过滤器链编译（旧阶段 12 函数插件闭包体原样提取）
      *
      * parsePlugins 的 preg_replace_callback 与 token 编译器的 pipe token
@@ -5766,7 +6257,7 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins, $escCtx = null)
+    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins, $escCtx = null, $line = 0)
     {
 
         // 解析过滤器链：按 | 分割，但需要支持引号包裹的参数（引号内的 | 不应分割）
@@ -5904,6 +6395,12 @@ class Zandy_Template
                     }
                     // 调用函数插件处理，传入当前结果和参数
                     $result = $handler($result, $filterParams);
+                    // F-05：过滤器产出为顶层三元时补括号——链式组合出无括号
+                    // 嵌套三元（{$v|default|default:'x'}）在 PHP 8 是编译期致命；
+                    // 仅顶层含 ? 时包裹，普通函数调用形态产物保持不变
+                    if (self::expressionHasTopLevelTernary($result)) {
+                        $result = '(' . $result . ')';
+                    }
                 } else {
                     // 如果找不到对应的过滤器，保持原样（可能是未注册的过滤器）
                     // 这种情况不应该发生，因为正则已经匹配了已注册的过滤器
@@ -5925,6 +6422,10 @@ class Zandy_Template
                 $result = "htmlspecialchars($result, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
             }
         }
+
+        // F-09：过滤器链组合结果编译期语法校验——变量段/参数非法
+        //（如 {$a b|upper} → strtoupper($a b)）曾直接拼进产物致 php -l 致命
+        self::assertExpressionSyntax('echo ' . $result . ';', $line, '过滤器链表达式');
 
         // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
         // v1.14.0：autoescape 上下文内过滤器链输出同样按上下文转义。
@@ -6025,9 +6526,13 @@ class Zandy_Template
             // 支持引号参数：{$var|truncate:"10|20"|escape} 或 {$var|truncate:'10|20'|escape}
             // 注意：需要匹配完整的变量表达式，包括数组访问、对象访问等
             // 注意：正则表达式需要匹配到 } 之前的所有内容（包括引号），然后在回调中处理引号
+            // F-10：变量段必须以 $、引号或数字开头（与文档 {$var|filter} /
+            // {"path"|asset} / {1536|filesize} 一致）——裸标识符 {color|upper}
+            // 属 CSS/JS 静态文本，历史实现编译成 strtoupper(color) 运行期抛
+            // Undefined constant
             $pattern = "/" .
                 self::getDelimiterPattern('var_left') .
-                "([^|" . self::getDelimiterPattern('var_right') . "]+)" .
+                "((?:\\$|['\"]|[0-9])[^|" . self::getDelimiterPattern('var_right') . "]+)" .
                 "\\|" .
                 "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
                 "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
