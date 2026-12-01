@@ -168,13 +168,17 @@ class PerfRegressionTest extends TestKit
         $root = $this->makeEnv();
         $small = str_repeat('<!--{* c *}-->x', 5000);
         $large = str_repeat('<!--{* c *}-->x', 20000);
-        $tSmall = $this->medianMs(function () use ($small, $root) {
+        // B4 批次加固：与 D1 同款——比例守卫改用多轮最小值。中位数形态
+        // 在低配/容器环境被调度噪声抬高（实测 5000 注释基线 11.42ms 抬到
+        // 比例 9.3× 假阳性）；最小值反映真实 CPU 成本，O(n²) 仍稳定给出
+        // 高比例，守卫灵敏度不受影响
+        $tSmall = $this->minMs(function () use ($small, $root) {
             $this->compile($small, $root);
         });
-        $tLarge = $this->medianMs(function () use ($large, $root) {
+        $tLarge = $this->minMs(function () use ($large, $root) {
             $this->compile($large, $root);
         });
-        printf("  [D2] 5000 注释 %.2fms；20000 注释 %.2fms；比例 %.1f×\n", $tSmall, $tLarge, $tLarge / max($tSmall, 0.01));
+        printf("  [D2] 5000 注释 %.2fms；20000 注释 %.2fms；比例 %.1f×（多轮最小值）\n", $tSmall, $tLarge, $tLarge / max($tSmall, 0.01));
         $this->assert($tLarge < 1500, 'D2 20000 连续注释编译 < 1500ms', sprintf('实际 %.2fms', $tLarge));
         $this->assert($tLarge / max($tSmall, 0.01) < 8, 'D2 编译耗时随注释数线性（20000/5000 比例 < 8×）', sprintf('实际 %.1f×', $tLarge / max($tSmall, 0.01)));
 
