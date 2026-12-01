@@ -790,6 +790,7 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                 "                @chmod(\$fragmentTmpFile, 0644);\n" .
                 "                @rename(\$fragmentTmpFile, \$fragmentCacheFile);\n" .
                 "                @chmod(\$fragmentCacheFile, 0644);\n" .
+                "                zte_fragment_memo_set(\$fragmentCacheFile, serialize(\$fragmentCacheData));\n" .
                 "            } else {\n" .
                 "                if (\$fragmentTmpFile !== false) { @unlink(\$fragmentTmpFile); }\n" .
                 "                // 缓存写入失败，记录错误但继续执行\n" .
@@ -865,7 +866,12 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             "if (file_exists(\$fragmentCacheFile)) {\n" .
             // D-04：file_get_contents 加 @——file_exists 与读取之间文件被并发删除时，
             // 告警文本（含缓存绝对路径）不得进入页面；读取失败按缓存 miss 处理
-            "    \$fragmentCacheRaw = @file_get_contents(\$fragmentCacheFile);\n" .
+            // B2：进程内 memo 先查（mtime 失效键复核，外部修改自动回源）
+            "    \$fragmentCacheRaw = zte_fragment_memo_get(\$fragmentCacheFile);\n" .
+            "    if (\$fragmentCacheRaw === null) {\n" .
+            "        \$fragmentCacheRaw = @file_get_contents(\$fragmentCacheFile);\n" .
+            "        zte_fragment_memo_set(\$fragmentCacheFile, \$fragmentCacheRaw);\n" .
+            "    }\n" .
             (PHP_VERSION_ID >= 70000
                 ? "    \$fragmentCacheData = \$fragmentCacheRaw === false ? false : @unserialize(\$fragmentCacheRaw, array('allowed_classes' => false));\n"
                 : "    \$fragmentCacheData = \$fragmentCacheRaw === false ? false : @unserialize(\$fragmentCacheRaw);\n") .
@@ -987,6 +993,12 @@ if (!function_exists('zte_clear_cache_by_tag')) {
             }
         }
 
+        // B2：清缓存后同步失效进程内 memo（mtime 键的第二道防线之外
+        // 的严格路径——被清片段的同请求后续渲染立即回源）
+        if ($clearedCount > 0 && function_exists('zte_fragment_memo_flush')) {
+            zte_fragment_memo_flush();
+        }
+
         return $clearedCount;
     }
 }
@@ -1023,6 +1035,11 @@ if (!function_exists('zte_clear_all_fragment_cache')) {
             $clearedCount++;
         }
 
+        // B2：清缓存后同步失效进程内 memo（严格路径，与 by_tag 版一致）
+        if ($clearedCount > 0 && function_exists('zte_fragment_memo_flush')) {
+            zte_fragment_memo_flush();
+        }
+
         return $clearedCount;
     }
 }
@@ -1034,6 +1051,85 @@ if (!function_exists('zte_clear_all_fragment_cache')) {
  * @param string $key 缓存键
  */
 if (!function_exists('zte_fragment_cache_stats')) {
+    /**
+     * 片段缓存进程内 memo 读取（B2 复活版，v1.15.0）
+     *
+     * 同一请求内多次渲染同一片段时跳过 file_get_contents + unserialize
+     * （约 25µs/片段/次，memo 命中路径只剩一次 filemtime stat ~2µs）。
+     *
+     * 失效模型（双保险）：
+     *   - mtime 键：memo 记录读取时的文件 mtime，get 时 stat 复核——外部
+     *     修改缓存文件（部署/手改/其他进程写盘）自动失效，与「失效重渲染」
+     *     语义兼容；同秒修改窗口内 mtime 不变可能返回旧内容（与引擎
+     *     outHTML 同秒边车指纹的处理哲学一致，边缘中的边缘）
+     *   - zte_fragment_memo_flush()：清缓存 API（zte_clear_cache_by_tag /
+     *     zte_clear_all_fragment_cache）显式批量失效——严格路径
+     *
+     * miss（false）不 memo 化：miss 后的重渲染会写盘，回源保证一致性。
+     * 容量上限 96 条，超限全清——长驻进程内存有界。
+     *
+     * @param string $file 缓存文件绝对路径
+     * @return string|null memo 命中的原文；null = 未命中
+     */
+    if (!function_exists('zte_fragment_memo_get')) {
+        function zte_fragment_memo_get($file)
+        {
+            if (!isset($GLOBALS['__zte_fragment_memo']) || !isset($GLOBALS['__zte_fragment_memo'][$file])) {
+                return null;
+            }
+            $entry = $GLOBALS['__zte_fragment_memo'][$file];
+            // mtime+size 失效键：文件被外部修改（或删除）时 memo 失效回源。
+            // 先针对性清 stat 缓存——PHP 进程内 stat cache 会对已修改/已删除
+            // 文件返回陈旧 mtime（引擎 D-07 修复同类竞态的同一教训）。
+            // mtime 为秒级——同秒改写是盲区，叠加 size 键覆盖（同长度改写
+            // 残余盲区由 flush API 严格路径兜底）
+            clearstatcache(true, $file);
+            $mtime = @filemtime($file);
+            if ($mtime === false || $mtime !== $entry['mtime'] || filesize($file) !== $entry['size']) {
+                unset($GLOBALS['__zte_fragment_memo'][$file]);
+                return null;
+            }
+            return $entry['raw'];
+        }
+    }
+
+    if (!function_exists('zte_fragment_memo_set')) {
+        function zte_fragment_memo_set($file, $raw)
+        {
+            if ($raw === false) {
+                return; // miss 不 memo 化（见上）
+            }
+            clearstatcache(true, $file); // stat 缓存针对性清除（同 get 侧教训）
+            $mtime = @filemtime($file);
+            if ($mtime === false) {
+                return; // 文件不可见（已被删除）：不 memo
+            }
+            if (!isset($GLOBALS['__zte_fragment_memo'])) {
+                $GLOBALS['__zte_fragment_memo'] = array();
+            }
+            if (count($GLOBALS['__zte_fragment_memo']) > 96) {
+                $GLOBALS['__zte_fragment_memo'] = array();
+            }
+            $GLOBALS['__zte_fragment_memo'][$file] = array('raw' => $raw, 'mtime' => $mtime, 'size' => filesize($file));
+        }
+    }
+
+    /**
+     * 清空片段缓存进程内 memo（B2 显式生命周期）
+     *
+     * 引擎的清缓存 API 在删除缓存文件后调用本函数批量失效 memo；
+     * 应用侧直接删缓存目录/文件后也可手动调用（mtime 失效键已兜底
+     * 大多数场景，本函数保证严格路径零延迟）。
+     *
+     * @return void
+     */
+    if (!function_exists('zte_fragment_memo_flush')) {
+        function zte_fragment_memo_flush()
+        {
+            $GLOBALS['__zte_fragment_memo'] = array();
+        }
+    }
+
     function zte_fragment_cache_stats($type, $key)
     {
         if (!defined('ZTE_FRAGMENT_CACHE_DEBUG') || !ZTE_FRAGMENT_CACHE_DEBUG) {
