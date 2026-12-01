@@ -123,6 +123,10 @@ run_test PluginSystemTest.php
 echo "9. 运行模板继承测试..."
 run_test TemplateInheritanceTest.php
 
+# 运行插件缺陷回归测试（1.9 多级继承 leaf 覆盖 / 1.12 片段缓存首节点指令）
+echo "9b. 运行插件缺陷回归测试..."
+run_test PluginDefectsTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php

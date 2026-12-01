@@ -182,10 +182,11 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
                     $GLOBALS['__zte_skip_postprocess_fragment_cache'] = $originalPostprocessFlag;
                     $GLOBALS['__zte_parsing_fragment_cache'] = $originalFlag;
 
-                    // 提取解析后的内容（去掉外层的 echo <<<HEREDOC 和 HEREDOC;）
-                    if (preg_match('/^echo\s+<<<Z_[^_]+_Y\s*\r?\n(.*?)\r?\nZ_[^_]+_Y;?\s*$/s', $parsedContent, $parsedMatches)) {
-                        $parsedContent = $parsedMatches[1];
-                    }
+                    // parse() 产物本身是完整合法的 PHP 片段（heredoc 包裹的静态文本 +
+                    // 指令代码），直接作为片段内容嵌入即可，无需剥离外层 heredoc。
+                    // 历史实现在这里剥离外层 heredoc：当块内容以指令/输出节点开头时，
+                    // 产物首个 heredoc 为空，剥离正则的 \s* 会滑过空 heredoc 的结束标记
+                    // 并吃掉指令前缀，随后框架化状态机丢弃首段 → Parse error 或静默空输出。
 
                     // 生成唯一标记
                     $markerCounter++;
@@ -402,52 +403,15 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             $cacheFileExpr = 'md5(' . $cacheKeyExpr . ' . ' . $cacheKeyBaseExpr . ')';
         }
 
-        // 片段内容处理（parse() 编译后已剥离外层 heredoc）：
-        // - 纯静态块得到纯文本 → 需要包装 heredoc 才能作为 PHP 输出
-        // - 混合块（块内含 loop/if 等指令）得到"静态文本 + PHP 代码"混合段 → 本就是合法 PHP 代码，直接嵌入
-        // 历史实现一律二次包装 heredoc，混合段会被当作字面文本，编译必然 Parse error（整页 halt）
-        $fragmentHasPhpCode = (strpos($parsedContent, 'echo <<<') !== false)
-            || preg_match('/Z_[^_]+_Y;/', $parsedContent);
-        if ($fragmentHasPhpCode) {
-            // 混合段框架化：剥离外层 heredoc 后的主体是"静态文本与 PHP 代码"交替的混合体，
-            // 用状态机扫描标记序列，精确补齐首/尾框架：
-            // ① 首段为静态文本（首个标记是结束标记，或无标记）→ 补 echo <<<内层ID 开始标记
-            // ② 尾段处于 heredoc 内（最后标记是开始标记，或无标记）→ 补 内层ID; 结束标记
-            // 历史实现一律二次包装 heredoc，混合段被当作字面文本，编译必然 Parse error
-            if (preg_match('/(Z_[a-f0-9]+_Y);/', $parsedContent, $fragIdMatches)) {
-                $innerId = $fragIdMatches[1];
-                $fragParts = preg_split(
-                    '/(echo\\s+<<<' . $innerId . '\\s*\\r?\\n|\\r?\\n' . $innerId . ';)/s',
-                    $parsedContent,
-                    -1,
-                    PREG_SPLIT_DELIM_CAPTURE
-                );
-                $fragCount = count($fragParts);
-                $framed = '';
-                // ① 开头框架：首段为静态文本且非空
-                $needHeadFrame = ($fragCount === 1)
-                    || ($fragCount >= 3 && strpos($fragParts[1], 'echo <<<') !== 0 && $fragParts[0] !== '');
-                if ($needHeadFrame) {
-                    $framed .= "echo <<<" . $innerId . "\n" . $fragParts[0];
-                }
-                // 中段：标记与其后文本交替拼接
-                for ($fi = 1; $fi < $fragCount; $fi++) {
-                    $framed .= $fragParts[$fi];
-                }
-                // ② 结尾框架：最后一个标记是开始标记（其后文本处于 heredoc 内）或无标记
-                $needTailFrame = ($fragCount === 1)
-                    || ($fragCount >= 3 && strpos($fragParts[$fragCount - 2], 'echo <<<') === 0);
-                if ($needTailFrame) {
-                    $framed .= "\n" . $innerId . ";\n";
-                }
-                $contentCode = $framed;
-            } else {
-                // 无内层标记（理论不发生）：保守原样嵌入
-                $contentCode = $parsedContent;
-            }
-        } else {
-            $heredocId = 'Z_' . md5($parsedContent . microtime()) . '_Y';
-            $contentCode = "echo <<<$heredocId\n" . $parsedContent . "\n$heredocId;\n";
+        // 片段内容处理：parse() 产物本身就是一段完整合法的 PHP 程序
+        //（静态文本被 heredoc 包裹、指令展开为 PHP 代码），直接嵌入
+        // ob_start()/ob_get_clean() 之间即可得到完整块渲染结果。
+        // 历史实现按"是否含 PHP 代码"分两支：纯静态块二次包装 heredoc，
+        // 混合块剥离外层 heredoc 后再用状态机猜框架——块首为指令时剥离正则
+        // 会吃掉指令前缀，框架化又丢弃首段，导致 Parse error 或静默空输出。
+        $contentCode = $parsedContent;
+        if ($contentCode !== '' && substr($contentCode, -1) !== "\n") {
+            $contentCode .= "\n";
         }
 
         // 生成标签数组（如果提供了 tags 属性）
