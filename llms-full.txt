@@ -12,7 +12,7 @@
 ## Key Facts
 
 - Single-file core `Template.php` + `plugins/` directory, no composer dependencies
-- Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset
+- Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
 - Compiles to heredoc-wrapped PHP, cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
 
@@ -2350,6 +2350,13 @@ composer require zandy/php-template-engine
 3. 如需使用插件，手动 `require_once` 相应的插件文件
 
 ### 基本配置
+### 基本配置
+
+> **定界符可配置**：4 个定界符常量支持在 require 引擎之前预定义覆盖
+> （`ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT/RIGHT`、`VAR_LEFT/RIGHT`）——
+> 方括号、花括号、`[% %]` 等任意合理组合，词法层自动消歧。
+> 详见 syntax.md「定界符配置」。默认值无需任何设置。
+
 
 需要设置 `$GLOBALS['siteConf']` 配置：
 
