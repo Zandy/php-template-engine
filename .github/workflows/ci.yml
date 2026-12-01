@@ -23,12 +23,14 @@ jobs:
       matrix:
         php: ["5.6", "7.0", "7.1", "7.2", "7.3", "7.4", "8.0", "8.1", "8.2", "8.3", "8.4", "8.5", "8.6"]
     steps:
-      - name: 检出代码（runner v6 不再宿主 clone——shell git 显式拉取）
+      - name: 检出代码（PHP 原生拉取解包——老镜像 apt 源 EOL 失效，镜像内零安装）
         run: |
-          apt-get update >/dev/null 2>&1
-          apt-get install -y --no-install-recommends git >/dev/null 2>&1
-          git clone --depth 1 "$CI_SERVER_URL/$CI_REPO.git" "$GITHUB_WORKSPACE"
-          cd "$GITHUB_WORKSPACE" && git checkout "$GITHUB_SHA"
+          php -r 'copy(getenv("CI_SERVER_URL")."/".getenv("CI_REPO")."/archive/".getenv("GITHUB_SHA").".tar.gz", "/tmp/repo.tar.gz") || exit(1);'
+          php -r '$p = new PharData("/tmp/repo.tar.gz"); $p->decompress();'
+          rm -rf /tmp/ex && mkdir -p /tmp/ex
+          php -r '$p = new PharData("/tmp/repo.tar"); $p->extractTo("/tmp/ex", null, true);'
+          cp -a /tmp/ex/*/. "$GITHUB_WORKSPACE/"
+          test -f "$GITHUB_WORKSPACE/test/run_tests.sh" || { echo "检出失败：工作区缺 test/run_tests.sh"; exit 1; }
 
       - name: 环境自检（代码挂载 / PHP 版本 / 关键工具）
         run: |
