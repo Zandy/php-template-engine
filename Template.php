@@ -898,6 +898,11 @@ class Zandy_Template
             // PHP 8.0+ 移除了 $errcontext 参数，需要兼容处理
             function zte_error_handler($errno, $errstr, $errfile, $errline, $errcontext = null)
             {
+                // D4：尊重 error_reporting()——@ 抑制时 PHP 7/8 仍会调用 handler，
+                // 但 error_reporting() 返回 0；被抑制的告警不落盘、不发邮件
+                if (!(error_reporting() & $errno)) {
+                    return false;
+                }
                 // 告警分级：仅严重错误发邮件（历史实现逐条发送，高频 notice 会导致邮件轰炸）；
                 // 日志写入系统临时目录（历史硬编码 /tmp/，Windows 下静默失败）
                 $serious = ($errno & (E_ERROR | E_USER_ERROR | E_PARSE)) !== 0;
@@ -913,7 +918,8 @@ class Zandy_Template
                 if ($serious) {
                     Zandy_Template::sendAlarmEmail($log_error, $errno);
                 }
-                @file_put_contents($filename, $log_error, FILE_APPEND);
+                // D4：10MB 上限 + 单代轮转；写入失败静默（不得引发二次错误）
+                Zandy_Template::appendErrorLog($filename, $log_error);
 
                 // 返回 false：标准错误处理继续执行（display_errors/error_log 配置生效）。
                 // 历史实现无返回值（隐式 null = "已处理"），warning 被完全吞掉，
@@ -2271,12 +2277,15 @@ class Zandy_Template
         $EOB = self::generateEOB($s);
         $zteFragOwned = false;
         $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
+        // D5：结构校验产出的 token 流直接交给核心编译复用（未开启校验时核心自行词法）
+        $tokens = null;
         if (self::$enableValidation) {
-            self::scanDirectiveStructure($s);
+            $diag = null;
+            self::scanDirectiveStructure($s, $diag, $tokens);
         }
         $tplDir = self::normalizePath($tplDir);
         $cacheDir = self::normalizePath($cacheDir);
-        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB);
+        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
         return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
     }
 
@@ -3228,6 +3237,34 @@ class Zandy_Template
         return "";
     }
 
+    /**
+     * 追加错误日志（带大小上限与单代轮转）
+     *
+     * D4：历史实现的 zte_error_handler 对每条告警无上限追加同一个日志文件，
+     * 单日可增长到数百 MB。这里在写入前检查容量，超过上限时把现有日志
+     * 轮转为 `<文件名>.1`（只保留一代），再从头写入；所有 IO 失败静默，
+     * 绝不因写日志失败引发二次错误。
+     *
+     * @param string $filename 日志文件路径
+     * @param string $data 待追加内容
+     * @param int $limit 单文件大小上限（字节，默认 10MB）
+     * @return bool 是否写入成功
+     */
+    public static function appendErrorLog($filename, $data, $limit = 10485760)
+    {
+        // 大小检查失败（文件不存在/无权限）时直接尝试追加
+        $size = @filesize($filename);
+        if ($size !== false && $size + strlen($data) > $limit) {
+            $rotated = $filename . '.1';
+            // Windows 下 rename 不能覆盖已存在文件，先删旧档
+            if (DIRECTORY_SEPARATOR === '\\') {
+                @unlink($rotated);
+            }
+            @rename($filename, $rotated);
+        }
+        return false !== @file_put_contents($filename, $data, FILE_APPEND | LOCK_EX);
+    }
+
     // {{{ 插件系统方法
 
     /**
@@ -3482,11 +3519,22 @@ class Zandy_Template
         $staticStart = 0;   // 待刷新静态段的起点
         $staticLine = 1;    // 静态段起点所在行
         $line = 1;          // 当前扫描位置的行号
+        $linePos = 0;       // 换行已结算到的位置（增量计数，避免每轮回扫前缀）
         $cuts = array();    // 待剥离区间（模板注释），flush 时从静态文本剔除
+        $lNext = -1;        // 缓存的下一处逻辑标签位置（-1 未计算 / false 其后没有）
+        $vNext = -1;        // 缓存的下一处花括号位置（同上）
 
         while ($scan < $len) {
-            $lPos = strpos($s, $left, $scan);
-            $vPos = strpos($s, $vLeft, $scan);
+            // D1：候选位置随扫描指针前进，只对已经越过的缓存重新计算；
+            // false 结果永久记忆（文末之后再无候选），整体退化为单遍 O(n)
+            if ($lNext === -1 || ($lNext !== false && $lNext < $scan)) {
+                $lNext = strpos($s, $left, $scan);
+            }
+            if ($vNext === -1 || ($vNext !== false && $vNext < $scan)) {
+                $vNext = strpos($s, $vLeft, $scan);
+            }
+            $lPos = $lNext;
+            $vPos = $vNext;
             if ($lPos === false && $vPos === false) {
                 break;
             }
@@ -3495,10 +3543,11 @@ class Zandy_Template
 
             if ($useLogic) {
                 // 静态段行号预结算（未闭合诊断也要用到标签处的最新行号）
-                if ($lPos > $staticStart) {
-                    $line += substr_count($s, "\n", $staticStart, $lPos - $staticStart);
+                // D2：只结算 [$linePos, $lPos) 的新增区间，连续注释不再反复回扫
+                if ($lPos > $linePos) {
+                    $line += substr_count($s, "\n", $linePos, $lPos - $linePos);
+                    $linePos = $lPos;
                 }
-                $staticText = ($lPos > $staticStart) ? self::buildStaticText($s, $staticStart, $lPos, $cuts) : '';
                 $bodyStart = $lPos + $leftLen;
                 $end = strpos($s, $right, $bodyStart);
                 if ($end === false) {
@@ -3555,13 +3604,23 @@ class Zandy_Template
                     }
                     $afterTag = $commentEnd + 5;
                     $cuts[] = array($lPos, $afterTag - $lPos);
-                    $line += substr_count($s, "\n", $lPos, $afterTag - $lPos);
+                    // D2：注释分支同步推进换行结算位置——历史实现只推进 $scan，
+                    // 下一轮从冻结的 $staticStart 重数整段前缀（连续注释 O(n²)）
+                    if ($afterTag > $linePos) {
+                        $line += substr_count($s, "\n", $linePos, $afterTag - $linePos);
+                        $linePos = $afterTag;
+                    }
                     $scan = $afterTag;
                     continue;
                 }
-                // 真指令：刷新其前静态段（行号已预结算，这里只出 token）
-                if ($staticText !== '') {
-                    $tokens[] = array('type' => 'static', 'text' => $staticText, 'line' => $staticLine);
+                // 真指令：刷新其前静态段（行号已预结算，这里只出 token）。
+                // D2：文本延迟到此构建——注释分支不产出静态 token，
+                // 提前构建会让每个注释都把全部已累积切口重放一遍（O(n²)）
+                if ($lPos > $staticStart) {
+                    $staticText = self::buildStaticText($s, $staticStart, $lPos, $cuts);
+                    if ($staticText !== '') {
+                        $tokens[] = array('type' => 'static', 'text' => $staticText, 'line' => $staticLine);
+                    }
                 }
                 $cuts = array();
                 $staticLine = $line;
@@ -3585,7 +3644,10 @@ class Zandy_Template
                 } elseif ($tagName !== '') {
                     $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos), 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
                 }
-                $line += substr_count($s, "\n", $lPos, $afterTag - $lPos);
+                if ($afterTag > $linePos) {
+                    $line += substr_count($s, "\n", $linePos, $afterTag - $linePos);
+                    $linePos = $afterTag;
+                }
                 $scan = $afterTag;
                 $staticStart = $afterTag;
                 $staticLine = $line;
@@ -3620,8 +3682,11 @@ class Zandy_Template
             }
             $raw = $m[0];
             $endPos = $vPos + strlen($raw);
+            if ($vPos > $linePos) {
+                $line += substr_count($s, "\n", $linePos, $vPos - $linePos);
+                $linePos = $vPos;
+            }
             if ($vPos > $staticStart) {
-                $line += substr_count($s, "\n", $staticStart, $vPos - $staticStart);
                 $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $vPos, $cuts), 'line' => $staticLine);
                 $staticLine = $line;
             }
@@ -3642,13 +3707,17 @@ class Zandy_Template
             $tokens[] = $tok;
             // v1.14.0：兼容纯 CR 行尾（历史只数 \n，纯 \r 文件行号全为 1）
             $line += substr_count(str_replace("\r\n", "\n", substr($s, $vPos, $endPos - $vPos)), "\n") + preg_match_all('/\r(?!\n)/', substr($s, $vPos, $endPos - $vPos));
+            $linePos = $endPos;
             $scan = $endPos;
             $staticStart = $endPos;
             $staticLine = $line;
         }
         // 尾部静态段
         if ($staticStart < $len) {
-            $line += substr_count($s, "\n", $staticStart, $len - $staticStart);
+            if ($len > $linePos) {
+                $line += substr_count($s, "\n", $linePos, $len - $linePos);
+                $linePos = $len;
+            }
             $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
         }
         return $tokens;
@@ -3717,12 +3786,15 @@ class Zandy_Template
         $zteFragOwned = false;
         $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
         // 结构扫描（与 parse 同位：前置之后、核心编译之前）
+        // D5：校验的 token 流复用给核心编译
+        $tokens = null;
         if (self::$enableValidation) {
-            self::scanDirectiveStructure($s);
+            $diag = null;
+            self::scanDirectiveStructure($s, $diag, $tokens);
         }
         $tplDir = self::normalizePath($tplDir);
         $cacheDir = self::normalizePath($cacheDir);
-        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB);
+        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
         return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
     }
 
@@ -3738,13 +3810,16 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB)
+    private static function compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens = null)
     {
         // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
         $loopStackVar = '__zte_loop_stack_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         // 块栈镜像：循环 else 挂靠与闭合形态需要知道当前嵌套的循环家族
         $loopStack = array();
-        $tokens = self::lexTokenStream($s);
+        // D5：结构校验阶段已词法分析过时直接复用 token 流（避免双跑）
+        if ($tokens === null) {
+            $tokens = self::lexTokenStream($s);
+        }
         $heredocStart = self::getHeredocStart($EOB);
         $out = $heredocStart;
         $unknownFilters = array();
@@ -4524,6 +4599,11 @@ class Zandy_Template
      */
     private static function convertIsTests($s)
     {
+        // O1 早退：标签内连 "is" 子串都没有时，24 条测试语法正则不可能命中。
+        // 该函数对每个 if/elseif 都会调用，指令密集语料中省下全部正则开销
+        if (stripos($s, 'is') === false) {
+            return $s;
+        }
         $delimiterLeftPattern = self::getDelimiterPattern('logic_left');
         $delimiterRightPattern = self::getDelimiterPattern('logic_right');
         // --- 6.0 模板测试语法（is 测试）---
@@ -4821,9 +4901,11 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function scanDirectiveStructure($s, &$diagnostics = null)
+    private static function scanDirectiveStructure($s, &$diagnostics = null, &$tokensOut = null)
     {
         $tokens = self::lexTokenStream($s, $diagnostics);
+        // D5：把本次 token 流交给调用方复用——结构校验与编译核心共享一次词法分析
+        $tokensOut = $tokens;
         $dirs = array();
         foreach ($tokens as $t) {
             if ($t['type'] === 'directive') {

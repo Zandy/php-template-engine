@@ -241,6 +241,122 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
 }
 
 /**
+ * 单遍定位产物中所有已知标记的出现位置
+ *
+ * 标记格式固定为 __FRAGMENT_CACHE_MARKER_<序号>_<md5>__（本插件生成），
+ * 用字面前缀 + 下一个 "__" 边界解析即可，无需对整份产物跑正则。
+ *
+ * @param string $content 已解析的模板内容（PHP 代码）
+ * @param array $blocks 当前待处理的片段块表（标记 => 块信息）
+ * @return array 形如 array(array(位置, 标记), ...)，按位置升序
+ */
+if (!function_exists('zte_fragment_locate_markers')) {
+    function zte_fragment_locate_markers($content, $blocks)
+    {
+        $prefix = '__FRAGMENT_CACHE_MARKER_';
+        $prefixLen = strlen($prefix);
+        $out = array();
+        $pos = 0;
+        while (($pos = strpos($content, $prefix, $pos)) !== false) {
+            $end = strpos($content, '__', $pos + $prefixLen);
+            if ($end === false) {
+                break;
+            }
+            $marker = substr($content, $pos, $end + 2 - $pos);
+            if (isset($blocks[$marker])) {
+                $out[] = array($pos, $marker);
+            }
+            $pos = $end + 2;
+        }
+        return $out;
+    }
+}
+
+/**
+ * 单遍定位产物中的 heredoc 输出块
+ *
+ * 只做字面量定位与一次 \G 锚定的 ID 解析，不对整份产物跑回溯正则——
+ * 历史实现的 `(?:(?!\2;).)*?` 嵌套量词在 ≥400 块时触发 PCRE JIT 栈上限
+ * （preg_last_error()=6），preg_match 静默返回 false 后兜底把运行时代码
+ * 写进 heredoc，产物直接 Parse error。
+ *
+ * @param string $content 已解析的模板内容（PHP 代码）
+ * @return array 每项 array('start','body','close','end')：
+ *               start=echo <<<ID 起点，body=块体起点，close=结束符起点，end=结束符之后
+ */
+if (!function_exists('zte_fragment_locate_heredocs')) {
+    function zte_fragment_locate_heredocs($content)
+    {
+        $out = array();
+        $pos = 0;
+        $len = strlen($content);
+        while ($pos < $len && ($pos = strpos($content, 'echo <<<', $pos)) !== false) {
+            if (preg_match('/\Gecho <<<([A-Za-z_][A-Za-z0-9_]*)[ \t]*\r?\n/', $content, $m, 0, $pos)) {
+                $id = $m[1];
+                $body = $pos + strlen($m[0]);
+                $close = strpos($content, "\r\n" . $id . ';', $body);
+                $closeLen = 2 + strlen($id) + 1;
+                if ($close === false) {
+                    $close = strpos($content, "\n" . $id . ';', $body);
+                    $closeLen = 1 + strlen($id) + 1;
+                }
+                if ($close !== false) {
+                    $out[] = array('start' => $pos, 'body' => $body, 'close' => $close, 'end' => $close + $closeLen);
+                    $pos = $close + $closeLen;
+                    continue;
+                }
+            }
+            // 不是 heredoc 起始（模板字面文本等）：跳过这 7 个字符继续
+            $pos += 7;
+        }
+        return $out;
+    }
+}
+
+/**
+ * 提取成对标记之间的内容
+ *
+ * 等价于历史正则 marker\s*\r?\n(.*?)\r?\n\s*marker 的捕获组，
+ * 但改为字面量定位 + 两个只作用于小片段的首尾锚定正则，避免大回溯。
+ *
+ * @param string $content 已解析的模板内容
+ * @param string $marker 标记
+ * @param int $from 从该位置开始查找首个标记
+ * @return string|false 提取到的内容；PCRE 失败时返回 false（调用方必须报错，
+ *                      不得降级为把代码塞进 heredoc）
+ */
+if (!function_exists('zte_fragment_extract_between')) {
+    function zte_fragment_extract_between($content, $marker, $from = 0)
+    {
+        $first = strpos($content, $marker, $from);
+        if ($first === false) {
+            return '';
+        }
+        $bodyStart = $first + strlen($marker);
+        $second = strpos($content, $marker, $bodyStart);
+        if ($second === false) {
+            return '';
+        }
+        $text = substr($content, $bodyStart, $second - $bodyStart);
+        // 首部 \s*\r?\n：吃掉标记后到首个换行（含）的空白
+        $m = array();
+        if (preg_match('/^\s*\r?\n/', $text, $m)) {
+            $text = substr($text, strlen($m[0]));
+        } elseif (preg_last_error() !== PREG_NO_ERROR) {
+            return false;
+        }
+        // 尾部 \r?\n\s*：吃掉末个换行及其后的空白
+        $m = array();
+        if (preg_match('/\r?\n\s*$/', $text, $m)) {
+            $text = substr($text, 0, strlen($text) - strlen($m[0]));
+        } elseif (preg_last_error() !== PREG_NO_ERROR) {
+            return false;
+        }
+        return $text;
+    }
+}
+
+/**
  * 后处理模板片段缓存（在模板解析完成后）
  *
  * 处理流程：
@@ -269,64 +385,115 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
         while (!empty($GLOBALS['__fragment_cache_blocks']) && $iteration < $maxIterations) {
             $iteration++;
             $processedAny = false;
-            $blocksToRemove = array();
+            $blocks = $GLOBALS['__fragment_cache_blocks'];
 
-            // 处理每个缓存块
-            foreach ($GLOBALS['__fragment_cache_blocks'] as $marker => $block) {
-                // 查找标记（标记可能在 heredoc 内部，也可能在普通代码中）
-                if (strpos($content, $marker) !== false) {
-                    // 获取已解析的内容（如果存在）
+            // D3：本轮的标记位置与 heredoc 边界各扫一遍（O(内容)），
+            // 不再对每个标记重跑"嵌套负向断言"大正则（块数 × 产物大小，且会触发 JIT 栈上限）
+            $occurrences = zte_fragment_locate_markers($content, $blocks);
+            if (empty($occurrences)) {
+                break;
+            }
+            $heredocs = zte_fragment_locate_heredocs($content);
+
+            // 同一 heredoc 内的多个标记合并为一次重建：前置文本 heredoc + 各段缓存代码 + 后置文本 heredoc
+            $edits = array();      // array(起点, 终点, 替换文本)
+            $processed = array();  // 已处理的标记
+            $occIndex = 0;
+            $occCount = count($occurrences);
+            foreach ($heredocs as $hd) {
+                while ($occIndex < $occCount && $occurrences[$occIndex][0] < $hd['body']) {
+                    $occIndex++;
+                }
+                $group = array();
+                while ($occIndex < $occCount && $occurrences[$occIndex][0] < $hd['close']) {
+                    $group[] = $occurrences[$occIndex];
+                    $occIndex++;
+                }
+                if (empty($group)) {
+                    continue;
+                }
+                $replacement = '';
+                $cursor = $hd['body'];
+                $groupMarkers = array();
+                $groupOk = true;
+                foreach ($group as $item) {
+                    $marker = $item[1];
+                    $markerPos = $item[0];
+                    $block = $blocks[$marker];
                     $parsedContent = isset($block['parsedContent']) ? $block['parsedContent'] : '';
-
-                    // 如果没有预处理阶段解析的内容，尝试从标记中提取
                     if (empty($parsedContent)) {
-                        // 查找标记之间的内容
-                        $pattern = '/' . preg_quote($marker, '/') . '\s*\r?\n(.*?)\r?\n\s*' . preg_quote($marker, '/') . '/s';
-                        if (preg_match($pattern, $content, $matches)) {
-                            $parsedContent = $matches[1];
+                        $parsedContent = zte_fragment_extract_between($content, $marker, $markerPos);
+                        if ($parsedContent === false) {
+                            // 明确报错而非静默降级：绝不把运行时代码塞进 heredoc（会毁掉产物语法）
+                            error_log('Fragment cache: 标记内容提取失败（' . $marker . '），保留原标记以免产物损坏');
+                            $groupOk = false;
+                            break;
                         }
                     }
-
-                    // 生成运行时缓存检查代码
                     $cacheCode = zte_generate_fragment_cache_code($block, $parsedContent);
-
-                    // 替换标记为缓存检查代码
-                    // 注意：标记可能在 heredoc 内部，我们需要替换整个包含标记的 heredoc
-                    // 尝试匹配包含标记的 heredoc
-                    // 反向引用 \1 保证起止为同一个 heredoc；temporal 负向断言防止跨越其结束标记，
-                    // 同时允许内容包含大写字母 Z 等任意文本（历史实现 [^Z]*? 在文本含 Z 时匹配失败，
-                    // 回退为在 heredoc 内部直接替换标记——运行时代码沦为字面文本、缓存完全不工作）
-                    // 捕获标记前后的静态文本，拆分为"前置文本 heredoc + 缓存代码 + 后置文本 heredoc"三段，
-                    // 避免整段替换吞掉与标记同处一个 heredoc 的静态文本（如页头标题）
-                    $pattern = '/(echo\s+<<<(Z_[^_]+_Y)\s*\r?\n)((?:(?!\2;).)*?)' . preg_quote($marker, '/') . '((?:(?!\2;).)*?)(\r?\n\2;)/s';
-                    if (preg_match($pattern, $content, $matches)) {
-                        // 找到包含标记的 heredoc，拆分替换
-                        $preText = $matches[3];
-                        $postText = $matches[4];
+                    // 标记前的静态文本单独成块，避免缓存代码吞掉同一 heredoc 里的既有静态文本
+                    $preText = substr($content, $cursor, $markerPos - $cursor);
+                    if ('' !== $preText) {
                         $preId = 'Z_' . md5($preText . microtime() . '_pre') . '_Y';
-                        $postId = 'Z_' . md5($postText . microtime() . '_post') . '_Y';
-                        $replacement = '';
-                        if ('' !== $preText) {
-                            $replacement .= "echo <<<" . $preId . "\n" . $preText . "\n" . $preId . ";\n";
-                        }
-                        $replacement .= $cacheCode;
-                        if ('' !== $postText) {
-                            $replacement .= "echo <<<" . $postId . "\n" . $postText . "\n" . $postId . ";\n";
-                        }
-                        $content = str_replace($matches[0], $replacement, $content);
-                        $processedAny = true;
-                        $blocksToRemove[] = $marker;
-                    } elseif (strpos($content, $marker) !== false) {
-                        // 如果没找到 heredoc，直接替换标记（标记不在 heredoc 内部）
-                        $content = str_replace($marker, $cacheCode, $content);
-                        $processedAny = true;
-                        $blocksToRemove[] = $marker;
+                        $replacement .= "echo <<<" . $preId . "\n" . $preText . "\n" . $preId . ";\n";
+                    }
+                    $replacement .= $cacheCode;
+                    $cursor = $markerPos + strlen($marker);
+                    $groupMarkers[] = $marker;
+                }
+                if (!$groupOk) {
+                    continue; // 本 heredoc 保持原样，标记留在未处理列表
+                }
+                foreach ($groupMarkers as $marker) {
+                    $processed[$marker] = true;
+                }
+                $postText = substr($content, $cursor, $hd['close'] - $cursor);
+                if ('' !== $postText) {
+                    $postId = 'Z_' . md5($postText . microtime() . '_post') . '_Y';
+                    $replacement .= "echo <<<" . $postId . "\n" . $postText . "\n" . $postId . ";\n";
+                }
+                $edits[] = array($hd['start'], $hd['end'], $replacement);
+            }
+
+            // 一次性重建内容（edits 按起点升序且互不重叠）
+            if (!empty($edits)) {
+                $rebuilt = '';
+                $last = 0;
+                foreach ($edits as $edit) {
+                    $rebuilt .= substr($content, $last, $edit[0] - $last) . $edit[2];
+                    $last = $edit[1];
+                }
+                $rebuilt .= substr($content, $last);
+                $content = $rebuilt;
+                $processedAny = true;
+            }
+
+            // 不在 heredoc 内的标记：保持旧语义，直接替换标记本身
+            $outside = array();
+            foreach ($occurrences as $item) {
+                if (isset($processed[$item[1]]) || isset($outside[$item[1]])) {
+                    continue;
+                }
+                $outside[$item[1]] = $item[1];
+            }
+            foreach ($outside as $marker) {
+                $block = $blocks[$marker];
+                $parsedContent = isset($block['parsedContent']) ? $block['parsedContent'] : '';
+                if (empty($parsedContent)) {
+                    $parsedContent = zte_fragment_extract_between($content, $marker);
+                    if ($parsedContent === false) {
+                        error_log('Fragment cache: 标记内容提取失败（' . $marker . '），跳过该片段以免产物损坏');
+                        continue;
                     }
                 }
+                $cacheCode = zte_generate_fragment_cache_code($block, $parsedContent);
+                $content = str_replace($marker, $cacheCode, $content);
+                $processed[$marker] = true;
+                $processedAny = true;
             }
 
             // 移除已处理的标记
-            foreach ($blocksToRemove as $marker) {
+            foreach (array_keys($processed) as $marker) {
                 unset($GLOBALS['__fragment_cache_blocks'][$marker]);
             }
 

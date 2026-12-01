@@ -139,6 +139,10 @@ run_test PluginDefectsTest.php
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php
 
+# 运行性能回归测试（阶段 3：D1/D2 线性守卫、D3 大块片段缓存、D4 日志上限）
+echo "10b. 运行性能回归测试..."
+run_test PerfRegressionTest.php
+
 echo "=========================================="
 if [ $FAILED -eq 0 ]; then
     echo "所有测试完成：全部通过"
