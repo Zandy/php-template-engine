@@ -204,6 +204,21 @@ if ($resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEP
    - Make sure `tplBaseDir` and `tplCacheBaseDir` are configured correctly
    - Use absolute paths to avoid relative path problems
 
+### Boundary contract differences between entry points (clarified in v1.15.0)
+
+| Entry point | When `tplBaseDir` is not configured | When configured |
+|------|--------------------|--------|
+| `outCache` / instance API | **Required** (missing → explicit error and halt) | Path boundary validation active |
+| `outHTML` / `outEval` | Historical pass-through (fail-open) + **one-time error_log notice** (since v1.15.0) | Path boundary validation active |
+
+Without `tplBaseDir`, outHTML/outEval have no boundary baseline (validation is
+skipped and the template directory may point anywhere). Since v1.15.0 this state
+emits a one-time error_log notice; once deployment is ready, set
+`$GLOBALS['siteConf']['tplRequireBaseDir'] = true` to enforce it (missing →
+refuse to render, fully aligning with the outCache contract). Configure
+`tplBaseDir` in all production environments and enable `tplRequireBaseDir`
+after upgrade verification.
+
 2. **File permissions**:
    - Template files: read-only permission
    - Cache directory: writable permission, but restrict access

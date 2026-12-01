@@ -84,6 +84,19 @@ $GLOBALS['siteConf'] = array(
   `ztec/default/`; when unset, `ztec/default/` is used as well (host isolation is handled by the
   md5 salt of the cache key — random Host headers no longer create new directories). When the `PROJECT_NAME` constant is defined,
   segmentation follows the project name and takes precedence over this key
+- `tplRequireBaseDir` - Optional, path-boundary strictness switch (boolean, off by
+  default, introduced in v1.15.0). When true, outHTML/outEval refuse to render if
+  `tplBaseDir` is not configured (fail-closed, aligning with the outCache
+  contract); when off, the historical pass-through is kept with a one-time
+  error_log notice. Recommended once your deployment is ready. See
+  "Template root boundary" in security.en.md
+- `forceRefreshCache` - Optional, global force-refresh switch (boolean, off by
+  default, present since the first engine release). When true, all outCache/outHTML
+  calls behave as force-refresh (equivalent to passing forceRefreshCache=true on
+  every call, no per-call-site changes); the constant `TPL_FORCE_CACHE` enables it
+  equivalently. Typical use: CI warm-up verification, full recompilation during
+  release windows; merged under the concurrent compile lock when actually waited
+  (v1.14.0)
 
 ## Quick Start
 

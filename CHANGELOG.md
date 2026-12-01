@@ -1,48 +1,6 @@
 # 更新日志
 
-## 未发布（定界符任意可配置：组合矩阵 + 词法消歧）
-
-- **常量守卫与校验**：4 个定界符常量（`ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT/RIGHT`、
-  `ZANDY_TEMPLATE_DELIMITER_VAR_LEFT/RIGHT`）改为 `defined()` 守卫 define——允许
-  require 前外部预定义覆盖；新增编译期校验（首次使用时）：空字符串 / 含 NUL
-  字节 → 明确报错终止；LOGIC_LEFT 以 VAR_LEFT 结尾（包含形态）与 LOGIC_LEFT ===
-  VAR_LEFT（同位形态）允许配置，形态记录进 `$delimiterShape` 供词法消歧决策
-- **词法平局/前缀消歧（lexTokenStream）**：候选归属从单一位置判定升级为三形态——
-  - 同位（LOGIC_LEFT === VAR_LEFT 或互为前缀）：**输出形态优先探测**——
-    `{$v}`/管道/`{time}`/`{now}`/`{date}`/`{echo}`/`{CONST}`/`{LANG}` 任一识别
-    成功 → 输出 token；全部不匹配 → 逻辑标签（`{if $x}` 走逻辑、CSS
-    `{color:red}` 走文本）；闭合标签未知体（CSS 未配平花括号）静态推进兜底
-  - 包含（LOGIC_LEFT 以 VAR_LEFT 结尾，如 `[[{` 含 `{`、默认 `<!--{` 含 `{`）：
-    **LOGIC 先试**——完整配对且 body 首词是已知指令名（核心内置 + 插件注册名）
-    → 逻辑标签；否则输出形态识别成功 → 按 VAR 处理（`[[{$v}]]` → `[[` 静态 +
-    输出 + `]]` 静态）；其余 → 指令字面保留（插件产物接管契约不变）
-  - 分离：纯位置判定（原语义不变）
-  - 未闭合候选兜底：消歧形态下未闭合且非已知指令（CSS/JS 未配平花括号、任意
-    文本）→ 静态文本继续；已知指令名 / `*` 注释 / `/` 闭合标签 → 保持未闭合
-    明确诊断（默认组合行为不变）
-- **全语法面定界符驱动清查**：输出形态分类 8 种正则由 VAR 定界符常量派生
-  （tempered 点号守卫——多字符右定界符下表达式内含其首字符不再误截，默认
-  定界符匹配语义逐字符等价）；模板注释闭合序列 `*` + LOGIC_RIGHT（历史硬编码
-  `*}-->`——`[[ ]]`/`[% %]` 等组合模板注释从"未闭合 halt"修复为可用）；
-  literal 保护区（protectLiteralBlocks / 片段缓存 literal 跨度）与 loop 表达式
-  提取的右定界符、阶段 13 未注册过滤器检测正则全部常量化
-- **定界符组合矩阵回归**（test/DelimiterMatrixTest.php，150 断言）：8 组组合
-  （默认 `<!--{ }-->`、`[[ ]]` 同形、`[[{ }]]` 包含、`{ }` 同形、`{-- --}}`、
-  `[% %]`+`{$ $}`、纯 HTML 注释 `<!-- -->`、`{# #}`）× 核心语法电池（if 家族/
-  两层嵌套 loop/VAR/常量/time/echo/过滤器链/trans/literal/CSS 不误吞/混合/
-  消歧形态/空白控制/模板注释/php 块/switch/template/include），子进程"先
-  define 后 require"；守卫测试（空串/NUL halt、外部预定义生效、包含形态允许）；
-  16 组随机组合 fuzz（固定种子：编译/产物 lint/渲染确定性不变量）
-- **文档**：syntax(.en).md 新增「定界符配置」章节（define 方式/组合规则与自动
-  消歧/常用组合示例/已知限制）；README(.en).md 特性清单一句话提及
-- **产物世代号**：bump `ZANDY_TEMPLATE_COMPILER_VERSION`（消歧 refinement 使
-  病态形态——如默认组合下 `<!--{$v}-->` 由指令字面变为变量输出——产物字节变化，
-  旧缓存需失效重编译）；常规模板默认组合产物逐字节不变，全套基线（含 heredoc
-  产物形态断言）全绿
-- **已知限制**（详见 docs/syntax.md）：同形组合要求静态文本花括号配平；插件
-  指令命名避开输出形态首词；is 测试链式表达式不含右定界符首字符
-
-## 未发布（正确性阶段 4：语义/边界缺陷修复，M1~M20）
+## v1.14.0 附：正确性阶段 4 详单（M1~M20，发布段落概要的细化）
 
 - **循环语义（M1/M2/M3/M4/M5/M14）**：子模板/片段缓存块内 loop 结束后恢复
   父级 `$_zte_loop`；loop/foreach 数据源表达式只求值一次；Traversable 物化
@@ -70,6 +28,77 @@
 - **文档**：syntax(.en).md 补充 switch 首分支约束、only 的 siteConf 语义、
   BOM/extends 诊断、autoescape 内 trans/LANG 与 |escape 行为；security(.en).md
   补充 autoescape 块对 LANG/trans 的转义例外
+
+## v1.15.0（架构与质量深化：技术债清理 + 嵌套块修复 + IDE 工具链）
+
+### 架构清理（5 项，架构审计 P0/P2 遗留）
+- **outCache 拆分**（P0#12）：7 职责 234 行编排层化为 4 个内聚方法
+  （installZteErrorHandler / resolveCacheDirectories / buildCacheArtifactPath /
+  ensureCompiledArtifact / compileAndPersistArtifact），公开签名与行为零变化
+- **路径边界校验统一**：isCachePathSafe / isTemplatePathInTplDir /
+  validatePathInBase 三份 realpath 前缀判定收敛为单一核心
+  isResolvedPathWithinBase（各入口前置语义保持；isLexicalPathInBase 职责
+  独立保留——词法消解是 realpath 漏判不存在的越界目标的第二道边界）
+- **死代码清理**：enforceSandboxPolicy / getEOBPattern / wrapContentWithHeredoc
+  三死方法与 ZANDY_TEMPLATE_CACHE_SIMPLE 死常量移除；compileViaTokens
+  标注测试专用入口（影子比对依赖）
+- **重复代码合并**（P2#26）：halt 文案转义统一 escapeHaltHtml 单一出口
+  （26 处收敛，其中 9 处历史缺 ENT_QUOTES 形态由此获得引号转义——安全
+  一致性强化）；词法器 6 处行号计数三元模式收敛 lineDelta
+- **测试公共基建**：test/lib/TestKit.php（隔离环境/断言/临时目录治理），
+  新套件一律使用；存量套件随改随迁
+
+### 正确性修复（3 项）
+- **块级插件嵌套**：parsePlugins 块匹配由非贪婪 `(.*?)` 改为栈式配对 +
+  迭代分层替换（replaceBlockDirectivesBalanced）——嵌套同名块（如 custom-loop
+  套 custom-loop）从「外层错位截断 + 孤立闭合标签残留」（实测
+  `AXYXYZ<!--{/custom-loop}-->B`）修复为完整嵌套循环（`AXYYZXYYZB`）；
+  由内向外逐层替换保证 heredoc 接管契约 EOB 守恒，handler 契约零变化；
+  迭代上限 200 防病态模板
+- **模板继承 literal 穿透**：extends/block 预处理加 literal 保护区——
+  literal 内的字面 `<!--{block}-->` 不再被收集为可覆盖块、字面
+  `<!--{extends}-->` 不再参与继承判定与首行越位误报（与 macros /
+  fragment-cache / 插件三路径的保护形态对齐）
+- **outHTML/outEval 边界契约澄清**：tplBaseDir 未配置时保持历史放行但
+  输出一次性 error_log 提示；新增 `tplRequireBaseDir=true` 收紧开关
+  （fail-closed，与 outCache 契约对齐）——强制属行为破坏，v2.0 评估默认
+
+### 性能（2 项 + 1 项撤回）
+- **loop 产物精简**：迭代元数据 8 条语句派生化（局部 int 计数器，键无关）、
+  sizeof 单次调用、临时变量名缩短；产物世代号 bump（旧缓存自动失效重编译）。
+  实测：20 loop 块场景产物体积 -3.1%，渲染持平——性能报告预估的 5.5×
+  渲染收益未兑现（膨胀主体在产物包装结构，属编译模型层，deferred 登记）
+- **outCache 目录解析进程内 memo**：同请求重复渲染跳过 4 次 realpath/stat；
+  键含 host 标签与编译配置摘要；isCachePathSafe 纵深防御不 memo 化
+  （TOCTOU 防线必须每次执行，符号链接用例锁定）
+- **片段缓存 memo 化撤回**：与「清缓存后同请求重渲染」语义冲突（收益场景
+  边缘 vs 正确性风险真实），deferred 登记复活条件
+
+### 文档修正（4 项，文档与实现偏差）
+- api：registerDirective 使用示例从旧 handler 签名改为现行契约
+  （`($content, $params, $context)`），补 `$context` 四键说明
+- security：路径验证示例从旧 stripos 包含判定改为现行 realpath+边界前缀判定；
+  新增「入口间边界契约差异」章节（outCache 强制 vs outHTML/outEval 放行+提示）
+- syntax：cacheDir 键来源澄清（siteConf['cacheDir'] 从未被读取——它是
+  Engine 实例便捷键）；片段缓存缓存基目录表述与实现对齐
+- usage：登记 3 个零文档配置键——`alarmEmailThrottle`（v1.10.0）/
+  `tpl_debug_full`（v1.7.1）/ `tpl_cache_host_whitelist`（v1.14.0）+
+  v1.15.0 新增 `tplRequireBaseDir` 与初版即有的 `forceRefreshCache`
+
+### IDE 工具链（zpte-vscode 0.3.0，独立仓库）
+- **诊断集成**（E1）：引擎 `validateDetailed()` 接入编辑器 Problems 面板
+  （spawn php 单文件调用，execFile 数组参数无注入面；code/line/suggestion
+  结构化映射；php 进程失败静默降级）
+- **定界符感知**（E2）：4 个定界符配置键 + SemanticTokensProvider（公开
+  API 动态感知，默认组合不注册由 TextMate 兜底；图例 6 类映射主题取色）
+- **文档大纲**（E3）与**代码折叠**（E5）：block/fragment 层级大纲、
+  块区间 + literal 保护区折叠
+- 顺带修复：check-data.mjs 的 extends 提取规则漂移（0.2.0 起既存）
+
+### 测试
+- 新增套件：NestedBlockPluginTest（11 断言）；TemplateInheritanceTest
+  扩 literal 穿透 4 断言；SecurityPathInfoTest 扩 C3 契约 4 断言
+- 全套基线 1390 → **1410 断言**；docker PHP 5.6 / 8.6 双端全绿
 
 ## v1.14.0（开发者体验 + 深度 bug 清除：安全/性能/正确性）
 
