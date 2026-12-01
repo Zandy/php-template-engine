@@ -696,7 +696,7 @@ class Zandy_Template
         set_error_handler("zte_error_handler", $error_level);
         // }}}
 
-        if (substr($tplFileName, -4) != '.htm' && substr($tplFileName, -5) != '.html') {
+        if (strtolower(substr($tplFileName, -4)) != '.htm' && strtolower(substr($tplFileName, -5)) != '.html') {
             $tplFileName .= '.htm';
         }
         //global $siteConf;
@@ -1655,7 +1655,7 @@ class Zandy_Template
         // 无扩展名模板名：原样文件不存在时尝试补 .htm（与 outCache 自动补 .htm 的语义对齐）。
         // 历史缺陷：缓存文件名计算访问 pathinfo 的 extension 键，
         // 无扩展名模板产生 Undefined array key 警告 + strlen(null) 弃用，且文件名被截断 noext → noex.htm
-        if (is_string($tplFileName) && substr($tplFileName, -4) != '.htm' && substr($tplFileName, -5) != '.html'
+        if (is_string($tplFileName) && strtolower(substr($tplFileName, -4)) != '.htm' && strtolower(substr($tplFileName, -5)) != '.html'
             && !is_file($tplDir . $tplFileName) && is_file($tplDir . $tplFileName . '.htm')) {
             $tplFileName .= '.htm';
         }
@@ -3178,7 +3178,8 @@ class Zandy_Template
                 $tok['key'] = $m[1];
             }
             $tokens[] = $tok;
-            $line += substr_count($s, "\n", $vPos, $endPos - $vPos);
+            // v1.14.0：兼容纯 CR 行尾（历史只数 \n，纯 \r 文件行号全为 1）
+            $line += substr_count(str_replace("\r\n", "\n", substr($s, $vPos, $endPos - $vPos)), "\n") + preg_match_all('/\r(?!\n)/', substr($s, $vPos, $endPos - $vPos));
             $scan = $endPos;
             $staticStart = $endPos;
             $staticLine = $line;
@@ -3423,7 +3424,7 @@ class Zandy_Template
                     foreach ($tPlaceholders as $pName => $pExpr) {
                         $tCode .= '$' . $tv . 't = str_replace(' . var_export('{' . $pName . '}', true) . ', (string)(' . $pExpr . '), $' . $tv . 't);';
                     }
-                    $tCode .= 'echo str_replace("%d", $' . $tv . 'n, $' . $tv . 't);';
+                    $tCode .= 'echo str_replace("%d", (string)$' . $tv . 'n, $' . $tv . 't);';
                     $emit(self::wrapCodeBlock($EOB, $tCode), $t['line']);
                     continue;
                 }
@@ -3959,6 +3960,10 @@ class Zandy_Template
         $kind = $t['kind'];
         if ($kind === 'var') {
             $expr = $t['expr'];
+            // 变量变量守卫（v1.14.0）：{$$x} 动态变量名是注入面——原样保留
+            if (strpos($expr, '$$') === 0) {
+                return $t['raw'];
+            }
             // 互污染守卫：含赋值/语句形态的"输出"原样保留
             //（v1.14.0：移除 $_zte 条件——$_zte_loop 是官方文档用法，
             // 此前被当引擎自产代码原样保留，靠 heredoc 复杂插值兜底；

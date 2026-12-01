@@ -524,6 +524,8 @@ Multiple tests can be joined with `and`/`&&` or `or`/`||`:
 2. **Compile-time translation**: `is` test syntax is translated into a standard PHP expression at compile time, with zero runtime overhead
 
 3. **Mixing with standard PHP expressions**: an `is` test must sit at the start of the statement; after it, any ordinary expression may follow, joined with `and`/`or`/`&&`/`||` (parenthesized groups included)
+4. **Parentheses are not supported around is-tests** (`($a is empty)`, `!($a is empty)`) — the converter only recognizes bare forms at the start of the statement; use the native PHP equivalent (`empty($a)` / `!empty($a)`) when parentheses are needed.
+5. **is-tests only accept simple variables and array subscripts** (`$a`, `$a['k']`) — for property access (`$obj->prop is empty`) use the native form (`empty($obj->prop)`).
    ```html
    <!-- ✅ correct: is test first + any operator -->
    <!--{if $var is empty or $other > 1}-->
