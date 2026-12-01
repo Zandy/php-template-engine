@@ -82,7 +82,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
 // 值采用 Unix 时间戳（秒）：bump 时取当前秒（date +%s）写入，同一天多次
 // 变更也不会撞值，且严格递增。首个时间戳世代涵盖本轮评审批次全部编译修复
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796113785');
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796115910');
 
 
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT_QUOTE',  preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT)); // 20061226
@@ -187,6 +187,26 @@ class Zandy_Template
      * @static
      */
     private static $sourceMapRegistry = array();
+
+    /**
+     * 编译锁降级告警去重表（D-09）：已告警的产物路径 => true
+     * （按进程+路径去重，防并发降级时日志刷屏）
+     *
+     * @var array
+     * @access private
+     * @static
+     */
+    private static $lockDegradeLogged = array();
+
+    /**
+     * 运行期模板包含栈（D-08）：template 指令嵌套包含的产物路径栈，
+     * 用于包含环/深度检测（pushTemplateInclude/popTemplateInclude）
+     *
+     * @var array
+     * @access private
+     * @static
+     */
+    private static $templateIncludeStack = array();
 
     /**
      * 告警邮件频控状态（v1.10.0）：上次告警签名与时间（同签名窗口期去重）
@@ -650,9 +670,37 @@ class Zandy_Template
                 ob_start();
                 try {
                     $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $__zte_force);
+                    // D-07：outCache 返回后产物被并发删除（清缓存/部署窗口）——
+                    // include 前复检，缺失时强制重编译重试（有限次数），仍缺失明确报错
+                    if (!is_file($__zte_compiled_file)) {
+                        self::restoreObLevel($__zte_ob);
+                        if ($__zte_try >= 2) {
+                            self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
+                                . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                        }
+                        $__zte_force = true;
+                        continue;
+                    }
                     $__zte_vars = self::extractTemplateVars($vars);
                     $__zte_map = self::$lastSourceMap;
-                    self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
+                    $__zte_inc_result = self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
+                    // D-07 残余微窗口：is_file 复检与 include 之间产物被删
+                    //（include 返回 false 且产物已不存在）——按产物缺失重试；
+                    // 产物仍在而返回 false 是模板自身 return false，属正常输出。
+                    // 复检前必须 clearstatcache——PHP stat 缓存会让 is_file
+                    // 对已删除文件返回陈旧 true（微窗口内刚做过 is_file）
+                    if ($__zte_inc_result === false) {
+                        clearstatcache(true, $__zte_compiled_file);
+                    }
+                    if ($__zte_inc_result === false && !is_file($__zte_compiled_file)) {
+                        self::restoreObLevel($__zte_ob);
+                        if ($__zte_try >= 2) {
+                            self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
+                                . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                        }
+                        $__zte_force = true;
+                        continue;
+                    }
                     $__zte_out = ob_get_clean();
                     self::$lastSourceMap = $__zte_map;
                     return $__zte_out;
@@ -686,9 +734,37 @@ class Zandy_Template
             ob_start();
             try {
                 $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $__zte_force);
+                // D-07：outCache 返回后产物被并发删除（清缓存/部署窗口）——
+                // include 前复检，缺失时强制重编译重试（有限次数），仍缺失明确报错
+                if (!is_file($__zte_compiled_file)) {
+                    self::restoreObLevel($__zte_ob);
+                    if ($__zte_try >= 2) {
+                        self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
+                            . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                    }
+                    $__zte_force = true;
+                    continue;
+                }
                 $__zte_vars = self::extractTemplateVars($vars);
                 $__zte_map = self::$lastSourceMap;
-                self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
+                $__zte_inc_result = self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
+                // D-07 残余微窗口：is_file 复检与 include 之间产物被删
+                //（include 返回 false 且产物已不存在）——按产物缺失重试；
+                // 产物仍在而返回 false 是模板自身 return false，属正常输出。
+                // 复检前必须 clearstatcache——PHP stat 缓存会让 is_file
+                // 对已删除文件返回陈旧 true（微窗口内刚做过 is_file）
+                if ($__zte_inc_result === false) {
+                    clearstatcache(true, $__zte_compiled_file);
+                }
+                if ($__zte_inc_result === false && !is_file($__zte_compiled_file)) {
+                    self::restoreObLevel($__zte_ob);
+                    if ($__zte_try >= 2) {
+                        self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
+                            . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                    }
+                    $__zte_force = true;
+                    continue;
+                }
                 $__zte_out = ob_get_clean();
                 self::$lastSourceMap = $__zte_map;
                 return $__zte_out;
@@ -942,10 +1018,92 @@ class Zandy_Template
      */
     public static function includeCompiledWithVars($compiledFile, $vars)
     {
+        // D-07：include 前复检产物存在——outCache 返回后产物被并发删除
+        //（清缓存/部署窗口）时，include 的 E_WARNING（含绝对路径）不得进入
+        // 页面；返回 false 由调用方决定重试/报错（display_errors=Off 时
+        // 历史表现为静默空白页）
+        if (!is_file($compiledFile)) {
+            return false;
+        }
         if (is_array($vars)) {
             extract($vars, EXTR_SKIP);
         }
-        return include $compiledFile;
+        // D-07 残余微窗口：is_file 复检与 include 之间产物仍可能被并发删除。
+        // 临时 error handler 只吞掉 include 语句本身的"打不开文件"告警
+        //（$errfile 为引擎文件自身；模板内部告警 $errfile 指向产物，不受影响），
+        // include 失败返回 false，由调用方按"产物缺失"重试
+        set_error_handler(function ($errno, $errstr, $errfile) {
+            if ($errfile === __FILE__
+                && (stripos($errstr, 'Failed to open stream') !== false || stripos($errstr, 'Failed opening') !== false)) {
+                return true;
+            }
+            return false;
+        });
+        try {
+            $result = include $compiledFile;
+        } finally {
+            restore_error_handler();
+        }
+        return $result;
+    }
+
+    /**
+     * 运行期模板包含栈：入栈（D-08 包含环/深度检测）
+     *
+     * template 指令生成代码在 require 子模板产物前调用。同一产物路径在栈中
+     * 重复出现即判定包含环（a 包含 a、a→b→a），深度超过上限（siteConf
+     * tpl_include_max_depth，默认 32）判定异常包含链——两者都 halt 明确诊断，
+     * 历史实现无检测：循环 include 无界递归直至 memory_limit 耗尽杀死 worker。
+     *
+     * 顺序包含（循环内多次包含同一模板）不入栈期重叠，不会误报。
+     *
+     * @param string $artifactPath 子模板编译产物路径（唯一标识模板）
+     * @param string $tplName 模板名（诊断用）
+     * @return void
+     * @access public（template 指令生成代码调用）
+     * @static
+     */
+    public static function pushTemplateInclude($artifactPath, $tplName = '')
+    {
+        $max = 32;
+        if (isset($GLOBALS['siteConf']['tpl_include_max_depth']) && (int)$GLOBALS['siteConf']['tpl_include_max_depth'] > 0) {
+            $max = (int)$GLOBALS['siteConf']['tpl_include_max_depth'];
+        }
+        $key = (string)$artifactPath;
+        if (in_array($key, self::$templateIncludeStack, true)) {
+            $chain = array();
+            foreach (self::$templateIncludeStack as $p) {
+                $chain[] = basename($p);
+            }
+            $chain[] = basename($key);
+            self::halt(
+                '模板包含环检测：模板在包含栈中重复出现（'
+                . htmlspecialchars(implode(' -> ', $chain), ENT_QUOTES, 'UTF-8')
+                . '）——请检查 template 指令是否构成循环包含',
+                true
+            );
+        }
+        if (count(self::$templateIncludeStack) >= $max) {
+            self::halt(
+                '模板包含深度超限（上限 ' . $max . ' 层，当前包含 '
+                . htmlspecialchars((string)$tplName, ENT_QUOTES, 'UTF-8')
+                . '）——请检查模板包含链是否过深或存在循环',
+                true
+            );
+        }
+        self::$templateIncludeStack[] = $key;
+    }
+
+    /**
+     * 运行期模板包含栈：出栈（与 pushTemplateInclude 配对，finally 中调用）
+     *
+     * @return void
+     * @access public（template 指令生成代码调用）
+     * @static
+     */
+    public static function popTemplateInclude()
+    {
+        array_pop(self::$templateIncludeStack);
     }
 
     /**
@@ -999,7 +1157,27 @@ class Zandy_Template
         // H1：编译缓存路径在 extract 之前取得，模板在独立作用域执行——
         // 用户变量不得覆盖 tplDir/tplFileName/cacheDir（模板来源被切换）
         $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-        self::includeCompiledWithVars($__zte_compiled_file, self::extractTemplateVars($vars));
+        // D-07：产物在 outCache 返回后（或 include 瞬间）被并发删除——
+        // 重编译重试（有限次数）；仍缺失则明确报错（不得静默空白或告警入页面）
+        for ($__zte_try = 0; ; $__zte_try++) {
+            if (is_file($__zte_compiled_file)) {
+                $__zte_inc_result = self::includeCompiledWithVars($__zte_compiled_file, self::extractTemplateVars($vars));
+                if ($__zte_inc_result === false) {
+                    // 复检前必须 clearstatcache——PHP stat 缓存会让 is_file
+                    // 对已删除文件返回陈旧 true（微窗口内刚做过 is_file）
+                    clearstatcache(true, $__zte_compiled_file);
+                }
+                if ($__zte_inc_result !== false || is_file($__zte_compiled_file)) {
+                    return; // 成功（产物仍在而返回 false 是模板自身 return false，属正常输出）
+                }
+                // include 瞬间产物被删——落入下方重编译重试
+            }
+            if ($__zte_try >= 2) {
+                self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
+                    . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+            }
+            $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
+        }
     }
 
     /**
@@ -1131,7 +1309,13 @@ class Zandy_Template
         );
         $tplCacheBaseDir = self::normalizePathInternal($tplCacheBaseDir);
 
-        $tplDir2 = '' != $tplDir ? $tplDir : $siteConf['tplDir'];
+        $tplDir2 = '' != $tplDir ? $tplDir : (isset($siteConf['tplDir']) ? $siteConf['tplDir'] : '');
+        // B-12：缺失 tplDir 给明确诊断——历史实现直接读 $siteConf['tplDir']
+        // （PHP 8 下 Undefined array key 警告 + null 进 normalizePathInternal
+        // 触发 Deprecated），最后 halt 文案却是误导性的 "is not a valid tpl path"
+        if (!is_string($tplDir2) || '' === $tplDir2) {
+            self::halt('未配置模板目录：请通过参数传入 $tplDir，或设置 $GLOBALS[\'siteConf\'][\'tplDir\']', true);
+        }
         $tplDir2 = self::validateAndResolvePath($tplDir2, null, false);
         $tplDir2 = self::normalizePathInternal($tplDir2);
         self::validatePathInBase($tplDir2, $tplBaseDir, '$tplDir("' . $tplDir . '") is not a valid tpl path');
@@ -1220,11 +1404,24 @@ class Zandy_Template
             if (self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)) {
                 // 编译锁（#29）：同一缓存文件的并发编译串行化——获锁后双重检查，
                 // 等待期间其他进程已完成编译则直接复用（惊群消解）；
-                // flock 不可用时优雅降级为无锁编译（既有行为）
-                $compileLock = self::acquireCompileLock($cacheRealFilename);
-                $stillStale = $compileLock === null
-                    ? true
-                    : self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache);
+                // flock 不可用/超时优雅降级为无锁编译（error_log 留痕，见 acquireCompileLock）
+                $lockWaitStart = time();
+                $lockWaited = false;
+                $compileLock = self::acquireCompileLock($cacheRealFilename, $lockWaited);
+                if ($compileLock === null) {
+                    $stillStale = true;
+                } else {
+                    $stillStale = self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache);
+                    // D-06：forceRefresh 并发合并——forceRefresh 下双重检查恒为 stale，
+                    // 会把锁退化为"N 进程串行全量编译"；等待期间产物已被其他进程
+                    // 刷新（mtime 不早于本次等待开始）则直接复用。
+                    // 仅真正等待过锁（$lockWaited）才合并：顺序调用（无竞争）
+                    // 必须保持 forceRefresh "每次都重编译"的语义
+                    if ($stillStale && $lockWaited && self::forceRefreshRequested($forceRefreshCache)
+                        && is_file($cacheRealFilename) && filemtime($cacheRealFilename) >= $lockWaitStart) {
+                        $stillStale = false;
+                    }
+                }
                 if ($stillStale) {
                     $s = file_get_contents($f);
                     $tplMd5 = md5($s); // 原始模板内容指纹（compress 之前），嵌入产物头供命中校验
@@ -1754,7 +1951,7 @@ class Zandy_Template
             }
             return true;
         }
-        if ($forceRefreshCache || (isset($siteConf['forceRefreshCache']) && $siteConf['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE)) {
+        if (self::forceRefreshRequested($forceRefreshCache)) {
             return true;
         }
         if (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime) {
@@ -1779,6 +1976,24 @@ class Zandy_Template
             }
         }
         return false;
+    }
+
+    /**
+     * forceRefresh 是否生效（参数 / siteConf.forceRefreshCache / TPL_FORCE_CACHE 常量）
+     *
+     * D-06：outCache/outHTML 的锁内合并与 isCompiledCacheStale 共用同一判定。
+     *
+     * @param bool $forceRefreshCache 调用方传入的强制刷新标志
+     * @return bool
+     * @access private
+     * @static
+     */
+    private static function forceRefreshRequested($forceRefreshCache)
+    {
+        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        return (bool)$forceRefreshCache
+            || (isset($siteConf['forceRefreshCache']) && $siteConf['forceRefreshCache'])
+            || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE);
     }
 
     /**
@@ -1833,22 +2048,71 @@ class Zandy_Template
      * 锁文件为 <产物路径>.lock（0 字节常驻不删除——删除会与等待方产生
      * inode 竞态）。flock 不可用时返回 null，调用方降级为无锁编译（既有行为）。
      *
+     * D-03：非阻塞轮询 + 总超时（siteConf.tpl_lock_timeout，默认 30 秒）——
+     * 历史实现为阻塞 flock，持有者卡死（SIGSTOP / php -l hang / NFS 卡顿）
+     * 时同模板请求无限期排队；超时后返回 null 走无锁编译路径并 error_log 告警。
+     * D-09：锁不可获取（权限/只读/目录占位/跨用户）不再静默降级——
+     * error_log 告警（含模板与原因，按进程+路径去重）。
+     *
      * @param string $cacheRealFilename 编译产物路径
-     * @return resource|null 锁句柄（null = 锁不可用）
+     * @param bool|null $waited 出参：是否经历了等待（true = 首次非阻塞获取失败，
+     *        锁曾被其他进程持有——D-06 的 forceRefresh 合并只应在真正等待过时生效，
+     *        顺序调用（无竞争）必须保持"每次都重编译"的 forceRefresh 语义）
+     * @return resource|null 锁句柄（null = 锁不可用/超时，调用方降级无锁编译）
      * @access private
      * @static
      */
-    private static function acquireCompileLock($cacheRealFilename)
+    private static function acquireCompileLock($cacheRealFilename, &$waited = null)
     {
+        $waited = false;
         $fp = @fopen($cacheRealFilename . '.lock', 'c');
         if ($fp === false) {
+            self::logLockDegradeOnce($cacheRealFilename, '无法创建/打开锁文件（权限、只读目录或路径被占位）');
             return null;
         }
-        if (!flock($fp, LOCK_EX)) {
-            fclose($fp);
-            return null;
+        // 总超时：tpl_lock_timeout（秒，默认 30；<=0 或非法值按默认）
+        $timeout = 30.0;
+        if (isset($GLOBALS['siteConf']['tpl_lock_timeout']) && is_numeric($GLOBALS['siteConf']['tpl_lock_timeout'])) {
+            $configured = (float)$GLOBALS['siteConf']['tpl_lock_timeout'];
+            if ($configured > 0) {
+                $timeout = $configured;
+            }
+        }
+        $deadline = microtime(true) + $timeout;
+        while (!flock($fp, LOCK_EX | LOCK_NB)) {
+            $waited = true;
+            if (microtime(true) >= $deadline) {
+                fclose($fp);
+                self::logLockDegradeOnce(
+                    $cacheRealFilename,
+                    '等待编译锁超时（' . $timeout . 's，持有者可能卡死）'
+                );
+                return null;
+            }
+            usleep(50000); // 50ms 轮询粒度
         }
         return $fp;
+    }
+
+    /**
+     * 编译锁降级告警（D-09：降级必须留痕，按进程+路径去重防日志刷屏）
+     *
+     * @param string $cacheRealFilename 编译产物路径（含模板名，便于定位）
+     * @param string $reason 降级原因
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function logLockDegradeOnce($cacheRealFilename, $reason)
+    {
+        if (isset(self::$lockDegradeLogged[$cacheRealFilename])) {
+            return;
+        }
+        self::$lockDegradeLogged[$cacheRealFilename] = true;
+        error_log(
+            'Zandy_Template: 编译锁不可用（' . $reason . '），降级为无锁编译'
+            . '（并发惊群保护失效）：' . $cacheRealFilename
+        );
     }
 
     /**
@@ -1970,21 +2234,20 @@ class Zandy_Template
      * 2. php -l CLI 命令（安全，独立进程，需要 PHP CLI）
      * 3. eval（最后备选，可能不安全）
      *
-     * 如果检测到语法错误，会返回详细的错误信息（包含文件名和行号）。
+     * 如果检测到语法错误，会 halt 并输出详细的错误信息（包含文件名和行号）。
      *
      * @param string $filename 要检查的 PHP 文件路径
      * @param string $tplName 模板名称（可选，用于错误信息显示）
      * @param bool $unlinkOnFailure 语法错误时在 halt 前删除被检文件
      *        （D-01：编译分支对 tempnam 临时产物 lint——失败不得残留临时文件）
-     * @return bool|string 语法正确返回 true，语法错误返回错误信息字符串
+     * @return bool 语法正确返回 true；语法错误时不返回——按引擎统一失败契约
+     *         halt（输出错误页并 exit(255)），不会返回错误信息字符串
      *
      * @example
-     * // 检查编译后的缓存文件语法
+     * // 检查编译后的缓存文件语法（语法错误会 halt，进程终止）
      * $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
      * $result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
-     * if ($result !== true) {
-     *     echo "语法错误: " . $result;
-     * }
+     * // 能执行到这里即语法正确（$result === true）
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
     public static function check_syntax($filename, $tplName = '', $unlinkOnFailure = false)
@@ -2110,6 +2373,10 @@ class Zandy_Template
                 self::halt($msg, true);
             }
         }
+
+        // 语法正确：返回 true（B-14：与文档承诺的 true/halt 语义一致——
+        // 历史实现成功路径无 return 语句，隐式返回 null）
+        return true;
     }
 
     /**
@@ -2541,6 +2808,25 @@ class Zandy_Template
             // 历史实现 HTML 缓存仅依赖 mtime 失效，部署保留 mtime（rsync -a）时可能长期陈旧
             $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
             if (self::htmlCacheIsStale($f, $cacheRealFilename, $tplCacheMaxTime, $forceRefreshCache)) {
+                // D-05：与 outCache 相同的编译锁 + 双重检查——历史实现 outHTML
+                // 完全无锁，并发冷启动 N 进程重复解析 N 次（CPU 放大）；
+                // 获锁后复检新鲜，等待期间其他进程已渲染则直接复用
+                $lockWaitStart = time();
+                $lockWaited = false;
+                $htmlLock = self::acquireCompileLock($cacheRealFilename, $lockWaited);
+                if ($htmlLock === null) {
+                    $stillStale = true;
+                } else {
+                    $stillStale = self::htmlCacheIsStale($f, $cacheRealFilename, $tplCacheMaxTime, $forceRefreshCache);
+                    // D-06：forceRefresh 并发合并（与 outCache 同一语义）——
+                    // 等待期间产物已被刷新（mtime 不早于等待开始）则复用；
+                    // 仅真正等待过锁才合并（顺序调用保持 forceRefresh 语义）
+                    if ($stillStale && $lockWaited && self::forceRefreshRequested($forceRefreshCache)
+                        && is_file($cacheRealFilename) && filemtime($cacheRealFilename) >= $lockWaitStart) {
+                        $stillStale = false;
+                    }
+                }
+                if ($stillStale) {
                 // C2/H1：模板代码在独立作用域执行（不污染本方法路径变量），
                 // 用户变量也只注入该作用域——模板无法改写 cacheRealFilename。
                 // M7：eval 执行异常（模板代码抛错）同样不得泄漏输出缓冲——
@@ -2554,35 +2840,53 @@ class Zandy_Template
                     $r = ob_get_clean();
                 } catch (Exception $__zte_e) {
                     self::restoreObLevel($__zte_ob);
+                    if ($htmlLock !== null) {
+                        self::releaseCompileLock($htmlLock);
+                    }
                     throw $__zte_e;
                 } catch (Throwable $__zte_e) {
                     self::restoreObLevel($__zte_ob);
+                    if ($htmlLock !== null) {
+                        self::releaseCompileLock($htmlLock);
+                    }
                     throw $__zte_e;
                 }
-                $cacheRealDir = dirname($cacheDir . $tplFileName);
+                // B-13：按真实产物路径创建目录——历史实现 dirname($cacheDir . $tplFileName)
+                // 是旧缓存命名的残留，渲染 sub/a.htm 会创建无意义的 cache/<tplDir>/ 空目录；
+                // 产物真实路径为 $cacheDir . <basename>.<md5>.htm，目录即 $cacheDir
+                $cacheRealDir = dirname($cacheRealFilename);
                 if (!file_exists($cacheRealDir)) {
                     Zandy_Template::mkdir($cacheRealDir, 0755, true);
                 }
                 // 纵深防御：写入/删除目标必须位于缓存目录内且不是符号链接
                 if (!self::isCachePathSafe($cacheRealFilename, $cacheDir)) {
+                    if ($htmlLock !== null) {
+                        self::releaseCompileLock($htmlLock);
+                    }
                     return false;
                 }
                 // V2-11：tempnam 临时文件 + 符号链接复核 + 0644 + rename 原子替换
                 // 写入失败返回 false（文档定义的失败行为），不得返回不存在的路径
                 if (!self::writeCacheFileAtomic($cacheRealFilename, $r)) {
+                    if ($htmlLock !== null) {
+                        self::releaseCompileLock($htmlLock);
+                    }
                     return false;
                 }
                 // M17：记录模板内容指纹（同秒 mtime 相等时据此判定是否失效）
                 @file_put_contents($cacheRealFilename . '.md5', md5($s));
-
-            } else {
-                // 如果缓存文件已存在，需要读取缓存文件内容（当需要返回内容时）
-                if ($outMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) {
-                    if (!self::isCachePathSafe($cacheRealFilename, $cacheDir)) {
-                        return false;
-                    }
-                    $r = file_get_contents($cacheRealFilename);
                 }
+                if ($htmlLock !== null) {
+                    self::releaseCompileLock($htmlLock);
+                }
+            }
+            // 统一读路径：缓存命中 / 双重检查复用 / 本次渲染后——需要内容而
+            // $r 尚未取得时从产物读取（@：并发删除竞态按失败处理，告警不入页面）
+            if (($outMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) && $r === null) {
+                if (!self::isCachePathSafe($cacheRealFilename, $cacheDir)) {
+                    return false;
+                }
+                $r = @file_get_contents($cacheRealFilename);
             }
             if ($outMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) {
                 return $r; // return html contents
@@ -3875,9 +4179,11 @@ class Zandy_Template
 
         $key = $position === 'before' ? 'directives_before' : 'directives_after';
 
-        // 防重复注册：如果插件已注册，则跳过
+        // 防重复注册：如果插件已注册，则跳过（先到先得）——
+        // B-15：跳过不再静默，trigger_error 提示（加载顺序决定语义必须可见）
         if (isset(self::$plugins[$key][$name])) {
-            return; // 插件已注册，跳过
+            trigger_error("Plugin directive '{$name}' ({$position}) is already registered; duplicate registration ignored (first registration wins)", E_USER_WARNING);
+            return;
         }
 
         self::$plugins[$key][$name] = $handler;
@@ -3920,9 +4226,11 @@ class Zandy_Template
 
         $key = $position === 'before' ? 'functions_before' : 'functions_after';
 
-        // 防重复注册：如果插件已注册，则跳过
+        // 防重复注册：如果插件已注册，则跳过（先到先得）——
+        // B-15：跳过不再静默，trigger_error 提示（加载顺序决定语义必须可见）
         if (isset(self::$plugins[$key][$name])) {
-            return; // 插件已注册，跳过
+            trigger_error("Plugin function '{$name}' ({$position}) is already registered; duplicate registration ignored (first registration wins)", E_USER_WARNING);
+            return;
         }
 
         self::$plugins[$key][$name] = $handler;
@@ -5210,6 +5518,18 @@ class Zandy_Template
                         $paramsMsg = var_export($arg . ', ' . $tplDir . ', ' . $cacheDir, true);
                         $includeCode = "\$tpl_{$md5} = Zandy_Template::outCache({$vExp}, {$tplDirExp}, {$cacheDirExp});"
                             . "if(empty(\$tpl_{$md5})){Zandy_Template::halt('template file: ' . \$tpl_{$md5} . '; gettype: ' . gettype(\$tpl_{$md5}) . '; params:' . {$paramsMsg});}"
+                            // D-07：产物在 outCache 返回后被并发删除（清缓存窗口）——
+                            // require 前 is_file 复检，缺失重编译一次，仍缺失明确 halt
+                            //（历史直接 require：E_COMPILE_ERROR 不可捕获，进程终止）。
+                            // 复检前 clearstatcache——PHP stat 缓存会让 is_file 对
+                            // 已删除文件返回陈旧 true
+                            . "clearstatcache(true, \$tpl_{$md5});"
+                            . "if(!is_file(\$tpl_{$md5})){\$tpl_{$md5} = Zandy_Template::outCache({$vExp}, {$tplDirExp}, {$cacheDirExp});}"
+                            . "if(!is_file(\$tpl_{$md5})){Zandy_Template::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：' . \$tpl_{$md5}, true);}"
+                            // D-08：运行期包含栈（环/深度检测）——push 后 try/finally
+                            // 保证异常路径同样出栈（PHP 5.5+ finally，5.6 矩阵可用）
+                            . "Zandy_Template::pushTemplateInclude(\$tpl_{$md5}, {$vExp});"
+                            . "try{"
                             . ($withExpr !== null
                                 // 上下文继承 + with 覆盖（with 优先），独立作用域
                                 // include——with 变量不泄漏回调用方作用域；
@@ -5222,6 +5542,7 @@ class Zandy_Template
                                     // 裸 only：仅站内配置 + 空上下文隔离包含
                                     ? "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, " . $onlySiteConfExpr . ");"
                                     : "\${$md5} = require \$tpl_{$md5};"))
+                            . "}finally{Zandy_Template::popTemplateInclude();}"
                             . "if(\${$md5}===false){Zandy_Template::halt('template file: ' . {$tplDirExp} . {$vExp} . '<br><br>include compiled file failed.', true);}";
                         return self::wrapCodeBlock($EOB, $includeCode);
                     }
@@ -7169,6 +7490,134 @@ class Zandy_Template_Engine
     public function registerFunction($name, callable $handler, $position = 'after')
     {
         return Zandy_Template::registerFunction($name, $handler, $position);
+    }
+
+    /**
+     * 统一输出入口（委托静态 out，实例配置叠加）
+     *
+     * 参数序对用户友好：vars 在前，forceRefreshCache / cacheMod 居后。
+     *
+     * @param string $tplFileName 模板文件名
+     * @param array|null $vars 显式变量
+     * @param bool $forceRefreshCache 是否强制刷新缓存
+     * @param int $cacheMod 输出模式（ZANDY_TEMPLATE_CACHE_MOD_*）
+     * @return mixed 依模式返回产物路径 / HTML 内容 / PHP 代码
+     */
+    public function out($tplFileName, $vars = null, $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC)
+    {
+        return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $cacheMod, $vars) {
+            return Zandy_Template::out($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $cacheMod, $vars);
+        });
+    }
+
+    /** 渲染为 HTML 缓存（委托 outHTML，实例配置叠加） */
+    public function outHTML($tplFileName, $vars = null, $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML)
+    {
+        return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $outMod, $vars) {
+            return Zandy_Template::outHTML($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $outMod, $vars);
+        });
+    }
+
+    /** 编译模板文件返回可 eval 的 PHP 代码（委托 outEval，实例配置叠加） */
+    public function outEval($tplFileName)
+    {
+        return $this->withSiteConf(function () use ($tplFileName) {
+            return Zandy_Template::outEval($tplFileName, (string)$this->getConfig('tplDir', ''));
+        });
+    }
+
+    /** 直接 include 渲染模板（委托 includeTemplate，实例配置叠加） */
+    public function includeTemplate($tplFileName, $vars = null, $forceRefreshCache = false)
+    {
+        return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $vars) {
+            return Zandy_Template::includeTemplate($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $vars);
+        });
+    }
+
+    /** 取模板变量数组（委托 getTemplateVars，实例配置叠加） */
+    public function getTemplateVars($explicitVars = null)
+    {
+        return $this->withSiteConf(function () use ($explicitVars) {
+            return Zandy_Template::getTemplateVars($explicitVars);
+        });
+    }
+
+    /** 语法检查（委托 check_syntax，实例配置叠加；语法错误 halt，正确返回 true） */
+    public function check_syntax($filename, $tplName = '')
+    {
+        return $this->withSiteConf(function () use ($filename, $tplName) {
+            return Zandy_Template::check_syntax($filename, $tplName);
+        });
+    }
+
+    /** 未转义输出审计（委托 audit，实例配置叠加） */
+    public function audit($template)
+    {
+        return $this->withSiteConf(function () use ($template) {
+            return Zandy_Template::audit($template);
+        });
+    }
+
+    /** 注册校验器（委托静态注册表） */
+    public function registerValidator(callable $validator)
+    {
+        return Zandy_Template::registerValidator($validator);
+    }
+
+    /** 带显式变量包含编译产物（委托静态） */
+    public function includeCompiledWithVars($compiledFile, $vars)
+    {
+        return Zandy_Template::includeCompiledWithVars($compiledFile, $vars);
+    }
+
+    /** 产物行号 → 模板行号反查（委托静态） */
+    public function mapCompiledLine($compiledLine, $sourceMap = null)
+    {
+        return Zandy_Template::mapCompiledLine($compiledLine, $sourceMap);
+    }
+
+    /** 校验总开关（委托静态） */
+    public function setValidationEnabled($enable)
+    {
+        return Zandy_Template::setValidationEnabled($enable);
+    }
+
+    /** 校验总开关状态（委托静态） */
+    public function isValidationEnabled()
+    {
+        return Zandy_Template::isValidationEnabled();
+    }
+
+    /** 已注册指令内省（委托静态） */
+    public function getRegisteredDirectives()
+    {
+        return Zandy_Template::getRegisteredDirectives();
+    }
+
+    /** 已注册函数/过滤器内省（委托静态） */
+    public function getRegisteredFunctions()
+    {
+        return Zandy_Template::getRegisteredFunctions();
+    }
+
+    /** 已注册校验器内省（委托静态） */
+    public function getRegisteredValidators()
+    {
+        return Zandy_Template::getRegisteredValidators();
+    }
+
+    /** 沙箱表达式检查（委托静态，实例配置叠加） */
+    public function checkExpressionAllowed($expr, $line = 0)
+    {
+        return $this->withSiteConf(function () use ($expr, $line) {
+            return Zandy_Template::checkExpressionAllowed($expr, $line);
+        });
+    }
+
+    /** 加载内置插件（委托静态） */
+    public function loadBuiltinPlugins()
+    {
+        return Zandy_Template::loadBuiltinPlugins();
     }
 }
 

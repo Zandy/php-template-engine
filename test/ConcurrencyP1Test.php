@@ -1,0 +1,929 @@
+<?php
+/**
+ * 并发中危 + 架构 P1 修复回归测试（批次 3）
+ *
+ * 来源：/tmp/zte_conc_report.md（并发与生命周期专项审计，D-03 ~ D-09）
+ *      /tmp/zte_arch/REPORT.md（架构审计 P1：B1/B2/B3/B4/B5/B8/B10/B11/B12）
+ *
+ * 覆盖：
+ *   A 组（并发中危）
+ *   A-1 flock 无超时：持有者卡死 → 等待方无限期排队。
+ *       修复：LOCK_NB 轮询 + 总超时（siteConf.tpl_lock_timeout，默认 30s），
+ *       超时走无锁编译并 error_log 告警。
+ *   A-2 片段缓存读路径无 @：删除瞬间 file_get_contents 告警（含绝对路径）入页面。
+ *       修复：@file_get_contents + 失败按 miss 处理。
+ *   A-3 outHTML 无编译锁：并发冷启动 N 次重复解析。
+ *       修复：与 outCache 相同的锁 + 双重检查。
+ *   A-4 forceRefreshCache 并发 = N 次串行全量编译。
+ *       修复：锁内合并——等待期间产物已被刷新（mtime 不早于等待开始）则复用。
+ *   A-5 outCache 返回后产物被删 → include 告警入页面/静默空白。
+ *       修复：include 前 is_file 检查，缺失重编译（有限重试）再失败明确报错。
+ *   A-6 循环 include 无环/深度检测（64MB 耗尽）。
+ *       修复：运行期包含栈（深度上限 tpl_include_max_depth，默认 32）→ halt 报"包含环"。
+ *   A-7 锁不可获取静默降级（0444/目录占位/跨用户无信号）。
+ *       修复：error_log 告警（含模板与原因），不静默。
+ *   B 组（架构 P1）
+ *   B-8  Engine 实例 API 补齐（out/outHTML/outEval/includeTemplate/getTemplateVars/
+ *        check_syntax/audit/registerValidator/includeCompiledWithVars/mapCompiledLine 等）
+ *   B-9  composer autoload.files 使可选插件总是启用——文档化（README/usage/extensions）
+ *   B-10 debug-info 插件覆盖模板变量 $full → 改名 __zte_full（内部变量约定）
+ *   B-11 Engine::parse 不规范化路径（tplDir 少尾斜杠 extends 失败）——批次 1 F-01
+ *        已在静态 parse 入口规范化，本项补 Engine 路径回归
+ *   B-12 缺失 tplDir 触发 PHP 8 警告 + 误导性 halt → 明确诊断"未配置 tplDir"
+ *   B-13 outHTML 创建无意义目录 cache/<tplDir>/ → 按真实产物路径创建目录
+ *   B-14 check_syntax 文档不符（称"返回错误字符串"，实现 true/halt）→ 文档改真实语义
+ *   B-15 插件重复注册静默 → trigger_error(E_USER_WARNING) 提示（行为不变：先到先得）
+ *   C 组（批次 2 文档遗留）
+ *   C-1 extensions.md/llms-full.txt 的 validator 执行点描述过时（P0-7 后仅前置一次）
+ *
+ * 编写守则：halt 会 die 的用例一律子进程验证；pcntl 不可用时并发用例跳过。
+ */
+
+require_once __DIR__ . '/../Template.php';
+
+class ConcurrencyP1Test
+{
+    private $pass = 0;
+    private $fail = 0;
+
+    private function assert($cond, $msg)
+    {
+        if ($cond) {
+            $this->pass++;
+            echo "✓ PASS: {$msg}\n";
+        } else {
+            $this->fail++;
+            echo "✗ FAIL: {$msg}\n";
+        }
+    }
+
+    private function makeEnv()
+    {
+        $tplDir = sys_get_temp_dir() . '/zte_concp1_' . uniqid() . '/';
+        mkdir($tplDir, 0777, true);
+        mkdir($tplDir . 'cache/', 0777, true);
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($tplDir),
+            'tplCacheBaseDir' => $tplDir . 'cache/',
+            'tplDir' => $tplDir,
+        );
+        return $tplDir;
+    }
+
+    /** 运行独立 PHP 脚本，返回 array(退出码, 输出) */
+    private function runScript($code)
+    {
+        $script = sys_get_temp_dir() . '/zte_concp1_run_' . uniqid() . '.php';
+        file_put_contents($script, $code);
+        $output = array();
+        $rc = 0;
+        exec('php ' . escapeshellarg($script) . ' 2>&1', $output, $rc);
+        @unlink($script);
+        return array($rc, implode("\n", $output));
+    }
+
+    /** 递归收集目录下匹配后缀的文件 */
+    private function findFiles($dir, $suffix)
+    {
+        $out = array();
+        if (!is_dir($dir)) {
+            return $out;
+        }
+        $it = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($it as $f) {
+            if (substr($f->getFilename(), -strlen($suffix)) === $suffix) {
+                $out[] = $f->getPathname();
+            }
+        }
+        return $out;
+    }
+
+    public function run()
+    {
+        // A 组：并发中危
+        $this->testA1LockTimeoutDegrades();
+        $this->testA2FragmentReadSuppressed();
+        $this->testA3OutHTMLConcurrentSingleParse();
+        $this->testA4ForceRefreshConcurrentMerged();
+        $this->testA5IncludeAfterArtifactDeleted();
+        $this->testA6TemplateIncludeCycleHalt();
+        $this->testA7LockUnavailableLogsWarning();
+        // B 组：架构 P1
+        $this->testB8EngineApiParity();
+        $this->testB9ComposerAutoloadDocumented();
+        $this->testB10DebugInfoDoesNotPolluteFull();
+        $this->testB11EngineParseNormalizesTplDir();
+        $this->testB12MissingTplDirClearDiagnostic();
+        $this->testB13OutHTMLNoBogusDir();
+        $this->testB14CheckSyntaxDocsMatchImplementation();
+        $this->testB15DuplicateRegistrationWarns();
+        // C 组：批次 2 文档遗留
+        $this->testC1ValidatorDocsUpdated();
+
+        echo "\n===== 并发中危 + 架构 P1 修复测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
+        return $this->fail === 0;
+    }
+
+    // ==================== A-1 flock 超时 ====================
+
+    /**
+     * 持有者 SIGSTOP 冻结（模拟卡死），等待方须在 tpl_lock_timeout 内降级
+     * 无锁编译完成（而非无限期排队），且 error_log 留超时告警
+     */
+    private function testA1LockTimeoutDegrades()
+    {
+        if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
+            echo "  [跳过] pcntl/posix 不可用，A-1 并发用例跳过\n";
+            return;
+        }
+        $tplDir = $this->makeEnv();
+        $logFile = $tplDir . 'error.log';
+        file_put_contents($logFile, '');
+        file_put_contents($tplDir . 'a.htm', 'A={$x}');
+        touch($tplDir . 'a.htm', time() - 10);
+        $artifact = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        // 人为让产物过期，等待方必须重新编译（需要拿锁）
+        touch($artifact, time() - 99999);
+        $lockFile = $artifact . '.lock';
+        $elapsedFile = $tplDir . 'wait.elapsed';
+        $baseDir = dirname(__DIR__);
+
+        // 持有者：拿锁后冻结自己（4 秒后才被 SIGCONT）
+        $holder = pcntl_fork();
+        if ($holder === 0) {
+            $fp = fopen($lockFile, 'c');
+            flock($fp, LOCK_EX);
+            posix_kill(posix_getpid(), SIGSTOP);
+            exit(0);
+        }
+        usleep(300000); // 确保持有者已拿锁
+
+        // 等待方：tpl_lock_timeout=1s——应在约 1s 后降级无锁编译，而非阻塞到持有者恢复
+        $waiter = pcntl_fork();
+        if ($waiter === 0) {
+            ini_set('error_log', $logFile);
+            $GLOBALS['siteConf']['tpl_lock_timeout'] = 1;
+            $start = microtime(true);
+            try {
+                Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+                file_put_contents($elapsedFile, (string)(microtime(true) - $start));
+            } catch (Throwable $e) {
+                file_put_contents($elapsedFile, 'THROW:' . $e->getMessage());
+            }
+            exit(0);
+        }
+
+        usleep(2500000); // 2.5s 后持有者仍冻结——若等待方无超时此时仍阻塞
+        $blockedAt25 = !file_exists($elapsedFile);
+        posix_kill($holder, SIGCONT);
+        pcntl_waitpid($holder, $st1);
+        pcntl_waitpid($waiter, $st2);
+
+        $elapsed = file_exists($elapsedFile) ? (float)file_get_contents($elapsedFile) : -1;
+        $this->assert(
+            !$blockedAt25 && $elapsed >= 0 && $elapsed < 2.0,
+            'A-1 持有者卡死时等待方在 tpl_lock_timeout(1s) 内降级完成（实际 ' . round($elapsed, 3) . 's' . ($blockedAt25 ? '，2.5s 时仍阻塞' : '') . '）'
+        );
+        $log = (string)@file_get_contents($logFile);
+        $this->assert(
+            strpos($log, '编译锁') !== false && strpos($log, '超时') !== false,
+            'A-1 锁超时后 error_log 留告警（含原因）'
+        );
+    }
+
+    // ==================== A-2 片段缓存读路径 ====================
+
+    /**
+     * 生成的片段缓存读代码必须 @file_get_contents + 失败按 miss；
+     * 并发删除竞态下输出不得出现 file_get_contents 告警（含绝对路径）
+     */
+    private function testA2FragmentReadSuppressed()
+    {
+        require_once __DIR__ . '/../plugins/fragment-cache.php';
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'f.htm', '<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->');
+        $compiled = Zandy_Template::parse('<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->', $tplDir, $tplDir . 'cache/');
+        $this->assert(
+            strpos($compiled, '@file_get_contents($fragmentCacheFile)') !== false,
+            'A-2 片段缓存读路径生成代码使用 @file_get_contents（删除竞态告警不入页面）'
+        );
+        $this->assert(
+            strpos($compiled, '$fragmentCacheRaw === false') !== false,
+            'A-2 片段缓存读失败按缓存 miss 处理（生成代码含 false 分支）'
+        );
+
+        // 并发删除竞态（pcntl）：子进程紧凑 unlink 片段缓存，父进程持续渲染——
+        // 修复后任何时刻输出都不得含 file_get_contents 告警文本
+        if (!function_exists('pcntl_fork')) {
+            echo "  [跳过] pcntl 不可用，A-2 竞态用例跳过\n";
+            return;
+        }
+        $fragDir = $tplDir . 'cache/fragments/';
+        $stop = $tplDir . 'stop';
+        $child = pcntl_fork();
+        if ($child === 0) {
+            while (!file_exists($stop)) {
+                foreach (glob($fragDir . '*.cache') ?: array() as $f) {
+                    @unlink($f);
+                }
+                usleep(1000);
+            }
+            exit(0);
+        }
+        $bad = 0;
+        $renders = 0;
+        $end = microtime(true) + 1.5;
+        while (microtime(true) < $end) {
+            $out = Zandy_Template::outString('f.htm', $tplDir, $tplDir . 'cache/', false, array('x' => 'V'));
+            $renders++;
+            if (strpos($out, 'file_get_contents') !== false || strpos($out, 'Warning') !== false) {
+                $bad++;
+            }
+        }
+        file_put_contents($stop, 'stop');
+        pcntl_waitpid($child, $st);
+        $this->assert(
+            $bad === 0 && $renders > 0,
+            'A-2 片段缓存删除竞态下 ' . $renders . ' 次渲染零告警入页面（实际异常 ' . $bad . ' 次）'
+        );
+    }
+
+    // ==================== A-3 outHTML 编译锁 ====================
+
+    /** 6 进程 outHTML 冷启动同一模板——与 outCache 一样只解析 1 次 */
+    private function testA3OutHTMLConcurrentSingleParse()
+    {
+        if (!function_exists('pcntl_fork')) {
+            echo "  [跳过] pcntl 不可用，A-3 并发用例跳过\n";
+            return;
+        }
+        $tplDir = $this->makeEnv();
+        mkdir($tplDir . 'cache/html/', 0777, true);
+        $counter = $tplDir . 'parse.count';
+        file_put_contents($counter, '');
+        // before 插件在 parse 时计数 + 睡眠拉宽竞态窗口（无锁时必现重复解析）
+        Zandy_Template::registerDirective('a3cnt', function ($content, $params, $ctx) use ($counter) {
+            file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
+            usleep(150000);
+            return '';
+        }, 'before');
+        file_put_contents($tplDir . 'a.htm', 'A<!--{a3cnt}-->={$x}');
+        touch($tplDir . 'a.htm', time() - 10);
+        $go = $tplDir . 'go';
+        $pids = array();
+        for ($i = 0; $i < 6; $i++) {
+            $pid = pcntl_fork();
+            if ($pid === 0) {
+                while (!file_exists($go)) {
+                    usleep(5000);
+                }
+                Zandy_Template::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/');
+                exit(0);
+            }
+            $pids[] = $pid;
+        }
+        usleep(150000);
+        file_put_contents($go, 'go');
+        foreach ($pids as $p) {
+            pcntl_waitpid($p, $st);
+        }
+        $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $this->assert(
+            count($lines) === 1,
+            'A-3 outHTML 并发冷启动只解析 1 次（6 进程实际 ' . count($lines) . ' 次）'
+        );
+        // 产物内容正确
+        $html = Zandy_Template::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/', false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, array('x' => 'V'));
+        $this->assert(
+            is_string($html) && strpos($html, 'A') !== false,
+            'A-3 outHTML 并发后产物内容正确（HTML_CONTENTS 模式可读）'
+        );
+    }
+
+    // ==================== A-4 forceRefresh 并发合并 ====================
+
+    /** 5 进程 forceRefresh 同一模板——锁内合并后编译计数为 1（不再串行放大） */
+    private function testA4ForceRefreshConcurrentMerged()
+    {
+        if (!function_exists('pcntl_fork')) {
+            echo "  [跳过] pcntl 不可用，A-4 并发用例跳过\n";
+            return;
+        }
+        $tplDir = $this->makeEnv();
+        $counter = $tplDir . 'compile.count';
+        file_put_contents($counter, '');
+        Zandy_Template::registerDirective('a4slow', function ($content, $params, $ctx) use ($counter) {
+            file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
+            usleep(150000);
+            return '';
+        }, 'before');
+        file_put_contents($tplDir . 'a.htm', 'A<!--{a4slow}-->={$x}');
+        touch($tplDir . 'a.htm', time() - 10);
+        $go = $tplDir . 'go';
+        $pids = array();
+        for ($i = 0; $i < 5; $i++) {
+            $pid = pcntl_fork();
+            if ($pid === 0) {
+                while (!file_exists($go)) {
+                    usleep(5000);
+                }
+                Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/', true);
+                exit(0);
+            }
+            $pids[] = $pid;
+        }
+        usleep(150000);
+        file_put_contents($go, 'go');
+        foreach ($pids as $p) {
+            pcntl_waitpid($p, $st);
+        }
+        $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $this->assert(
+            count($lines) === 1,
+            'A-4 forceRefreshCache 并发合并：5 进程编译计数为 1（实际 ' . count($lines) . '）'
+        );
+
+        // 顺序调用（无竞争）不得被合并：forceRefresh 语义是"每次都重编译"——
+        // 同秒内顺序两次 forceRefresh 必须编译 2 次（合并只对真正等待过锁的并发生效）
+        $counter2 = $tplDir . 'compile2.count';
+        file_put_contents($counter2, '');
+        Zandy_Template::registerDirective('a4slow2', function ($content, $params, $ctx) use ($counter2) {
+            file_put_contents($counter2, "1\n", FILE_APPEND | LOCK_EX);
+            return '';
+        }, 'before');
+        file_put_contents($tplDir . 'seq.htm', 'S<!--{a4slow2}-->={$x}');
+        touch($tplDir . 'seq.htm', time() - 10);
+        Zandy_Template::outCache('seq.htm', $tplDir, $tplDir . 'cache/', true);
+        Zandy_Template::outCache('seq.htm', $tplDir, $tplDir . 'cache/', true);
+        $lines2 = file($counter2, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        $this->assert(
+            count($lines2) === 2,
+            'A-4 顺序两次 forceRefresh 仍各自重编译（计数 2，实际 ' . count($lines2) . '）——合并不削弱顺序语义'
+        );
+    }
+
+    // ==================== A-5 include 前产物缺失 ====================
+
+    /**
+     * ① includeCompiledWithVars 对缺失产物返回 false 且告警不入输出；
+     * ② template 指令生成代码含 is_file 复检 + 重编译；
+     * ③ outString 端到端：并发清缓存竞态下渲染要么完整要么明确失败，不得告警入页面
+     */
+    private function testA5IncludeAfterArtifactDeleted()
+    {
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'a.htm', 'A={$x}');
+        touch($tplDir . 'a.htm', time() - 10);
+        $artifact = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        // 取到路径后删除产物（模拟清缓存窗口），再 include
+        unlink($artifact);
+        ob_start();
+        $r = Zandy_Template::includeCompiledWithVars($artifact, array('x' => 'V'));
+        $incOut = ob_get_clean();
+        $this->assert(
+            $r === false && strpos($incOut, 'Warning') === false && strpos($incOut, 'include') === false,
+            'A-5 includeCompiledWithVars 对缺失产物返回 false 且零告警入输出'
+        );
+
+        // template 指令生成代码：is_file 复检 + 缺失重编译 + 仍缺失明确 halt
+        $compiled = Zandy_Template::parse('X<!--{template a.htm}-->Y', $tplDir, $tplDir . 'cache/', 'host.htm');
+        $this->assert(
+            strpos($compiled, 'is_file($tpl_') !== false,
+            'A-5 template 指令生成代码含 is_file 复检（产物缺失重编译）'
+        );
+
+        // outString 端到端竞态（pcntl）：子进程紧凑删除产物，父进程持续渲染——
+        // 修复后每次渲染要么完整输出要么明确异常，不得把 include 告警写进页面
+        if (!function_exists('pcntl_fork')) {
+            echo "  [跳过] pcntl 不可用，A-5 竞态用例跳过\n";
+            return;
+        }
+        file_put_contents($tplDir . 'b.htm', 'B-CONTENT-{$x}');
+        touch($tplDir . 'b.htm', time() - 10);
+        Zandy_Template::outCache('b.htm', $tplDir, $tplDir . 'cache/');
+        $stop = $tplDir . 'stop5';
+        $cacheDir = $tplDir . 'cache/';
+        $child = pcntl_fork();
+        if ($child === 0) {
+            while (!file_exists($stop)) {
+                foreach (self::findFilesStatic($cacheDir, '.php') as $f) {
+                    @unlink($f);
+                }
+                usleep(1000);
+            }
+            exit(0);
+        }
+        $bad = 0;
+        $renders = 0;
+        $end = microtime(true) + 1.5;
+        while (microtime(true) < $end) {
+            try {
+                $out = Zandy_Template::outString('b.htm', $tplDir, $cacheDir, false, array('x' => 'V'));
+                $renders++;
+                if (strpos($out, 'Failed to open stream') !== false || strpos($out, 'B-CONTENT-V') === false) {
+                    $bad++;
+                }
+            } catch (Throwable $e) {
+                // 明确异常可接受（不得是告警入页面）
+                $renders++;
+            }
+        }
+        file_put_contents($stop, 'stop');
+        pcntl_waitpid($child, $st);
+        $this->assert(
+            $bad === 0 && $renders > 0,
+            'A-5 清缓存竞态下 ' . $renders . ' 次渲染零告警入页面/零静默截断（实际异常 ' . $bad . ' 次）'
+        );
+    }
+
+    /** findFiles 的静态版（pcntl 子进程内 $this 不可用场景兜底——实际子进程继承父进程上下文，保留静态仅为防御） */
+    private static function findFilesStatic($dir, $suffix)
+    {
+        $out = array();
+        if (!is_dir($dir)) {
+            return $out;
+        }
+        $it = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($it as $f) {
+            if (substr($f->getFilename(), -strlen($suffix)) === $suffix) {
+                $out[] = $f->getPathname();
+            }
+        }
+        return $out;
+    }
+
+    // ==================== A-6 模板包含环检测 ====================
+
+    /** 自包含 / 互相包含 / 超深链均 halt 明确诊断；正常嵌套不受影响 */
+    private function testA6TemplateIncludeCycleHalt()
+    {
+        $baseDir = dirname(__DIR__);
+
+        // ① 自包含：a.htm 包含 a.htm
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'a.htm', 'A<!--{template a.htm}-->');
+        $code = '<?php' . "\n"
+            . 'ini_set("memory_limit", "128M");' . "\n"
+            . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            . '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n"
+            . 'Zandy_Template::outString("a.htm");' . "\n"
+            . 'echo "NO_HALT";' . "\n";
+        list($rc, $out) = $this->runScript($code);
+        $this->assert(
+            $rc === 255 && strpos($out, '包含环') !== false && strpos($out, 'NO_HALT') === false,
+            'A-6 自包含模板 halt(255) 且诊断含"包含环"（rc=' . $rc . '）'
+        );
+        $this->assert(
+            strpos($out, 'Allowed memory size') === false,
+            'A-6 自包含不再耗尽内存（无 OOM fatal）'
+        );
+
+        // ② 互相包含：a → b → a
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'a.htm', 'A<!--{template b.htm}-->');
+        file_put_contents($tplDir . 'b.htm', 'B<!--{template a.htm}-->');
+        $code = '<?php' . "\n"
+            . 'ini_set("memory_limit", "128M");' . "\n"
+            . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            . '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n"
+            . 'Zandy_Template::outString("a.htm");' . "\n"
+            . 'echo "NO_HALT";' . "\n";
+        list($rc, $out) = $this->runScript($code);
+        $this->assert(
+            $rc === 255 && strpos($out, '包含环') !== false,
+            'A-6 互相包含（a→b→a）halt(255) 且诊断含"包含环"（rc=' . $rc . '）'
+        );
+
+        // ③ 超深链：40 层链式包含 → 深度上限 halt
+        $tplDir = $this->makeEnv();
+        for ($i = 0; $i < 40; $i++) {
+            file_put_contents($tplDir . 't' . $i . '.htm', 'T' . $i . '<!--{template t' . ($i + 1) . '.htm}-->');
+        }
+        file_put_contents($tplDir . 't40.htm', 'T40-END');
+        $code = '<?php' . "\n"
+            . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            . '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n"
+            . 'Zandy_Template::outString("t0.htm");' . "\n"
+            . 'echo "NO_HALT";' . "\n";
+        list($rc, $out) = $this->runScript($code);
+        $this->assert(
+            $rc === 255 && strpos($out, '深度超限') !== false,
+            'A-6 40 层包含链触发深度上限 halt（诊断含"深度超限"，rc=' . $rc . '）'
+        );
+
+        // ④ 正常嵌套（5 层）不受影响
+        $tplDir = $this->makeEnv();
+        for ($i = 0; $i < 5; $i++) {
+            file_put_contents($tplDir . 'n' . $i . '.htm', 'N' . $i . '<!--{template n' . ($i + 1) . '.htm}-->');
+        }
+        file_put_contents($tplDir . 'n5.htm', 'N5-END');
+        $out = Zandy_Template::outString('n0.htm', $tplDir, $tplDir . 'cache/');
+        $this->assert(
+            strpos($out, 'N5-END') !== false,
+            'A-6 正常 5 层嵌套包含渲染成功（含 N5-END）'
+        );
+
+        // ⑤ 循环内重复包含同一模板（顺序 push/pop）不误报
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'item.htm', '[I{$x}]');
+        file_put_contents($tplDir . 'list.htm', '<!--{loop $rows as $x}--><!--{template item.htm}--><!--{/loop}-->');
+        $out = Zandy_Template::outString('list.htm', $tplDir, $tplDir . 'cache/', false, array('rows' => array(1, 2, 3)));
+        $this->assert(
+            substr_count($out, '[I') === 3,
+            'A-6 循环内重复包含同一模板不误报环（3 次迭代输出 3 次）'
+        );
+    }
+
+    // ==================== A-7 锁不可获取告警 ====================
+
+    /** 锁路径被同名目录占位 → error_log 告警（含模板与原因），编译降级完成 */
+    private function testA7LockUnavailableLogsWarning()
+    {
+        $tplDir = $this->makeEnv();
+        $logFile = $tplDir . 'error.log';
+        file_put_contents($logFile, '');
+        $prevLog = ini_get('error_log');
+        ini_set('error_log', $logFile);
+
+        file_put_contents($tplDir . 'a.htm', 'A={$x}');
+        touch($tplDir . 'a.htm', time() - 10);
+        // 先编译一次拿到产物路径，再让产物过期、锁路径被目录占位
+        $artifact = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        touch($artifact, time() - 99999);
+        $lockFile = $artifact . '.lock';
+        if (is_file($lockFile)) {
+            unlink($lockFile);
+        }
+        mkdir($lockFile); // 目录占位 → fopen 失败
+
+        $r = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        ini_set('error_log', $prevLog === false ? '' : $prevLog);
+
+        $this->assert(
+            is_string($r) && is_file($r),
+            'A-7 锁不可获取时降级无锁编译仍完成'
+        );
+        $log = (string)@file_get_contents($logFile);
+        $this->assert(
+            strpos($log, '编译锁') !== false && strpos($log, 'a.htm') !== false,
+            'A-7 锁不可获取 error_log 告警（含模板与原因，不静默）'
+        );
+    }
+
+    // ==================== B-8 Engine 实例 API 补齐 ====================
+
+    /** 静态有的实例都应能委托：方法存在性 + 关键方法行为冒烟 */
+    private function testB8EngineApiParity()
+    {
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'base.htm', '<html><!--{block name="body"}-->BASE<!--{/block}--></html>');
+        file_put_contents($tplDir . 'a.htm', 'A={$x}');
+        file_put_contents($tplDir . 'child.htm', '<!--{extends "base.htm"}--><!--{block name="body"}-->CHILD-{$x}<!--{/block}-->');
+
+        $engine = new Zandy_Template_Engine(array(
+            'tplDir' => $tplDir,
+            'cacheDir' => $tplDir . 'cache/',
+        ));
+
+        // ① 方法存在性（静态有的实例都应能委托）
+        $methods = array(
+            'out', 'outString', 'outCache', 'outHTML', 'outEval', 'includeTemplate',
+            'getTemplateVars', 'check_syntax', 'audit', 'registerValidator',
+            'registerDirective', 'registerFunction', 'includeCompiledWithVars',
+            'mapCompiledLine', 'validate', 'validateDetailed', 'parse',
+            'setValidationEnabled', 'isValidationEnabled',
+            'getRegisteredDirectives', 'getRegisteredFunctions', 'getRegisteredValidators',
+            'checkExpressionAllowed', 'loadBuiltinPlugins', 'getLastSourceMap', 'getConfig',
+        );
+        $missing = array();
+        foreach ($methods as $m) {
+            if (!method_exists($engine, $m)) {
+                $missing[] = $m;
+            }
+        }
+        $this->assert(empty($missing), 'B-8 Engine 实例 API 补齐（缺失：' . ($missing ? implode(',', $missing) : '无') . '）');
+
+        // ② 行为冒烟：out（PHPC 模式返回产物路径）
+        $r = $engine->out('a.htm', array('x' => 'V'));
+        $this->assert(is_string($r) && is_file($r), 'B-8 Engine::out PHPC 模式返回产物路径');
+
+        // ③ outHTML 返回 HTML 路径
+        $r = $engine->outHTML('a.htm', array('x' => 'V'));
+        $this->assert(is_string($r) && is_file($r) && substr($r, -4) === '.htm', 'B-8 Engine::outHTML 返回 HTML 产物路径');
+
+        // ④ outEval 返回可 eval 的 PHP 代码
+        $code = $engine->outEval('a.htm');
+        $this->assert(is_string($code) && strpos($code, 'echo') !== false, 'B-8 Engine::outEval 返回 PHP 代码字符串');
+
+        // ⑤ includeTemplate 直接输出
+        ob_start();
+        $engine->includeTemplate('a.htm', array('x' => 'V'));
+        $incOut = ob_get_clean();
+        $this->assert(strpos($incOut, 'A=V') !== false, 'B-8 Engine::includeTemplate 直接输出渲染结果');
+
+        // ⑥ getTemplateVars 显式变量
+        $vars = $engine->getTemplateVars(array('k' => 'v'));
+        $this->assert(is_array($vars) && isset($vars['k']) && $vars['k'] === 'v', 'B-8 Engine::getTemplateVars 显式变量透传');
+
+        // ⑦ check_syntax 对合法产物返回 true
+        $artifact = $engine->outCache('a.htm');
+        $this->assert($engine->check_syntax($artifact, 'a.htm') === true, 'B-8 Engine::check_syntax 合法产物返回 true');
+
+        // ⑧ audit 返回数组
+        $audit = $engine->audit('{$x}');
+        $this->assert(is_array($audit), 'B-8 Engine::audit 返回数组');
+
+        // ⑨ registerValidator + parse 触发（P0-7：校验器在 parse 前置阶段对源模板执行一次）
+        $hit = 0;
+        $engine->registerValidator(function ($tpl) use (&$hit) {
+            $hit++;
+        });
+        $engine->parse('<!--{if $x}-->a<!--{/if}-->');
+        $this->assert($hit >= 1, 'B-8 Engine::registerValidator 注册的校验器被 parse 触发');
+
+        // ⑩ includeCompiledWithVars 带变量 include 产物
+        ob_start();
+        $engine->includeCompiledWithVars($artifact, array('x' => 'W'));
+        $icwOut = ob_get_clean();
+        $this->assert(strpos($icwOut, 'A=W') !== false, 'B-8 Engine::includeCompiledWithVars 带变量包含产物');
+
+        // ⑪ mapCompiledLine 返回 int|null
+        $engine->parse('A{$x}B');
+        $mapped = $engine->mapCompiledLine(1);
+        $this->assert($mapped === null || is_int($mapped), 'B-8 Engine::mapCompiledLine 返回 int|null');
+
+        // ⑫ 校验开关
+        $engine->setValidationEnabled(false);
+        $this->assert($engine->isValidationEnabled() === false, 'B-8 Engine::set/isValidationEnabled 开关');
+        $engine->setValidationEnabled(true);
+
+        // ⑬ 注册表内省
+        $this->assert(
+            is_array($engine->getRegisteredDirectives()) && is_array($engine->getRegisteredFunctions()) && is_array($engine->getRegisteredValidators()),
+            'B-8 Engine::getRegistered* 内省返回数组'
+        );
+
+        // ⑭ 沙箱检查委托（沙箱未开启时放行）
+        $this->assert($engine->checkExpressionAllowed('$x') === true, 'B-8 Engine::checkExpressionAllowed 委托（非沙箱放行）');
+
+        // ⑮ extends 经 Engine 渲染（继承插件经 withSiteConf 拿到正确 tplDir）
+        $out = $engine->outString('child.htm', array('x' => 'V'));
+        $this->assert(strpos($out, 'CHILD-V') !== false, 'B-8 Engine::outString 渲染继承模板');
+
+        // ⑯ loadBuiltinPlugins 可调用（幂等）
+        $engine->loadBuiltinPlugins();
+        $this->assert(true, 'B-8 Engine::loadBuiltinPlugins 可调用');
+    }
+
+    // ==================== B-9 composer autoload 文档化 ====================
+
+    /** README/usage/extensions 明确"composer 安装时内置插件随 autoload.files 加载" */
+    private function testB9ComposerAutoloadDocumented()
+    {
+        $base = dirname(__DIR__);
+        $readme = (string)file_get_contents($base . '/README.md');
+        $readmeEn = (string)file_get_contents($base . '/README.en.md');
+        $usage = (string)file_get_contents($base . '/docs/usage.md');
+        $extensions = (string)file_get_contents($base . '/docs/extensions.md');
+
+        $this->assert(
+            strpos($readme, 'autoload.files') !== false,
+            'B-9 README.md 说明 composer 安装时插件随 autoload.files 加载'
+        );
+        $this->assert(
+            strpos($readmeEn, 'autoload.files') !== false,
+            'B-9 README.en.md 说明 composer autoload.files 加载插件'
+        );
+        $this->assert(
+            strpos($usage, 'autoload.files') !== false,
+            'B-9 docs/usage.md 说明 composer autoload.files 加载插件'
+        );
+        $this->assert(
+            strpos($extensions, 'autoload.files') !== false,
+            'B-9 docs/extensions.md（扩展协议）说明 composer autoload.files 加载插件'
+        );
+    }
+
+    // ==================== B-10 debug-info 不污染 $full ====================
+
+    /** 模板变量 $full 在 debug-info 前后保持用户值（内部变量改 __zte_ 前缀） */
+    private function testB10DebugInfoDoesNotPolluteFull()
+    {
+        require_once __DIR__ . '/../plugins/debug-info.php';
+        $tplDir = $this->makeEnv();
+        $GLOBALS['siteConf']['tpl_debug'] = true;
+        file_put_contents(
+            $tplDir . 'di.htm',
+            '<!--{set $full = "USER_FULL_VALUE"}-->A<!--{debug-info}-->B[{$full}]'
+        );
+        ob_start();
+        $out = Zandy_Template::outString('di.htm', $tplDir, $tplDir . 'cache/');
+        ob_end_clean();
+        $this->assert(
+            strpos($out, 'B[USER_FULL_VALUE]') !== false,
+            'B-10 debug-info 不覆盖/销毁模板变量 $full（输出含 B[USER_FULL_VALUE]）'
+        );
+        unset($GLOBALS['siteConf']['tpl_debug']);
+    }
+
+    // ==================== B-11 Engine::parse 路径规范化 ====================
+
+    /** Engine 配置 tplDir 无尾斜杠时 extends/include 正常（批次 1 F-01 回归） */
+    private function testB11EngineParseNormalizesTplDir()
+    {
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'base.htm', '<html><!--{block name="body"}-->BASE<!--{/block}--></html>');
+        // 无尾斜杠 tplDir
+        $engine = new Zandy_Template_Engine(array(
+            'tplDir' => rtrim($tplDir, '/'),
+            'cacheDir' => rtrim($tplDir . 'cache/', '/'),
+        ));
+        $out = $engine->parse('<!--{extends "base.htm"}--><!--{block name="body"}-->CHILD<!--{/block}-->');
+        $this->assert(
+            is_string($out) && strpos($out, 'CHILD') !== false,
+            'B-11 Engine::parse 无尾斜杠 tplDir 时 extends 正常（静态 parse 入口已规范化）'
+        );
+        file_put_contents($tplDir . 'child.htm', '<!--{extends "base.htm"}--><!--{block name="body"}-->CHILD2<!--{/block}-->');
+        $out2 = $engine->outString('child.htm');
+        $this->assert(
+            strpos($out2, 'CHILD2') !== false,
+            'B-11 Engine::outString 无尾斜杠 tplDir 时继承渲染正常'
+        );
+    }
+
+    // ==================== B-12 缺失 tplDir 明确诊断 ====================
+
+    /** 未配置 tplDir：无 PHP 8 警告/弃用，halt 诊断明确指出"未配置 tplDir" */
+    private function testB12MissingTplDirClearDiagnostic()
+    {
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'a.htm', 'A');
+        $baseDir = dirname(__DIR__);
+        // 构造不含 tplDir 的 siteConf
+        $conf = $GLOBALS['siteConf'];
+        unset($conf['tplDir']);
+        $code = '<?php' . "\n"
+            . 'error_reporting(E_ALL);' . "\n"
+            . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            . '$GLOBALS["siteConf"] = ' . var_export($conf, true) . ";\n"
+            . 'Zandy_Template::outCache("a.htm", "", ' . var_export($tplDir . 'cache/', true) . ');' . "\n"
+            . 'echo "NO_HALT";' . "\n";
+        list($rc, $out) = $this->runScript($code);
+        $this->assert(
+            $rc === 255 && strpos($out, 'NO_HALT') === false,
+            'B-12 缺失 tplDir 仍按契约 halt(255)'
+        );
+        $this->assert(
+            strpos($out, 'tplDir') !== false && (strpos($out, '未配置') !== false || strpos($out, 'not set') !== false),
+            'B-12 halt 诊断明确指出"未配置 tplDir"（非误导性路径错误）'
+        );
+        $this->assert(
+            strpos($out, 'Undefined array key') === false && strpos($out, 'Deprecated') === false,
+            'B-12 缺失 tplDir 不再产生 PHP 8 警告/弃用'
+        );
+    }
+
+    // ==================== B-13 outHTML 无意义目录 ====================
+
+    /** outHTML 渲染 sub/a.htm 后不得创建 cache/<tplDir>/ 空目录；产物目录按真实路径创建 */
+    private function testB13OutHTMLNoBogusDir()
+    {
+        $tplDir = $this->makeEnv();
+        mkdir($tplDir . 'sub', 0777, true);
+        file_put_contents($tplDir . 'sub/a.htm', 'A={$x}');
+        $htmlCacheDir = $tplDir . 'cache/html/';
+        mkdir($htmlCacheDir, 0777, true);
+        $r = Zandy_Template::outHTML('sub/a.htm', $tplDir, $htmlCacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
+        $this->assert(
+            is_string($r) && is_file($r),
+            'B-13 outHTML 子目录模板渲染成功'
+        );
+        $this->assert(
+            !is_dir($htmlCacheDir . 'sub'),
+            'B-13 outHTML 不再创建无意义目录 cache/html/sub/'
+        );
+        // 缓存目录不存在时按真实产物路径创建（历史靠错误 mkdir 碰巧创建 cacheDir）
+        $freshDir = $tplDir . 'cache/html2/';
+        $r2 = Zandy_Template::outHTML('sub/a.htm', $tplDir, $freshDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
+        $this->assert(
+            is_string($r2) && is_file($r2) && is_dir($freshDir) && !is_dir($freshDir . 'sub'),
+            'B-13 缓存目录不存在时 outHTML 按真实产物路径创建目录并成功'
+        );
+    }
+
+    // ==================== B-14 check_syntax 文档 ====================
+
+    /** 文档（docblock + api.md 中英）与实现一致：true / halt（不返回错误字符串） */
+    private function testB14CheckSyntaxDocsMatchImplementation()
+    {
+        $base = dirname(__DIR__);
+        $src = (string)file_get_contents($base . '/Template.php');
+        // docblock 不再声称"语法错误返回错误信息字符串"
+        $this->assert(
+            strpos($src, '语法错误返回错误信息字符串') === false,
+            'B-14 check_syntax docblock 不再声称"返回错误信息字符串"'
+        );
+        $apiCn = (string)file_get_contents($base . '/docs/api.md');
+        $apiEn = (string)file_get_contents($base . '/docs/api.en.md');
+        $this->assert(
+            preg_match('/#+\s*check_syntax/i', $apiCn) === 1 && strpos($apiCn, 'halt') !== false,
+            'B-14 docs/api.md 含 check_syntax 章节并说明 halt 语义'
+        );
+        $this->assert(
+            preg_match('/#+\s*check_syntax/i', $apiEn) === 1 && stripos($apiEn, 'halt') !== false,
+            'B-14 docs/api.en.md 含 check_syntax 章节并说明 halt 语义'
+        );
+    }
+
+    // ==================== B-15 重复注册告警 ====================
+
+    /** 重复注册 trigger_error(E_USER_WARNING) 提示；先到先得行为不变 */
+    private function testB15DuplicateRegistrationWarns()
+    {
+        $warnings = array();
+        set_error_handler(function ($errno, $errstr) use (&$warnings) {
+            $warnings[] = $errstr;
+            return true;
+        }, E_USER_WARNING);
+
+        $name = 'b15dup_' . substr(md5(uniqid()), 0, 8);
+        Zandy_Template::registerDirective($name, function ($content, $params, $ctx) {
+            return 'FIRST';
+        });
+        Zandy_Template::registerDirective($name, function ($content, $params, $ctx) {
+            return 'SECOND';
+        });
+        $dirWarnings = count($warnings);
+
+        $fname = 'b15fn_' . substr(md5(uniqid()), 0, 8);
+        Zandy_Template::registerFunction($fname, function ($v) {
+            return $v;
+        });
+        Zandy_Template::registerFunction($fname, function ($v) {
+            return $v;
+        });
+        $fnWarnings = count($warnings) - $dirWarnings;
+
+        // 新名字注册不得告警
+        $fresh = 'b15fresh_' . substr(md5(uniqid()), 0, 8);
+        Zandy_Template::registerDirective($fresh, function ($content, $params, $ctx) {
+            return 'X';
+        });
+        $freshWarnings = count($warnings) - $dirWarnings - $fnWarnings;
+
+        restore_error_handler();
+
+        $this->assert(
+            $dirWarnings === 1 && strpos($warnings[0], $name) !== false,
+            'B-15 重复注册指令 trigger_error(E_USER_WARNING) 提示（含名字）'
+        );
+        $this->assert(
+            $fnWarnings === 1,
+            'B-15 重复注册函数 trigger_error(E_USER_WARNING) 提示'
+        );
+        $this->assert(
+            $freshWarnings === 0,
+            'B-15 首次注册不告警'
+        );
+
+        // 先到先得行为不变
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'd.htm', 'A<!--{' . $name . '}-->B');
+        $out = Zandy_Template::outString('d.htm', $tplDir, $tplDir . 'cache/');
+        $this->assert(
+            strpos($out, 'AFIRSTB') !== false && strpos($out, 'SECOND') === false,
+            'B-15 重复注册仍先到先得（行为不变）'
+        );
+    }
+
+    // ==================== C-1 validator 文档执行点 ====================
+
+    /** extensions.md/llms-full.txt 的 validator 执行点描述更新为"仅前置阶段一次"（P0-7 后） */
+    private function testC1ValidatorDocsUpdated()
+    {
+        $base = dirname(__DIR__);
+        $extCn = (string)file_get_contents($base . '/docs/extensions.md');
+        $extEn = (string)file_get_contents($base . '/docs/extensions.en.md');
+        $llms = (string)file_get_contents($base . '/llms-full.txt');
+        $this->assert(
+            strpos($extCn, '前置阶段（源模板）+ 插件阶段') === false,
+            'C-1 docs/extensions.md validator 执行点不再含过时描述（+ 插件阶段）'
+        );
+        $this->assert(
+            strpos($extEn, 'pre stages (source template) + plugin stage') === false,
+            'C-1 docs/extensions.en.md validator 执行点不再含过时描述（+ plugin stage）'
+        );
+        $this->assert(
+            strpos($llms, '前置阶段（源模板）+ 插件阶段') === false,
+            'C-1 llms-full.txt validator 执行点不再含过时描述'
+        );
+    }
+}
+
+$test = new ConcurrencyP1Test();
+$ok = $test->run();
+exit($ok ? 0 : 1);

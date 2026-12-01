@@ -87,6 +87,11 @@ run_test ConcurrencyFixTest.php
 echo "0j7. 运行架构 P0 修复测试..."
 run_test ArchitectureP0Test.php
 
+# 运行并发中危 + 架构 P1 修复测试（批次 3：锁超时/outHTML 锁/forceRefresh 合并/
+# include 重试/包含环/Engine API/debug-info/tplDir 诊断/目录/文档/注册告警）
+echo "0j8. 运行并发中危 + 架构 P1 修复测试..."
+run_test ConcurrencyP1Test.php
+
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php

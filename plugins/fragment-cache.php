@@ -856,10 +856,12 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             "\$fragmentCacheData = null;\n" .
             "\$fragmentCacheValid = false;\n" .
             "if (file_exists(\$fragmentCacheFile)) {\n" .
-            "    \$fragmentCacheRaw = file_get_contents(\$fragmentCacheFile);\n" .
+            // D-04：file_get_contents 加 @——file_exists 与读取之间文件被并发删除时，
+            // 告警文本（含缓存绝对路径）不得进入页面；读取失败按缓存 miss 处理
+            "    \$fragmentCacheRaw = @file_get_contents(\$fragmentCacheFile);\n" .
             (PHP_VERSION_ID >= 70000
-                ? "    \$fragmentCacheData = @unserialize(\$fragmentCacheRaw, array('allowed_classes' => false));\n"
-                : "    \$fragmentCacheData = @unserialize(\$fragmentCacheRaw);\n") .
+                ? "    \$fragmentCacheData = \$fragmentCacheRaw === false ? false : @unserialize(\$fragmentCacheRaw, array('allowed_classes' => false));\n"
+                : "    \$fragmentCacheData = \$fragmentCacheRaw === false ? false : @unserialize(\$fragmentCacheRaw);\n") .
             "    if (\$fragmentCacheData && is_array(\$fragmentCacheData) && isset(\$fragmentCacheData['expire']) && \$fragmentCacheData['expire'] > time() && isset(\$fragmentCacheData['compiler_version']) && \$fragmentCacheData['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION) {\n" .
             "        \$fragmentCacheValid = true;\n" .
             "        // 如果内容被压缩，需要解压\n";
@@ -958,7 +960,9 @@ if (!function_exists('zte_clear_cache_by_tag')) {
         $files = glob($fragmentCacheDir . '*.cache');
 
         foreach ($files as $file) {
-            $cacheData = zte_fragment_unserialize(file_get_contents($file));
+            // D-04：@ 抑制删除竞态告警（glob 与读取之间文件可能被并发清除）——
+            // zte_fragment_unserialize 对非字符串输入返回 false（按无标签跳过）
+            $cacheData = zte_fragment_unserialize(@file_get_contents($file));
             if ($cacheData && is_array($cacheData) && isset($cacheData['tags']) && is_array($cacheData['tags'])) {
                 // 检查是否有匹配的标签
                 $hasMatch = false;
@@ -1170,7 +1174,8 @@ if (!function_exists('zte_fragment_cache')) {
 
         // 检查缓存
         if (file_exists($fragmentCacheFile)) {
-            $fragmentCacheData = zte_fragment_unserialize(file_get_contents($fragmentCacheFile));
+            // D-04：@ 抑制删除竞态告警——读取失败按缓存 miss 处理
+            $fragmentCacheData = zte_fragment_unserialize(@file_get_contents($fragmentCacheFile));
             if ($fragmentCacheData && is_array($fragmentCacheData) &&
                 isset($fragmentCacheData['expire']) &&
                 $fragmentCacheData['expire'] > time()) {

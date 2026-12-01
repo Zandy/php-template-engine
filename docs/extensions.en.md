@@ -12,7 +12,14 @@
 |---|---|---|---|
 | Directive plugin | `registerDirective($name, $handler, $position)` | Custom `<!--{name ...}-->` syntax | before = before core compilation / after = on the compiled output |
 | Filter plugin | `registerFunction($name, $handler, $position)` | Custom `{$var\|name:param}` filters | same as above |
-| Validator plugin | `registerValidator($validator)` | Compile-time template validation (may halt) | pre stages (source template) + plugin stage |
+| Validator plugin | `registerValidator($validator)` | Compile-time template validation (may halt) | pre stage (source template, runs exactly once per compile) |
+
+> **Composer installation note**: when installed via Composer, `autoload.files` in
+> `composer.json` loads all bundled plugins (template inheritance, macros, fragment
+> cache, filters, debug-info, etc.) — they are **always enabled**; a manual install
+> requires you to `require_once` the plugin files you need. When writing custom
+> plugins, assume the bundled ones are already present (duplicate registrations
+> under the same name are ignored with an `E_USER_WARNING` notice).
 
 `$position`: `'before'` (default `'after'`) — before plugins process the source
 template **before** core compilation (syntax preprocessing/transformation);

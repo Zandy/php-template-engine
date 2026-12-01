@@ -29,6 +29,13 @@ composer require zandy/php-template-engine
 **Note**:
 - Composer 2.x itself requires PHP 7.2.5+. For projects on PHP 5.6 - 7.2.4, use Composer 1.x or install manually
 - The engine itself supports PHP 5.6 - 8.6
+- **Plugin loading difference**: with Composer, `autoload.files` loads all bundled
+  plugins (template inheritance, macros, fragment cache, filters, debug-info, etc.) —
+  they are **always enabled**; a manual install loads only `Template.php` and you must
+  `require_once` the plugin files you need. The same template may behave differently
+  under the two installation methods (e.g. `<!--{extends}-->` is processed by the
+  inheritance plugin under Composer, but preserved verbatim as an unknown directive
+  when the plugin is not loaded manually)
 
 #### Option 2: Manual
 
