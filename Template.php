@@ -3741,9 +3741,10 @@ private static function escapeHaltHtml($value)
 
     /** 编译期临时变量序列号（v1.13.0 确定性命名——同内容编译产物逐字节一致） */
     private static $compileSeq = 0;
-
     /** 编译期变量名前缀（内容哈希——父子模板同名变量不互相覆盖，v1.14.0 回归修复） */
     private static $compileSeqPrefix = '';
+    /** C3：tplBaseDir 未配置的 fail-open 一次性告警标志（防 error_log 轰炸） */
+    private static $tplBaseDirOpenWarned = false;
 
     // }}}
 
@@ -3993,7 +3994,20 @@ private static function escapeHaltHtml($value)
         $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         $base = isset($siteConf['tplBaseDir']) && is_string($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : '';
         if ('' === $base) {
-            return true; // 未配置模板根：历史行为（outCache 路径仍强制 tplBaseDir）
+            // C3：未配置模板根的历史行为（fail-open）——outHTML/outEval 的
+            // 边界校验被跳过（outCache 路径仍强制 tplBaseDir，行为差异见
+            // security 文档）。保留兼容放行，但做一次性 error_log 提示缺口；
+            // siteConf.tplRequireBaseDir=true 可在部署侧主动收紧为强制
+            //（配置缺失直接拒绝渲染，与 outCache 契约对齐；v2.0 评估默认强制）
+            if (isset($siteConf['tplRequireBaseDir']) && $siteConf['tplRequireBaseDir'] === true) {
+                return false;
+            }
+            if (self::$tplBaseDirOpenWarned !== true) {
+                self::$tplBaseDirOpenWarned = true;
+                @error_log('Zandy_Template 安全提示：siteConf.tplBaseDir 未配置，outHTML/outEval 的模板路径边界校验被跳过（fail-open）。'
+                    . '建议配置 tplBaseDir，或设置 tplRequireBaseDir=true 强制校验。');
+            }
+            return true;
         }
         if (!is_string($tplDir) || '' === $tplDir) {
             return false;

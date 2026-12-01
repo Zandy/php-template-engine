@@ -123,6 +123,7 @@ class SecurityPathInfoTest
         $this->testCachePermissions();
         $this->testStaticsWhitelist();
         $this->testTemplateNameValidation();
+        $this->testTplBaseDirFailOpen();
 
         foreach (self::$roots as $root) {
             self::removeDir($root);
@@ -131,6 +132,55 @@ class SecurityPathInfoTest
 
         echo "\n===== 安全路径/信息泄露测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;
+    }
+
+    // ---------- C3：outHTML/outEval 未配 tplBaseDir 的 fail-open 契约 ----------
+
+    /**
+     * 未配置 tplBaseDir 时：outHTML/outEval 保持历史放行（兼容）+
+     * 一次性 error_log 提示；tplRequireBaseDir=true 收紧为拒绝渲染。
+     */
+    private function testTplBaseDirFailOpen()
+    {
+        // 1. 未配置 tplBaseDir：outEval 放行（历史行为）且 stderr 有一次性提示
+        $root = self::makeRoot();
+        file_put_contents($root . 'tpl/c3_open.htm', 'C3OK');
+        $body = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)
+            . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ");\n"
+            . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . "\$r = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . 'echo "R[" . var_export($r, true) . "]";';
+        $stderr = null;
+        $out = self::runPhp($body, $stderr);
+        // outEval 返回编译产物字符串（多行——var_export 输出为拼接形态，
+        // 断言用模板字面内容判定而非 R[" 引号形态）
+        $this->assert(strpos($out, 'C3OK') !== false && strpos($out, 'false') === false,
+            'C3 未配 tplBaseDir 时 outEval 保持历史放行（返回编译产物）');
+        $this->assert(strpos($stderr, 'tplBaseDir 未配置') !== false,
+            'C3 未配 tplBaseDir 时输出一次性 error_log 提示');
+        $this->assert(strpos($stderr, 'tplBaseDir 未配置') !== false,
+            'C3 未配 tplBaseDir 时输出一次性 error_log 提示');
+
+        // 2. tplRequireBaseDir=true：收紧为拒绝渲染（失败契约 false）
+        $body2 = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)
+            . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ", 'tplRequireBaseDir' => true);\n"
+            . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . "\$r = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . 'echo "R[" . var_export($r, true) . "]";';
+        $out2 = self::runPhp($body2);
+        $this->assert(strpos($out2, 'R[false]') !== false,
+            'C3 tplRequireBaseDir=true 时 outEval 拒绝渲染（fail-closed）');
+
+        // 3. 配置了 tplBaseDir：tplRequireBaseDir=true 不影响正常渲染（边界内）
+        $body3 = "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export($root . 'tpl/', true)
+            . ", 'tplDir' => " . var_export($root . 'tpl/', true)
+            . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ", 'tplRequireBaseDir' => true);\n"
+            . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . "\$r = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . 'echo "R[" . var_export($r, true) . "]";';
+        $out3 = self::runPhp($body3);
+        $this->assert(strpos($out3, 'C3OK') !== false && strpos($out3, 'false') === false,
+            'C3 配置了 tplBaseDir 后 tplRequireBaseDir=true 不影响正常渲染');
     }
 
     // ---------- V2-08：无文件名 parse() 片段缓存跨模板串内容 ----------
