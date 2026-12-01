@@ -31,6 +31,14 @@ composer require zandy/php-template-engine
 3. To use plugins, `require_once` the corresponding plugin files manually
 
 ### Basic Configuration
+### Delimiter Configuration
+
+> The 4 delimiter constants (`ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT/RIGHT`,
+> `VAR_LEFT/RIGHT`) can be pre-defined before requiring the engine — square
+> brackets, braces, `[% %]`, any reasonable combination with automatic
+> lexical disambiguation. See "Delimiter Configuration" in syntax.en.md.
+> Defaults require no configuration.
+
 
 The `$GLOBALS['siteConf']` configuration must be set:
 

@@ -33,6 +33,13 @@ composer require zandy/php-template-engine
 3. 如需使用插件，手动 `require_once` 相应的插件文件
 
 ### 基本配置
+### 基本配置
+
+> **定界符可配置**：4 个定界符常量支持在 require 引擎之前预定义覆盖
+> （`ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT/RIGHT`、`VAR_LEFT/RIGHT`）——
+> 方括号、花括号、`[% %]` 等任意合理组合，词法层自动消歧。
+> 详见 syntax.md「定界符配置」。默认值无需任何设置。
+
 
 需要设置 `$GLOBALS['siteConf']` 配置：
 
