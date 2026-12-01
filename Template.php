@@ -886,13 +886,35 @@ class Zandy_Template
         if ($base === false) {
             return false;
         }
-        $base = rtrim($base, '/\\');
         // realpath(dirname) 会解析父目录中的符号链接：指向外部时前缀校验失败
         $dir = realpath(dirname($path));
         if ($dir === false) {
             return false;
         }
-        return $dir === $base || 0 === strpos($dir, $base . DIRECTORY_SEPARATOR);
+        return self::isResolvedPathWithinBase($dir, $base);
+    }
+
+    /**
+     * 已解析路径的边界判定（A2 统一核心：三份 realpath 前缀校验共用）
+     *
+     * 判定语义：$path 等于 base（去尾分隔符）或位于 base 内部
+     * （"base + 目录分隔符"前缀）。$path 与 $base 都必须是已解析
+     * （realpath / 词法消解后）的形态——本方法只做最后的双分支比较。
+     * base 去尾分隔符后为空（base 即文件系统根）时恒真。
+     *
+     * @param string $path 已解析的目标路径
+     * @param string $base 已解析的边界目录
+     * @return bool true = 不越界
+     * @access private
+     * @static
+     */
+    private static function isResolvedPathWithinBase($path, $base)
+    {
+        $base = rtrim($base, '/\\');
+        if ('' === $base) {
+            return true; // base 即根：一切路径都在根内
+        }
+        return $path === $base || 0 === strpos($path, $base . DIRECTORY_SEPARATOR);
     }
 
     /**
@@ -3809,8 +3831,7 @@ class Zandy_Template
         if ($realDir === false) {
             return false;
         }
-        $realDir = rtrim($realDir, '/\\');
-        return $realFile === $realDir || 0 === strpos($realFile, $realDir . DIRECTORY_SEPARATOR);
+        return self::isResolvedPathWithinBase($realFile, $realDir);
     }
 
     /**
@@ -3997,8 +4018,9 @@ class Zandy_Template
         // 边界判定：$path 等于 base（去尾分隔符）或位于 base 内部（"base + 目录分隔符"前缀）。
         // 历史 stripos 包含判定有两缺陷：① 允许 base 字符串出现在路径中段被构造绕过；
         // ② realpath 令 $path 丢失尾分隔符而 base 带之，导致 tplDir == tplBaseDir 被误判 halt。
-        $base = rtrim($baseDir, '/\\');
-        if ('' !== $base && $resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEPARATOR)) {
+        // （A2：双分支比较统一走 isResolvedPathWithinBase；base 用原文——
+        // 与 isCachePathSafe 的 realpath(base) 语义差异是历史行为，保持不变）
+        if (!self::isResolvedPathWithinBase($resolvedPath, rtrim($baseDir, '/\\'))) {
             self::halt($errorMessage, true);
         }
     }
