@@ -661,7 +661,7 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
         // 优化后：md5($key . $cacheKeyBase) - 编译时计算 $cacheKeyBase
         // 缓存键基础：模板目录 + 模板文件标识（历史实现只有模板目录，
         // 不同模板共用相同 key 时会互相覆盖内容、跨页面串内容）
-        $tplFileId = isset($GLOBALS['__zte_fragment_tpl_file']) ? $GLOBALS['__zte_fragment_tpl_file'] : '';
+        $tplFileId = Zandy_Template::$fragmentTplFile !== null ? Zandy_Template::$fragmentTplFile : "";
         $cacheKeyBase = md5($tplDir . '|' . $tplFileId); // 编译时计算固定部分
         $cacheKeyBaseExpr = '"' . $cacheKeyBase . '"';
 
