@@ -71,6 +71,20 @@ $GLOBALS['siteConf'] = array(
   任何内容变化必定失效重编译、内容未变绝不误伤。
   开销约 34µs/请求（15KB 模板实测）；开启后旧格式缓存（无校验头）自动
   失效重编译补齐。也可用常量 `define('TPL_CONTENT_INTEGRITY_CHECK', true)`
+- `alarmEmailThrottle` - 可选，告警邮件频控窗口（秒），默认 300，设为 0 关闭
+  频控（v1.10.0 引入）。严重错误触发告警邮件时，同一错误签名（消息正文 md5）
+  在窗口期内只发一封，批量升级/坏模板场景防止告警通道被轰炸；
+  分级门控（仅严重错误发信）不受本键影响
+- `tpl_debug_full` - 可选，`<!--{debug-info}-->` 指令 `full`/`all` 参数的
+  能力门控（布尔，默认关闭，v1.7.1 引入）。需同时开启 `tpl_debug` 才有
+  任何输出；本键未开启时 full/all 降级为基础信息（变量转储与调用堆栈
+  不输出）
+- `tpl_cache_host_whitelist` - 可选，编译缓存目录 host 分段白名单（字符串
+  数组，v1.14.0 引入）。配置后名单内 host（大小写不敏感）的编译产物独立
+  存放于 `<tplCacheBaseDir>/ztec/<host>/` 分段，名单外统一归入
+  `ztec/default/`；未配置时同样统一 `ztec/default/`（host 隔离由缓存键的
+  md5 盐承担，随机 Host 头不再创建新目录）。定义 `PROJECT_NAME` 常量时
+  按项目名分段且优先于本键
 
 ## 快速开始
 

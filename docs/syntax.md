@@ -287,7 +287,8 @@ $code = $engine->parse('{$x}');                              // 编译
 $diags = $engine->validate($tpl);                            // 结构诊断
 ```
 
-- 配置键与 siteConf 一致（tplDir/cacheDir/auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等）
+- `tplDir` / `cacheDir` 为实例便捷键：`cacheDir` 联动 siteConf 的 `tplCacheBaseDir`（未显式配置 `tplCacheBaseDir` 时取 `rtrim(cacheDir, '/') . '/'`；空字符串视为未配置，回退既有 siteConf），`tplDir` 联动 `tplBaseDir`（取其父目录）——siteConf 层面并无 `cacheDir` 键，缓存侧原生键为 `tplCacheBaseDir`（outHTML 另有 `cacheHTMLDir` 回退）
+- 其余配置键与 siteConf 一致（auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode 等）
 - 宿主未占用 `Engine` 类名时自动别名，可直接 `new Engine([...])`
 - **静态 API 全保留兼容（双轨并存）**；实例配置叠加 siteConf 执行、退出自动还原
 - **v1.10 起静态编译/渲染入口（parse/out/outCache/outString 等）标记 @deprecated**：仅注释提示（IDE/静态分析可见），不删除、无运行时行为变化；v2.0 移除
@@ -905,7 +906,7 @@ zte_reset_fragment_cache_stats();
 
 ### 注意事项
 
-1. **缓存目录**：缓存文件存储在 `{cacheDir}/fragments/` 目录下
+1. **缓存目录**：缓存文件存储在「缓存基目录/fragments/」下——缓存基目录取显式传入的 `$cacheDir` 参数，为空时回退 siteConf 的 `tplCacheBaseDir`（Engine 实例的 `cacheDir` 便捷键同样联动到该键）
 2. **缓存键唯一性**：确保不同模板使用不同的缓存键，避免冲突
 3. **依赖变化**：`depends` 属性值变化时，缓存会自动失效
 4. **条件缓存**：`if` 条件为假时，内容会执行但不缓存

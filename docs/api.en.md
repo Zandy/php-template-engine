@@ -576,9 +576,9 @@ public static function registerDirective(
 
 #### Parameters
 
-- `$name` (string) - Directive name (such as `when`, `custom-loop`)
-- `$handler` (callable) - Handler function receiving: `($content, $params, $context)`—for block syntax `$content` is the block content, for single-line syntax it is an empty string
-- `$position` (string) - Execution position: `'before'` (before core features) or `'after'` (after core features, the default)
+- `$name` (string) - Directive name (such as `when`, `custom-loop`); must not clash with a built-in directive (conflicting registrations are rejected with a warning)
+- `$handler` (callable) - Handler function receiving: `($content, $params, $context)`—for block syntax `$content` is the block content, for single-line syntax it is an empty string; `$context` is a context array containing `tplDir` (template directory), `cacheDir` (cache directory), `EOB` (heredoc end identifier), and `tplFileName` (template file name)
+- `$position` (string) - Execution position: `'before'` (before core features, operates on the template source) or `'after'` (after core features, operates on the compiled output, the default)
 
 #### Return Value
 
@@ -587,10 +587,12 @@ No return value.
 #### Usage Example
 
 ```php
-// Register a custom directive
-Zandy_Template::registerDirective('when', function($matches, $tplDir, $cacheDir, $EOB) {
-    $condition = $matches[1];
-    return "\r\n$EOB;\r\nif ($condition) {echo <<<$EOB\r\n";
+// Register a custom directive (single-line syntax, see the `when` implementation in examples/plugin_demo.php)
+Zandy_Template::registerDirective('when', function($content, $params, $context) {
+    $EOB = $context['EOB'];
+    // $params is the argument part of the opening tag (e.g. "$user->isAdmin()")
+    // Mirrors the built-in if: close the current heredoc, then open the if block
+    return "\r\n$EOB;\r\nif ($params) {echo <<<$EOB\r\n";
 }, 'after');
 
 // Use the custom directive

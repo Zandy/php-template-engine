@@ -176,15 +176,26 @@ The template engine automatically validates:
 ### Path Validation Code
 
 ```php
-// Template path validation
-if (!$tplDir2 || !$tplBaseDir || false === stripos($tplDir2, $tplBaseDir)) {
+// Template path validation (validatePathInBase: boundary prefix comparison after realpath resolution)
+$resolvedPath = realpath($path); // resolves ../, symbolic links and redundant separators
+if ($resolvedPath === false) {
+    self::halt('$tplDir is not a valid tpl path', true);
+}
+// Boundary check: the path equals the base directory (trailing separator stripped) or
+// lives inside it ("base directory + directory separator" prefix). Never use a plain
+// containment test such as stripos: the base string appearing mid-path can be
+// constructed to bypass it, and trailing-separator differences would falsely reject
+// "template directory == base directory".
+$base = rtrim($tplBaseDir, '/\\');
+if ($resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEPARATOR)) {
     self::halt('$tplDir is not a valid tpl path', true);
 }
 
-// Cache path validation
-if (!$cacheDir2 || !$tplCacheBaseDir || false === stripos(realpath($cacheDir2), $tplCacheBaseDir)) {
-    self::halt('cache path is not valid', true);
-}
+// Cache path validation shares the same boundary semantics (realpath + prefix comparison);
+// cache file writes additionally go through isCachePathSafe(): inside the cache
+// directory (realpath boundary) and not a symbolic link.
+// For targets that "do not exist yet but would exist after escaping", a lexical path
+// check (resolving . and .. per segment, then prefix comparison) serves as the second boundary.
 ```
 
 ### Security Recommendations

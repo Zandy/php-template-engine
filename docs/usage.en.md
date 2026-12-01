@@ -70,6 +70,20 @@ $GLOBALS['siteConf'] = array(
   any content change always triggers recompilation and unchanged content is never falsely invalidated.
   Overhead is about 34µs per request (measured with a 15KB template); once enabled, old-format cache entries (without a check header) are
   automatically invalidated and recompiled to fill the gap. The constant `define('TPL_CONTENT_INTEGRITY_CHECK', true)` can also be used
+- `alarmEmailThrottle` - Optional, throttle window for alarm emails (seconds), 300 by default, set to 0 to
+  disable throttling (introduced in v1.10.0). When a severe error triggers an alarm email, only one email is sent per error signature
+  (md5 of the message body) within the window, preventing alarm-channel bombardment during bulk
+  upgrades or broken-template incidents; the severity gating (only severe errors send mail) is unaffected by this key
+- `tpl_debug_full` - Optional, capability gate for the `full`/`all` arguments of the
+  `<!--{debug-info}-->` directive (boolean, off by default, introduced in v1.7.1). `tpl_debug` must also be enabled for any
+  output; when this key is off, full/all degrade to basic info (variable dumps and call stacks
+  are not emitted)
+- `tpl_cache_host_whitelist` - Optional, host segment whitelist for compiled cache directories (array of
+  strings, introduced in v1.14.0). When configured, compiled artifacts for hosts in the list (case-insensitive) are stored in their own
+  `<tplCacheBaseDir>/ztec/<host>/` segment, everything else goes to
+  `ztec/default/`; when unset, `ztec/default/` is used as well (host isolation is handled by the
+  md5 salt of the cache key — random Host headers no longer create new directories). When the `PROJECT_NAME` constant is defined,
+  segmentation follows the project name and takes precedence over this key
 
 ## Quick Start
 
