@@ -69,7 +69,7 @@ if (!function_exists('zte_fragment_unserialize')) {
  * @return string 处理后的模板内容
  */
 if (!function_exists('zte_preprocess_fragment_cache')) {
-    function zte_preprocess_fragment_cache($content, $tplDir = '', $cacheDir = '')
+    function zte_preprocess_fragment_cache($content, $tplDir = '', $cacheDir = '', $skipNested = false)
     {
         // 注意：不再跳过嵌套的缓存块，而是递归处理它们
         // 这样可以支持嵌套缓存
@@ -166,10 +166,21 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
                     // 提取块内容
                     $cacheContent = substr($content, $startPos + $startLen, $endPos - ($startPos + $startLen));
 
+                    if ($skipNested) {
+                        // v1.14.0：嵌套缓存——内层块不独立缓存（外层缓存已含整个
+                        // 子树结果）。严格剥离内层标签保留内容，并继续递归剥除
+                        // 更深层；历史实现让内外层各自生成标记，标记替换的
+                        // heredoc 拆分会把静态文本拆到外层缓存分支之外，
+                        // 导致每次渲染多输出一层 O/T（OOITT / OOOITTT 累积）。
+                        $result .= zte_preprocess_fragment_cache($cacheContent, $tplDir, $cacheDir, true);
+                        $pos = $endPos + $endLen;
+                        continue;
+                    }
+
                     // 递归处理块内容（包括内层的缓存块）
                     // 注意：这里会递归调用 zte_preprocess_fragment_cache，处理内层的缓存块
                     // 内层缓存块会被替换为标记，然后外层缓存块的内容会包含这些标记
-                    $processedContent = zte_preprocess_fragment_cache($cacheContent, $tplDir, $cacheDir);
+                    $processedContent = zte_preprocess_fragment_cache($cacheContent, $tplDir, $cacheDir, true);
 
                     // 然后解析为 PHP 代码（此时内层缓存块已经被替换为标记）
                     // 注意：需要跳过后处理阶段，避免内层标记被提前替换

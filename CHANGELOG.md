@@ -20,7 +20,11 @@
 - **回归修复**：循环内 template include 破坏父循环元数据（v1.13.0
   compileSeq 回归——内容哈希前缀隔离）；$_zte_loop 输出改为正常编译
   （不再依赖 heredoc 插值）
-- **测试**：SecurityHardeningTest（35）/ OutputSafetyTest（8）/
+- **插件缺陷修复（3 项）**：多级继承 leaf block 覆盖失效（改为整链收集
+  后自底向上合并）/ 片段缓存首节点为指令 503 或静默空（不再剥离外层
+  heredoc，直接嵌入完整 parse 产物）/ 嵌套片段缓存的层级错乱（内层随
+  外层缓存，剥离内层标签——此前每次渲染多输出一层 O/T）
+- **测试**：SecurityHardeningTest（35）/ OutputSafetyTest（15）/
   RuntimeErrorMapTest（16）/ ValidateCliTest（15）/ CodeStyleTest（2）
 
 ## v1.13.0（诊断深化 + 测试扩充 + 编译确定性）
