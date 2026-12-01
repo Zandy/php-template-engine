@@ -1069,6 +1069,21 @@ require_once 'plugins/builtin.php';
 - `debug-info` - 调试信息过滤器
 - `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
 
+### 块级插件的嵌套与能力边界（v1.15.0）
+
+v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `custom-loop`）：
+栈式配对提取完整嵌套块、由内向外逐层替换，嵌套循环结构与内层数据源独立
+性均正确（历史实现非贪婪截断 + 孤立闭合标签残留已修复）。
+
+**已知限制**（heredoc 接管契约的编译模型边界）：
+
+- 循环体为**静态文本**时，嵌套完全可用（推荐形态）
+- 循环体内含 `{$var}` 输出指令时：**单层**形态正常（产物段完整保留）；
+  **嵌套**形态下内层 PHP 串会被外层包裹文本化（循环结构正确、变量值
+  不输出）——契约改造（handler 收混合体直出 PHP 段）属编译模型类
+  大工程，登记 deferred 待立项
+- 配套锁定测试见 `test/NestedBlockPluginTest.php`（用例 9）
+
 ### 自定义插件
 
 可以注册自定义指令和函数插件，详见 [插件开发指南](../plugins/README.md) 和 [API 参考](api.md#插件系统)。

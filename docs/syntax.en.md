@@ -1064,6 +1064,26 @@ require_once 'plugins/builtin.php';
 - `debug-info` - debug information filter
 - `filters` - common filters (upper, lower, escape, truncate, default, nl2br, date)
 
+### Block-plugin nesting and capability boundary (v1.15.0)
+
+Since v1.15.0, block plugin directives support **same-name nesting** (e.g.
+`custom-loop` inside `custom-loop`): balanced pair extraction captures the
+full nested block and replaces layer by layer from the inside out — nested
+loop structure and inner data-source independence are correct (the legacy
+greedy truncation + orphan close-tag leak is fixed).
+
+**Known limitations** (the compilation-model boundary of the heredoc
+takeover contract):
+
+- With **static text** loop bodies, nesting works fully (recommended form)
+- When the loop body contains `{$var}` output directives: the **single-layer**
+  form works (artifact segments are preserved intact); in the **nested** form
+  the inner PHP segments get text-wrapped by the outer heredoc envelope (loop
+  structure is correct, variable values are not emitted) — the contract
+  rework (handlers receiving mixed bodies with PHP segments emitted verbatim)
+  is a compilation-model project registered in deferred items
+- Locking tests: `test/NestedBlockPluginTest.php` (case 9)
+
 ### Custom Plugins
 
 Custom directive and function plugins can be registered; see the [Plugin development guide](../plugins/README.md) and the [API reference](api.md#插件系统).

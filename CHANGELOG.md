@@ -54,7 +54,10 @@
   套 custom-loop）从「外层错位截断 + 孤立闭合标签残留」（实测
   `AXYXYZ<!--{/custom-loop}-->B`）修复为完整嵌套循环（`AXYYZXYYZB`）；
   由内向外逐层替换保证 heredoc 接管契约 EOB 守恒，handler 契约零变化；
-  迭代上限 200 防病态模板
+  迭代上限 200 防病态模板。能力边界（syntax.md 已知限制章节 + 锁定测试）：
+  静态文本循环体嵌套完全可用；循环体内 `{$var}` 输出指令的嵌套混合形态
+  受 heredoc 契约限制（结构正确、变量值不输出）——契约改造属编译模型
+  类大工程登记 deferred；单层形态（含 `{$var}`）不受影响
 - **模板继承 literal 穿透**：extends/block 预处理加 literal 保护区——
   literal 内的字面 `<!--{block}-->` 不再被收集为可覆盖块、字面
   `<!--{extends}-->` 不再参与继承判定与首行越位误报（与 macros /
