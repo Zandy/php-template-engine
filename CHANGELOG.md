@@ -85,15 +85,32 @@
   `tpl_debug_full`（v1.7.1）/ `tpl_cache_host_whitelist`（v1.14.0）+
   v1.15.0 新增 `tplRequireBaseDir` 与初版即有的 `forceRefreshCache`
 
-### IDE 工具链（zpte-vscode 0.3.0，独立仓库）
-- **诊断集成**（E1）：引擎 `validateDetailed()` 接入编辑器 Problems 面板
-  （spawn php 单文件调用，execFile 数组参数无注入面；code/line/suggestion
-  结构化映射；php 进程失败静默降级）
-- **定界符感知**（E2）：4 个定界符配置键 + SemanticTokensProvider（公开
-  API 动态感知，默认组合不注册由 TextMate 兜底；图例 6 类映射主题取色）
-- **文档大纲**（E3）与**代码折叠**（E5）：block/fragment 层级大纲、
-  块区间 + literal 保护区折叠
-- 顺带修复：check-data.mjs 的 extends 提取规则漂移（0.2.0 起既存）
+### IDE 工具链（LSP 中心架构——业界标准形态，五个新仓库工件）
+
+ZPTE 的 IDE 支持重构为 **Language Server 单后端**架构（业界标准：VSCode/JetBrains/
+Neovim/Zed 全部原生支持 LSP）——语义能力一处实现，全 IDE 共享，零漂移：
+
+- **zpte-language-server 0.2.0**（新仓库，PHP 实现零依赖 stdIO JSON-RPC 2.0）：
+  - 七大 LSP 能力：诊断 push（validateDetailed 直传）/补全（指令/过滤器/is 三
+    上下文）/悬停/定义跳转/文档大纲/代码折叠/**semanticTokens**（LSP 标准能力，
+    定界符感知高亮全 IDE 共享；delta 编码、literal 透传、与 TextMate 叠加）
+  - **定界符 configuration 贯通**：initializationOptions.zpte.delimiters——引擎
+    v1.14.0 定界符任意可配置特性进入 LSP（校验回退对齐引擎常量守卫）
+  - e2e 61 断言（真实 JSON-RPC 帧交互，含自定义定界符第二 server 实例），
+    本机 8.6 + docker 5.6 双端全绿
+- **zpte-vscode 0.5.0**（LSP client 架构迁移）：诊断/补全/悬停/定义/大纲/折叠/
+  semanticTokens 全部改由 vscode-languageclient（官方包）消费 server——扩展
+  运行时 2100 行精简至 618 行（删 9 个内联 provider）；server 随扩展打包
+  （git archive 确定性导出 + BUILD-INFO 溯源）或 zpte.serverPath 外部指定；
+  vsce 真实出包 890KB。自留 VSCode 特有：TextMate 高亮/渲染预览（spawn php
+  真实引擎出 Webview）/片段。破坏性变化：VSCode ≥1.91、语义行为绑定 server 版本
+- **zpte-zed**（新仓库，E8）：tree-sitter-zpte grammar（38 指令 + 输出 7 形态 +
+  is 11 类型结构化 + literal 透传 + 未知指令兜底），corpus 29/29 全过；
+  highlights.scm 映射 Zed 标准捕获。Zed 平台高亮兜底（语义走 LSP 配置）
+- **zpte-vim**（新仓库，E9）：syntax/ftdetect/indent 三件（Vim 8 传统生态高亮
+  兜底；Neovim 主打 nvim-lspconfig 接入 zpte-lsp——README 主打路径）
+- 定位说明：**LSP 是 ZPTE IDE 支持的中心**；TextMate/tree-sitter/syntax 为各
+  平台高亮兜底（平台技术要求）
 
 ### 测试
 - 新增套件：NestedBlockPluginTest（11 断言）；TemplateInheritanceTest
