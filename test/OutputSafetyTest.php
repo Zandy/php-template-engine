@@ -111,6 +111,29 @@ class OutputSafetyTest
         }
         unlink($this->tplDir . $name);
 
+        // ── 1.14 过滤器参数 $ 表达式（文档承诺）──
+        $out = $this->render('{$x|default:$fb}', array('x' => '', 'fb' => 'FALLBACK'));
+        $this->assert($out === 'FALLBACK', '过滤器参数 $ 表达式：default 返回 fallback 值');
+        $out = $this->render('{$s2|truncate:$n2}', array('s2' => 'abcdefgh', 'n2' => 3));
+        $this->assert($out === 'abc', '过滤器参数 $ 表达式：truncate 按变量截断');
+        $out = $this->render('{$s2|slice:$o2,$l2}', array('s2' => 'abcdef', 'o2' => 1, 'l2' => 2));
+        $this->assert($out === 'bc', '过滤器参数 $ 表达式：slice 按变量切片');
+        $out = $this->render('{$x|default:"lit"}', array('x' => ''));
+        $this->assert($out === 'lit', '过滤器参数字面量仍按字符串处理');
+
+        // ── 1.11 指令关键字后换行/制表 ──
+        $out = $this->render("<!--{set\n\$nv = \"NL\"}-->V={\$nv}");
+        $this->assert($out === 'V=NL', '指令关键字后换行可解析（set\\n）');
+        $out = $this->render("<!--{if\t\$cond2}-->Y<!--{/if}-->", array('cond2' => true));
+        $this->assert($out === 'Y', '指令关键字后制表可解析（if\\t）');
+
+        // ── 1.22 无参插件块指令 ──
+        Zandy_Template::registerDirective('ztest_shout', function ($content, $params, $context) {
+            return strtoupper($content);
+        }, 'before');
+        $out = $this->render('<!--{ztest_shout}-->hi<!--{/ztest_shout}-->');
+        $this->assert($out === 'HI', '无参插件块指令正确替换（闭合标签不残留）');
+
         $this->rmdir($this->tplDir);
         echo "\n===== 输出安全测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
         return $this->fail === 0;

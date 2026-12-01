@@ -437,6 +437,15 @@ class Zandy_Template
                 $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
                 include $__zte_compiled_file;
                 return ob_get_clean();
+            } catch (ParseError $__zte_e) {
+                // v1.14.0：产物损坏（外部篡改/截断）→ 删除并强制重编译重试一次；
+                // 二次失败冒泡（防无限重试）。PHP 5.6 无 ParseError 类，此块不匹配
+                ob_end_clean();
+                @unlink($__zte_compiled_file);
+                $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
+                ob_start();
+                include $__zte_compiled_file;
+                return ob_get_clean();
             } catch (Exception $__zte_e) {
                 ob_end_clean();
                 throw $__zte_e;
@@ -455,6 +464,19 @@ class Zandy_Template
             return ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
+            if ($e instanceof ParseError) {
+                // v1.14.0：产物损坏 → 重编译重试一次（再失败才包装抛出）
+                @unlink($__zte_compiled_file);
+                $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
+                ob_start();
+                try {
+                    include $__zte_compiled_file;
+                    return ob_get_clean();
+                } catch (Throwable $e2) {
+                    ob_end_clean();
+                    throw self::wrapTemplateError($e2, $tplFileName, $__zte_compiled_file, self::$lastSourceMap);
+                }
+            }
             throw self::wrapTemplateError($e, $tplFileName, $__zte_compiled_file, $__zte_map);
         }
     }
@@ -2537,7 +2559,12 @@ class Zandy_Template
         }
         $pathname = Zandy_Template::adjustDir($pathname);
         if (PHP_VERSION >= '5.0.0') {
-            $m = (null != $context ? mkdir($pathname, $mode, $recursive, $context) : ($recursive ? mkdir($pathname, $mode, $recursive) : (null != $mode ? mkdir($pathname, $mode) : mkdir($pathname))));
+            // v1.14.0：@ 抑制 + 结果复核——并发冷启动时多进程同时 mkdir
+            // 会有一个收到 "File exists" 警告（旧实现无 @ 会打进页面）
+            $m = (null != $context ? @mkdir($pathname, $mode, $recursive, $context) : ($recursive ? @mkdir($pathname, $mode, $recursive) : (null != $mode ? @mkdir($pathname, $mode) : @mkdir($pathname))));
+            if (!$m && !is_dir($pathname)) {
+                return false;
+            }
             @chmod($pathname, $mode);
         } else {
             if ($recursive) {
@@ -3710,10 +3737,10 @@ class Zandy_Template
                         $body = trim(substr($converted, strlen($leftC), -strlen($rightC)));
                     }
                 }
-                if ($name === 'if' && substr($body, 0, 3) === 'if ') {
+                if ($name === 'if' && preg_match('/^if\s/', $body)) {
                     return self::wrapCodeBlock($EOB, 'if (' . substr($body, 3) . '){');
                 }
-                if ($name === 'elseif' && substr($body, 0, 7) === 'elseif ') {
+                if ($name === 'elseif' && preg_match('/^elseif\s/', $body)) {
                     return self::wrapCodeBlock($EOB, '}elseif (' . substr($body, 7) . '){');
                 }
                 break;
@@ -3726,14 +3753,14 @@ class Zandy_Template
             case '/if':
                 return self::wrapCodeBlock($EOB, '}');
             case 'for':
-                if (substr($body, 0, 4) === 'for ') {
+                if (preg_match('/^for\s/', $body)) {
                     return self::wrapCodeBlock($EOB, 'for(' . substr($body, 4) . '){');
                 }
                 break;
             case '/for':
                 return self::wrapCodeBlock($EOB, '}');
             case 'foreach':
-                if (substr($body, 0, 8) === 'foreach ') {
+                if (preg_match('/^foreach\s/', $body)) {
                     $foreachExpr = trim(substr($body, 8));
                     if (preg_match('/^(\S+)\s+as\s+/i', $foreachExpr, $arrMatch)) {
                         $arrVar = $arrMatch[1];
@@ -3750,12 +3777,12 @@ class Zandy_Template
             case 'php':
                 return self::wrapCodeBlock($EOB, $t['body'] . ';');
             case 'set':
-                if (substr($body, 0, 4) === 'set ') {
+                if (preg_match('/^set\s/', $body)) {
                     return self::wrapCodeBlock($EOB, substr($body, 4) . ';');
                 }
                 break;
             case 'template':
-                if (substr($body, 0, 9) === 'template ') {
+                if (preg_match('/^template\s/', $body)) {
                     $rest = substr($body, 9);
                     if (preg_match('/([^\}\s]+)/', $rest, $am)) {
                         $arg = $am[1];
@@ -3799,12 +3826,12 @@ class Zandy_Template
                 }
                 break;
             case 'include':
-                if (substr($body, 0, 8) === 'include ') {
+                if (preg_match('/^include\s/', $body)) {
                     return self::compileIncludeToken($t, $EOB, $tplDir, 'include');
                 }
                 break;
             case 'include_once':
-                if (substr($body, 0, 13) === 'include_once ') {
+                if (preg_match('/^include_once\s/', $body)) {
                     return self::compileIncludeToken($t, $EOB, $tplDir, 'include_once');
                 }
                 break;
@@ -4869,9 +4896,11 @@ class Zandy_Template
                 $delimiterLeft = self::getDelimiterPattern('logic_left');
                 $delimiterRight = self::getDelimiterPattern('logic_right');
                 $nameEscaped = preg_quote($name, '/');
+                // v1.14.0：参数可选——无参块指令（<!--{name}-->...<!--{/name}-->）
+                // 此前只匹配单行规则，闭合标签残留且块体未被 handler 处理
                 $pattern = "/" . $delimiterLeft .
                     $nameEscaped .
-                    "\\s+(.*?)" .
+                    "(?:\\s+(.*?))?" .
                     $delimiterRight .
                     "(.*?)" .
                     $delimiterLeft .
