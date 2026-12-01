@@ -13,22 +13,11 @@ chdir(dirname(__DIR__));
 require_once __DIR__ . '/../Template.php';
 require_once __DIR__ . '/../plugins/filters.php';
 
-class DocAsTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class DocAsTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     /** 从 syntax.md 提取 tpl-spec JSON 块 */
     private static function extractSpec()
     {
@@ -69,12 +58,12 @@ class DocAsTest
             define('ZTE_DOC_CONST', 'DOCV');
         }
         $spec = self::extractSpec();
-        $this->assert($spec !== null, 'syntax.md 存在可执行的 tpl-spec JSON 块（文档即测试的规范载体）');
+        $this->assertTrue($spec !== null, 'syntax.md 存在可执行的 tpl-spec JSON 块（文档即测试的规范载体）');
         if ($spec === null) {
             echo "\n===== 文档即测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
             return false;
         }
-        $this->assert(count($spec) >= 20, '语法速查表覆盖核心语法面（≥20 条目，实际 ' . count($spec) . '）');
+        $this->assertTrue(count($spec) >= 20, '语法速查表覆盖核心语法面（≥20 条目，实际 ' . count($spec) . '）');
 
         $tplDir = sys_get_temp_dir() . '/zte_doc_' . uniqid() . '/';
         if (!is_dir($tplDir)) {
@@ -84,7 +73,7 @@ class DocAsTest
             $name = isset($entry['name']) ? $entry['name'] : '(未命名)';
             $ok = isset($entry['tpl']) && (isset($entry['expect']) || isset($entry['expect_pattern']));
             if (!$ok) {
-                $this->assert(false, "条目结构完整（name/tpl/expect）：{$name}");
+                $this->assertTrue(false, "条目结构完整（name/tpl/expect）：{$name}");
                 continue;
             }
             // 站点配置：默认空（auto_escape 关），条目可覆盖
@@ -126,9 +115,9 @@ class DocAsTest
             $out = self::render($code);
             if (isset($entry['expect_pattern'])) {
                 // 模式断言（版本号/时间戳等不可逐字节预测的场景）
-                $this->assert(preg_match('#' . str_replace('#', '\#', $entry['expect_pattern']) . '#s', $out) === 1, "语法表[{$name}] 渲染匹配模式 /" . $entry['expect_pattern'] . "/（实际 " . var_export($out, true) . "）");
+                $this->assertTrue(preg_match('#' . str_replace('#', '\#', $entry['expect_pattern']) . '#s', $out) === 1, "语法表[{$name}] 渲染匹配模式 /" . $entry['expect_pattern'] . "/（实际 " . var_export($out, true) . "）");
             } else {
-                $this->assert($out === $entry['expect'], "语法表[{$name}] 渲染逐字节一致（期望 " . var_export($entry['expect'], true) . "，实际 " . var_export($out, true) . "）");
+                $this->assertTrue($out === $entry['expect'], "语法表[{$name}] 渲染逐字节一致（期望 " . var_export($entry['expect'], true) . "，实际 " . var_export($out, true) . "）");
             }
             foreach ($vars as $k => $v) {
                 unset($GLOBALS[$k]);
@@ -138,8 +127,7 @@ class DocAsTest
         $this->testLlmsFullSync();
         $this->testSkillBilingualSync();
 
-        echo "\n===== 文档即测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('文档即测试');
     }
 
     /** llms-full.txt 与源文档同步（生成物禁止手工编辑，漂移即红灯） */
@@ -153,7 +141,7 @@ class DocAsTest
         $generated = $rc === 0 && is_file($tmp) ? file_get_contents($tmp) : '';
         @unlink($tmp);
         $committed = is_file($root . '/llms-full.txt') ? file_get_contents($root . '/llms-full.txt') : '';
-        $this->assert($rc === 0 && $generated !== '' && $generated === $committed, 'llms-full.txt 与源文档同步（文档变更后须重新生成）');
+        $this->assertTrue($rc === 0 && $generated !== '' && $generated === $committed, 'llms-full.txt 与源文档同步（文档变更后须重新生成）');
     }
 
     /**
@@ -167,7 +155,7 @@ class DocAsTest
         $root = dirname(__DIR__);
         $zhFile = $root . '/skills/zpte-templates.md';
         $enFile = $root . '/skills/zpte-templates.en.md';
-        $this->assert(is_file($zhFile) && is_file($enFile), 'skill 中英双语版均存在（zpte-templates.md / zpte-templates.en.md）');
+        $this->assertTrue(is_file($zhFile) && is_file($enFile), 'skill 中英双语版均存在（zpte-templates.md / zpte-templates.en.md）');
         if (!is_file($zhFile) || !is_file($enFile)) {
             return;
         }
@@ -176,10 +164,10 @@ class DocAsTest
         $count = function ($s, $pattern) {
             return preg_match_all($pattern, $s);
         };
-        $this->assert($count($zh, '/^## /m') === $count($en, '/^## /m'), 'skill 双语版章节数一致（## 级别）');
-        $this->assert($count($zh, '/^### /m') === $count($en, '/^### /m'), 'skill 双语版子章节数一致（### 级别）');
-        $this->assert(substr_count($zh, "```") === substr_count($en, "```"), 'skill 双语版代码块数一致');
-        $this->assert($count($zh, '/^\d+\. /m') === $count($en, '/^\d+\. /m'), 'skill 双语版陷阱条目数一致');
+        $this->assertTrue($count($zh, '/^## /m') === $count($en, '/^## /m'), 'skill 双语版章节数一致（## 级别）');
+        $this->assertTrue($count($zh, '/^### /m') === $count($en, '/^### /m'), 'skill 双语版子章节数一致（### 级别）');
+        $this->assertTrue(substr_count($zh, "```") === substr_count($en, "```"), 'skill 双语版代码块数一致');
+        $this->assertTrue($count($zh, '/^\d+\. /m') === $count($en, '/^\d+\. /m'), 'skill 双语版陷阱条目数一致');
         // 22 个内置过滤器清单（英文标识符，两版必须逐一相同）
         $extractFilters = function ($s) {
             if (preg_match('/^upper lower escape truncate.*$/m', $s, $m1) && preg_match('/^length number_format.*$/m', $s, $m2)) {
@@ -191,7 +179,7 @@ class DocAsTest
         };
         $zhFilters = $extractFilters($zh);
         $enFilters = $extractFilters($en);
-        $this->assert(count($zhFilters) === 22 && $zhFilters === $enFilters, 'skill 双语版 22 个内置过滤器清单逐一相同（实际 ' . count($zhFilters) . '/' . count($enFilters) . '）');
+        $this->assertTrue(count($zhFilters) === 22 && $zhFilters === $enFilters, 'skill 双语版 22 个内置过滤器清单逐一相同（实际 ' . count($zhFilters) . '/' . count($enFilters) . '）');
     }
 }
 

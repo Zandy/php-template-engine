@@ -12,16 +12,17 @@
 
 require_once __DIR__ . '/../Template.php';
 
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
 // 抑制预期的 PHP Warning（未定义变量是测试的一部分）
 // 这些警告不影响测试结果，但会让输出更清晰
 $oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
 
-class PerformanceTest
+class PerformanceTest extends TestKit
 {
     private $tplDir;
     private $cacheDir;
-    private $passed = 0;
-    private $failed = 0;
 
     public function __construct()
     {
@@ -75,8 +76,8 @@ class PerformanceTest
 
         $compileTime = ($end - $start) * 1000; // 转换为毫秒
 
-        $this->assert(!empty($code), '编译性能：能正常编译');
-        $this->assert($compileTime < 1000, '编译性能：编译时间小于 1000ms（实际: ' . round($compileTime, 2) . 'ms）');
+        $this->assertTrue(!empty($code), '编译性能：能正常编译');
+        $this->assertTrue($compileTime < 1000, '编译性能：编译时间小于 1000ms（实际: ' . round($compileTime, 2) . 'ms）');
 
         echo "  编译时间: " . round($compileTime, 2) . "ms\n";
 
@@ -131,7 +132,7 @@ class PerformanceTest
         $end = microtime(true);
         $runtimeTime = (($end - $start) / $iterations) * 1000; // 每次运行的平均时间（毫秒）
 
-        $this->assert($runtimeTime < 10, '运行时性能：单次运行时间小于 10ms（实际: ' . round($runtimeTime, 2) . 'ms）');
+        $this->assertTrue($runtimeTime < 10, '运行时性能：单次运行时间小于 10ms（实际: ' . round($runtimeTime, 2) . 'ms）');
 
         echo "  平均运行时间: " . round($runtimeTime, 2) . "ms/次\n";
 
@@ -178,8 +179,8 @@ class PerformanceTest
         $memoryAfter = memory_get_usage();
         $memoryUsed = ($memoryAfter - $memoryBefore) / 1024 / 1024; // 转换为 MB
 
-        $this->assert(!empty($html), '内存使用：能正常处理大数组');
-        $this->assert($memoryUsed < 50, '内存使用：内存增长小于 50MB（实际: ' . round($memoryUsed, 2) . 'MB）');
+        $this->assertTrue(!empty($html), '内存使用：能正常处理大数组');
+        $this->assertTrue($memoryUsed < 50, '内存使用：内存增长小于 50MB（实际: ' . round($memoryUsed, 2) . 'MB）');
 
         echo "  内存使用: " . round($memoryUsed, 2) . "MB\n";
 
@@ -241,10 +242,10 @@ class PerformanceTest
         clearstatcache();
         $mtime2 = $cacheFile !== '' ? filemtime($cacheFile) : 0;
 
-        $this->assert(!empty($html1) && !empty($html2), '缓存效果：两次都能正常输出');
-        $this->assert($html1 === $html2, '缓存效果：首次编译与缓存渲染输出逐字节一致');
-        $this->assert($cacheFile !== '' && $mtime1 > 0, '缓存效果：编译缓存产物已生成');
-        $this->assert($mtime2 === $mtime1, '缓存效果：再次渲染未触发重编译（缓存 mtime 不变）');
+        $this->assertTrue(!empty($html1) && !empty($html2), '缓存效果：两次都能正常输出');
+        $this->assertTrue($html1 === $html2, '缓存效果：首次编译与缓存渲染输出逐字节一致');
+        $this->assertTrue($cacheFile !== '' && $mtime1 > 0, '缓存效果：编译缓存产物已生成');
+        $this->assertTrue($mtime2 === $mtime1, '缓存效果：再次渲染未触发重编译（缓存 mtime 不变）');
 
         echo "  首次编译: " . round($time1, 2) . "ms（信息性，不参与断言）\n";
         echo "  使用缓存: " . round($time2, 2) . "ms（信息性，不参与断言）\n";
@@ -259,17 +260,6 @@ class PerformanceTest
     /**
      * 断言方法
      */
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->passed++;
-            echo "✓ PASS: $message\n";
-        } else {
-            $this->failed++;
-            echo "✗ FAIL: $message\n";
-        }
-    }
-
     /**
      * 清理测试文件
      */
@@ -312,11 +302,11 @@ class PerformanceTest
         echo "\n========================================\n";
         echo "测试结果汇总\n";
         echo "========================================\n";
-        echo "通过: {$this->passed}\n";
-        echo "失败: {$this->failed}\n";
-        echo "总计: " . ($this->passed + $this->failed) . "\n";
+        echo "通过: {$this->pass}\n";
+        echo "失败: {$this->fail}\n";
+        echo "总计: " . ($this->pass + $this->fail) . "\n";
 
-        if ($this->failed === 0) {
+        if ($this->fail === 0) {
             echo "\n✓ 所有测试通过！\n";
             return true;
         } else {

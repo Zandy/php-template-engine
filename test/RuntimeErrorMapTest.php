@@ -8,10 +8,11 @@
 
 require_once __DIR__ . '/../Template.php';
 
-class RuntimeErrorMapTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class RuntimeErrorMapTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
     private $tplDir;
     private $cacheDir;
 
@@ -28,26 +29,15 @@ class RuntimeErrorMapTest
         );
     }
 
-    private function assert($cond, $msg)
-    {
-        if ($cond) {
-            $this->pass++;
-            echo "✓ PASS: {$msg}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$msg}\n";
-        }
-    }
-
     public function run()
     {
         // ── mapCompiledLine 基本 ──
         $map = array(1 => 1, 3 => 2, 10 => 9);
-        $this->assert(Zandy_Template::mapCompiledLine(1, $map) === 1, 'mapCompiledLine 精确命中');
-        $this->assert(Zandy_Template::mapCompiledLine(3, $map) === 2, 'mapCompiledLine 中间命中');
-        $this->assert(Zandy_Template::mapCompiledLine(5, $map) === 2, 'mapCompiledLine 未命中向前找最近（5→2）');
-        $this->assert(Zandy_Template::mapCompiledLine(0, $map) === null, 'mapCompiledLine 越界返回 null');
-        $this->assert(Zandy_Template::mapCompiledLine(3, array()) === null, 'mapCompiledLine 空映射返回 null');
+        $this->assertTrue(Zandy_Template::mapCompiledLine(1, $map) === 1, 'mapCompiledLine 精确命中');
+        $this->assertTrue(Zandy_Template::mapCompiledLine(3, $map) === 2, 'mapCompiledLine 中间命中');
+        $this->assertTrue(Zandy_Template::mapCompiledLine(5, $map) === 2, 'mapCompiledLine 未命中向前找最近（5→2）');
+        $this->assertTrue(Zandy_Template::mapCompiledLine(0, $map) === null, 'mapCompiledLine 越界返回 null');
+        $this->assertTrue(Zandy_Template::mapCompiledLine(3, array()) === null, 'mapCompiledLine 空映射返回 null');
 
         // ── 编译产物映射到模板行（真实编译） ──
         $tplFile = $this->tplDir . 'map.htm';
@@ -55,7 +45,7 @@ class RuntimeErrorMapTest
         touch($tplFile, time() - 3600);
         $code = Zandy_Template::parse(file_get_contents($tplFile), $this->tplDir, $this->cacheDir);
         $mapReal = Zandy_Template::getLastSourceMap();
-        $this->assert(!empty($mapReal), '编译后 source map 非空');
+        $this->assertTrue(!empty($mapReal), '编译后 source map 非空');
         // 找产物中 echo $x 的行，映射应回到模板第 3 行
         $lines = explode("\n", $code);
         $found = false;
@@ -66,7 +56,7 @@ class RuntimeErrorMapTest
                 break;
             }
         }
-        $this->assert($found, '真实编译：{$x} 产物行映射回模板第 3 行');
+        $this->assertTrue($found, '真实编译：{$x} 产物行映射回模板第 3 行');
 
         // ── tpl_error_map 开启：异常包装 ──
         $throwTpl = $this->tplDir . 'boom.htm';
@@ -83,13 +73,13 @@ class RuntimeErrorMapTest
             $wrapped = 'RAW:' . get_class($e);
         }
         if (PHP_VERSION_ID >= 70000) {
-            $this->assert($wrapped instanceof Zandy_Template_RuntimeException, '开启时抛出 Zandy_Template_RuntimeException');
+            $this->assertTrue($wrapped instanceof Zandy_Template_RuntimeException, '开启时抛出 Zandy_Template_RuntimeException');
             if ($wrapped instanceof Zandy_Template_RuntimeException) {
-                $this->assert($wrapped->templateFile === 'boom.htm', '异常携带模板名');
-                $this->assert($wrapped->templateLine === 2, '异常携带模板行号（第 2 行 php 块）');
-                $this->assert(strpos($wrapped->getMessage(), '模板第 2 行') !== false, '消息含模板行号前缀');
-                $this->assert(strpos($wrapped->getMessage(), 'boom-marker') !== false, '消息保留原始内容');
-                $this->assert($wrapped->getPrevious() instanceof Exception, '原始异常保留在 previous');
+                $this->assertTrue($wrapped->templateFile === 'boom.htm', '异常携带模板名');
+                $this->assertTrue($wrapped->templateLine === 2, '异常携带模板行号（第 2 行 php 块）');
+                $this->assertTrue(strpos($wrapped->getMessage(), '模板第 2 行') !== false, '消息含模板行号前缀');
+                $this->assertTrue(strpos($wrapped->getMessage(), 'boom-marker') !== false, '消息保留原始内容');
+                $this->assertTrue($wrapped->getPrevious() instanceof Exception, '原始异常保留在 previous');
             }
         } else {
             // PHP 5.6 无 Throwable，tpl_error_map 按设计不启用（引擎内有版本守卫）
@@ -104,8 +94,8 @@ class RuntimeErrorMapTest
         } catch (Exception $e) {
             $raw = $e;
         }
-        $this->assert($raw !== null && !($raw instanceof Zandy_Template_RuntimeException), '关闭时不包装（原始异常冒出）');
-        $this->assert($raw !== null && strpos($raw->getMessage(), 'boom-marker') !== false, '关闭时消息保持原始');
+        $this->assertTrue($raw !== null && !($raw instanceof Zandy_Template_RuntimeException), '关闭时不包装（原始异常冒出）');
+        $this->assertTrue($raw !== null && strpos($raw->getMessage(), 'boom-marker') !== false, '关闭时消息保持原始');
 
         // ── 合法模板不受影响 ──
         $GLOBALS['siteConf']['tpl_error_map'] = true;
@@ -114,15 +104,14 @@ class RuntimeErrorMapTest
         touch($okTpl, time() - 3600);
         $GLOBALS['v'] = 'ok';
         $out = Zandy_Template::outString('ok.htm', $this->tplDir, $this->cacheDir);
-        $this->assert($out === '<p>ok</p>', '开启映射时合法模板正常渲染');
+        $this->assertTrue($out === '<p>ok</p>', '开启映射时合法模板正常渲染');
         unset($GLOBALS['v']);
         $GLOBALS['siteConf']['tpl_error_map'] = false;
 
         // 清理
         $this->rmdir($this->tplDir);
 
-        echo "\n===== 运行时错误映射测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('运行时错误映射测试');
     }
 
     private function rmdir($dir)

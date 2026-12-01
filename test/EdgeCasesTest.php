@@ -13,16 +13,17 @@
 
 require_once __DIR__ . '/../Template.php';
 
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
 // 抑制预期的 PHP Warning（未定义变量是测试的一部分）
 // 这些警告不影响测试结果，但会让输出更清晰
 $oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
 
-class EdgeCasesTest
+class EdgeCasesTest extends TestKit
 {
     private $tplDir;
     private $cacheDir;
-    private $passed = 0;
-    private $failed = 0;
 
     public function __construct()
     {
@@ -60,7 +61,7 @@ class EdgeCasesTest
         $template = '<!--{loop $empty_array as $item}-->{$item}<!--{loop-else}-->数组为空<!--{/loop}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '数组为空') !== false, '空数组处理：显示 else 分支');
+        $this->assertTrue(strpos($result, '数组为空') !== false, '空数组处理：显示 else 分支');
 
         unset($GLOBALS['empty_array']);
     }
@@ -75,7 +76,7 @@ class EdgeCasesTest
         $template = '<!--{if isset($null_var)}-->存在<!--{else}-->不存在<!--{/if}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(!empty($result), 'null 值处理：不抛出错误');
+        $this->assertTrue(!empty($result), 'null 值处理：不抛出错误');
 
         unset($GLOBALS['null_var']);
     }
@@ -90,7 +91,7 @@ class EdgeCasesTest
         $template = '<!--{if $empty_string}-->非空<!--{else}-->空字符串<!--{/if}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '空字符串') !== false, '空字符串处理：正确判断');
+        $this->assertTrue(strpos($result, '空字符串') !== false, '空字符串处理：正确判断');
 
         unset($GLOBALS['empty_string']);
     }
@@ -105,7 +106,7 @@ class EdgeCasesTest
         $template = '{$special}';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '<script>') !== false, '特殊字符处理：正确输出');
+        $this->assertTrue(strpos($result, '<script>') !== false, '特殊字符处理：正确输出');
 
         unset($GLOBALS['special']);
     }
@@ -131,8 +132,8 @@ class EdgeCasesTest
 
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '分类1') !== false, '嵌套循环：外层循环正常');
-        $this->assert(strpos($result, '项目1') !== false, '嵌套循环：内层循环正常');
+        $this->assertTrue(strpos($result, '分类1') !== false, '嵌套循环：外层循环正常');
+        $this->assertTrue(strpos($result, '项目1') !== false, '嵌套循环：内层循环正常');
 
         unset($GLOBALS['categories']);
     }
@@ -158,7 +159,7 @@ class EdgeCasesTest
 
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '深度嵌套值') !== false, '深层嵌套：正确访问');
+        $this->assertTrue(strpos($result, '深度嵌套值') !== false, '深层嵌套：正确访问');
 
         unset($GLOBALS['data']);
     }
@@ -178,8 +179,8 @@ class EdgeCasesTest
         $template = '<!--{loop $large_array as $item}-->{$item}<!--{/loop}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '项目0') !== false, '大数组处理：能处理大数组');
-        $this->assert(strpos($result, '项目999') !== false, '大数组处理：能处理大数组末尾');
+        $this->assertTrue(strpos($result, '项目0') !== false, '大数组处理：能处理大数组');
+        $this->assertTrue(strpos($result, '项目999') !== false, '大数组处理：能处理大数组末尾');
 
         unset($GLOBALS['large_array']);
     }
@@ -212,8 +213,8 @@ class EdgeCasesTest
 
         $html = Zandy_Template::outString(basename($tempFile), $tplDir, $cacheDir);
 
-        $this->assert(!empty($html), '大模板文件：能处理大文件');
-        $this->assert(strpos($html, '测试变量') !== false, '大模板文件：变量正确输出');
+        $this->assertTrue(!empty($html), '大模板文件：能处理大文件');
+        $this->assertTrue(strpos($html, '测试变量') !== false, '大模板文件：变量正确输出');
 
         unlink($tempFile);
         if (file_exists($cacheDir)) {
@@ -236,10 +237,10 @@ class EdgeCasesTest
 
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '1') !== false, 'continue：跳过指定项');
-        $this->assert(strpos($result, '2') !== false, 'continue：跳过指定项');
-        $this->assert(strpos($result, '4') !== false, 'continue：跳过指定项');
-        $this->assert(strpos($result, '5') !== false, 'continue：跳过指定项');
+        $this->assertTrue(strpos($result, '1') !== false, 'continue：跳过指定项');
+        $this->assertTrue(strpos($result, '2') !== false, 'continue：跳过指定项');
+        $this->assertTrue(strpos($result, '4') !== false, 'continue：跳过指定项');
+        $this->assertTrue(strpos($result, '5') !== false, 'continue：跳过指定项');
 
         unset($GLOBALS['items']);
     }
@@ -258,8 +259,8 @@ class EdgeCasesTest
 
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '值为1') !== false, 'switch break：正确执行');
-        $this->assert(strpos($result, '值为2') === false, 'switch break：正确跳出');
+        $this->assertTrue(strpos($result, '值为1') !== false, 'switch break：正确执行');
+        $this->assertTrue(strpos($result, '值为2') === false, 'switch break：正确跳出');
 
         unset($GLOBALS['value']);
     }
@@ -272,7 +273,7 @@ class EdgeCasesTest
         $template = '<!--{if isset($undefined_var)}-->存在<!--{else}-->不存在<!--{/if}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '不存在') !== false, '未定义变量：正确处理');
+        $this->assertTrue(strpos($result, '不存在') !== false, '未定义变量：正确处理');
     }
 
     /**
@@ -285,7 +286,7 @@ class EdgeCasesTest
         $template = '<!--{if isset($array[\'key2\'])}-->存在<!--{else}-->不存在<!--{/if}-->';
         $result = $this->parseTemplate($template);
 
-        $this->assert(strpos($result, '不存在') !== false, '数组键不存在：正确处理');
+        $this->assertTrue(strpos($result, '不存在') !== false, '数组键不存在：正确处理');
 
         unset($GLOBALS['array']);
     }
@@ -350,17 +351,6 @@ class EdgeCasesTest
     /**
      * 断言方法
      */
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->passed++;
-            echo "✓ PASS: $message\n";
-        } else {
-            $this->failed++;
-            echo "✗ FAIL: $message\n";
-        }
-    }
-
     /**
      * 清理测试文件
      */
@@ -410,11 +400,11 @@ class EdgeCasesTest
         echo "\n========================================\n";
         echo "测试结果汇总\n";
         echo "========================================\n";
-        echo "通过: {$this->passed}\n";
-        echo "失败: {$this->failed}\n";
-        echo "总计: " . ($this->passed + $this->failed) . "\n";
+        echo "通过: {$this->pass}\n";
+        echo "失败: {$this->fail}\n";
+        echo "总计: " . ($this->pass + $this->fail) . "\n";
 
-        if ($this->failed === 0) {
+        if ($this->fail === 0) {
             echo "\n✓ 所有测试通过！\n";
             return true;
         } else {

@@ -15,69 +15,11 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class SecurityPathInfoTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class SecurityPathInfoTest extends TestKit
 {
-    /** @var int 通过数 */
-    private $pass = 0;
-    /** @var int 失败数 */
-    private $fail = 0;
-    /** @var array 本套件创建的临时根目录（run 结束时递归清理） */
-    private static $roots = array();
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
-    /** 项目根目录 */
-    private static function baseDir()
-    {
-        return dirname(__DIR__);
-    }
-
-    /** 创建隔离根目录：root/tpl/ 模板目录，root/cache/ 缓存目录 */
-    private static function makeRoot()
-    {
-        $root = sys_get_temp_dir() . '/zte_pi_' . uniqid() . '/';
-        @mkdir($root . 'tpl/', 0777, true);
-        @mkdir($root . 'cache/', 0777, true);
-        self::$roots[] = $root;
-        return $root;
-    }
-
-    /**
-     * 子进程执行 PHP 片段（不包含 <?php 前缀），返回页面输出（stdout）
-     *
-     * 生产模式下错误详情写入 error_log（CLI 默认 stderr），不属于页面输出；
-     * 因此 stderr 单独返回，避免把日志内容误判为响应体泄露。
-     *
-     * @param string $body PHP 代码
-     * @param string|null $stderr 返回 stderr 内容
-     * @return string stdout
-     */
-    private static function runPhp($body, &$stderr = null)
-    {
-        $script = sys_get_temp_dir() . '/zte_pi_run_' . uniqid() . '.php';
-        $errFile = sys_get_temp_dir() . '/zte_pi_err_' . uniqid() . '.log';
-        file_put_contents($script, "<?php\n" . $body);
-        $lines = array();
-        exec(
-            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script)
-            . ' 2> ' . escapeshellarg($errFile),
-            $lines
-        );
-        $stderr = is_file($errFile) ? file_get_contents($errFile) : '';
-        @unlink($script);
-        @unlink($errFile);
-        return implode("\n", $lines);
-    }
-
     /** 生成 siteConf 初始化代码 */
     private static function siteConfCode($root, $extra = '')
     {
@@ -91,30 +33,6 @@ class SecurityPathInfoTest
             . ');';
     }
 
-    /** 递归清理临时目录 */
-    private static function removeDir($dir)
-    {
-        if (!is_dir($dir)) {
-            return;
-        }
-        $items = scandir($dir);
-        if ($items === false) {
-            return;
-        }
-        foreach ($items as $item) {
-            if ($item === '.' || $item === '..') {
-                continue;
-            }
-            $path = $dir . DIRECTORY_SEPARATOR . $item;
-            if (is_dir($path) && !is_link($path)) {
-                self::removeDir($path);
-            } else {
-                @unlink($path);
-            }
-        }
-        @rmdir($dir);
-    }
-
     public function run()
     {
         $this->testAnonymousParseFragmentCache();
@@ -125,13 +43,9 @@ class SecurityPathInfoTest
         $this->testTemplateNameValidation();
         $this->testTplBaseDirFailOpen();
 
-        foreach (self::$roots as $root) {
-            self::removeDir($root);
-        }
-        self::$roots = array();
+        TestKit::cleanupRoots();
 
-        echo "\n===== 安全路径/信息泄露测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('安全路径/信息泄露测试');
     }
 
     // ---------- C3：outHTML/outEval 未配 tplBaseDir 的 fail-open 契约 ----------
@@ -143,7 +57,7 @@ class SecurityPathInfoTest
     private function testTplBaseDirFailOpen()
     {
         // 1. 未配置 tplBaseDir：outEval 放行（历史行为）且 stderr 有一次性提示
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_pi_');
         file_put_contents($root . 'tpl/c3_open.htm', 'C3OK');
         $body = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)
             . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ");\n"
@@ -154,11 +68,11 @@ class SecurityPathInfoTest
         $out = self::runPhp($body, $stderr);
         // outEval 返回编译产物字符串（多行——var_export 输出为拼接形态，
         // 断言用模板字面内容判定而非 R[" 引号形态）
-        $this->assert(strpos($out, 'C3OK') !== false && strpos($out, 'false') === false,
+        $this->assertTrue(strpos($out, 'C3OK') !== false && strpos($out, 'false') === false,
             'C3 未配 tplBaseDir 时 outEval 保持历史放行（返回编译产物）');
-        $this->assert(strpos($stderr, 'tplBaseDir 未配置') !== false,
+        $this->assertTrue(strpos($stderr, 'tplBaseDir 未配置') !== false,
             'C3 未配 tplBaseDir 时输出一次性 error_log 提示');
-        $this->assert(strpos($stderr, 'tplBaseDir 未配置') !== false,
+        $this->assertTrue(strpos($stderr, 'tplBaseDir 未配置') !== false,
             'C3 未配 tplBaseDir 时输出一次性 error_log 提示');
 
         // 2. tplRequireBaseDir=true：收紧为拒绝渲染（失败契约 false）
@@ -168,7 +82,7 @@ class SecurityPathInfoTest
             . "\$r = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
             . 'echo "R[" . var_export($r, true) . "]";';
         $out2 = self::runPhp($body2);
-        $this->assert(strpos($out2, 'R[false]') !== false,
+        $this->assertTrue(strpos($out2, 'R[false]') !== false,
             'C3 tplRequireBaseDir=true 时 outEval 拒绝渲染（fail-closed）');
 
         // 3. 配置了 tplBaseDir：tplRequireBaseDir=true 不影响正常渲染（边界内）
@@ -179,7 +93,7 @@ class SecurityPathInfoTest
             . "\$r = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
             . 'echo "R[" . var_export($r, true) . "]";';
         $out3 = self::runPhp($body3);
-        $this->assert(strpos($out3, 'C3OK') !== false && strpos($out3, 'false') === false,
+        $this->assertTrue(strpos($out3, 'C3OK') !== false && strpos($out3, 'false') === false,
             'C3 配置了 tplBaseDir 后 tplRequireBaseDir=true 不影响正常渲染');
     }
 
@@ -187,7 +101,7 @@ class SecurityPathInfoTest
 
     private function testAnonymousParseFragmentCache()
     {
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $body = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
@@ -202,7 +116,7 @@ class SecurityPathInfoTest
             . "echo 'R1[' . \$o1 . ']R2[' . \$o2 . ']';\n";
         $out = self::runPhp($body);
         $ok = strpos($out, 'R1[FIRST]R2[SECOND]') !== false;
-        $this->assert($ok, 'V2-08 无文件名 parse()：不同内容模板共用 key 时不得串内容' . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 200)));
+        $this->assertTrue($ok, 'V2-08 无文件名 parse()：不同内容模板共用 key 时不得串内容' . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 200)));
 
         // 确定性：同一内容重复 parse，片段缓存键必须稳定（不得引入随机盐导致永不命中）
         $body2 = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
@@ -213,14 +127,14 @@ class SecurityPathInfoTest
             . '$b = Zandy_Template::parse($t, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
             . "echo (\$a === \$b) ? 'DETERMINISTIC' : 'RANDOM';\n";
         $out2 = self::runPhp($body2);
-        $this->assert(strpos($out2, 'DETERMINISTIC') !== false, 'V2-08 无文件名 parse()：同内容编译产物确定（内容哈希而非随机盐）');
+        $this->assertTrue(strpos($out2, 'DETERMINISTIC') !== false, 'V2-08 无文件名 parse()：同内容编译产物确定（内容哈希而非随机盐）');
     }
 
     // ---------- V2-09：沙箱内不得注入 siteConf / 全局变量 ----------
 
     private function testSandboxVariableInjection()
     {
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $sandboxTpl = $tplDir . 'sandbox.htm';
@@ -235,11 +149,11 @@ class SecurityPathInfoTest
             . "echo 'RENDER[' . \$render . ']VARS[' . implode(',', array_keys(\$v)) . ']EXP[' . implode(',', array_keys(\$e)) . ']';\n";
         $out = self::runPhp($sandboxBody);
         $renderOk = strpos($out, 'RENDER[ABC]') !== false;
-        $this->assert($renderOk, 'V2-09 沙箱渲染：$siteConf 与普通全局变量均不可见' . ($renderOk ? '' : ' —— 实际输出: ' . substr($out, 0, 200)));
+        $this->assertTrue($renderOk, 'V2-09 沙箱渲染：$siteConf 与普通全局变量均不可见' . ($renderOk ? '' : ' —— 实际输出: ' . substr($out, 0, 200)));
         $varsOk = strpos($out, 'VARS[]') !== false;
-        $this->assert($varsOk, 'V2-09 沙箱变量提取：未显式传递时不注入任何全局变量' . ($varsOk ? '' : ' —— 实际输出: ' . substr($out, 0, 200)));
+        $this->assertTrue($varsOk, 'V2-09 沙箱变量提取：未显式传递时不注入任何全局变量' . ($varsOk ? '' : ' —— 实际输出: ' . substr($out, 0, 200)));
         $expOk = strpos($out, 'EXP[user]') !== false;
-        $this->assert($expOk, 'V2-09 沙箱变量提取：显式 vars 原样注入且不含 siteConf' . ($expOk ? '' : ' —— 实际输出: ' . substr($out, 0, 200)));
+        $this->assertTrue($expOk, 'V2-09 沙箱变量提取：显式 vars 原样注入且不含 siteConf' . ($expOk ? '' : ' —— 实际输出: ' . substr($out, 0, 200)));
 
         // 非沙箱保持现状：open 模式仍包含 siteConf 与全部全局变量
         $openBody = "error_reporting(0);\nini_set('display_errors', '0');\n"
@@ -254,14 +168,14 @@ class SecurityPathInfoTest
             && strpos($outOpen, 'marker_secret') !== false
             && preg_match('/E\[[^\]]*siteConf[^\]]*\]/', $outOpen) === 1
             && preg_match('/E\[[^\]]*user[^\]]*\]/', $outOpen) === 1;
-        $this->assert($openOk, 'V2-09 非沙箱模式：保持 siteConf/全局变量注入语义（向后兼容）' . ($openOk ? '' : ' —— 实际输出: ' . substr($outOpen, 0, 200)));
+        $this->assertTrue($openOk, 'V2-09 非沙箱模式：保持 siteConf/全局变量注入语义（向后兼容）' . ($openOk ? '' : ' —— 实际输出: ' . substr($outOpen, 0, 200)));
     }
 
     // ---------- V2-10：错误页不得泄露绝对路径 / 产物行内容 ----------
 
     private function testErrorPagePathLeak()
     {
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $rootTag = basename(rtrim($root, '/'));
@@ -279,7 +193,7 @@ class SecurityPathInfoTest
             && strpos($missingOut, $tplDir) === false
             && strpos($missingOut, 'missing.htm') !== false
             && is_file($missingLog) && strpos(file_get_contents($missingLog), $tplDir) !== false;
-        $this->assert($missingOk, 'V2-10 模板缺失错误页：不含绝对路径且完整路径写入 error_log' . ($missingOk ? '' : ' —— 页面: ' . substr($missingOut, 0, 200) . ' / 日志: ' . ($missingJustErr === null ? '' : $missingJustErr)));
+        $this->assertTrue($missingOk, 'V2-10 模板缺失错误页：不含绝对路径且完整路径写入 error_log' . ($missingOk ? '' : ' —— 页面: ' . substr($missingOut, 0, 200) . ' / 日志: ' . ($missingJustErr === null ? '' : $missingJustErr)));
 
         // 10b 语法错误：生产模式输出通用错误页，不含产物路径与错误行代码
         $syntaxFile = $cacheDir . 'bad_compiled.php';
@@ -297,7 +211,7 @@ class SecurityPathInfoTest
             && strpos($syntaxOut, 'demo.htm') !== false
             && strpos($syntaxOut, 'Compiled file') === false
             && is_file($syntaxLog) && strpos(file_get_contents($syntaxLog), $cacheDir) !== false;
-        $this->assert($syntaxOk, 'V2-10 语法错误页（生产）：不含路径/产物行内容，详情写 error_log' . ($syntaxOk ? '' : ' —— 页面: ' . substr($syntaxOut, 0, 300) . ' / 日志: ' . ($syntaxJustErr === null ? '' : $syntaxJustErr)));
+        $this->assertTrue($syntaxOk, 'V2-10 语法错误页（生产）：不含路径/产物行内容，详情写 error_log' . ($syntaxOk ? '' : ' —— 页面: ' . substr($syntaxOut, 0, 300) . ' / 日志: ' . ($syntaxJustErr === null ? '' : $syntaxJustErr)));
 
         // 10c tpl_debug 开启：保持详细诊断（开发便利）
         $debugBody = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
@@ -307,7 +221,7 @@ class SecurityPathInfoTest
         $debugOut = self::runPhp($debugBody);
         $debugOk = strpos($debugOut, 'Compiled file') !== false
             && strpos($debugOut, $cacheDir) !== false;
-        $this->assert($debugOk, 'V2-10 tpl_debug 开启：保留 Compiled file/完整路径等详细诊断' . ($debugOk ? '' : ' —— 实际输出: ' . substr($debugOut, 0, 300)));
+        $this->assertTrue($debugOk, 'V2-10 tpl_debug 开启：保留 Compiled file/完整路径等详细诊断' . ($debugOk ? '' : ' —— 实际输出: ' . substr($debugOut, 0, 300)));
     }
 
     // ---------- V2-11：缓存目录/文件权限 ----------
@@ -315,11 +229,11 @@ class SecurityPathInfoTest
     private function testCachePermissions()
     {
         if (DIRECTORY_SEPARATOR === '\\') {
-            $this->assert(true, 'V2-11 Windows 平台跳过权限位断言（chmod 近似 no-op）');
+            $this->assertTrue(true, 'V2-11 Windows 平台跳过权限位断言（chmod 近似 no-op）');
             return;
         }
 
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         file_put_contents($tplDir . 'perm.htm', 'PERM');
@@ -330,7 +244,7 @@ class SecurityPathInfoTest
         );
         $compiled = Zandy_Template::outCache('perm.htm', $tplDir, $cacheDir);
 
-        $this->assert(is_string($compiled) && is_file($compiled), 'V2-11 缓存编译产物正常生成');
+        $this->assertTrue(is_string($compiled) && is_file($compiled), 'V2-11 缓存编译产物正常生成');
         if (!is_string($compiled) || !is_file($compiled)) {
             return;
         }
@@ -338,8 +252,8 @@ class SecurityPathInfoTest
         $leafDir = dirname($compiled);
         $dirPerm = fileperms($leafDir) & 0777;
         $filePerm = fileperms($compiled) & 0777;
-        $this->assert($dirPerm === 0755, 'V2-11 缓存叶子目录权限为 0755（实际 ' . decoct($dirPerm) . '）');
-        $this->assert($filePerm === 0644, 'V2-11 编译产物权限为 0644（实际 ' . decoct($filePerm) . '）');
+        $this->assertTrue($dirPerm === 0755, 'V2-11 缓存叶子目录权限为 0755（实际 ' . decoct($dirPerm) . '）');
+        $this->assertTrue($filePerm === 0644, 'V2-11 编译产物权限为 0644（实际 ' . decoct($filePerm) . '）');
 
         // 引擎创建的整棵缓存目录树都不得组/其他可写
         $badDirs = array();
@@ -363,7 +277,7 @@ class SecurityPathInfoTest
             }
         };
         $walk($cacheDir);
-        $this->assert(empty($badDirs), 'V2-11 缓存目录树无组/其他可写目录（0777 已收敛）' . (empty($badDirs) ? '' : ' —— ' . implode(', ', $badDirs)));
+        $this->assertTrue(empty($badDirs), 'V2-11 缓存目录树无组/其他可写目录（0777 已收敛）' . (empty($badDirs) ? '' : ' —— ' . implode(', ', $badDirs)));
     }
 
     // ---------- V2-12：statics 白名单语义 ----------
@@ -377,7 +291,7 @@ class SecurityPathInfoTest
      */
     private static function compileWithPolicy($template, $policyCode)
     {
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $body = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
@@ -395,14 +309,14 @@ class SecurityPathInfoTest
     {
         $out = self::compileWithPolicy($template, $policyCode);
         $ok = strpos($out, 'PARSE_OK') === false && strpos($out, $keyword) !== false;
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
     }
 
     private function assertPolicyCompiles($label, $template, $policyCode)
     {
         $out = self::compileWithPolicy($template, $policyCode);
         $ok = strpos($out, 'PARSE_OK') !== false;
-        $this->assert($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
+        $this->assertTrue($ok, $label . ($ok ? '' : ' —— 实际输出: ' . substr($out, 0, 220)));
     }
 
     private function testStaticsWhitelist()
@@ -429,7 +343,7 @@ class SecurityPathInfoTest
 
     private function testTemplateNameValidation()
     {
-        $root = self::makeRoot();
+        $root = self::makeRoot('zte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
 
@@ -445,7 +359,7 @@ class SecurityPathInfoTest
             && strpos($nulErr, 'ValueError') === false
             && strpos($nulErr, 'must not contain any null bytes') === false
             && (strpos($nulOut, '非法') !== false || strpos($nulOut, 'NUL') !== false);
-        $this->assert($nulOk, 'V2-13 模板名含 NUL 字节：友好 halt，不抛未捕获 ValueError' . ($nulOk ? '' : ' —— 实际输出: ' . substr($nulOut, 0, 220)));
+        $this->assertTrue($nulOk, 'V2-13 模板名含 NUL 字节：友好 halt，不抛未捕获 ValueError' . ($nulOk ? '' : ' —— 实际输出: ' . substr($nulOut, 0, 220)));
 
         // 13b template 指令运行期同样不得把 NUL 名字送进文件系统
         $dirBody = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
@@ -460,7 +374,7 @@ class SecurityPathInfoTest
             && strpos($dirErr, 'ValueError') === false
             && strpos($dirErr, 'must not contain any null bytes') === false
             && strpos($dirOut, 'NO_HALT') === false;
-        $this->assert($dirOk, 'V2-13 template 指令的 NUL 文件名：运行期友好 halt' . ($dirOk ? '' : ' —— 实际输出: ' . substr($dirOut, 0, 220)));
+        $this->assertTrue($dirOk, 'V2-13 template 指令的 NUL 文件名：运行期友好 halt' . ($dirOk ? '' : ' —— 实际输出: ' . substr($dirOut, 0, 220)));
 
         // 13c 超长模板名（4096 上限）
         $longBody = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
@@ -469,7 +383,7 @@ class SecurityPathInfoTest
             . "echo 'NO_HALT';\n";
         $longOut = self::runPhp($longBody);
         $longOk = strpos($longOut, '过长') !== false;
-        $this->assert($longOk, 'V2-13 超长模板名（>4096）：友好 halt 并提示长度上限' . ($longOk ? '' : ' —— 实际输出: ' . substr($longOut, 0, 220)));
+        $this->assertTrue($longOk, 'V2-13 超长模板名（>4096）：友好 halt 并提示长度上限' . ($longOk ? '' : ' —— 实际输出: ' . substr($longOut, 0, 220)));
     }
 }
 

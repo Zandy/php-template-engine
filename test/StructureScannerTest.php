@@ -16,22 +16,11 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class StructureScannerTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class StructureScannerTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     /**
      * 子进程执行 parse()：halt 会 die()，必须隔离验证。
      * 返回子进程完整输出；parse 正常结束时输出以 PARSE_OK: 开头。
@@ -86,8 +75,7 @@ class StructureScannerTest
         $this->testMultilineTagLineAccuracy();
         $this->testUppercaseInterleavingHalts();
 
-        echo "\n===== 结构扫描器测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('结构扫描器测试');
     }
 
     /** 配对正确的混合模板（含全部块家族）必须照常编译 */
@@ -101,7 +89,7 @@ class StructureScannerTest
             . '<!--{switch $x}--><!--{case 1}-->E<!--{break-case 2}-->F<!--{default}-->G<!--{/switch}-->'
             . '<!--{php}-->echo 1;<!--{/php}-->';
         $out = self::parseInSubprocess($t);
-        $this->assert(self::parsedOk($out), '配对正确的混合模板（if/loop/foreach/for/switch/php）照常编译');
+        $this->assertTrue(self::parsedOk($out), '配对正确的混合模板（if/loop/foreach/for/switch/php）照常编译');
     }
 
     /** 未闭合指令：今天按字面渲染静默通过，应改为编译期 halt */
@@ -110,7 +98,7 @@ class StructureScannerTest
         $t = '<!--{if $a';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '未闭合') !== false;
-        $this->assert($ok, '未闭合指令编译期 halt 且提示"未闭合"（旧行为：字面渲染静默通过）');
+        $this->assertTrue($ok, '未闭合指令编译期 halt 且提示"未闭合"（旧行为：字面渲染静默通过）');
     }
 
     /** 诊断必须精确到模板行号 */
@@ -119,7 +107,7 @@ class StructureScannerTest
         $t = '<div>第一行</div>' . "\n" . '<div>第二行</div>' . "\n" . '<!--{loop $items AS $v';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '第 3 行') !== false;
-        $this->assert($ok, '未闭合指令的诊断报出模板行号（第 3 行）');
+        $this->assertTrue($ok, '未闭合指令的诊断报出模板行号（第 3 行）');
     }
 
     /** 跨家族交错：/if 落在未闭合的 loop 之上——旧三栈校验两边都判配对成功，产物 PHP 损坏 */
@@ -129,7 +117,7 @@ class StructureScannerTest
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '交错') !== false
             && strpos($out, '第 2 行') !== false && strpos($out, '第 3 行') !== false;
-        $this->assert($ok, '跨家族交错嵌套编译期拦截，诊断含开闭标签双行号（旧行为：放行后产物损坏）');
+        $this->assertTrue($ok, '跨家族交错嵌套编译期拦截，诊断含开闭标签双行号（旧行为：放行后产物损坏）');
     }
 
     /** 红线守卫：先开后闭的正确嵌套必须照常编译 */
@@ -137,7 +125,7 @@ class StructureScannerTest
     {
         $t = '<!--{if $a}-->' . "\n" . '<!--{loop $b AS $v}-->' . "\n" . '<!--{/loop}-->' . "\n" . '<!--{/if}-->';
         $out = self::parseInSubprocess($t);
-        $this->assert(self::parsedOk($out), '先开后闭的正确跨家族嵌套照常编译');
+        $this->assertTrue(self::parsedOk($out), '先开后闭的正确跨家族嵌套照常编译');
     }
 
     /** 多余的闭合标签（无可配对的开标签） */
@@ -146,7 +134,7 @@ class StructureScannerTest
         $t = '<p>正文</p><!--{/loop}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '多余的') !== false;
-        $this->assert($ok, '多余的闭合标签编译期 halt');
+        $this->assertTrue($ok, '多余的闭合标签编译期 halt');
     }
 
     /** EOF 仍有未闭合的块指令 */
@@ -155,7 +143,7 @@ class StructureScannerTest
         $t = '<!--{if $a}-->内容到此结束';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '/if') !== false;
-        $this->assert($ok, 'EOF 未闭合的块指令 halt 并指出缺失的闭合标签');
+        $this->assertTrue($ok, 'EOF 未闭合的块指令 halt 并指出缺失的闭合标签');
     }
 
     /** 闭合标签与栈顶开标签家族不匹配 */
@@ -164,7 +152,7 @@ class StructureScannerTest
         $t = '<!--{loop $a AS $v}--><!--{/foreach}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '不匹配') !== false;
-        $this->assert($ok, '闭合标签与最近未闭合的开标签家族不匹配时 halt');
+        $this->assertTrue($ok, '闭合标签与最近未闭合的开标签家族不匹配时 halt');
     }
 
     /** elseif 出现在 else 之后——旧校验放行，产物 if 链语义错乱 */
@@ -173,7 +161,7 @@ class StructureScannerTest
         $t = '<!--{if $a}-->A<!--{else}-->B<!--{elseif $c}-->C<!--{/if}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, 'elseif') !== false;
-        $this->assert($ok, 'else 之后的 elseif 编译期 halt（旧行为：放行）');
+        $this->assertTrue($ok, 'else 之后的 elseif 编译期 halt（旧行为：放行）');
     }
 
     /** loop 内的裸 else——定向诊断：应使用 loop-else 专用标记 */
@@ -182,7 +170,7 @@ class StructureScannerTest
         $t = '<!--{loop $items AS $v}-->X<!--{else}-->E<!--{/loop}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, 'loop-else') !== false;
-        $this->assert($ok, 'loop 内的裸 else halt 并定向提示 loop-else（旧行为：产物乱嵌 if 链）');
+        $this->assertTrue($ok, 'loop 内的裸 else halt 并定向提示 loop-else（旧行为：产物乱嵌 if 链）');
     }
 
     /** case 必须是 switch 的直接子块（嵌在 if 里时产物是非法 PHP） */
@@ -191,7 +179,7 @@ class StructureScannerTest
         $t = '<!--{switch $x}--><!--{if $y}--><!--{case 1}-->A<!--{/if}--><!--{/switch}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, 'case') !== false;
-        $this->assert($ok, 'case 脱离 switch 直接子块位置时编译期 halt');
+        $this->assertTrue($ok, 'case 脱离 switch 直接子块位置时编译期 halt');
     }
 
     /** 同一 switch 内重复 default */
@@ -200,7 +188,7 @@ class StructureScannerTest
         $t = '<!--{switch $x}--><!--{default}-->A<!--{default}-->B<!--{/switch}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '重复') !== false;
-        $this->assert($ok, '同一 switch 内重复 default 编译期 halt');
+        $this->assertTrue($ok, '同一 switch 内重复 default 编译期 halt');
     }
 
     /** 循环 else 家族不匹配：foreach-else 出现在 loop 内 */
@@ -209,7 +197,7 @@ class StructureScannerTest
         $t = '<!--{loop $a AS $v}-->X<!--{foreach-else}-->E<!--{/loop}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, 'foreach-else') !== false;
-        $this->assert($ok, '循环 else 家族不匹配（foreach-else 挂在 loop 上）编译期 halt');
+        $this->assertTrue($ok, '循环 else 家族不匹配（foreach-else 挂在 loop 上）编译期 halt');
     }
 
     /** loop-else 被块隔开（不是 loop 的直接子块） */
@@ -218,7 +206,7 @@ class StructureScannerTest
         $t = '<!--{loop $a AS $v}--><!--{if $x}-->Y<!--{loop-else}-->E<!--{/if}--><!--{/loop}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '直接位于') !== false;
-        $this->assert($ok, 'loop-else 被 if 隔开（非直接子块）编译期 halt');
+        $this->assertTrue($ok, 'loop-else 被 if 隔开（非直接子块）编译期 halt');
     }
 
     /** 同一 loop 内重复 loop-else */
@@ -227,7 +215,7 @@ class StructureScannerTest
         $t = '<!--{loop $a AS $v}-->A<!--{loop-else}-->E<!--{loop-else}-->F<!--{/loop}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '重复') !== false;
-        $this->assert($ok, '同一 loop 内重复 loop-else 编译期 halt');
+        $this->assertTrue($ok, '同一 loop 内重复 loop-else 编译期 halt');
     }
 
     /** 红线守卫（交叉矩阵契约）：loop-else 体含嵌套 if 必须照常编译 */
@@ -235,7 +223,7 @@ class StructureScannerTest
     {
         $t = '<!--{loop $empty AS $k => $v}-->X<!--{loop-else}--><!--{if true}-->Y<!--{/if}--><!--{/loop}-->';
         $out = self::parseInSubprocess($t);
-        $this->assert(self::parsedOk($out), 'loop-else 体含嵌套 if 结构合法、照常编译（交叉矩阵红线）');
+        $this->assertTrue(self::parsedOk($out), 'loop-else 体含嵌套 if 结构合法、照常编译（交叉矩阵红线）');
     }
 
     /** 守卫：foreach-else / for-else 挂靠正确时照常编译 */
@@ -244,7 +232,7 @@ class StructureScannerTest
         $t1 = '<!--{foreach $items as $item}-->A<!--{foreach-else}-->E<!--{/foreach}-->';
         $t2 = '<!--{for $i = 0; $i < 3; $i++}-->B<!--{for-else}-->Z<!--{/for}-->';
         $ok = self::parsedOk(self::parseInSubprocess($t1)) && self::parsedOk(self::parseInSubprocess($t2));
-        $this->assert($ok, 'foreach-else / for-else 挂靠正确时照常编译');
+        $this->assertTrue($ok, 'foreach-else / for-else 挂靠正确时照常编译');
     }
 
     /**
@@ -269,7 +257,7 @@ class StructureScannerTest
         exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
         @unlink($testFile);
         $out = implode("\n", $output);
-        $this->assert(strpos($out, 'PARSE_OK:') !== false, 'setValidationEnabled(false) 完全绕过结构扫描（验证开关语义不变）');
+        $this->assertTrue(strpos($out, 'PARSE_OK:') !== false, 'setValidationEnabled(false) 完全绕过结构扫描（验证开关语义不变）');
     }
 
     /** 终审 Critical 修复回归：模板注释内配对完整的指令块必须照常编译（v1.7.2 合法模板类） */
@@ -277,7 +265,7 @@ class StructureScannerTest
     {
         $t = '<!--{* <!--{if $a}--> hi <!--{/if}--> *}-->OK';
         $out = self::parseInSubprocess($t);
-        $this->assert(self::parsedOk($out), '模板注释内注释掉的指令块照常编译（注释体对结构扫描不可见）');
+        $this->assertTrue(self::parsedOk($out), '模板注释内注释掉的指令块照常编译（注释体对结构扫描不可见）');
     }
 
     /** 终审 Important 修复回归：多行指令标签体内的换行必须计入行号 */
@@ -286,7 +274,7 @@ class StructureScannerTest
         $t = '<!--{if $a' . "\n" . '&& $b}-->' . "\n" . 'X<!--{/loop}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '第 3 行') !== false;
-        $this->assert($ok, '多行指令标签之后的诊断行号精确（孤儿 /loop 在第 3 行）');
+        $this->assertTrue($ok, '多行指令标签之后的诊断行号精确（孤儿 /loop 在第 3 行）');
     }
 
     /** 终审 Important 修复回归：大写指令名与流水线 /si 语义一致，纳入结构校验 */
@@ -295,7 +283,7 @@ class StructureScannerTest
         $t = '<!--{IF $a}--><!--{loop $b AS $v}--><!--{/IF}--><!--{/loop}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '不匹配') !== false;
-        $this->assert($ok, '大写指令名（IF/LOOP）同样纳入块栈校验（流水线 /si 大小写不敏感）');
+        $this->assertTrue($ok, '大写指令名（IF/LOOP）同样纳入块栈校验（流水线 /si 大小写不敏感）');
     }
 }
 

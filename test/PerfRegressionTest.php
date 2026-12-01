@@ -14,11 +14,14 @@
 require_once __DIR__ . '/../Template.php';
 require_once __DIR__ . '/../plugins/fragment-cache.php';
 
-class PerfRegressionTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class PerfRegressionTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-    private $roots = array();
+    /** @var array 本套件创建的临时目录（改名 perfRoots：基类 TestKit::$roots
+     *  为 public static，实例私有同名遮蔽会触发可见性 fatal） */
+    private $perfRoots = array();
 
     private function assert($condition, $message, $detail = '')
     {
@@ -42,7 +45,7 @@ class PerfRegressionTest
             'tplCacheBaseDir' => $root . 'cache/',
             'tplDir' => $root . 'tpl/',
         );
-        $this->roots[] = $root;
+        $this->perfRoots[] = $root;
         return $root;
     }
 
@@ -120,12 +123,11 @@ class PerfRegressionTest
         $this->testErrorLogWriteFailureSilent();
         $this->testSingleLexPassEquivalent();
 
-        foreach ($this->roots as $root) {
+        foreach ($this->perfRoots as $root) {
             $this->rmrf($root);
         }
 
-        echo "\n===== 性能回归测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('性能回归测试');
     }
 
     /**

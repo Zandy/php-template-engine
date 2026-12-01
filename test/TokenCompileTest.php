@@ -15,22 +15,11 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class TokenCompileTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class TokenCompileTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     /** 反射调用私有方法（词法器/编译器在翻转前保持私有） */
     private static function invokePrivate($method, ...$args)
     {
@@ -68,8 +57,7 @@ class TokenCompileTest
         $this->testMultilineTagLineNumbers();
         $this->runShadowComparison();
 
-        echo "\n===== token 编译器测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('token 编译器测试');
     }
 
     private function testLexTokenClassification()
@@ -90,7 +78,7 @@ class TokenCompileTest
             array('static', 'G'),
             array('directive', '/if'),
         );
-        $this->assert($sum === $expect, '三态词法分类：static/directive/output(var/time/echo) 全序列');
+        $this->assertTrue($sum === $expect, '三态词法分类：static/directive/output(var/time/echo) 全序列');
     }
 
     private function testCommentMergesStatic()
@@ -99,7 +87,7 @@ class TokenCompileTest
         $t = 'A<!--{* x *}-->B';
         $tokens = self::invokePrivate('lexTokenStream', $t);
         $sum = self::tokenSummary($tokens);
-        $this->assert($sum === array(array('static', 'AB')), '注释透明合并相邻静态段');
+        $this->assertTrue($sum === array(array('static', 'AB')), '注释透明合并相邻静态段');
     }
 
     private function testPhpBlockRawCapture()
@@ -114,7 +102,7 @@ class TokenCompileTest
             && $tokens[0]['body'] === ' if($x){echo 1;} '
             && $tokens[1]['type'] === 'directive'
             && $tokens[1]['name'] === '/php';
-        $this->assert($ok, 'php 块体原始捕获（内部语法不 token 化，成对 token 供块栈配对）');
+        $this->assertTrue($ok, 'php 块体原始捕获（内部语法不 token 化，成对 token 供块栈配对）');
     }
 
     private function testPipeOutputVerbatim()
@@ -123,7 +111,7 @@ class TokenCompileTest
         $t = '{$a|escape}';
         $tokens = self::invokePrivate('lexTokenStream', $t);
         $ok = count($tokens) === 1 && $tokens[0]['type'] === 'output' && $tokens[0]['kind'] === 'pipe';
-        $this->assert($ok, '{$a|filter} 分类为 pipe（本轮原样保留）');
+        $this->assertTrue($ok, '{$a|filter} 分类为 pipe（本轮原样保留）');
     }
 
     private function testConstAndLang()
@@ -135,7 +123,7 @@ class TokenCompileTest
             array('output', 'const', '{SITE_NAME}'),
             array('output', 'lang', '{LANG hello_world}'),
         );
-        $this->assert($sum === $expect, '{CONSTANT} 与 {LANG key} 分类');
+        $this->assertTrue($sum === $expect, '{CONSTANT} 与 {LANG key} 分类');
     }
 
     private function testMultilineTagLineNumbers()
@@ -145,7 +133,7 @@ class TokenCompileTest
         $tokens = self::invokePrivate('lexTokenStream', $t);
         $last = $tokens[count($tokens) - 1];
         $ok = $last['type'] === 'directive' && $last['name'] === '/loop' && $last['line'] === 3;
-        $this->assert($ok, '多行标签体内换行计入行号（孤儿 /loop 在第 3 行）');
+        $this->assertTrue($ok, '多行标签体内换行计入行号（孤儿 /loop 在第 3 行）');
     }
 
     // ==================== 影子比对（compileViaTokens vs 旧流水线）====================
@@ -201,7 +189,7 @@ class TokenCompileTest
         if (!$ok) {
             echo "  [调试] {$label}\n    输出: " . var_export($newOut, true) . "\n    lint: " . var_export($lintNew, true) . "\n";
         }
-        $this->assert($ok, $label . '（token 编译 + php -l + 渲染冒烟）');
+        $this->assertTrue($ok, $label . '（token 编译 + php -l + 渲染冒烟）');
         foreach ($vars as $k => $v) {
             unset($GLOBALS[$k]);
         }
@@ -349,7 +337,7 @@ class TokenCompileTest
         $t = '<!--{loop $empty AS $k => $v}-->X<!--{loop-else}--><!--{loop $items AS $i}-->[{$i}]<!--{/loop}--><!--{/loop}-->';
         $newCode = $m->invoke(null, $t, realpath(__DIR__ . '/templates') . '/');
         $newOut = self::renderProduct($newCode);
-        $this->assert($newOut === '[i1][i2]', '白名单：loop-else 体嵌套 loop 新输出正确渲染（期望 [i1][i2]，旧产物损坏）');
+        $this->assertTrue($newOut === '[i1][i2]', '白名单：loop-else 体嵌套 loop 新输出正确渲染（期望 [i1][i2]，旧产物损坏）');
         unset($GLOBALS['items'], $GLOBALS['empty']);
     }
 
@@ -448,7 +436,7 @@ class TokenCompileTest
             exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
             @unlink($f);
             $out = implode("\n", $output);
-            $this->assert(strpos($out, '未注册的过滤器') !== false && strpos($out, 'nope_filter') !== false, "未注册过滤器 {$mode} 路径编译期 halt 且点名过滤器");
+            $this->assertTrue(strpos($out, '未注册的过滤器') !== false && strpos($out, 'nope_filter') !== false, "未注册过滤器 {$mode} 路径编译期 halt 且点名过滤器");
         }
     }
 
@@ -567,7 +555,7 @@ class TokenCompileTest
         if (!$ok) {
             echo "  [调试] 文件 {$name}\n    输出: " . var_export(substr($newOut, 0, 160), true) . "\n";
         }
-        $this->assert($ok, '文件 ' . $name . '（token 编译 + php -l + 子进程渲染冒烟）');
+        $this->assertTrue($ok, '文件 ' . $name . '（token 编译 + php -l + 子进程渲染冒烟）');
     }
 
     /**
@@ -708,7 +696,7 @@ class TokenCompileTest
         $newMed = $newTimes[3] * 1000;
         echo "  [性能基线] token 编译器 {$newMed}ms（139KB 中位数）\n";
         // 旧正则流水线已删除（v1.11.0），无对照方——守绝对灾难级回归
-        $this->assert($newMed < 500, 'token 编译器无灾难级编译性能回归（139KB <500ms；本地基线 8-17ms，CI runner 慢 5-10 倍）');
+        $this->assertTrue($newMed < 500, 'token 编译器无灾难级编译性能回归（139KB <500ms；本地基线 8-17ms，CI runner 慢 5-10 倍）');
     }
 
     public function runShadowComparison()

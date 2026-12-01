@@ -8,22 +8,11 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class ExtensionProtocolTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class ExtensionProtocolTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     private static function render($code)
     {
         $level = error_reporting();
@@ -57,8 +46,7 @@ class ExtensionProtocolTest
         $this->testFilterContract();
         $this->testValidatorContract();
 
-        echo "\n===== 扩展协议符合性测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('扩展协议符合性测试');
     }
 
     /** 协议版本常量存在且形如 X.Y */
@@ -66,7 +54,7 @@ class ExtensionProtocolTest
     {
         $ok = defined('Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION')
             && preg_match('/^\d+\.\d+$/', Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION) === 1;
-        $this->assert($ok, '协议版本常量 ZTE_EXTENSION_PROTOCOL_VERSION 存在且形如 X.Y');
+        $this->assertTrue($ok, '协议版本常量 ZTE_EXTENSION_PROTOCOL_VERSION 存在且形如 X.Y');
     }
 
     /** 内省 API：注册后可在对应桶中查到 */
@@ -86,7 +74,7 @@ class ExtensionProtocolTest
         $ok = isset($dirs['after']['proto-dir-after']) && isset($dirs['before']['proto-dir-before']);
         $ok = $ok && isset($fns['after']['proto-fn']);
         $ok = $ok && is_array($vals);
-        $this->assert($ok, '内省 API：getRegisteredDirectives/Functions/Validators 按桶返回注册表');
+        $this->assertTrue($ok, '内省 API：getRegisteredDirectives/Functions/Validators 按桶返回注册表');
     }
 
     /** 注册→编译→生效全链路 */
@@ -97,7 +85,7 @@ class ExtensionProtocolTest
         });
         $code = Zandy_Template::parse('<!--{proto-hello world}-->');
         $out = self::render($code);
-        $this->assert(strpos($out, '<b>HELLO:world</b>') !== false, '协议全链路：注册指令→编译→handler 生效');
+        $this->assertTrue(strpos($out, '<b>HELLO:world</b>') !== false, '协议全链路：注册指令→编译→handler 生效');
     }
 
     /** 重复注册防护：同名第二次注册被忽略（先到先得） */
@@ -111,7 +99,7 @@ class ExtensionProtocolTest
         });
         $code = Zandy_Template::parse('<!--{proto-dup}-->');
         $out = self::render($code);
-        $this->assert(strpos($out, 'FIRST') !== false && strpos($out, 'SECOND') === false, '重复注册防护：先到先得，第二个 handler 被忽略');
+        $this->assertTrue(strpos($out, 'FIRST') !== false && strpos($out, 'SECOND') === false, '重复注册防护：先到先得，第二个 handler 被忽略');
     }
 
     /** 保留名拒绝：内置指令名不可注册 */
@@ -128,7 +116,7 @@ class ExtensionProtocolTest
         restore_error_handler();
         $dirs = Zandy_Template::getRegisteredDirectives();
         $notRegistered = !isset($dirs['after']['if']) && !isset($dirs['before']['if']);
-        $this->assert($warned && $notRegistered, '保留名拒绝：内置指令名注册被拒并告警，注册表无污染');
+        $this->assertTrue($warned && $notRegistered, '保留名拒绝：内置指令名注册被拒并告警，注册表无污染');
     }
 
     /** context 字段完整性：tplDir/cacheDir/EOB/tplFileName */
@@ -146,7 +134,7 @@ class ExtensionProtocolTest
             && array_key_exists('EOB', $captured)
             && array_key_exists('tplFileName', $captured)
             && $captured['tplFileName'] === 'demo.htm';
-        $this->assert($ok, 'context 字段完整：tplDir/cacheDir/EOB/tplFileName（tplFileName 透传）');
+        $this->assertTrue($ok, 'context 字段完整：tplDir/cacheDir/EOB/tplFileName（tplFileName 透传）');
     }
 
     /** 过滤器契约：handler 收 ($value, $params)，返回变换后表达式 */
@@ -161,7 +149,7 @@ class ExtensionProtocolTest
         $code = Zandy_Template::parse('{$pv|proto-wrap:7}');
         $out = self::render($code);
         $ok = $out === 'ABC' && $received[0] === '$pv' && $received[1] === '7';
-        $this->assert($ok, '过滤器契约：handler 收表达式串与参数，返回变换后表达式（渲染 ABC）');
+        $this->assertTrue($ok, '过滤器契约：handler 收表达式串与参数，返回变换后表达式（渲染 ABC）');
         unset($GLOBALS['pv']);
     }
 
@@ -187,7 +175,7 @@ class ExtensionProtocolTest
         @unlink($f);
         $out = implode("\n", $output);
         $ok = strpos($out, 'PARSE_OK') === false && strpos($out, '校验器拦截') !== false;
-        $this->assert($ok, '校验器契约：编译期运行，halt 拦截生效（子进程验证）');
+        $this->assertTrue($ok, '校验器契约：编译期运行，halt 拦截生效（子进程验证）');
     }
 }
 

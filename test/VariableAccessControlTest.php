@@ -11,16 +11,17 @@
 
 require_once __DIR__ . '/../Template.php';
 
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
 // 抑制预期的 PHP Warning（未定义变量是测试的一部分）
 // 这些警告不影响测试结果，但会让输出更清晰
 $oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
 
-class VariableAccessControlTest
+class VariableAccessControlTest extends TestKit
 {
     private $tplDir;
     private $cacheDir;
-    private $passed = 0;
-    private $failed = 0;
 
     public function __construct()
     {
@@ -68,9 +69,9 @@ class VariableAccessControlTest
         // open 模式应该可以访问所有全局变量
         $vars = Zandy_Template::getTemplateVars();
 
-        $this->assert(isset($vars['user']), 'open 模式：可以访问 user');
-        $this->assert(isset($vars['data']), 'open 模式：可以访问 data');
-        $this->assert(isset($vars['secret']), 'open 模式：可以访问 secret（所有全局变量）');
+        $this->assertTrue(isset($vars['user']), 'open 模式：可以访问 user');
+        $this->assertTrue(isset($vars['data']), 'open 模式：可以访问 data');
+        $this->assertTrue(isset($vars['secret']), 'open 模式：可以访问 secret（所有全局变量）');
 
         unset($GLOBALS['user'], $GLOBALS['data'], $GLOBALS['secret']);
     }
@@ -90,10 +91,10 @@ class VariableAccessControlTest
 
         $vars = Zandy_Template::getTemplateVars();
 
-        $this->assert(isset($vars['user']), 'whitelist 模式：可以访问白名单中的 user');
-        $this->assert(isset($vars['data']), 'whitelist 模式：可以访问白名单中的 data');
-        $this->assert(!isset($vars['secret']), 'whitelist 模式：不能访问白名单外的 secret');
-        $this->assert(isset($vars['siteConf']), 'whitelist 模式：始终包含 siteConf');
+        $this->assertTrue(isset($vars['user']), 'whitelist 模式：可以访问白名单中的 user');
+        $this->assertTrue(isset($vars['data']), 'whitelist 模式：可以访问白名单中的 data');
+        $this->assertTrue(!isset($vars['secret']), 'whitelist 模式：不能访问白名单外的 secret');
+        $this->assertTrue(isset($vars['siteConf']), 'whitelist 模式：始终包含 siteConf');
 
         unset($GLOBALS['user'], $GLOBALS['data'], $GLOBALS['secret']);
         unset($GLOBALS['siteConf']['template_vars_mode'], $GLOBALS['siteConf']['template_vars_whitelist']);
@@ -117,8 +118,8 @@ class VariableAccessControlTest
         $vars = Zandy_Template::getTemplateVars();
 
         // 空白名单为严格模式：不回落 open，全局变量不注入
-        $this->assert(!isset($vars['user']), 'whitelist 模式（空）：严格模式，不注入全局变量 user');
-        $this->assert(isset($vars['siteConf']), 'whitelist 模式（空）：仍注入 siteConf');
+        $this->assertTrue(!isset($vars['user']), 'whitelist 模式（空）：严格模式，不注入全局变量 user');
+        $this->assertTrue(isset($vars['siteConf']), 'whitelist 模式（空）：仍注入 siteConf');
 
         unset($GLOBALS['user']);
         unset($GLOBALS['siteConf']['template_vars_mode'], $GLOBALS['siteConf']['template_vars_whitelist']);
@@ -137,9 +138,9 @@ class VariableAccessControlTest
 
         $vars = Zandy_Template::getTemplateVars();
 
-        $this->assert(!isset($vars['user']), 'explicit 模式：不能访问全局变量 user');
-        $this->assert(!isset($vars['secret']), 'explicit 模式：不能访问全局变量 secret');
-        $this->assert(isset($vars['siteConf']), 'explicit 模式：始终包含 siteConf');
+        $this->assertTrue(!isset($vars['user']), 'explicit 模式：不能访问全局变量 user');
+        $this->assertTrue(!isset($vars['secret']), 'explicit 模式：不能访问全局变量 secret');
+        $this->assertTrue(isset($vars['siteConf']), 'explicit 模式：始终包含 siteConf');
 
         unset($GLOBALS['user'], $GLOBALS['secret']);
         unset($GLOBALS['siteConf']['template_vars_mode']);
@@ -165,11 +166,11 @@ class VariableAccessControlTest
 
         $vars = Zandy_Template::getTemplateVars($explicitVars);
 
-        $this->assert(isset($vars['user']), '显式传递：包含显式传递的变量');
-        $this->assert($vars['user']['name'] === '显式变量', '显式传递：优先级高于全局变量');
-        $this->assert(isset($vars['custom']), '显式传递：包含显式传递的自定义变量');
-        $this->assert(!isset($vars['data']), '显式传递：不包含全局变量（即使不在显式传递中）');
-        $this->assert(isset($vars['siteConf']), '显式传递：始终包含 siteConf');
+        $this->assertTrue(isset($vars['user']), '显式传递：包含显式传递的变量');
+        $this->assertTrue($vars['user']['name'] === '显式变量', '显式传递：优先级高于全局变量');
+        $this->assertTrue(isset($vars['custom']), '显式传递：包含显式传递的自定义变量');
+        $this->assertTrue(!isset($vars['data']), '显式传递：不包含全局变量（即使不在显式传递中）');
+        $this->assertTrue(isset($vars['siteConf']), '显式传递：始终包含 siteConf');
 
         unset($GLOBALS['user'], $GLOBALS['data']);
         unset($GLOBALS['siteConf']['template_vars_mode'], $GLOBALS['siteConf']['template_vars_whitelist']);
@@ -192,7 +193,7 @@ class VariableAccessControlTest
         $vars = Zandy_Template::getTemplateVars();
 
         // open 模式下，所有变量都可以访问（这是设计特性）
-        $this->assert(isset($vars['sensitive_db_password']), 'open 模式：可以访问敏感变量（设计特性）');
+        $this->assertTrue(isset($vars['sensitive_db_password']), 'open 模式：可以访问敏感变量（设计特性）');
 
         unset($GLOBALS['sensitive_db_password'], $GLOBALS['api_key']);
     }
@@ -212,9 +213,9 @@ class VariableAccessControlTest
 
         $vars = Zandy_Template::getTemplateVars();
 
-        $this->assert(isset($vars['user']), 'whitelist 模式：可以访问白名单变量');
-        $this->assert(!isset($vars['sensitive_db_password']), 'whitelist 模式：不能访问敏感变量');
-        $this->assert(!isset($vars['api_key']), 'whitelist 模式：不能访问敏感变量');
+        $this->assertTrue(isset($vars['user']), 'whitelist 模式：可以访问白名单变量');
+        $this->assertTrue(!isset($vars['sensitive_db_password']), 'whitelist 模式：不能访问敏感变量');
+        $this->assertTrue(!isset($vars['api_key']), 'whitelist 模式：不能访问敏感变量');
 
         unset($GLOBALS['user'], $GLOBALS['sensitive_db_password'], $GLOBALS['api_key']);
         unset($GLOBALS['siteConf']['template_vars_mode'], $GLOBALS['siteConf']['template_vars_whitelist']);
@@ -238,9 +239,9 @@ class VariableAccessControlTest
 
         $vars = Zandy_Template::getTemplateVars($explicitVars);
 
-        $this->assert(isset($vars['user']), 'explicit 模式：可以访问显式传递的变量');
-        $this->assert(!isset($vars['sensitive_db_password']), 'explicit 模式：不能访问敏感变量');
-        $this->assert(!isset($vars['api_key']), 'explicit 模式：不能访问敏感变量');
+        $this->assertTrue(isset($vars['user']), 'explicit 模式：可以访问显式传递的变量');
+        $this->assertTrue(!isset($vars['sensitive_db_password']), 'explicit 模式：不能访问敏感变量');
+        $this->assertTrue(!isset($vars['api_key']), 'explicit 模式：不能访问敏感变量');
 
         unset($GLOBALS['sensitive_db_password'], $GLOBALS['api_key']);
         unset($GLOBALS['siteConf']['template_vars_mode']);
@@ -261,7 +262,7 @@ class VariableAccessControlTest
         $html = Zandy_Template::outString('basic.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
 
         // 验证模板可以访问显式传递的变量
-        $this->assert(!empty($html), 'outString() 显式传递变量');
+        $this->assertTrue(!empty($html), 'outString() 显式传递变量');
 
         unset($GLOBALS['global_var']);
     }
@@ -282,7 +283,7 @@ class VariableAccessControlTest
         Zandy_Template::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
         $output = ob_get_clean();
 
-        $this->assert(!empty($output), 'includeTemplate() 显式传递变量');
+        $this->assertTrue(!empty($output), 'includeTemplate() 显式传递变量');
 
         unset($GLOBALS['global_var']);
     }
@@ -290,17 +291,6 @@ class VariableAccessControlTest
     /**
      * 断言方法
      */
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->passed++;
-            echo "✓ PASS: $message\n";
-        } else {
-            $this->failed++;
-            echo "✗ FAIL: $message\n";
-        }
-    }
-
     /**
      * 清理测试文件
      */
@@ -357,11 +347,11 @@ class VariableAccessControlTest
         echo "\n========================================\n";
         echo "测试结果汇总\n";
         echo "========================================\n";
-        echo "通过: {$this->passed}\n";
-        echo "失败: {$this->failed}\n";
-        echo "总计: " . ($this->passed + $this->failed) . "\n";
+        echo "通过: {$this->pass}\n";
+        echo "失败: {$this->fail}\n";
+        echo "总计: " . ($this->pass + $this->fail) . "\n";
 
-        if ($this->failed === 0) {
+        if ($this->fail === 0) {
             echo "\n✓ 所有测试通过！\n";
             return true;
         } else {

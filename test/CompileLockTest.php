@@ -9,22 +9,11 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class CompileLockTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class CompileLockTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     private function makeEnv()
     {
         $tplDir = sys_get_temp_dir() . '/zte_lock_' . uniqid() . '/';
@@ -44,8 +33,7 @@ class CompileLockTest
         $this->testSequentialCacheHit();
         $this->testConcurrentSingleCompile();
 
-        echo "\n===== 并发编译锁测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('并发编译锁测试');
     }
 
     /** 锁文件生命周期：编译后 .lock 存在且已释放（非阻塞独占探测成功） */
@@ -64,7 +52,7 @@ class CompileLockTest
             }
             fclose($fp);
         }
-        $this->assert($ok, '编译后 .lock 文件存在且锁已释放（非阻塞独占探测成功）');
+        $this->assertTrue($ok, '编译后 .lock 文件存在且锁已释放（非阻塞独占探测成功）');
     }
 
     /** 顺序调用：第二次为缓存命中，不重复编译 */
@@ -83,7 +71,7 @@ class CompileLockTest
         Zandy_Template::outCache('b.htm', $tplDir, $tplDir . 'cache/');
         Zandy_Template::outCache('b.htm', $tplDir, $tplDir . 'cache/');
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        $this->assert(count($lines) === 1, '顺序二次调用为缓存命中（编译计数 = 1）');
+        $this->assertTrue(count($lines) === 1, '顺序二次调用为缓存命中（编译计数 = 1）');
     }
 
     /** 真实并发（pcntl）：4 子进程同时编译同一过期模板，编译计数必须恰为 1 */
@@ -131,7 +119,7 @@ class CompileLockTest
             pcntl_waitpid($pid, $status);
         }
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-        $this->assert(count($lines) === 1, '并发编译锁：4 子进程同时编译同一过期模板，编译计数恰为 1（实际 ' . count($lines) . '）');
+        $this->assertTrue(count($lines) === 1, '并发编译锁：4 子进程同时编译同一过期模板，编译计数恰为 1（实际 ' . count($lines) . '）');
     }
 }
 

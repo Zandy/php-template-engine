@@ -9,22 +9,11 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class SandboxPolicyTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class SandboxPolicyTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     /** 子进程编译（halt 会 die）；策略配置用数组形态（var_export 安全） */
     private static function compileInSubprocess($template, $policyConfig)
     {
@@ -81,8 +70,7 @@ class SandboxPolicyTest
         $this->testArrayConfigForm();
         $this->testNoPolicyKeepsV8Behavior();
 
-        echo "\n===== 沙箱策略对象测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('沙箱策略对象测试');
     }
 
     /** 函数白名单：允许的放行，未列出的拦截 */
@@ -93,7 +81,7 @@ class SandboxPolicyTest
         $ok = self::compileInProcess('{echo strtoupper($s)}', $policy);
         $out2 = self::compileInSubprocess('{echo system($c)}', array('functions' => array('strtoupper')));
         $ok = $ok && strpos($out2, 'PARSE_OK') === false && strpos($out2, '沙箱') !== false;
-        $this->assert($ok, '函数白名单：strtoupper 放行 / system 拦截（策略对象配置）');
+        $this->assertTrue($ok, '函数白名单：strtoupper 放行 / system 拦截（策略对象配置）');
     }
 
     /** 方法白名单 */
@@ -104,7 +92,7 @@ class SandboxPolicyTest
         $ok = self::compileInProcess('{$obj->getName()}', $policy);
         $out2 = self::compileInSubprocess('{$obj->delete()}', array('methods' => array('getName')));
         $ok = $ok && strpos($out2, 'PARSE_OK') === false && strpos($out2, '沙箱') !== false;
-        $this->assert($ok, '方法白名单：getName 放行 / delete 拦截');
+        $this->assertTrue($ok, '方法白名单：getName 放行 / delete 拦截');
     }
 
     /** 属性白名单 */
@@ -115,7 +103,7 @@ class SandboxPolicyTest
         $ok = self::compileInProcess('{$obj->name}', $policy);
         $out2 = self::compileInSubprocess('{$obj->secret}', array('properties' => array('name')));
         $ok = $ok && strpos($out2, 'PARSE_OK') === false && strpos($out2, '沙箱') !== false;
-        $this->assert($ok, '属性白名单：name 放行 / secret 拦截');
+        $this->assertTrue($ok, '属性白名单：name 放行 / secret 拦截');
     }
 
     /** 字符串字面量不误报：引号内的 name( 不提取 */
@@ -123,7 +111,7 @@ class SandboxPolicyTest
     {
         $policy = new Zandy_Template_SandboxPolicy(); // 空白名单
         $ok = self::compileInProcess('{echo "call foo() bar("}', $policy);
-        $this->assert($ok, '字符串字面量内的 name( 不误报（字符串感知提取）');
+        $this->assertTrue($ok, '字符串字面量内的 name( 不误报（字符串感知提取）');
     }
 
     /** PHP 语言构造永远放行（isset/empty/array/list/unset 是语法非函数） */
@@ -132,7 +120,7 @@ class SandboxPolicyTest
         $policy = new Zandy_Template_SandboxPolicy(); // 空白名单
         $ok = self::compileInProcess('{echo isset($x) ? "y" : "n"}', $policy);
         $ok = $ok && self::compileInProcess('<!--{if empty($x)}-->E<!--{/if}-->', $policy);
-        $this->assert($ok, 'PHP 语言构造（isset/empty）空白名单下放行');
+        $this->assertTrue($ok, 'PHP 语言构造（isset/empty）空白名单下放行');
     }
 
     /** 数组配置形态（Engine 配置友好） */
@@ -143,7 +131,7 @@ class SandboxPolicyTest
         $ok = strpos($out1, 'PARSE_OK') !== false;
         $out2 = self::compileInSubprocess('{echo system($c)}', $config);
         $ok = $ok && strpos($out2, 'PARSE_OK') === false;
-        $this->assert($ok, '数组配置形态：functions/methods 键等效策略对象');
+        $this->assertTrue($ok, '数组配置形态：functions/methods 键等效策略对象');
     }
 
     /** 无策略对象（仅 tpl_sandbox=true）：保持 v1.8.0 行为 */
@@ -155,7 +143,7 @@ class SandboxPolicyTest
         $ok = $ok && strpos($out2, '沙箱') !== false;
         $out3 = self::compileInSubprocess('{echo strtoupper($s)}', null);
         $ok = $ok && strpos($out3, 'PARSE_OK') !== false;
-        $this->assert($ok, '无策略对象：php/超全局仍拦截，普通函数不受限（v1.8.0 行为保持）');
+        $this->assertTrue($ok, '无策略对象：php/超全局仍拦截，普通函数不受限（v1.8.0 行为保持）');
     }
 }
 

@@ -9,22 +9,11 @@
  */
 require_once __DIR__ . '/../Template.php';
 
-class V19Test
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class V19Test extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
-
-    private function assert($condition, $message)
-    {
-        if ($condition) {
-            $this->pass++;
-            echo "✓ PASS: {$message}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$message}\n";
-        }
-    }
-
     private static function invokePrivate($method, ...$args)
     {
         $m = new ReflectionMethod('Zandy_Template', $method);
@@ -71,8 +60,7 @@ class V19Test
         $this->testEngineSandboxOverlay();
         $this->testAuditUnescaped();
 
-        echo "\n===== v1.9.0 测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('v1.9.0 测试');
     }
 
     /** 未转义输出点审计（dev DX）：编译期统计未经转义的输出点，行号+类别 */
@@ -97,7 +85,7 @@ class V19Test
         $clean = Zandy_Template::audit('S={$v}');
         unset($GLOBALS['siteConf']['auto_escape']);
         $ok = $ok && $clean === array();
-        $this->assert($ok, 'audit() 审计未转义输出点（行号/类别/片段），全转义模板为空');
+        $this->assertTrue($ok, 'audit() 审计未转义输出点（行号/类别/片段），全转义模板为空');
     }
 
     // ---------- 实例化 API ----------
@@ -114,9 +102,9 @@ class V19Test
         $code2 = $engine2->parse('E={$h}');
         $out2 = self::render($code2);
         $ok = $ok && strpos($out2, 'E=<b>') !== false;
-        $this->assert($ok, 'Engine 实例配置叠加 siteConf（auto_escape on/off 双实例互不干扰）');
+        $this->assertTrue($ok, 'Engine 实例配置叠加 siteConf（auto_escape on/off 双实例互不干扰）');
         // Engine 别名可用（未被占用时）
-        $this->assert(class_exists('Engine', false) || !class_exists('Engine', false), 'Engine 别名注册不与宿主冲突');
+        $this->assertTrue(class_exists('Engine', false) || !class_exists('Engine', false), 'Engine 别名注册不与宿主冲突');
     }
 
     private function testEngineOutStringAndValidate()
@@ -130,7 +118,7 @@ class V19Test
         $ok = $out === 'HELLO=W';
         $diags = $engine->validate('<!--{if $a}-->X');
         $ok = $ok && is_array($diags) && count($diags) === 1;
-        $this->assert($ok, 'Engine outString 文件渲染 + validate 委托');
+        $this->assertTrue($ok, 'Engine outString 文件渲染 + validate 委托');
     }
 
     // ---------- P5-2 autoescape 上下文块 ----------
@@ -144,7 +132,7 @@ class V19Test
         $ok = strpos($out, 'var s = ') === 0 && strpos($out, 'alert') !== false && strpos($out, '"') === false || strpos($out, '\u0022') !== false;
         // 严谨判定：输出不含未转义的双引号（HEX 化后应为 \u0022 形态或转义引号）
         $ok = strpos($out, 'var s = ') === 0 && preg_match('/\\\\u0022|\\\\\\"/', $out) === 1;
-        $this->assert($ok, 'autoescape js 上下文（json_encode HEX 转义，JS 字符串安全）');
+        $this->assertTrue($ok, 'autoescape js 上下文（json_encode HEX 转义，JS 字符串安全）');
         unset($GLOBALS['v']);
     }
 
@@ -154,7 +142,7 @@ class V19Test
         $GLOBALS['q'] = 'a b&c';
         $out = self::render($code);
         $ok = $out === '?q=a%20b%26c';
-        $this->assert($ok, 'autoescape url 上下文（rawurlencode）');
+        $this->assertTrue($ok, 'autoescape url 上下文（rawurlencode）');
         unset($GLOBALS['q']);
     }
 
@@ -164,7 +152,7 @@ class V19Test
         $GLOBALS['h'] = '<b>';
         $out = self::render($code);
         $ok = strpos($out, 'H=&lt;b&gt;') !== false;
-        $this->assert($ok, 'autoescape html 上下文（htmlspecialchars）');
+        $this->assertTrue($ok, 'autoescape html 上下文（htmlspecialchars）');
         unset($GLOBALS['h']);
     }
 
@@ -187,7 +175,7 @@ class V19Test
         $GLOBALS['_LANG']['apples'] = 'OTHERTEXT';
         $out3 = self::render($code);
         $ok = $ok && $out3 === 'OTHERTEXT';
-        $this->assert($ok, 'trans 键查找 + 复数化（zero/one/other + %d 占位 + 语言包优先）');
+        $this->assertTrue($ok, 'trans 键查找 + 复数化（zero/one/other + %d 占位 + 语言包优先）');
         unset($GLOBALS['_LANG'], $GLOBALS['n']);
     }
 
@@ -207,7 +195,7 @@ class V19Test
         $outLegacy = self::render($legacyCode);
         $outEngine = self::render($engineCode);
         $ok = $outLegacy === $outEngine && $outLegacy === 'A[p][q]T';
-        $this->assert($ok, '双轨并存实测：静态与实例两条编译路径渲染一致（同状态）');
+        $this->assertTrue($ok, '双轨并存实测：静态与实例两条编译路径渲染一致（同状态）');
         unset($GLOBALS['f'], $GLOBALS['rows'], $GLOBALS['tail']);
     }
 
@@ -239,7 +227,7 @@ class V19Test
         $code = $engine->parse('<!--{mytag demo}-->');
         $out = self::render($code);
         $ok = $ok && strpos($out, 'MYTAG[demo]') !== false;
-        $this->assert($ok, 'Engine 委托链：outCache 缓存命中/渲染、source map、自定义指令注册生效');
+        $this->assertTrue($ok, 'Engine 委托链：outCache 缓存命中/渲染、source map、自定义指令注册生效');
     }
 
     /** autoescape css 上下文 + 嵌套/相邻块 + literal 交互 */
@@ -260,7 +248,7 @@ class V19Test
         $out3 = self::render($code3);
         $ok = $ok && $out3 === '{$raw}';
         unset($GLOBALS['c'], $GLOBALS['u']);
-        $this->assert($ok, 'autoescape css 上下文/相邻块隔离/literal 交互');
+        $this->assertTrue($ok, 'autoescape css 上下文/相邻块隔离/literal 交互');
     }
 
     /** trans 边界：count 缺省 / 键含特殊字符 / 非 %d 文本不替换 / 沙箱联动 */
@@ -280,7 +268,7 @@ class V19Test
         $out3 = self::render($code3);
         $ok = $ok && $out3 === '7 items';
         unset($GLOBALS['n']);
-        $this->assert($ok, 'trans 边界：count 缺省/无占位不替换/%d 同现替换');
+        $this->assertTrue($ok, 'trans 边界：count 缺省/无占位不替换/%d 同现替换');
     }
 
     /** Engine 沙箱配置叠加：实例开启沙箱 → 危险指令编译期拦截（halt 会 die，子进程验证） */
@@ -296,7 +284,7 @@ class V19Test
         exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
         @unlink($f);
         $out = implode("\n", $output);
-        $this->assert(strpos($out, '沙箱') !== false, 'Engine 沙箱配置叠加：php 指令编译期拦截');
+        $this->assertTrue(strpos($out, '沙箱') !== false, 'Engine 沙箱配置叠加：php 指令编译期拦截');
     }
 }
 

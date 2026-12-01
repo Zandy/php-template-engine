@@ -14,10 +14,11 @@
 require_once __DIR__ . '/../Template.php';
 require_once __DIR__ . '/../plugins/filters.php';
 
-class OutputSafetyTest
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
+
+class OutputSafetyTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
     private $tplDir;
     private $cacheDir;
 
@@ -32,17 +33,6 @@ class OutputSafetyTest
             'tplCacheBaseDir' => $this->cacheDir,
             'tplDir' => $this->tplDir,
         );
-    }
-
-    private function assert($cond, $msg)
-    {
-        if ($cond) {
-            $this->pass++;
-            echo "✓ PASS: {$msg}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$msg}\n";
-        }
     }
 
     private function render($body, array $vars = array())
@@ -65,21 +55,21 @@ class OutputSafetyTest
         // ── 1.13 autoescape 上下文 + 过滤器 ──
         $GLOBALS['s'] = 'a"b';
         $out = $this->render('<!--{autoescape js}-->{$s|upper}<!--{/autoescape}-->');
-        $this->assert($out !== 'A"B' && strpos($out, '\\u') !== false, 'autoescape js + 过滤器应做上下文转义（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue($out !== 'A"B' && strpos($out, '\\u') !== false, 'autoescape js + 过滤器应做上下文转义（实际: ' . var_export($out, true) . '）');
         $out = $this->render('<!--{autoescape html}-->{$s|upper}<!--{/autoescape}-->');
-        $this->assert($out === 'A&quot;B', 'autoescape html + 过滤器应做 HTML 转义');
+        $this->assertTrue($out === 'A&quot;B', 'autoescape html + 过滤器应做 HTML 转义');
         unset($GLOBALS['s']);
 
         // ── 1.15 静态文本中的 {$ 不应编译失败 ──
         $out = $this->render('X{$x');
-        $this->assert($out === 'X{$x', '静态文本 {$x 原样输出（不编译失败）');
+        $this->assertTrue($out === 'X{$x', '静态文本 {$x 原样输出（不编译失败）');
         $out = $this->render('A {$} B');
-        $this->assert($out === 'A {$} B', '静态文本 {$} 原样输出');
+        $this->assertTrue($out === 'A {$} B', '静态文本 {$} 原样输出');
 
         // ── 1.16 date 格式串 $ 不被插值 ──
         $GLOBALS['m'] = 'XX';
         $out = $this->render('{date "Y$m"}');
-        $this->assert($out !== '2026+2026+2026' && strpos($out, 'YYYY') === false, 'date 格式串的 $ 不插值（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue($out !== '2026+2026+2026' && strpos($out, 'YYYY') === false, 'date 格式串的 $ 不插值（实际: ' . var_export($out, true) . '）');
         unset($GLOBALS['m']);
 
         // ── 1.19 outString 异常不泄漏输出缓冲 ──
@@ -94,49 +84,48 @@ class OutputSafetyTest
                 // 预期
             }
         }
-        $this->assert(ob_get_level() === $levelBefore, 'outString 异常后输出缓冲级别不增长（实际 ' . ob_get_level() . ' vs ' . $levelBefore . '）');
+        $this->assertTrue(ob_get_level() === $levelBefore, 'outString 异常后输出缓冲级别不增长（实际 ' . ob_get_level() . ' vs ' . $levelBefore . '）');
 
         // ── 1.20 过滤器名大小写 ──
         $out = $this->render('{$s|UPPER}', array('s' => 'ab'));
-        $this->assert($out === 'AB', '过滤器名大小写不敏感或明确报错（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue($out === 'AB', '过滤器名大小写不敏感或明确报错（实际: ' . var_export($out, true) . '）');
 
         // ── 1.21 模板名含 .. ──
         $name = 'a..b_' . uniqid() . '.htm';
         file_put_contents($this->tplDir . $name, 'OK21');
         try {
             $out = Zandy_Template::outString($name, $this->tplDir, $this->cacheDir);
-            $this->assert($out === 'OK21', '合法模板名含 .. 可正常渲染');
+            $this->assertTrue($out === 'OK21', '合法模板名含 .. 可正常渲染');
         } catch (Exception $e) {
-            $this->assert(false, '合法模板名含 .. 被拒绝: ' . $e->getMessage());
+            $this->assertTrue(false, '合法模板名含 .. 被拒绝: ' . $e->getMessage());
         }
         unlink($this->tplDir . $name);
 
         // ── 1.14 过滤器参数 $ 表达式（文档承诺）──
         $out = $this->render('{$x|default:$fb}', array('x' => '', 'fb' => 'FALLBACK'));
-        $this->assert($out === 'FALLBACK', '过滤器参数 $ 表达式：default 返回 fallback 值');
+        $this->assertTrue($out === 'FALLBACK', '过滤器参数 $ 表达式：default 返回 fallback 值');
         $out = $this->render('{$s2|truncate:$n2}', array('s2' => 'abcdefgh', 'n2' => 3));
-        $this->assert($out === 'abc', '过滤器参数 $ 表达式：truncate 按变量截断');
+        $this->assertTrue($out === 'abc', '过滤器参数 $ 表达式：truncate 按变量截断');
         $out = $this->render('{$s2|slice:$o2,$l2}', array('s2' => 'abcdef', 'o2' => 1, 'l2' => 2));
-        $this->assert($out === 'bc', '过滤器参数 $ 表达式：slice 按变量切片');
+        $this->assertTrue($out === 'bc', '过滤器参数 $ 表达式：slice 按变量切片');
         $out = $this->render('{$x|default:"lit"}', array('x' => ''));
-        $this->assert($out === 'lit', '过滤器参数字面量仍按字符串处理');
+        $this->assertTrue($out === 'lit', '过滤器参数字面量仍按字符串处理');
 
         // ── 1.11 指令关键字后换行/制表 ──
         $out = $this->render("<!--{set\n\$nv = \"NL\"}-->V={\$nv}");
-        $this->assert($out === 'V=NL', '指令关键字后换行可解析（set\\n）');
+        $this->assertTrue($out === 'V=NL', '指令关键字后换行可解析（set\\n）');
         $out = $this->render("<!--{if\t\$cond2}-->Y<!--{/if}-->", array('cond2' => true));
-        $this->assert($out === 'Y', '指令关键字后制表可解析（if\\t）');
+        $this->assertTrue($out === 'Y', '指令关键字后制表可解析（if\\t）');
 
         // ── 1.22 无参插件块指令 ──
         Zandy_Template::registerDirective('ztest_shout', function ($content, $params, $context) {
             return strtoupper($content);
         }, 'before');
         $out = $this->render('<!--{ztest_shout}-->hi<!--{/ztest_shout}-->');
-        $this->assert($out === 'HI', '无参插件块指令正确替换（闭合标签不残留）');
+        $this->assertTrue($out === 'HI', '无参插件块指令正确替换（闭合标签不残留）');
 
         $this->rmdir($this->tplDir);
-        echo "\n===== 输出安全测试：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('输出安全测试');
     }
 
     private function rmdir($dir)

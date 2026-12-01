@@ -12,12 +12,13 @@
  */
 
 require_once __DIR__ . '/../Template.php';
+
+// A5 公共基建：断言/计数/临时根清理设施复用（迁移自套件自带副本）
+require_once __DIR__ . '/lib/TestKit.php';
 require_once __DIR__ . '/../plugins/filters.php'; // upper 过滤器（url 上下文矩阵用例）
 
-class MutationGapTest
+class MutationGapTest extends TestKit
 {
-    private $pass = 0;
-    private $fail = 0;
     private $tplDir;
     private $cacheDir;
 
@@ -32,17 +33,6 @@ class MutationGapTest
             'tplCacheBaseDir' => $this->cacheDir,
             'tplDir' => $this->tplDir,
         );
-    }
-
-    private function assert($cond, $msg)
-    {
-        if ($cond) {
-            $this->pass++;
-            echo "✓ PASS: {$msg}\n";
-        } else {
-            $this->fail++;
-            echo "✗ FAIL: {$msg}\n";
-        }
     }
 
     private function makeTpl($name, $body)
@@ -80,7 +70,7 @@ class MutationGapTest
         } catch (Exception $e) {
             $leak = null;
         }
-        $this->assert($leak === 'LEAK', '前置：无沙箱编译可渲染（基线行为）');
+        $this->assertTrue($leak === 'LEAK', '前置：无沙箱编译可渲染（基线行为）');
         // 沙箱拦截为 halt（exit）——子进程隔离验证
         $runner = sys_get_temp_dir() . '/zte_mgap_v04_' . uniqid() . '.php';
         file_put_contents($runner, '<?php
@@ -92,7 +82,7 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner) . ' 2>&1', $outV04, $codeV04);
         unlink($runner);
         $outText = implode("\n", $outV04);
-        $this->assert($codeV04 !== 0 || strpos($outText, 'LEAK') === false,
+        $this->assertTrue($codeV04 !== 0 || strpos($outText, 'LEAK') === false,
             '沙箱切换后旧缓存不得复用（配置签名含 tpl_sandbox；输出: ' . substr($outText, 0, 60) . '）');
         unset($GLOBALS['_GET']);
         $GLOBALS['siteConf']['tpl_sandbox'] = false;
@@ -109,12 +99,12 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
             $this->makeTpl($name, '<p>{$v}</p>');
             $GLOBALS['v'] = 'X';
             $out = Zandy_Template::outString($name, $this->tplDir, $this->cacheDir);
-            $this->assert($out === '<p>X</p>', '符号链接存在时渲染正常（is_link 防护路径不崩溃）');
-            $this->assert(!is_link($this->cacheDir . 'ztec_link_symlink.php') || file_get_contents($linkTarget) === 'poison',
+            $this->assertTrue($out === '<p>X</p>', '符号链接存在时渲染正常（is_link 防护路径不崩溃）');
+            $this->assertTrue(!is_link($this->cacheDir . 'ztec_link_symlink.php') || file_get_contents($linkTarget) === 'poison',
                 '符号链接目标未被覆写');
             unlink($linkPath);
         } else {
-            $this->assert(true, '符号链接创建不可用（环境限制，跳过断言）');
+            $this->assertTrue(true, '符号链接创建不可用（环境限制，跳过断言）');
         }
 
         // ── V43：lang 键含单引号（产物不 ParseError）──
@@ -124,22 +114,22 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         file_put_contents($lintFile, '<?php ' . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
         unlink($lintFile);
-        $this->assert($lintCode === 0, 'lang 键含单引号产物 lint 通过');
+        $this->assertTrue($lintCode === 0, 'lang 键含单引号产物 lint 通过');
         unset($GLOBALS['_LANG']);
 
         // ── V38：url 上下文矩阵 ──
         $GLOBALS['q'] = 'a b&c';
         $GLOBALS['_LANG'] = array('u' => 'x y');
         $outEcho = Zandy_Template::parse('<!--{autoescape url}-->{echo $q}<!--{/autoescape}-->', $this->tplDir, $this->cacheDir);
-        $this->assert(strpos($outEcho, 'rawurlencode(') !== false, 'url 上下文 × {echo} 转义');
+        $this->assertTrue(strpos($outEcho, 'rawurlencode(') !== false, 'url 上下文 × {echo} 转义');
         $outPipe = Zandy_Template::parse('<!--{autoescape url}-->{$q|upper}<!--{/autoescape}-->', $this->tplDir, $this->cacheDir);
-        $this->assert(strpos($outPipe, 'rawurlencode(') !== false, 'url 上下文 × pipe 转义');
+        $this->assertTrue(strpos($outPipe, 'rawurlencode(') !== false, 'url 上下文 × pipe 转义');
         unset($GLOBALS['q'], $GLOBALS['_LANG']);
 
         // ── V35：foreach 引用回退路径 ──
         $GLOBALS['items'] = array('x', 'y');
         $out = $this->render('<!--{foreach $items as &$ref}-->[{$ref}]<!--{/foreach}-->');
-        $this->assert(strpos($out, '[x][y]') !== false, 'foreach 引用遍历回退路径正常渲染（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue(strpos($out, '[x][y]') !== false, 'foreach 引用遍历回退路径正常渲染（实际: ' . var_export($out, true) . '）');
         unset($GLOBALS['items']);
 
         // ── V31/V34：验证关闭 + 畸形模板（lint 兜底） ──
@@ -150,13 +140,12 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         file_put_contents($lintFile, '<?php ' . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
         unlink($lintFile);
-        $this->assert($lintCode !== 0, '验证关闭时畸形模板由 lint 兜底（产物仍非法）');
+        $this->assertTrue($lintCode !== 0, '验证关闭时畸形模板由 lint 兜底（产物仍非法）');
         Zandy_Template::setValidationEnabled(true);
 
         // 清理
         $this->rmdir($this->tplDir);
-        echo "\n===== 变异逃逸点补测：{$this->pass} 通过 / {$this->fail} 失败 =====\n";
-        return $this->fail === 0;
+        return $this->summary('变异逃逸点补测');
     }
 
     private function rmdir($dir)
