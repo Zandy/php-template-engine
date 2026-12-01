@@ -71,6 +71,8 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | `tpl_strict_variables` | runtime warnings for undefined variables |
 | `tpl_eval_fallback` | eval syntax fallback (on by default; disable to avoid double-execution side effects) |
 | `tpl_error_map` | PHP 7+: wrap runtime errors with template file + line (source-map lookup) |
+| `tpl_lock_timeout` | Compile lock wait timeout in seconds (default 30) |
+| `tpl_include_max_depth` | template nesting depth limit (default 32), cycle detection |
 | `template_vars_mode` | variable access mode (open/explicit/whitelist) |
 
 ## Tools

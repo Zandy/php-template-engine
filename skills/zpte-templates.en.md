@@ -73,7 +73,7 @@ length number_format json slice first last reverse merge round abs url_encode
 ## Compile Switches (siteConf)
 `auto_escape` (auto escaping) / `tpl_sandbox` (sandbox) / `tpl_sandbox_policy` (policy object) /
 `tpl_strict_variables` (strict variables) / `template_vars_mode` (open/explicit/whitelist) /
-`tpl_error_map` (PHP 7+ runtime error → template line)
+`tpl_error_map` (PHP 7+ runtime error → template line) / `tpl_lock_timeout` (compile lock timeout) / `tpl_include_max_depth` (include depth limit)
 
 ## Debugging Tools
 - `Zandy_Template::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZTE101-107 / line / fix suggestion / snippet)

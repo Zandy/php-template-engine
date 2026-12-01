@@ -207,6 +207,8 @@ Use `{ }` (concise, does not break the structure)
 | Structural diagnostics | `Zandy_Template::validate($tpl)` | Collects every structural error and returns a diagnostics array (no halt); batch pre-check for existing templates before an upgrade |
 | Structured diagnostics | `Zandy_Template::validateDetailed($tpl)` | Each diagnostic carries an error code (ZTE101-107) / line / fix suggestion / source snippet — ready for IDE and CI consumption |
 | Runtime error mapping | `tpl_error_map => true` | PHP 7+: wraps runtime exceptions from outString into Zandy_Template_RuntimeException carrying the template name and template line (source-map lookup; off by default) |
+| Compile lock timeout | `tpl_lock_timeout => 30` | Total lock-wait timeout in seconds (default 30); degrades to unlocked compile with an error_log notice |
+| Include depth limit | `tpl_include_max_depth => 32` | template nesting depth limit (default 32); over-limit halts with an explicit message, cycles are detected |
 | eval fallback | `tpl_eval_fallback` (set `false` to disable) | On by default: when both exec and opcache are missing, eval provides the syntax fallback (**it executes the compiled artifact once in full**, equivalent to include side effects — templates with write operations fire twice per compile cycle); when disabled, environments missing both degrade to "cannot validate" plus an error_log warning |
 
 ## Instantiation API (v1.9+, static entry points @deprecated since v1.10)
