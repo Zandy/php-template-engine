@@ -126,7 +126,7 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
         // 缓存目录：$cacheDir . '/fragments/'
         // 如果 $cacheDir 为空，尝试从 $GLOBALS['siteConf'] 获取
         if (empty($cacheDir)) {
-            $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+            $siteConf = Zandy_Template::getSiteConf();
             $cacheDir = isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '';
         }
         $fragmentCacheDir = rtrim($cacheDir, '/') . '/fragments/';
@@ -951,7 +951,7 @@ if (!function_exists('zte_clear_cache_by_tag')) {
     {
         // 获取缓存目录
         if (empty($cacheDir)) {
-            $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+            $siteConf = Zandy_Template::getSiteConf();
             $cacheDir = isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '';
             if (empty($cacheDir)) {
                 error_log('Fragment cache: Cache directory not specified');
@@ -1014,7 +1014,7 @@ if (!function_exists('zte_clear_all_fragment_cache')) {
     {
         // 获取缓存目录
         if (empty($cacheDir)) {
-            $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+            $siteConf = Zandy_Template::getSiteConf();
             $cacheDir = isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '';
             if (empty($cacheDir)) {
                 error_log('Fragment cache: Cache directory not specified');
@@ -1252,7 +1252,7 @@ if (!function_exists('zte_fragment_cache')) {
         }
 
         // 获取缓存目录
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = Zandy_Template::getSiteConf();
         $cacheDir = isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '';
         if (empty($cacheDir)) {
             // 直接执行回调，不缓存

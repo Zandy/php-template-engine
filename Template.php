@@ -303,6 +303,24 @@ private static function escapeHaltHtml($value)
      * @access public
      * @static
      */
+    /**
+     * 读取站点配置的统一入口（v1.16.0 第一阶段：形态 A 读取主路径收敛）
+     *
+     * 等价于历史内联形态 isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array()。
+     * 语义边界：本方法无法表达"键是否存在"（不存在返回空数组）——存在性判断
+     * （isset($GLOBALS['siteConf'])）与键级 isset 各处保留原样（语义需要），
+     * 随 v2.0 静态 API 退役整体治理。
+     *
+     * @return array 站点配置数组（未设置时返回空数组）
+     * @access public（插件生态复用：fragment-cache 等）
+     * @static
+     */
+    public static function getSiteConf()
+    {
+        return isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+    }
+
+
     public static function halt($msg, $send_email = false)
     {
         @header('HTTP/1.1 503 Service Temporarily Unavailable');
@@ -395,7 +413,7 @@ private static function escapeHaltHtml($value)
      */
     private static function extractTemplateVars($explicitVars = null)
     {
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         $sandbox = !empty($siteConf['tpl_sandbox']);
 
         // 如果提供了显式变量，直接使用（优先级最高）
@@ -491,7 +509,7 @@ private static function escapeHaltHtml($value)
      */
     private static function compileConfigSignature()
     {
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         $parts = array();
         $keys = array('auto_escape', 'tpl_strict_variables', 'tpl_sandbox', 'template_vars_mode', 'tpl_eval_fallback');
         foreach ($keys as $k) {
@@ -579,7 +597,7 @@ private static function escapeHaltHtml($value)
         if (defined('PROJECT_NAME')) {
             return 'ztec/' . self::currentHostTag();
         }
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         if (isset($siteConf['tpl_cache_host_whitelist']) && is_array($siteConf['tpl_cache_host_whitelist'])) {
             $host = self::currentHostTag();
             foreach ($siteConf['tpl_cache_host_whitelist'] as $allowed) {
@@ -1431,7 +1449,7 @@ private static function escapeHaltHtml($value)
      */
     private static function resolveCacheDirectories($tplDir, $cacheDir)
     {
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         // need tplBaseDir tplCacheBaseDir, need tplDir if $tplDir is empty.
         // 使用公共方法验证和解析路径
         $tplBaseDir = self::validateAndResolvePath(
@@ -1991,7 +2009,7 @@ private static function escapeHaltHtml($value)
      */
     public static function checkExpressionAllowed($expr, $line = 0)
     {
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         $sandbox = !empty($siteConf['tpl_sandbox']);
         if (!$sandbox) {
             // 策略仅在沙箱开启时生效（与编译内核 gate 一致）
@@ -2201,7 +2219,7 @@ private static function escapeHaltHtml($value)
         if ($cacheMtime === false) {
             return true;
         }
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
         $contentIntegrityCheck = (isset($siteConf['contentIntegrityCheck']) && $siteConf['contentIntegrityCheck']) || (defined('TPL_CONTENT_INTEGRITY_CHECK') && TPL_CONTENT_INTEGRITY_CHECK);
         $md5Verified = false;
@@ -2272,7 +2290,7 @@ private static function escapeHaltHtml($value)
      */
     private static function forceRefreshRequested($forceRefreshCache)
     {
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         return (bool)$forceRefreshCache
             || (isset($siteConf['forceRefreshCache']) && $siteConf['forceRefreshCache'])
             || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE);
@@ -3022,7 +3040,7 @@ private static function escapeHaltHtml($value)
         // V2-13：文件系统调用前校验模板名（NUL 字节 / 超长）
         self::validateTemplateName($tplFileName);
         //global $siteConf;
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         // 注意：extract 用户变量延迟到编译分支内（eval 之前）——
         // 若在参数解析前 extract，vars 中的 tplDir/tplFileName/cacheDir 键会覆盖方法参数，
         // 使穿越校验以被篡改的目录为界（历史缺陷）
@@ -3212,7 +3230,7 @@ private static function escapeHaltHtml($value)
         // V2-13：文件系统调用前校验模板名（NUL 字节 / 超长）
         self::validateTemplateName($tplFileName);
         //global $siteConf;
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         // 模板目录：参数为空字符串（或非字符串）时回退到配置；仅非空字符串视为有效配置
         if (!is_string($tplDir) || '' === $tplDir) {
             $tplDir = isset($siteConf['tplDir']) && is_string($siteConf['tplDir']) && '' !== $siteConf['tplDir'] ? $siteConf['tplDir'] : '';
@@ -4148,7 +4166,7 @@ private static function escapeHaltHtml($value)
      */
     private static function isTplDirWithinConfiguredBase($tplDir)
     {
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         $base = isset($siteConf['tplBaseDir']) && is_string($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : '';
         if ('' === $base) {
             // C3：未配置模板根的历史行为（fail-open）——outHTML/outEval 的
@@ -4504,7 +4522,7 @@ private static function escapeHaltHtml($value)
         // 场景下同一模板每请求 503 + 每请求一封邮件会轰炸告警通道。
         // 窗口 siteConf.alarmEmailThrottle（秒，默认 300；0 = 关闭频控）。
         // 签名取消息正文 md5（不含时间戳/回溯——同一错误的重复触发签名稳定）。
-        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $siteConf = self::getSiteConf();
         $throttle = isset($siteConf['alarmEmailThrottle']) ? (int)$siteConf['alarmEmailThrottle'] : 300;
         if ($throttle > 0) {
             $signature = md5($msg);
