@@ -82,7 +82,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
 // 值采用 Unix 时间戳（秒）：bump 时取当前秒（date +%s）写入，同一天多次
 // 变更也不会撞值，且严格递增。首个时间戳世代涵盖本轮评审批次全部编译修复
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1795878978');
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796113785');
 
 
 #define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT_QUOTE',  preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT)); // 20061226
@@ -364,9 +364,15 @@ class Zandy_Template
                     ? $siteConf['template_vars_whitelist']
                     : [];
                 if (empty($whitelist)) {
-                    // 如果白名单为空，回退到完全开放模式（向后兼容）
-                    // 同 open 分支：排除 GLOBALS 键（防符号表自引用泄漏）
-                    return array_diff_key($GLOBALS, array('GLOBALS' => 1));
+                    // P0-5：白名单模式 + 空白名单 = 严格模式（只注入 siteConf）。
+                    // 历史实现 fail-open 回落 open——部署方按文档推荐配置
+                    // "生产白名单模式"却漏填列表时，反而暴露全部全局变量，
+                    // 安全配置写错 = 静默失效且更不安全
+                    $vars = [];
+                    if (isset($GLOBALS['siteConf'])) {
+                        $vars['siteConf'] = $GLOBALS['siteConf'];
+                    }
+                    return $vars;
                 }
                 $vars = [];
                 foreach ($whitelist as $key) {
@@ -390,7 +396,6 @@ class Zandy_Template
                 return $vars;
 
             case 'open':
-            default:
                 // 完全开放模式：提取所有全局变量（默认，向后兼容）
                 // 排除 GLOBALS 键：PHP 8.0- 语义下它是完整符号表的自引用副本，
                 // 递归输出（print_r/调试/序列化）会连带泄露全部全局数据，
@@ -401,6 +406,13 @@ class Zandy_Template
                 // PHP ≤8.0 的 $GLOBALS 是指向全局符号表的引用，
                 // 对其副本的 unset 会直接删除符号表里的全局变量（历史灾难）
                 return array_diff_key($GLOBALS, array('GLOBALS' => 1));
+
+            default:
+                // P0-5：未识别的 mode 值是配置错误（如 whitelst 拼写错误）——
+                // 历史实现静默回落 open（可读全部全局变量），配置错误不得
+                // 静默降级为更不安全的形态
+                self::halt('配置错误：template_vars_mode 只支持 open / whitelist / explicit'
+                    . '（实际值：' . htmlspecialchars((string)$mode, ENT_QUOTES, 'UTF-8') . '）', true);
         }
     }
 
@@ -459,12 +471,14 @@ class Zandy_Template
     }
 
     /**
-     * 当前主机标识（缓存路径分层用）
+     * 当前主机标识（缓存键盐用）
      *
      * PROJECT_NAME 优先；否则取 Host 头并白名单清洗（仅 [A-Za-z0-9._-]，
      * 多点串折叠为单点）。空主机（CLI）统一为 cli。
+     * 注意：本标识只用于缓存键（md5 盐），不直接用作目录名——
+     * 目录分段见 hostCacheDirSegment（P0-4）。
      *
-     * @return string 形如 ztec/<host> 的路径片段
+     * @return string 主机标识（如 example.com / cli）
      * @access private
      * @static
      */
@@ -479,8 +493,42 @@ class Zandy_Template
             //   仍会残留 '..' 目录穿越分量）
             $host = preg_replace('/[^A-Za-z0-9._-]/', '', $host);
             $host = preg_replace('/\.{2,}/', '.', $host);
+            $host = strtolower($host);
         }
-        return 'ztec/' . ($host == '' ? 'cli' : $host);
+        return $host == '' ? 'cli' : $host;
+    }
+
+    /**
+     * 缓存目录的 host 分段（P0-4：Host 头不再直接创建目录）
+     *
+     * 历史实现把 HTTP_HOST 直接拼成 cache/ztec/<host>/ 目录——攻击者用
+     * 随机 Host 头即可让每个请求创建一套新目录（磁盘/inode 放大，缓存
+     * 命中率稀释）。修复后只有显式配置才按 host 分目录：
+     *   - PROJECT_NAME 常量：按项目名分目录（部署方显式配置，可信）；
+     *   - siteConf.tpl_cache_host_whitelist 数组：名单内 host 独立目录，
+     *     名单外归入 default；
+     *   - 默认：统一 default 目录，host 隔离由缓存键（md5 盐）承担。
+     *
+     * @return string 形如 ztec/<segment> 的路径片段
+     * @access private
+     * @static
+     */
+    private static function hostCacheDirSegment()
+    {
+        if (defined('PROJECT_NAME')) {
+            return 'ztec/' . self::currentHostTag();
+        }
+        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        if (isset($siteConf['tpl_cache_host_whitelist']) && is_array($siteConf['tpl_cache_host_whitelist'])) {
+            $host = self::currentHostTag();
+            foreach ($siteConf['tpl_cache_host_whitelist'] as $allowed) {
+                if (is_string($allowed) && strtolower($allowed) === $host) {
+                    return 'ztec/' . $host;
+                }
+            }
+            return 'ztec/default';
+        }
+        return 'ztec/default';
     }
 
     /**
@@ -729,13 +777,16 @@ class Zandy_Template
     /**
      * 缓存路径安全判定：位于缓存目录内（realpath 边界）且不是符号链接
      *
+     * P0-2：提升为 public——docs/security.md 要求插件在写缓存文件前调用
+     * 本方法做边界校验，private 形态下插件作者照文档调用即致命错误。
+     *
      * @param string $path 目标文件路径
      * @param string $baseDir 缓存目录边界
      * @return bool true = 可安全写入/删除
-     * @access private
+     * @access public（插件缓存写入前的边界校验契约）
      * @static
      */
-    private static function isCachePathSafe($path, $baseDir)
+    public static function isCachePathSafe($path, $baseDir)
     {
         if (!is_string($path) || $path === '' || !is_string($baseDir) || $baseDir === '') {
             return false;
@@ -1097,7 +1148,9 @@ class Zandy_Template
         }
         // }}}
 
-        $host = self::currentHostTag();
+        // P0-4：目录分段白名单化（随机 Host 头不再创建新目录）；
+        // host 隔离改由缓存键承担（下方 md5 盐含 currentHostTag）
+        $host = self::hostCacheDirSegment();
 
         $index = substr(basename($tplFileName), 0, 1);
         $xx = str_replace($tplBaseDir, '', $tplDir2); // 取得文件相对目录层次以创建cache目录
@@ -1145,9 +1198,11 @@ class Zandy_Template
             }
             // 缓存键：编译器世代盐 + 编译配置摘要（H2：配置变化不得复用旧产物）。
             // 配置摘要放在世代盐之前，保持 ".md5.php" 结尾形态向后兼容。
+            // P0-4：host 标识纳入缓存键——目录分段默认归入 ztec/default 后，
+            // 同 host 缓存隔离语义由键保证（不同 host 不共享编译产物）
             $cacheRealFilename = $cacheDir2 . $tplFileName . '.'
                 . substr(self::compileConfigSignature(), 0, 12) . '.'
-                . md5($f . '|' . ZANDY_TEMPLATE_COMPILER_VERSION) . '.php';
+                . md5($f . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|' . self::currentHostTag()) . '.php';
             $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
             $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
             if (!file_exists($cacheRealDir)) {
@@ -2431,6 +2486,12 @@ class Zandy_Template
         if (is_string($tplDir) && '' !== $tplDir) {
             $tplDir = self::appendDirSeparator($tplDir);
         }
+        // P0-1：与 outCache 相同的 tplBaseDir 边界校验——历史实现只校验
+        // "不越出自身 tplDir"，tplDir 本身越出模板根时可读模板根外文件
+        // （同参数 outCache 立即 halt，安全契约因入口而异）
+        if (!self::isTplDirWithinConfiguredBase($tplDir)) {
+            return false;
+        }
         // 无扩展名模板名：原样文件不存在时尝试补 .htm（与 outCache 自动补 .htm 的语义对齐）。
         // 历史缺陷：缓存文件名计算访问 pathinfo 的 extension 键，
         // 无扩展名模板产生 Undefined array key 警告 + strlen(null) 弃用，且文件名被截断 noext → noex.htm
@@ -2574,6 +2635,10 @@ class Zandy_Template
         if (is_string($tplDir) && '' !== $tplDir) {
             $tplDir = self::appendDirSeparator($tplDir);
         }
+        // P0-1：与 outCache 相同的 tplBaseDir 边界校验（失败契约 false）
+        if (!self::isTplDirWithinConfiguredBase($tplDir)) {
+            return false;
+        }
         $f = $tplDir . $tplFileName;
         if (is_file($f)) {
             // 模板名穿越校验：模板目录之外的文件不得读取（模板名可能来自路由参数）
@@ -2613,20 +2678,81 @@ class Zandy_Template
         // F-01：tplDir 入口即规范化并补尾部分隔符（前置阶段的继承插件与
         // 核心编译共用同一约定——无尾斜杠曾致 extends/include 路径拼接缺分隔符）
         $tplDir = self::normalizeTplDir($tplDir);
+        // P0-9：编译期静态状态快照——嵌套 parse（片段缓存递归编译子块）不得
+        // 覆盖父编译单元的序列号/前缀（历史实现嵌套后父子模板复用同一组
+        // 临时变量名，编译单元隔离不变量被破坏）
+        $savedCompileSeq = self::$compileSeq;
+        $savedCompileSeqPrefix = self::$compileSeqPrefix;
+        // P0-8：阶段间全局开关快照——parse 中途异常（插件校验器/处理器抛出）
+        // 不得把 __fragment_cache_blocks / __zte_fragment_tpl_file 等状态
+        // 残留在进程里（长驻进程跨模板污染）
+        $globalsSnapshot = self::snapshotParseGlobals();
         self::$compileSeq = 0;
         self::$compileSeqPrefix = substr(md5($s), 0, 8);
-        $EOB = self::generateEOB($s);
-        $zteFragOwned = false;
-        $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
-        // D5：结构校验产出的 token 流直接交给核心编译复用（未开启校验时核心自行词法）
-        $tokens = null;
-        if (self::$enableValidation) {
-            $diag = null;
-            self::scanDirectiveStructure($s, $diag, $tokens);
+        try {
+            $EOB = self::generateEOB($s);
+            $zteFragOwned = false;
+            $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
+            // D5：结构校验产出的 token 流直接交给核心编译复用（未开启校验时核心自行词法）
+            $tokens = null;
+            if (self::$enableValidation) {
+                $diag = null;
+                self::scanDirectiveStructure($s, $diag, $tokens);
+            }
+            $cacheDir = self::normalizePath($cacheDir);
+            $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
+            return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
+        } finally {
+            self::$compileSeq = $savedCompileSeq;
+            self::$compileSeqPrefix = $savedCompileSeqPrefix;
+            self::restoreParseGlobals($globalsSnapshot);
         }
-        $cacheDir = self::normalizePath($cacheDir);
-        $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens);
-        return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
+    }
+
+    /**
+     * parse() 入口的全局状态快照（P0-8）
+     *
+     * 键清单即阶段间通信的全部全局开关：片段缓存块表、片段缓存模板标识
+     * （含 prev）、跳过后处理标志、片段缓存解析中标志。快照记录"存在性 +
+     * 值"，恢复时精确还原（不存在的键重新 unset）。
+     *
+     * @return array 快照（键 => array(是否存在, 值)）
+     * @access private
+     * @static
+     */
+    private static function snapshotParseGlobals()
+    {
+        $keys = array(
+            '__fragment_cache_blocks',
+            '__zte_fragment_tpl_file',
+            '__zte_fragment_tpl_file_prev',
+            '__zte_skip_postprocess_fragment_cache',
+            '__zte_parsing_fragment_cache',
+        );
+        $snapshot = array();
+        foreach ($keys as $key) {
+            $snapshot[$key] = array(isset($GLOBALS[$key]), isset($GLOBALS[$key]) ? $GLOBALS[$key] : null);
+        }
+        return $snapshot;
+    }
+
+    /**
+     * 恢复 parse() 入口的全局状态快照（P0-8，try/finally 出口调用）
+     *
+     * @param array $snapshot snapshotParseGlobals 的返回
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function restoreParseGlobals($snapshot)
+    {
+        foreach ($snapshot as $key => $entry) {
+            if ($entry[0]) {
+                $GLOBALS[$key] = $entry[1];
+            } else {
+                unset($GLOBALS[$key]);
+            }
+        }
     }
 
     // {{{ 正则表达式预编译系统
@@ -3226,6 +3352,49 @@ class Zandy_Template
         }
 
         return $resolvedPath . DIRECTORY_SEPARATOR;
+    }
+
+    /**
+     * 校验模板目录是否位于已配置的 tplBaseDir 内（P0-1）
+     *
+     * outHTML/outEval 与 outCache 共用同一边界语义：模板目录必须位于
+     * 模板根内（docs/security.md 的既有承诺）。tplBaseDir 未配置时返回
+     * true（保持历史行为；outCache 仍强制要求 tplBaseDir）。
+     * 判定逻辑与 validatePathInBase 一致（realpath + 分隔符前缀），
+     * 但失败返回 false 而非 halt——outHTML/outEval 的失败契约是 false。
+     *
+     * @param string $tplDir 模板目录（已补尾部分隔符）
+     * @return bool true = 在模板根内（或未配置模板根）；false = 越界
+     * @access private
+     * @static
+     */
+    private static function isTplDirWithinConfiguredBase($tplDir)
+    {
+        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $base = isset($siteConf['tplBaseDir']) && is_string($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : '';
+        if ('' === $base) {
+            return true; // 未配置模板根：历史行为（outCache 路径仍强制 tplBaseDir）
+        }
+        if (!is_string($tplDir) || '' === $tplDir) {
+            return false;
+        }
+        $base = self::validateAndResolvePath($base, null, false);
+        $base = self::normalizePathInternal($base);
+        $dir = self::validateAndResolvePath($tplDir, null, false);
+        $dir = self::normalizePathInternal($dir);
+        // 模板根是文件系统根（如 tplDir=/tmp 时 dirname 得 "/"）：
+        // 一切目录都在根内——rtrim('/', '/\\') 得空串，realpath('') 会
+        // 错误锚定到进程 CWD（与 validatePathInBase 的空 base 短路语义一致）
+        if (rtrim($base, '/\\') === '') {
+            return true;
+        }
+        $realBase = realpath(rtrim($base, '/\\'));
+        $realDir = realpath(rtrim($dir, '/\\'));
+        if ($realBase === false || $realDir === false) {
+            return false;
+        }
+        $realBase = rtrim($realBase, '/\\');
+        return $realDir === $realBase || 0 === strpos($realDir, $realBase . DIRECTORY_SEPARATOR);
     }
 
     /**
@@ -5616,17 +5785,21 @@ class Zandy_Template
             $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
 
+        // P0-7：校验器只在源模板上执行一次（前置阶段、before 插件之前）——
+        // 历史实现随 parsePlugins 在编译产物上再跑一遍：双倍成本（when/
+        // custom-loop 的校验器是全模板 preg_match_all），且同一校验器第二次
+        // 看到的是 PHP 代码，基于原文标签的结构校验在产物上会误判/漏判。
+        // 执行点固定后，是否执行只取决于 setValidationEnabled 与注册表。
+        if (self::$enableValidation && !empty(self::$plugins['validators'])) {
+            foreach (self::$plugins['validators'] as $validator) {
+                $validator($s);
+            }
+        }
         if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
             $s = self::parsePlugins($s, [
                 'directives' => self::$plugins['directives_before'],
                 'functions' => self::$plugins['functions_before']
             ], $tplDir, $cacheDir, $EOB, $tplFileName);
-        } elseif (self::$enableValidation && !empty(self::$plugins['validators'])) {
-            // 校验器独立执行兜底（协议修正，v1.11.0）：仅注册校验器而无
-            // before 插件时 parsePlugins 不会被调用，校验器不得因此缺席
-            foreach (self::$plugins['validators'] as $validator) {
-                $validator($s);
-            }
         }
         // }}}
 
@@ -6461,13 +6634,19 @@ class Zandy_Template
             'tplFileName' => $tplFileName,
         ];
 
-        // 执行插件注册的验证回调（在插件处理之前）
-        // 注意：验证开关也影响插件验证回调的执行
-        if (self::$enableValidation && !empty(self::$plugins['validators'])) {
-            foreach (self::$plugins['validators'] as $validator) {
-                $validator($s);
-            }
-        }
+        // P0-3：literal 区域保护——插件正则不得穿透 literal 词法语义。
+        // after 插件作用于编译产物（literal 已编译为 nowdoc 段），before 插件
+        // 作用于模板源（literal 仍是 <!--{literal}--> 原始块），两种形态都
+        // 用占位符保护，插件处理完毕后还原（历史实现 literal 内的
+        // custom-loop/cache/macro 会被执行，甚至把生成的 PHP 源码打印到页面）。
+        // 注意还原顺序：nowdoc 段可能位于 raw literal 块内部（literal 里
+        // 写字面 heredoc 文本），后保护的必须先还原。
+        // P0-7：校验器不再随 parsePlugins 执行——统一在 applyPreStages
+        // 对源模板执行一次（本函数可能在编译产物上被再次调用）。
+        $nowdocGuards = array();
+        $s = self::protectNowdocLiteralSegments($s, $nowdocGuards);
+        $rawGuards = array();
+        $s = self::protectLiteralBlocks($s, $rawGuards);
 
         // 处理自定义指令
         if (!empty($plugins['directives'])) {
@@ -6544,7 +6723,116 @@ class Zandy_Template
             }, $s);
         }
 
-        return $s;
+        // P0-3：还原 literal 保护区（插件处理不得触碰的字面内容）——
+        // 后保护的 raw 块先还原，再还原 nowdoc 段（嵌套形态见入口注释）
+        $s = self::restoreLiteralBlocks($s, $rawGuards);
+        return self::restoreLiteralBlocks($s, $nowdocGuards);
+    }
+
+    /**
+     * 保护模板源中的 literal 原始块（P0-3，插件可用）
+     *
+     * 把 `<!--{literal}-->...<!--{/literal}-->` 整段替换为确定性占位符，
+     * 处理方（宏/片段缓存/before 插件等基于正则的预处理器）不会匹配到
+     * literal 内的任何指令文本；处理完毕用 restoreLiteralBlocks 还原。
+     * 占位符由内容哈希派生（同内容同占位符），不破坏产物确定性。
+     *
+     * @param string $content 模板内容
+     * @param array &$guards 输出：占位符 => 原始片段（还原用，调用方持有）
+     * @return string 保护后的内容
+     * @access public（内置插件 macros/fragment-cache 复用）
+     * @static
+     */
+    public static function protectLiteralBlocks($content, &$guards)
+    {
+        if (!is_array($guards)) {
+            $guards = array();
+        }
+        if (strpos($content, 'literal') === false) {
+            return $content;
+        }
+        return preg_replace_callback(
+            '/<!--\{-?literal-?\}-->.*?<!--\{-?\/literal-?\}-->/is',
+            function ($m) use (&$guards) {
+                $token = '__ZTE_LIT_GUARD_' . md5($m[0]) . '__';
+                $guards[$token] = $m[0];
+                return $token;
+            },
+            $content
+        );
+    }
+
+    /**
+     * 还原 protectLiteralBlocks 保护的 literal 片段（P0-3）
+     *
+     * @param string $content 处理后的内容
+     * @param array $guards protectLiteralBlocks 填充的占位符映射
+     * @return string 还原后的内容
+     * @access public（内置插件 macros/fragment-cache 复用）
+     * @static
+     */
+    public static function restoreLiteralBlocks($content, $guards)
+    {
+        if (empty($guards)) {
+            return $content;
+        }
+        return str_replace(array_keys($guards), array_values($guards), $content);
+    }
+
+    /**
+     * 保护编译产物中的 literal nowdoc 段（P0-3，after 插件阶段用）
+     *
+     * literal 经 token 编译后为 `echo <<<'EOB' ... EOB;` nowdoc 段；
+     * after 插件在产物字符串上做正则，必须跳过这些段。字面定位
+     * （strpos + 标识符解析），不对整份产物跑回溯正则。
+     *
+     * @param string $s 编译产物
+     * @param array &$guards 输出：占位符 => 原始片段
+     * @return string 保护后的产物
+     * @access private
+     * @static
+     */
+    private static function protectNowdocLiteralSegments($s, &$guards)
+    {
+        $search = "echo <<<'";
+        if (strpos($s, $search) === false) {
+            return $s;
+        }
+        $out = '';
+        $pos = 0;
+        $found = false;
+        $len = strlen($s);
+        while (($start = strpos($s, $search, $pos)) !== false) {
+            // 解析 nowdoc 标识符（echo <<<'ID' 换行）
+            if (!preg_match('/\Aecho <<<\'([A-Za-z_][A-Za-z0-9_]*)\'\r?\n/', substr($s, $start, 80), $m)) {
+                $pos = $start + strlen($search);
+                continue;
+            }
+            $id = $m[1];
+            $bodyStart = $start + strlen($m[0]);
+            // nowdoc 闭合标识符顶格（\r\nID; 或 \nID;）
+            $close = strpos($s, "\r\n" . $id . ';', $bodyStart);
+            $closeLen = 2 + strlen($id) + 1;
+            if ($close === false) {
+                $close = strpos($s, "\n" . $id . ';', $bodyStart);
+                $closeLen = 1 + strlen($id) + 1;
+            }
+            if ($close === false) {
+                $pos = $start + strlen($search);
+                continue;
+            }
+            $end = $close + $closeLen;
+            $segment = substr($s, $start, $end - $start);
+            $token = '__ZTE_LIT_GUARD_' . md5($segment) . '__';
+            $guards[$token] = $segment;
+            $out .= substr($s, $pos, $start - $pos) . $token;
+            $pos = $end;
+            $found = true;
+        }
+        if (!$found) {
+            return $s;
+        }
+        return $out . substr($s, $pos);
     }
     // }}}
 
