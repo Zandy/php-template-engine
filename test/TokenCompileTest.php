@@ -359,7 +359,10 @@ class TokenCompileTest
         $this->shadowCase('switch 精确命中', '<!--{switch $x}--><!--{case "a"}-->A<!--{break-case "b"}-->B<!--{default}-->D<!--{/switch}-->', array('x' => 'b'));
         $this->shadowCase('switch 函数表达式', '<!--{switch strtolower($X)}--><!--{case "b"}-->BB<!--{default}-->DD<!--{/switch}-->', array('X' => 'B'));
         $this->shadowCase('switch 空白杂质删除', '<!--{switch $x}-->' . "\n" . '    ' . "\n" . '<!--{case "b"}-->C<!--{/switch}-->', array('x' => 'b'));
-        $this->shadowCase('switch 非空白杂质同损', '<!--{switch $x}-->JUNK<!--{case "b"}-->C<!--{/switch}-->', array('x' => 'b'), null, false, null, array(), true);
+        // 正确性阶段 4（M6）：首个 case 前的非空白内容不再"同损"生成非法 PHP，
+        // 而是编译期明确诊断（见 SemanticsCompileTest 的子进程断言）；此处验证
+        // 内容放在 case 体内正常编译渲染
+        $this->shadowCase('switch case 体内静态内容', '<!--{switch $x}--><!--{case "b"}-->JUNK<!--{/switch}-->', array('x' => 'b'));
         $this->shadowCase('switch case 体嵌 if', '<!--{switch $x}--><!--{case "b"}--><!--{if $f}-->Y<!--{/if}--><!--{/switch}-->', array('x' => 'b', 'f' => true));
         $this->shadowCase('continue 跳过迭代', '<!--{loop $rows AS $r}--><!--{if $r == "r2"}--><!--{continue}--><!--{/if}-->[{$r}]<!--{/loop}-->', array('rows' => array('r1', 'r2', 'r3')));
         $this->shadowCase('break 跳出循环', '<!--{loop $rows AS $r}--><!--{if $r == "r2"}--><!--{break}--><!--{/if}-->[{$r}]<!--{/loop}-->', array('rows' => array('r1', 'r2', 'r3')));

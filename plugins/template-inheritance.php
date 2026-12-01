@@ -372,6 +372,10 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
     }
 
     $parentContent = file_get_contents($parentFile);
+    // M12：父模板同样容忍 UTF-8 BOM（否则父模板的 extends 首行判定失效）
+    if (strncmp($parentContent, "\xEF\xBB\xBF", 3) === 0) {
+        $parentContent = substr($parentContent, 3);
+    }
 
     // 先递归收集父模板一侧的继承链，再把自己追加到链尾（顶层父模板在前）
     zte_collect_inheritance_chain($parentContent, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain);

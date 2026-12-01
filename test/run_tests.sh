@@ -63,6 +63,18 @@ run_test RuntimeErrorMapTest.php
 echo "0j. 运行输出安全测试..."
 run_test OutputSafetyTest.php
 
+# 运行循环语义边界测试（正确性阶段 4：M1/M2/M3/M4/M5/M13/M14）
+echo "0j2. 运行循环语义边界测试..."
+run_test SemanticsLoopTest.php
+
+# 运行编译语义边界测试（正确性阶段 4：M6/M9/M10/M11/M12/M15/M18/M19/M20）
+echo "0j3. 运行编译语义边界测试..."
+run_test SemanticsCompileTest.php
+
+# 运行缓存与异常路径语义测试（正确性阶段 4：M7/M8/M16/M17）
+echo "0j4. 运行缓存语义测试..."
+run_test SemanticsCacheTest.php
+
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
 run_test V19Test.php

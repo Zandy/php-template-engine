@@ -1,5 +1,34 @@
 # 更新日志
 
+## 未发布（正确性阶段 4：语义/边界缺陷修复，M1~M20）
+
+- **循环语义（M1/M2/M3/M4/M5/M14）**：子模板/片段缓存块内 loop 结束后恢复
+  父级 `$_zte_loop`；loop/foreach 数据源表达式只求值一次；Traversable 物化
+  改为键值对列表（重复键不再丢元素）；空 Traversable 的 `foreach-else` 与
+  `loop-else` 一致；foreach 数据源/loop 格式探测改为引号+括号感知拆分
+  （含空格的函数调用、字符串键内的 " as " 不再误切）
+- **编译边界（M6/M9/M10/M11/M12）**：空 switch 合法化；首个 case 前的输出/
+  指令给出明确诊断；首分支 break-case/break-default 降级为 case/default；
+  autoescape 块内显式 `|escape` 不再二次转义；trans/LANG 输出按上下文转义；
+  嵌套子模板运行时错误标注真实子模板与行号（产物头 ZTE-TPL-NAME + 按产物
+  注册 source map）；UTF-8 BOM 自动剥离，extends 前有文本时明确诊断
+- **诊断一致性（M15）**：validate/validateDetailed 报告非法 autoescape 上下文
+  与空 trans key/count（与编译期 halt 同类规则）
+- **缓存与异常路径（M7/M8/M16/M17）**：嵌套产物损坏可自愈（按异常文件删除
+  损坏产物后重试，最多 3 次）；outCache 异常路径 finally 恢复 error handler；
+  outHTML eval 异常不泄漏输出缓冲；同秒 mtime 相等时按内容指纹判定新鲜度
+  （不再重复编译，同时保证同秒修改仍失效）；outHTML 用 `.md5` 边车文件
+- **实例化 API（M18/M19）**：Engine 的 `cacheDir => ''` 视为未配置（不再映射
+  为根目录）；`template ... only` 在非沙箱下保留 `$siteConf`
+- **行号（M20）**：纯 CR / 混合行尾的指令/运行时行号按 LF/CRLF/CR 统一计数
+- **测试**：新增 SemanticsLoopTest（16）/ SemanticsCompileTest（21）/
+  SemanticsCacheTest（11）；PerfRegressionTest D1 改用多轮最小值（剔除容器
+  调度噪声，O(n²) 仍稳定 ~16×）；全套 974 PASS（本机 8.6）/ 957（docker 5.6）/
+  970（docker 7.4）
+- **文档**：syntax(.en).md 补充 switch 首分支约束、only 的 siteConf 语义、
+  BOM/extends 诊断、autoescape 内 trans/LANG 与 |escape 行为；security(.en).md
+  补充 autoescape 块对 LANG/trans 的转义例外
+
 ## v1.14.0（开发者体验：错误定位 + CI 诊断 + 质量守卫；含安全加固）
 
 - **新增：运行时错误模板行映射**——`mapCompiledLine()`（产物行→模板行

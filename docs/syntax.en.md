@@ -236,7 +236,9 @@ $diags = $engine->validate($tpl);                            // structural diagn
 ```
 
 - contexts: `js` (the full json_encode HEX set) / `url` (rawurlencode) / `css` (allowlist character filtering) / `html` (htmlspecialchars)
-- variable output inside the block is escaped for the context and takes precedence over auto_escape/strict_variables; the context must be one of the four (otherwise the template line number is reported at compile time)
+- variable output inside the block is escaped for the context and takes precedence over auto_escape/strict_variables; the context must be one of the four (otherwise the template line number is reported at compile time, and `validate()` reports it too)
+- `{LANG}` and `<!--{trans}-->` output inside the block (including trans placeholder values) is context-escaped as well
+- when the filter chain already contains an explicit `|escape` or `|raw`, context escaping is not applied again (`{$v|escape}` is not escaped twice)
 
 ## trans i18n Pluralization Block
 
@@ -565,6 +567,12 @@ Multiple tests can be joined with `and`/`&&` or `or`/`||`:
 - `break-default` provides fall-through: after the break, execution continues with default
 - `break` exits the current case
 - `continue` has no effect inside switch; it is meant for loops only
+- before the first `case`/`default` only whitespace is allowed (it is ignored automatically);
+  output content or other directives there are reported at compile time (no illegal PHP is generated),
+  and `validate()` reports the structural problem as well
+- an empty switch (no case at all) is legal and simply outputs the surrounding content
+- a `break-case`/`break-default` written as the first branch of a switch degrades to a normal
+  `case`/`default` (there is no preceding branch to break out of)
 
 ### Example
 
@@ -599,7 +607,8 @@ Declares the inheritance relationship; it must be on the first line of the templ
 ```
 
 **Notes**:
-- the `extends` directive must be on the first line of the template
+- the `extends` directive must be on the first line of the template (a UTF-8 BOM is stripped automatically and does not break this check)
+- text content before `extends` is reported at compile time (the legacy implementation silently ignored inheritance and dropped block content)
 - relative and absolute paths are supported
 - string literals are supported: `<!--{extends 'base.htm'}-->` or `<!--{extends "base.htm"}-->`
 

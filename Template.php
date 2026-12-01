@@ -177,6 +177,18 @@ class Zandy_Template
     public static $lastSourceMap = array();
 
     /**
+     * 编译产物 → source map 注册表（M11 嵌套错误定位）
+     *
+     * 子模板在渲染父模板期间编译会覆盖 $lastSourceMap；以产物路径为键
+     * 保存各自映射，wrapTemplateError 可按异常文件反查对应模板的行号。
+     *
+     * @var array
+     * @access private
+     * @static
+     */
+    private static $sourceMapRegistry = array();
+
+    /**
      * 告警邮件频控状态（v1.10.0）：上次告警签名与时间（同签名窗口期去重）
      *
      * @var string
@@ -581,63 +593,114 @@ class Zandy_Template
         // （includeCompiledWithVars）执行——用户变量与模板赋值都无法覆盖
         // 本方法作用域内的路径变量（LFI / 任意文件删除闭环）。
         if (!$errorMap || PHP_VERSION_ID < 70000) {
-            ob_start();
-            $__zte_compiled_file = null;
-            $__zte_vars = null;
-            try {
-                $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-                $__zte_vars = self::extractTemplateVars($vars);
-                self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
-                return ob_get_clean();
-            } catch (ParseError $__zte_e) {
-                // v1.14.0：产物损坏（外部篡改/截断）→ 删除并强制重编译重试一次；
-                // 二次失败冒泡（防无限重试）。PHP 5.6 无 ParseError 类，此块不匹配
-                ob_end_clean();
-                if ($__zte_compiled_file !== null && $__zte_vars !== null) {
-                    self::discardCompiledFile($__zte_compiled_file, $cacheDir);
-                }
-                $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
-                ob_start();
-                self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
-                return ob_get_clean();
-            } catch (Exception $__zte_e) {
-                ob_end_clean();
-                throw $__zte_e;
-            } catch (Throwable $__zte_e) {
-                // PHP 7+ 的 Error（5.6 下 Throwable 不存在，此块永不匹配）
-                ob_end_clean();
-                throw $__zte_e;
-            }
-        }
-        ob_start();
-        $__zte_compiled_file = null;
-        $__zte_vars = null;
-        $__zte_map = null;
-        try {
-            $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-            $__zte_vars = self::extractTemplateVars($vars);
-            $__zte_map = self::$lastSourceMap;
-            self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
-            return ob_get_clean();
-        } catch (Throwable $e) {
-            ob_end_clean();
-            if ($e instanceof ParseError) {
-                // v1.14.0：产物损坏 → 重编译重试一次（再失败才包装抛出）
-                if ($__zte_compiled_file !== null && $__zte_vars !== null) {
-                    self::discardCompiledFile($__zte_compiled_file, $cacheDir);
-                }
-                $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
+            $__zte_ob = ob_get_level();
+            $__zte_force = $forceRefreshCache;
+            for ($__zte_try = 0; ; $__zte_try++) {
+                $__zte_compiled_file = null;
+                $__zte_vars = null;
+                $__zte_map = null;
                 ob_start();
                 try {
+                    $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $__zte_force);
+                    $__zte_vars = self::extractTemplateVars($vars);
+                    $__zte_map = self::$lastSourceMap;
                     self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
-                    return ob_get_clean();
-                } catch (Throwable $e2) {
-                    ob_end_clean();
-                    throw self::wrapTemplateError($e2, $tplFileName, $__zte_compiled_file, self::$lastSourceMap);
+                    $__zte_out = ob_get_clean();
+                    self::$lastSourceMap = $__zte_map;
+                    return $__zte_out;
+                } catch (ParseError $__zte_e) {
+                    // v1.14.0：产物损坏（外部篡改/截断）→ 删除并强制重编译重试；
+                    // M7：嵌套子模板产物损坏时，异常文件指向子产物——一并删除，
+                    // 否则重编译父模板后仍会再次 include 损坏的子产物。
+                    self::restoreObLevel($__zte_ob);
+                    self::discardCompiledFile($__zte_compiled_file, $cacheDir);
+                    self::discardCorruptArtifact($__zte_e->getFile(), $cacheDir);
+                    if ($__zte_try >= 2) {
+                        throw $__zte_e;
+                    }
+                    $__zte_force = true;
+                } catch (Exception $__zte_e) {
+                    self::restoreObLevel($__zte_ob);
+                    throw $__zte_e;
+                } catch (Throwable $__zte_e) {
+                    // PHP 7+ 的 Error（5.6 下 Throwable 不存在，此块永不匹配）
+                    self::restoreObLevel($__zte_ob);
+                    throw $__zte_e;
                 }
             }
-            throw self::wrapTemplateError($e, $tplFileName, $__zte_compiled_file, $__zte_map);
         }
+        $__zte_ob = ob_get_level();
+        $__zte_force = $forceRefreshCache;
+        for ($__zte_try = 0; ; $__zte_try++) {
+            $__zte_compiled_file = null;
+            $__zte_vars = null;
+            $__zte_map = null;
+            ob_start();
+            try {
+                $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $__zte_force);
+                $__zte_vars = self::extractTemplateVars($vars);
+                $__zte_map = self::$lastSourceMap;
+                self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
+                $__zte_out = ob_get_clean();
+                self::$lastSourceMap = $__zte_map;
+                return $__zte_out;
+            } catch (Throwable $e) {
+                self::restoreObLevel($__zte_ob);
+                if ($e instanceof ParseError) {
+                    // v1.14.0：产物损坏 → 删除重编译重试（M7 同时清理嵌套损坏产物）；
+                    // 超过重试上限才包装抛出
+                    self::discardCompiledFile($__zte_compiled_file, $cacheDir);
+                    self::discardCorruptArtifact($e->getFile(), $cacheDir);
+                    if ($__zte_try < 2) {
+                        $__zte_force = true;
+                        continue;
+                    }
+                }
+                throw self::wrapTemplateError($e, $tplFileName, $__zte_compiled_file, $__zte_map);
+            }
+        }
+    }
+
+    /**
+     * 把输出缓冲层级恢复到指定值（M7：异常路径不得泄漏 ob 层级）
+     *
+     * @param int $level 目标层级
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function restoreObLevel($level)
+    {
+        while (ob_get_level() > $level) {
+            ob_end_clean();
+        }
+    }
+
+    /**
+     * 删除损坏的嵌套编译产物（M7）
+     *
+     * 仅当目标文件是引擎产物（含 ZTE-TPL-NAME 标记）且位于缓存目录内时删除，
+     * 避免误删用户文件。顶层产物由调用方另行删除。
+     *
+     * @param string $file 异常指向的文件
+     * @param string $cacheDir 缓存目录
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function discardCorruptArtifact($file, $cacheDir)
+    {
+        if (!is_string($file) || $file === '') {
+            return;
+        }
+        // 损坏/截断的产物可能已丢失 ZTE-TPL-NAME 头——再按产物命名形态
+        //（<模板名>.<12位配置摘要>.<32位md5>.php）识别，避免漏删导致无法自愈
+        $looksLikeArtifact = self::compiledArtifactName($file) !== null
+            || (bool)preg_match('/\.[0-9a-f]{12}\.[0-9a-f]{32}\.php$/', $file);
+        if (!$looksLikeArtifact) {
+            return;
+        }
+        self::discardCompiledFile($file, $cacheDir);
     }
 
     /**
@@ -734,31 +797,83 @@ class Zandy_Template
      */
     private static function wrapTemplateError($e, $tplFileName, $compiledFile, $sourceMap)
     {
-        $tplLine = null;
-        // 抛出点本身（异常自身的 file/line 指向产物文件内的抛出语句）
-        if ($e->getFile() === $compiledFile) {
-            $tplLine = self::mapCompiledLine($e->getLine(), $sourceMap);
+        // M11：定位异常真正发生在哪个编译产物（可能位于嵌套子模板）——
+        // 抛出点文件优先，其次沿调用栈寻找带 ZTE-TPL-NAME 标记的产物
+        $resolvedName = $tplFileName;
+        $resolvedFile = $compiledFile;
+        $resolvedMap = $sourceMap;
+        $candidates = array($e->getFile());
+        foreach ($e->getTrace() as $frame) {
+            if (isset($frame['file'])) {
+                $candidates[] = $frame['file'];
+            }
         }
-        // 回退：trace 中匹配产物文件的帧（异常在更深层抛出时）
-        if ($tplLine === null) {
-            foreach ($e->getTrace() as $frame) {
-                if (isset($frame['file'], $frame['line']) && $frame['file'] === $compiledFile) {
-                    $tplLine = self::mapCompiledLine($frame['line'], $sourceMap);
-                    if ($tplLine !== null) {
-                        break;
+        foreach ($candidates as $cand) {
+            if (!is_string($cand) || $cand === '' || $cand === $compiledFile) {
+                continue;
+            }
+            $artifactName = self::compiledArtifactName($cand);
+            if ($artifactName === null) {
+                continue;
+            }
+            $resolvedName = $artifactName;
+            $resolvedFile = $cand;
+            $resolvedMap = isset(self::$sourceMapRegistry[$cand]) ? self::$sourceMapRegistry[$cand] : null;
+            break;
+        }
+        $tplLine = null;
+        if (!empty($resolvedMap) && is_array($resolvedMap)) {
+            // 抛出点本身（异常自身的 file/line 指向产物文件内的抛出语句）
+            if ($e->getFile() === $resolvedFile) {
+                $tplLine = self::mapCompiledLine($e->getLine(), $resolvedMap);
+            }
+            // 回退：trace 中匹配产物文件的帧（异常在更深层抛出时）
+            if ($tplLine === null) {
+                foreach ($e->getTrace() as $frame) {
+                    if (isset($frame['file'], $frame['line']) && $frame['file'] === $resolvedFile) {
+                        $tplLine = self::mapCompiledLine($frame['line'], $resolvedMap);
+                        if ($tplLine !== null) {
+                            break;
+                        }
                     }
                 }
             }
         }
         $lineInfo = $tplLine !== null ? '（模板第 ' . $tplLine . ' 行）' : '';
         $wrapped = new Zandy_Template_RuntimeException(
-            '[模板 ' . $tplFileName . $lineInfo . '] ' . $e->getMessage(),
+            '[模板 ' . $resolvedName . $lineInfo . '] ' . $e->getMessage(),
             (int)$e->getCode(),
             $e
         );
-        $wrapped->templateFile = $tplFileName;
+        $wrapped->templateFile = $resolvedName;
         $wrapped->templateLine = $tplLine;
         return $wrapped;
+    }
+
+    /**
+     * 读取编译产物头记录的模板名（M11）
+     *
+     * 产物首行形如 `<?php /* ZTE-TPL-MD5: ... * / /* ZTE-TPL-NAME: child.htm * /`。
+     * 不是引擎产物（用户文件/损坏文件）时返回 null。
+     *
+     * @param string $file 文件路径
+     * @return string|null 模板名或 null
+     * @access private
+     * @static
+     */
+    private static function compiledArtifactName($file)
+    {
+        if (!is_string($file) || $file === '' || !is_file($file)) {
+            return null;
+        }
+        $head = @file_get_contents($file, false, null, 0, 512);
+        if (!is_string($head) || strpos($head, 'ZTE-TPL-NAME:') === false) {
+            return null;
+        }
+        if (preg_match('/ZTE-TPL-NAME: (.*?) \*\//s', $head, $m)) {
+            return $m[1];
+        }
+        return null;
     }
 
     /**
@@ -938,6 +1053,10 @@ class Zandy_Template
             require __DIR__ . '/Template_error_reporting.php';
         }
         set_error_handler("zte_error_handler", $error_level);
+        // M8：异常路径（插件校验器/指令处理器抛异常、编译失败等）同样必须
+        // 恢复 error handler——历史实现只在成功路径 restore，用户 handler
+        // 被引擎覆盖后不再恢复。halt() 退出进程时 finally 不执行，无副作用。
+        try {
         // }}}
 
         if (strtolower(substr($tplFileName, -4)) != '.htm' && strtolower(substr($tplFileName, -5)) != '.html') {
@@ -948,14 +1067,14 @@ class Zandy_Template
         // need tplBaseDir tplCacheBaseDir, need tplDir if $tplDir is empty.
         // 使用公共方法验证和解析路径
         $tplBaseDir = self::validateAndResolvePath(
-            $siteConf['tplBaseDir'],
+            isset($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : '',
             'tplBaseDir is not a valid path: ' . (isset($siteConf['tplBaseDir']) ? $siteConf['tplBaseDir'] : 'not set'),
             true
         );
         $tplBaseDir = self::normalizePathInternal($tplBaseDir);
 
         $tplCacheBaseDir = self::validateAndResolvePath(
-            $siteConf['tplCacheBaseDir'],
+            isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '',
             'tplCacheBaseDir is not a valid path: ' . (isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : 'not set'),
             true
         );
@@ -1059,7 +1178,12 @@ class Zandy_Template
                     }
                     //$r = Zandy_Template::parse($s, $tplDir, $cacheDir);
                     $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
-                    $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
+                    // M11：产物头记录模板名（嵌套运行时错误可标注真实子模板）；
+                    // 同时登记本产物的 source map 供异常行号反查
+                    $nameTag = str_replace(array('*/', '<?', '?>'), array('* /', '< ?', '? >'), (string)$tplFileName);
+                    self::$sourceMapRegistry[$cacheRealFilename] = self::$lastSourceMap;
+                    $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZTE-TPL-NAME: ' . $nameTag
+                        . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
                     /*
                     $fw = file_put_contents($cacheRealFilename, $r, LOCK_EX);
                     if (false === $fw)
@@ -1077,7 +1201,6 @@ class Zandy_Template
                     // 缓存命中路径不经过本分支，对不存在产物先 check_syntax 会得到
                     // 误导性的 "File not found"
                     if (!self::writeCacheFileAtomic($cacheRealFilename, $r)) {
-                        restore_error_handler();
                         self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
                         return false;
                     }
@@ -1100,7 +1223,6 @@ class Zandy_Template
                 }
             }
 
-            restore_error_handler();
             return $cacheRealFilename;
         } else {
             // V2-10：页面只显示模板名（不含部署绝对路径），完整路径写 error_log
@@ -1109,6 +1231,9 @@ class Zandy_Template
             self::halt($msg, true);
             die();
             //return false;
+        }
+        } finally {
+            restore_error_handler();
         }
     }
 
@@ -1484,12 +1609,69 @@ class Zandy_Template
             return true;
         }
         if (!$contentIntegrityCheck && $tplMtime !== false && $tplMtime >= $cacheMtime) {
+            // M16：mtime 相等/更新时用产物头内容指纹复核。
+            //  - 同秒内编译后再次渲染：内容未变 → 命中缓存（历史实现恒判 stale，
+            //    同秒连续请求重复编译；并发下 10 进程放大为多次编译）；
+            //  - 同秒内修改内容（mtime 不变）→ 指纹不同 → 仍会失效。
+            $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
+            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteTieMd5)) {
+                $currentMd5 = @md5_file($f);
+                if ($currentMd5 !== false && $zteTieMd5[1] === $currentMd5) {
+                    return false;
+                }
+            }
             return true;
         }
         if ($forceRefreshCache || (isset($siteConf['forceRefreshCache']) && $siteConf['forceRefreshCache']) || (defined('TPL_FORCE_CACHE') && TPL_FORCE_CACHE)) {
             return true;
         }
         if (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * HTML 缓存新鲜度判定（M17）
+     *
+     * outHTML 的产物就是 HTML 内容，不能像 PHP 产物那样把内容指纹写进文件头
+     * （会改变输出），改用同名 .md5 边车文件记录模板内容指纹：
+     *   - 模板 mtime 严格更新 → 失效；
+     *   - mtime 相等（同一秒内修改/编译）→ 指纹不同才失效，既修复同秒修改
+     *     漏更新，也避免未修改时反复重渲染；
+     *   - 超过 tplCacheMaxTime → 失效（与 outCache 语义一致）。
+     *
+     * @param string $f 模板文件
+     * @param string $cacheRealFilename HTML 缓存文件
+     * @param int $tplCacheMaxTime 缓存最长存活秒数
+     * @param bool $forceRefreshCache 是否强制刷新
+     * @return bool true = 需要重新渲染
+     * @access private
+     * @static
+     */
+    private static function htmlCacheIsStale($f, $cacheRealFilename, $tplCacheMaxTime, $forceRefreshCache)
+    {
+        if ($forceRefreshCache || !file_exists($cacheRealFilename)) {
+            return true;
+        }
+        $cacheMtime = filemtime($cacheRealFilename);
+        $tplMtime = filemtime($f);
+        if ($cacheMtime === false || $tplMtime === false) {
+            return true;
+        }
+        if ($cacheMtime + $tplCacheMaxTime < time()) {
+            return true;
+        }
+        if ($tplMtime > $cacheMtime) {
+            return true;
+        }
+        if ($tplMtime === $cacheMtime) {
+            $sidecar = $cacheRealFilename . '.md5';
+            $stored = is_file($sidecar) ? trim((string)@file_get_contents($sidecar)) : '';
+            $current = @md5_file($f);
+            if ($stored !== '' && $current !== false && $stored === $current) {
+                return false;
+            }
             return true;
         }
         return false;
@@ -2152,18 +2334,25 @@ class Zandy_Template
             // 缓存过期时间与 outCache 语义一致（tplCacheMaxTime，默认 3 小时）：
             // 历史实现 HTML 缓存仅依赖 mtime 失效，部署保留 mtime（rsync -a）时可能长期陈旧
             $tplCacheMaxTime = isset($siteConf['tplCacheMaxTime']) && $siteConf['tplCacheMaxTime'] > 0 ? $siteConf['tplCacheMaxTime'] : 3 * 60 * 60;
-            if (!file_exists($cacheRealFilename)
-                || filemtime($cacheRealFilename) + $tplCacheMaxTime < time()
-                || filemtime($f) > filemtime($cacheRealFilename)
-                || $forceRefreshCache
-            ) {
+            if (self::htmlCacheIsStale($f, $cacheRealFilename, $tplCacheMaxTime, $forceRefreshCache)) {
                 // C2/H1：模板代码在独立作用域执行（不污染本方法路径变量），
                 // 用户变量也只注入该作用域——模板无法改写 cacheRealFilename。
+                // M7：eval 执行异常（模板代码抛错）同样不得泄漏输出缓冲——
+                // 历史实现 ob_start 后无异常清理，每次失败 ob 层级 +1
+                $__zte_ob = ob_get_level();
                 ob_start();
-                $s = file_get_contents($f);
-                $parsed = Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
-                self::evalTemplateScope($parsed, self::extractTemplateVars($vars));
-                $r = ob_get_clean();
+                try {
+                    $s = file_get_contents($f);
+                    $parsed = Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
+                    self::evalTemplateScope($parsed, self::extractTemplateVars($vars));
+                    $r = ob_get_clean();
+                } catch (Exception $__zte_e) {
+                    self::restoreObLevel($__zte_ob);
+                    throw $__zte_e;
+                } catch (Throwable $__zte_e) {
+                    self::restoreObLevel($__zte_ob);
+                    throw $__zte_e;
+                }
                 $cacheRealDir = dirname($cacheDir . $tplFileName);
                 if (!file_exists($cacheRealDir)) {
                     Zandy_Template::mkdir($cacheRealDir, 0755, true);
@@ -2177,6 +2366,8 @@ class Zandy_Template
                 if (!self::writeCacheFileAtomic($cacheRealFilename, $r)) {
                     return false;
                 }
+                // M17：记录模板内容指纹（同秒 mtime 相等时据此判定是否失效）
+                @file_put_contents($cacheRealFilename . '.md5', md5($s));
 
             } else {
                 // 如果缓存文件已存在，需要读取缓存文件内容（当需要返回内容时）
@@ -2272,6 +2463,8 @@ class Zandy_Template
     public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
         self::initCompiledPatterns();
+        // M12：容忍 UTF-8 BOM——BOM 会让模板继承的"extends 必须第一行"判定失效
+        $s = self::stripUtf8Bom($s);
         self::$compileSeq = 0;
         self::$compileSeqPrefix = substr(md5($s), 0, 8);
         $EOB = self::generateEOB($s);
@@ -2473,7 +2666,7 @@ class Zandy_Template
      * @access private
      * @static
      */
-    private static function processLoopDirective($matches, $hasKey, $EOB, $loopStackVar)
+    private static function processLoopDirective($matches, $hasKey, $EOB, $loopStackVar, $loopSavedVar)
     {
         // 解析参数（根据格式不同，匹配组索引不同）
         // 所有格式：$m[1]='loop', $m[2]=arr
@@ -2491,25 +2684,55 @@ class Zandy_Template
             $val = isset($matches[3]) ? $matches[3] : '';
         }
 
-        // 生成 foreach 循环代码
-        $foreachExpr = $hasKey ? "$arr as $key => $val" : "$arr as $val";
+        // 每个循环实例生成专属临时变量（序列号保证同模板多次编译确定性）
+        $seq = self::$compileSeqPrefix . '_' . (self::$compileSeq++);
+        $srcVar = '$__zte_loop_src_' . $seq . '__';
+        $travVar = '$__zte_loop_trav_' . $seq . '__';
+        $pairVar = '$__zte_loop_pair_' . $seq . '__';
+        $isPairVar = '$__zte_loop_ispair_' . $seq . '__';
+        $iterKeyVar = '$__zte_loop_k_' . $seq . '__';
+        $iterValVar = '$__zte_loop_v_' . $seq . '__';
 
-        // 栈初始化代码
-        $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();";
+        // 物化数据源（M2/M3/M14）：
+        //  - 表达式只求值一次（历史实现 is_array/instanceof/iterator_to_array
+        //    各求值一遍，副作用函数被调用 2~3 次）；
+        //  - Traversable 物化为「键值对列表」而不是 iterator_to_array 直接转数组：
+        //    数组键唯一，重复键（Generator 常见）会静默丢元素；
+        //  - 非数组且非 Traversable（标量/null）物化为空数组，走 loop-else 分支。
+        $travPrep = $srcVar . '=(' . $arr . ');'
+            . $travVar . '=array();'
+            . $isPairVar . '=false;'
+            . 'if(is_array(' . $srcVar . ')){' . $travVar . '=' . $srcVar . ';}'
+            . 'elseif(' . $srcVar . ' instanceof Traversable){' . $isPairVar . '=true;'
+            . 'foreach(' . $srcVar . ' as ' . $iterKeyVar . '=>' . $iterValVar . '){'
+            . $travVar . '[]=array(' . $iterKeyVar . ',' . $iterValVar . ');}}';
+
+        // 栈初始化 + 进入本编译单元时的 $_zte_loop 快照（M1）：
+        // 子模板/片段缓存块使用自己的循环栈，内层循环结束后不得清掉父模板
+        // 的循环元数据。仅在栈为空（本单元最外层 loop）时记录进入值。
+        $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();"
+            . "if(count(" . '$' . $loopStackVar . ")===0){"
+            . '$' . $loopSavedVar . "=isset(\$_zte_loop)?\$_zte_loop:null;}";
 
         // 每个循环实例生成专属的"当前循环对象"变量。
         // 历史实现共享 $__zte_loop_current__：嵌套时内层初始化会覆盖它，
         // 外层循环后续迭代会错误地自增内层对象，$_zte_loop 元数据静默错乱。
-        $loopCurrentVar = '__zte_loop_cur_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        $loopCurrentVar = '__zte_loop_cur_' . $seq . '__';
 
         // 循环对象初始化代码
         // 创建当前循环对象，parent 指向栈顶元素（父循环）
-        $loop_init = "\$" . $loopCurrentVar . "=(object)array('index'=>-1,'iteration'=>0,'length'=>sizeof($arr),'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>sizeof($arr),'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
+        $loop_init = "\$" . $loopCurrentVar . "=(object)array('index'=>-1,'iteration'=>0,'length'=>sizeof($travVar),'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>sizeof($travVar),'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
             '$' . $loopStackVar . "[]=\$" . $loopCurrentVar . ";";
 
-        // 循环迭代代码
+        // 循环迭代代码：先还原真实键/值（数组直接取键值；Traversable 取对列表元素）
+        $pairUnpack = $hasKey
+            ? 'if(' . $isPairVar . '){' . $key . '=' . $iterValVar . '[0];' . $val . '=' . $iterValVar . '[1];}'
+                . 'else{' . $key . '=' . $iterKeyVar . ';' . $val . '=' . $iterValVar . ';}'
+            : 'if(' . $isPairVar . '){' . $val . '=' . $iterValVar . '[1];}else{' . $val . '=' . $iterValVar . ';}';
+
         // 更新循环信息并设置全局 $_zte_loop 变量
-        $loop_iter = "\$" . $loopCurrentVar . "->index++;" .
+        $loop_iter = $pairUnpack .
+            "\$" . $loopCurrentVar . "->index++;" .
             "\$" . $loopCurrentVar . "->iteration++;" .
             "\$" . $loopCurrentVar . "->first=(\$" . $loopCurrentVar . "->index==0);" .
             "\$" . $loopCurrentVar . "->last=(\$" . $loopCurrentVar . "->index==\$" . $loopCurrentVar . "->length-1);" .
@@ -2518,23 +2741,11 @@ class Zandy_Template
             "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-\$" . $loopCurrentVar . "->iteration;" .
             "\$_zte_loop=\$" . $loopCurrentVar . ";";
 
-        // 物化数据源：支持 Traversable（ArrayIterator/Generator 等）。
-        // Generator 只能消费一次，统一 iterator_to_array 物化后再取长度与遍历；
-        // 非数组且非 Traversable（标量/null）物化为空数组，走 loop-else 分支（与旧行为一致）
-        $loopTravVar = '$__zte_loop_trav_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
-        $travPrep = $loopTravVar . "=(is_array($arr)?" . $arr . ":(" . $arr . " instanceof Traversable?iterator_to_array(" . $arr . "):array()));";
-
-        // 数据源表达式统一替换为物化后的数组变量。
-        // $foreachExpr 必须由物化变量与键/值变量重新拼接——文本 str_replace 会把
-        // 前缀重合的键/值变量名（如 $list AS $list_key）一并误替换，导致输出静默为空
-        $loop_init = str_replace($arr, $loopTravVar, $loop_init);
-        $foreachExpr = $hasKey ? "$loopTravVar as $key => $val" : "$loopTravVar as $val";
-
         return self::wrapCodeBlock($EOB, $travPrep .
-            "if (is_array($loopTravVar)&&sizeof($loopTravVar)>0){" .
+            "if (sizeof(" . $travVar . ")>0){" .
             $stack_init .
             $loop_init .
-            "foreach($foreachExpr){" .
+            "foreach(" . $travVar . " as " . $iterKeyVar . "=>" . $iterValVar . "){" .
             $loop_iter);
     }
 
@@ -3523,6 +3734,7 @@ class Zandy_Template
         $cuts = array();    // 待剥离区间（模板注释），flush 时从静态文本剔除
         $lNext = -1;        // 缓存的下一处逻辑标签位置（-1 未计算 / false 其后没有）
         $vNext = -1;        // 缓存的下一处花括号位置（同上）
+        $hasCr = (strpos($s, "\r") !== false); // M20：纯 LF 模板走单扫描快路径
 
         while ($scan < $len) {
             // D1：候选位置随扫描指针前进，只对已经越过的缓存重新计算；
@@ -3545,7 +3757,7 @@ class Zandy_Template
                 // 静态段行号预结算（未闭合诊断也要用到标签处的最新行号）
                 // D2：只结算 [$linePos, $lPos) 的新增区间，连续注释不再反复回扫
                 if ($lPos > $linePos) {
-                    $line += substr_count($s, "\n", $linePos, $lPos - $linePos);
+                    $line += $hasCr ? self::countLineBreaks($s, $linePos, $lPos) : substr_count($s, "\n", $linePos, $lPos - $linePos);
                     $linePos = $lPos;
                 }
                 $bodyStart = $lPos + $leftLen;
@@ -3607,7 +3819,7 @@ class Zandy_Template
                     // D2：注释分支同步推进换行结算位置——历史实现只推进 $scan，
                     // 下一轮从冻结的 $staticStart 重数整段前缀（连续注释 O(n²)）
                     if ($afterTag > $linePos) {
-                        $line += substr_count($s, "\n", $linePos, $afterTag - $linePos);
+                        $line += $hasCr ? self::countLineBreaks($s, $linePos, $afterTag) : substr_count($s, "\n", $linePos, $afterTag - $linePos);
                         $linePos = $afterTag;
                     }
                     $scan = $afterTag;
@@ -3636,7 +3848,7 @@ class Zandy_Template
                         $rawBody = substr($s, $tagEnd, $closer - $tagEnd);
                         $rawSpan = substr($s, $lPos, $afterTag - $lPos);
                         $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $rawBody, 'offset' => $lPos, 'line' => $staticLine, 'raw' => $rawSpan, 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
-                        $tokens[] = array('type' => 'directive', 'name' => '/' . $tagName, 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + substr_count($rawBody, "\n"), 'raw' => '');
+                        $tokens[] = array('type' => 'directive', 'name' => '/' . $tagName, 'body' => '', 'offset' => $tagEnd, 'line' => $staticLine + self::countLineBreaks($rawBody, 0, strlen($rawBody)), 'raw' => '');
                     } else {
                         // 无闭合：只出开 token，块栈按 EOF 未闭合拦截（验证开启时）
                         $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => '', 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $end + $rightLen - $lPos));
@@ -3645,7 +3857,7 @@ class Zandy_Template
                     $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos), 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
                 }
                 if ($afterTag > $linePos) {
-                    $line += substr_count($s, "\n", $linePos, $afterTag - $linePos);
+                    $line += $hasCr ? self::countLineBreaks($s, $linePos, $afterTag) : substr_count($s, "\n", $linePos, $afterTag - $linePos);
                     $linePos = $afterTag;
                 }
                 $scan = $afterTag;
@@ -3683,7 +3895,7 @@ class Zandy_Template
             $raw = $m[0];
             $endPos = $vPos + strlen($raw);
             if ($vPos > $linePos) {
-                $line += substr_count($s, "\n", $linePos, $vPos - $linePos);
+                $line += $hasCr ? self::countLineBreaks($s, $linePos, $vPos) : substr_count($s, "\n", $linePos, $vPos - $linePos);
                 $linePos = $vPos;
             }
             if ($vPos > $staticStart) {
@@ -3706,7 +3918,7 @@ class Zandy_Template
             }
             $tokens[] = $tok;
             // v1.14.0：兼容纯 CR 行尾（历史只数 \n，纯 \r 文件行号全为 1）
-            $line += substr_count(str_replace("\r\n", "\n", substr($s, $vPos, $endPos - $vPos)), "\n") + preg_match_all('/\r(?!\n)/', substr($s, $vPos, $endPos - $vPos));
+            $line += $hasCr ? self::countLineBreaks($s, $vPos, $endPos) : substr_count($s, "\n", $vPos, $endPos - $vPos);
             $linePos = $endPos;
             $scan = $endPos;
             $staticStart = $endPos;
@@ -3715,12 +3927,64 @@ class Zandy_Template
         // 尾部静态段
         if ($staticStart < $len) {
             if ($len > $linePos) {
-                $line += substr_count($s, "\n", $linePos, $len - $linePos);
+                $line += $hasCr ? self::countLineBreaks($s, $linePos, $len) : substr_count($s, "\n", $linePos, $len - $linePos);
                 $linePos = $len;
             }
             $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
         }
         return $tokens;
+    }
+
+    /**
+     * 剥离模板开头的 UTF-8 BOM（M12）
+     *
+     * 编辑器/Windows 工具常写入 BOM；BOM 会原样输出并破坏模板继承的
+     * "extends 必须第一行"判定（前缀不是空白/注释）。BOM 无渲染意义，
+     * 统一在编译入口剥离。
+     *
+     * @param string $s 模板内容
+     * @return string 去除 BOM 的内容
+     * @access private
+     * @static
+     */
+    private static function stripUtf8Bom($s)
+    {
+        $s = (string)$s;
+        if (strncmp($s, "\xEF\xBB\xBF", 3) === 0) {
+            return substr($s, 3);
+        }
+        return $s;
+    }
+
+    /**
+     * 统计区间内的换行数（LF / CRLF / 纯 CR 一致）
+     *
+     * M20：历史实现只数 "\n"，纯 CR 行尾的模板行号恒为 1；
+     * 混合行尾（部分 CRLF + 部分 CR）也会少计。此处按 CRLF 记 1、
+     * 单独 CR 记 1、LF 记 1 的统一语义计数（与编辑器显示行号一致）。
+     *
+     * @param string $s 文本
+     * @param int $from 起点偏移
+     * @param int $to 终点偏移（不含）
+     * @return int 换行数
+     * @access private
+     * @static
+     */
+    private static function countLineBreaks($s, $from, $to)
+    {
+        if ($to <= $from) {
+            return 0;
+        }
+        $len = $to - $from;
+        $lf = substr_count($s, "\n", $from, $len);
+        // 快路径：区间内没有 CR 时与历史实现同成本（一次原生扫描，无临时串）
+        $cr = substr_count($s, "\r", $from, $len);
+        if ($cr === 0) {
+            return $lf;
+        }
+        // CRLF 在 LF 与 CR 中各计 1 次：合并为 1 次换行
+        $crlf = substr_count($s, "\r\n", $from, $len);
+        return $lf + $cr - $crlf;
     }
 
     /**
@@ -3779,6 +4043,8 @@ class Zandy_Template
      */
     private static function compileViaTokens($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
+        // M12：容忍 UTF-8 BOM（与 parse 入口一致）
+        $s = self::stripUtf8Bom($s);
         self::$compileSeq = 0;
         self::$compileSeqPrefix = substr(md5($s), 0, 8);
         $EOB = self::generateEOB($s);
@@ -3814,6 +4080,8 @@ class Zandy_Template
     {
         // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
         $loopStackVar = '__zte_loop_stack_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        // M1：本编译单元进入时的 $_zte_loop 快照变量（子模板/片段缓存块专用）
+        $loopSavedVar = '__zte_loop_saved_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         // 块栈镜像：循环 else 挂靠与闭合形态需要知道当前嵌套的循环家族
         $loopStack = array();
         // D5：结构校验阶段已词法分析过时直接复用 token 流（避免双跑）
@@ -3853,14 +4121,21 @@ class Zandy_Template
             $out .= $chunk;
             $prodLine += substr_count($chunk, "\n");
         };
-        // switch 开标签之后、首个 case/default 之前：空白杂质删除语义（旧阶段 7 清理正则）
-        $awaitSwitchCase = false;
+        // switch 开标签之后、首个 case/default 之前：空白杂质删除语义（旧阶段 7 清理正则）。
+        // M6：用栈记录每个 switch 是否仍在等待首个 case——空 switch 合法化、
+        // 首个 case 前的输出/指令给出明确诊断（而非生成非法 PHP）。
+        // $switchAwaiting 为标量（热路径每 token 读取，避免数组 count/索引开销）；
+        // $switchStack 保存外层 switch 的旧状态，供嵌套 switch 闭合时恢复
+        $switchAwaiting = false;
+        $switchStack = array();
         foreach ($tokens as $t) {
             if ($t['type'] === 'static') {
-                if ($awaitSwitchCase && trim($t['text']) === '') {
-                    continue;
+                if ($switchAwaiting) {
+                    if (trim($t['text']) === '') {
+                        continue;
+                    }
+                    self::halt('switch 的第一个 case 之前不允许有输出内容（第 ' . $t['line'] . ' 行）', true);
                 }
-                $awaitSwitchCase = false;
                 $staticText = $t['text'];
                 // 右修剪消费：前一指令的 -}--> 修剪本静态段的前导空白
                 if ($pendingRightTrim) {
@@ -3871,7 +4146,9 @@ class Zandy_Template
                 $emit($staticText);
                 $lastWasStatic = true;
             } elseif ($t['type'] === 'output') {
-                $awaitSwitchCase = false;
+                if ($switchAwaiting) {
+                    self::halt('switch 的第一个 case 之前不允许有输出（第 ' . $t['line'] . ' 行）', true);
+                }
                 // pipe（过滤器）参数在产物中是裸 PHP 表达式，同样属于可执行面
                 $outputChecked = in_array($t['kind'], array('var', 'echo', 'pipe'), true);
                 // 统一入口：超全局/危险语言构造（沙箱）+ 策略白名单（策略模式）
@@ -3905,17 +4182,23 @@ class Zandy_Template
                         self::enforceSandboxExpression($checkExpr, $sandboxPolicy, $t['line']);
                     }
                 }
-                if ($awaitSwitchCase && in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
-                    // 首个 case/default：旧清理正则把其 heredoc 结束标记一并吃掉，
-                    // 净效果 = opener（已以 \r\n 结尾）后直接跟 case 代码 + heredoc 重开
-                    $emit(self::switchFamilyCode($t, $EOB, true) . $heredocStart, $t['line']);
-                    $awaitSwitchCase = false;
-                    continue;
+                if ($switchAwaiting) {
+                    if (in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
+                        // 首个 case/default：旧清理正则把其 heredoc 结束标记一并吃掉，
+                        // 净效果 = opener（已以 \r\n 结尾）后直接跟 case 代码 + heredoc 重开
+                        $emit(self::switchFamilyCode($t, $EOB, true) . $heredocStart, $t['line']);
+                        $switchAwaiting = false;
+                        continue;
+                    }
+                    if ($t['name'] !== '/switch') {
+                        self::halt('switch 的第一个 case 之前不允许出现指令 ' . $t['name'] . '（第 ' . $t['line'] . ' 行）', true);
+                    }
                 }
                 if ($t['name'] === 'switch') {
                     $rest = self::directiveArg($t, 7);
                     $emit("\r\n" . $EOB . ";\r\nswitch(" . $rest . "){\r\n", $t['line']);
-                    $awaitSwitchCase = true;
+                    $switchStack[] = $switchAwaiting;
+                    $switchAwaiting = true;
                     continue;
                 }
                 // P5-2 autoescape 上下文块：块内变量输出按 js/url/css/html 转义
@@ -3958,7 +4241,13 @@ class Zandy_Template
                     foreach ($tPlaceholders as $pName => $pExpr) {
                         $tCode .= '$' . $tv . 't = str_replace(' . var_export('{' . $pName . '}', true) . ', (string)(' . $pExpr . '), $' . $tv . 't);';
                     }
-                    $tCode .= 'echo str_replace("%d", (string)$' . $tv . 'n, $' . $tv . 't);';
+                    // M10：autoescape 块内 trans 输出（含占位符动态值）按上下文转义
+                    $tEchoExpr = 'str_replace("%d", (string)$' . $tv . 'n, $' . $tv . 't)';
+                    $tCtxIdx = count($escCtx) - 1;
+                    if ($tCtxIdx >= 0) {
+                        $tEchoExpr = self::contextEscapedExpr($tEchoExpr, $escCtx[$tCtxIdx]);
+                    }
+                    $tCode .= 'echo ' . $tEchoExpr . ';';
                     $emit(self::wrapCodeBlock($EOB, $tCode), $t['line']);
                     continue;
                 }
@@ -3972,7 +4261,7 @@ class Zandy_Template
                     //（nowdoc 闭合标识符不带引号——引号仅在开头 <<<<'ID' 形态）
                     $chunk = "\r\n" . $EOB . ";\r\necho <<<'" . $EOB . "'\r\n" . $t['body'] . "\r\n" . $EOB . ";\r\necho <<<" . $EOB . "\r\n";
                     $emit($chunk, $t['line']);
-                    $bl = substr_count($t['body'], "\n");
+                    $bl = self::countLineBreaks($t['body'], 0, strlen($t['body']));
                     for ($k = 1; $k <= $bl; $k++) {
                         if (!isset($sourceMap[$prodLine + 1 + $k])) {
                             $sourceMap[$prodLine + 1 + $k] = $t['line'] + $k;
@@ -3986,10 +4275,9 @@ class Zandy_Template
                 // 循环家族（旧阶段 5）：开标签物化+栈初始化、else 挂靠、闭合弹栈，
                 // 逐字对照旧流水线 5.2/5.3/5.4/5.5 的替换串
                 if ($t['name'] === 'loop') {
-                    $code = self::compileLoopOpen($t, $EOB, $loopStackVar);
+                    $code = self::compileLoopOpen($t, $EOB, $loopStackVar, $loopSavedVar);
                     if ($code === null) {
                         // 六格式都不匹配：旧流水线原样保留
-                        $awaitSwitchCase = false;
                         $emit($t['raw']);
                         continue;
                     }
@@ -3999,7 +4287,7 @@ class Zandy_Template
                 }
                 if ($t['name'] === 'loop-else') {
                     // 旧 1629：关条件 + 弹栈 + else 开
-                    $emit(self::wrapCodeBlock($EOB, '}' . self::loopStackPopCode($loopStackVar) . '}else{'), $t['line']);
+                    $emit(self::wrapCodeBlock($EOB, '}' . self::loopStackPopCode($loopStackVar, $loopSavedVar) . '}else{'), $t['line']);
                     $loopStack[count($loopStack) - 1]['elseSeen'] = true;
                     continue;
                 }
@@ -4010,18 +4298,33 @@ class Zandy_Template
                         $emit(self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n", $t['line']);
                     } else {
                         // 旧 1645：闭 foreach{，弹栈恢复父循环，闭 if(sizeof>0){
-                        $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::loopStackPopCode($loopStackVar) . "}" . self::getHeredocStart($EOB), $t['line']);
+                        $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::loopStackPopCode($loopStackVar, $loopSavedVar) . "}" . self::getHeredocStart($EOB), $t['line']);
                     }
                     continue;
                 }
                 if ($t['name'] === 'foreach') {
-                    $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
-                    $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false);
+                    // M2/M5：数据源求值一次 + 引号/括号感知拆分；M4：记录
+                    // 迭代标志供 foreach-else 判定空 Traversable
+                    $hadVar = '__zte_fe_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+                    $code = self::compileForeachOpen($t, $EOB, $hadVar);
+                    if ($code === null) {
+                        $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
+                        $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false, 'hadVar' => null);
+                        continue;
+                    }
+                    $emit($code, $t['line']);
+                    $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false, 'hadVar' => $hadVar);
                     continue;
                 }
                 if ($t['name'] === 'foreach-else') {
-                    // 旧 1633：foreach 不用循环栈（从不 push），直接 }}else{
-                    $emit(self::wrapCodeBlock($EOB, '}}else{'), $t['line']);
+                    $feTop = end($loopStack);
+                    if ($feTop !== null && isset($feTop['hadVar']) && $feTop['hadVar'] !== null) {
+                        // 迭代标志判定：空 Traversable 也走空态分支（M4）
+                        $emit(self::wrapCodeBlock($EOB, '}}if(!$' . $feTop['hadVar'] . '){'), $t['line']);
+                    } else {
+                        // 旧 1633：静态判定路径（无法物化时）沿用 }}else{
+                        $emit(self::wrapCodeBlock($EOB, '}}else{'), $t['line']);
+                    }
                     $loopStack[count($loopStack) - 1]['elseSeen'] = true;
                     continue;
                 }
@@ -4053,7 +4356,16 @@ class Zandy_Template
                     $emit(self::wrapCodeBlock($EOB, '}'), $t['line']);
                     continue;
                 }
-                $awaitSwitchCase = false;
+                if ($t['name'] === '/switch') {
+                    // M6：空 switch（从未出现 case/default）闭合块并重开 heredoc
+                    $awaitFirst = $switchAwaiting;
+                    $switchAwaiting = !empty($switchStack) ? array_pop($switchStack) : false;
+                    if ($awaitFirst === true) {
+                        // 开标签已经结束上一段 heredoc 且未重开：此处只需闭块 + 重开
+                        $emit("\r\n}" . self::getHeredocStart($EOB), $t['line']);
+                        continue;
+                    }
+                }
                 $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
             }
         }
@@ -4141,14 +4453,17 @@ class Zandy_Template
     private static function switchFamilyCode($t, $EOB, $bare = false)
     {
         $name = $t['name'];
+        // M6：switch 体首个分支若是 break-case/break-default，前置 break 非法——
+        // 降级为普通 case/default（无前置分支可跳出），语义等价且产物合法
+        $lead = $bare ? '' : 'break;';
         if ($name === 'case') {
             $code = 'case ' . self::directiveArg($t, 5) . ':';
         } elseif ($name === 'default') {
             $code = 'default:';
         } elseif ($name === 'break-case') {
-            $code = 'break;case ' . self::directiveArg($t, 11) . ':';
+            $code = $lead . 'case ' . self::directiveArg($t, 11) . ':';
         } else {
-            $code = 'break;default:';
+            $code = $lead . 'default:';
         }
         if ($bare) {
             return "\r\n" . $code;
@@ -4157,58 +4472,173 @@ class Zandy_Template
     }
 
     /**
-     * 循环栈弹栈恢复代码（旧阶段 5.4/5.5 同款）：
-     * 弹出当前循环对象并恢复父循环到 $_zte_loop
+     * 循环栈弹栈恢复代码（旧阶段 5.4/5.5 同款 + M1 父级元数据恢复）
+     *
+     * 弹出当前循环对象并恢复父循环到 $_zte_loop；本编译单元最外层循环
+     * 结束时恢复进入本单元前的 $_zte_loop（子模板/片段缓存块不得清掉
+     * 父模板的循环元数据），进入时不存在才 unset。
      */
-    private static function loopStackPopCode($loopStackVar)
+    private static function loopStackPopCode($loopStackVar, $loopSavedVar)
     {
-        return 'array_pop($' . $loopStackVar . ');if(count($' . $loopStackVar . ')>0){$_zte_loop=end($' . $loopStackVar . ');}else{unset($_zte_loop);}';
+        return 'array_pop($' . $loopStackVar . ');'
+            . 'if(count($' . $loopStackVar . ')>0){$_zte_loop=end($' . $loopStackVar . ');}'
+            . 'elseif(isset($' . $loopSavedVar . ')&&$' . $loopSavedVar . '!==null){$_zte_loop=$' . $loopSavedVar . ';}'
+            . 'else{unset($_zte_loop);}';
     }
 
     /**
      * loop 开标签编译：六格式探测 + 表达式提取 + 物化/栈初始化
      *
-     * 格式探测正则与旧流水线 5.3 同形（捕获组、tempered 断言、字符类、
-     * 优先级顺序全部保留），仅去掉定界符骨架并加 $ 锚（token body 已在
-     * 标签边界内截断）；表达式提取复用 extractLoopExpression（旧同款
-     * exprStart 语义：'loop' 后 +1 空格）。
+     * M14：格式探测必须作用在「数据源表达式之后」的尾部片段上——
+     * 历史实现直接对整段（表达式 + 格式）套正则，字符串字面量里的
+     * " as " 会被当成格式分隔符，生成非法或错位的 PHP。
+     * 表达式本身由 extractLoopExpression（字符串/括号感知）提取。
      *
      * @return string|null 生成的 PHP 代码；六格式都不匹配时 null（调用方原样保留）
      */
-    private static function compileLoopOpen($t, $EOB, $loopStackVar)
+    private static function compileLoopOpen($t, $EOB, $loopStackVar, $loopSavedVar)
     {
         $body = $t['body'];
         $rest = self::directiveArg($t, 4);
         $expr = self::extractLoopExpression($body, 5);
-        if ($expr === null) {
+        if ($expr === null || $expr === '') {
+            return null;
+        }
+        // 尾部片段：rest 以表达式开头（directiveArg 已 ltrim），去掉表达式本体
+        $tail = '';
+        if (strpos($rest, $expr) === 0) {
+            $tail = trim(substr($rest, strlen($expr)));
+        } else {
+            // 兼容历史形态（表达式提取与 rest 起点不完全对齐时按首次出现切分）
+            $pos = strpos($rest, $expr);
+            if ($pos !== false) {
+                $tail = trim(substr($rest, $pos + strlen($expr)));
+            }
+        }
+        if ($tail === '') {
             return null;
         }
         // 格式1: loop X AS $k => $v
-        if (preg_match('/^((?:(?!<!--{).)+?)\s+AS\s+(\S+)\s*=>\s*(\S+)$/si', $rest, $m)) {
-            return self::processLoopDirective(array($body, 'loop', $expr, $m[2], $m[3]), true, $EOB, $loopStackVar);
+        if (preg_match('/^AS\s+(\S+)\s*=>\s*(\S+)$/i', $tail, $m)) {
+            return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
         }
         // 格式2: loop X AS $v
-        if (preg_match('/^((?:(?!<!--{)[^<])+?)\s+AS\s+(\S+)$/si', $rest, $m)) {
-            return self::processLoopDirective(array($body, 'loop', $expr, $m[2]), false, $EOB, $loopStackVar);
+        if (preg_match('/^AS\s+(\S+)$/i', $tail, $m)) {
+            return self::processLoopDirective(array($body, 'loop', $expr, $m[1]), false, $EOB, $loopStackVar, $loopSavedVar);
         }
         // 格式3: loop X AS $k $v
-        if (preg_match('/^((?:(?!<!--{).)+?)\s+AS\s+(\S+)\s+(\S+)$/si', $rest, $m)) {
-            return self::processLoopDirective(array($body, 'loop', $expr, $m[2], $m[3]), true, $EOB, $loopStackVar);
+        if (preg_match('/^AS\s+(\S+)\s+(\S+)$/i', $tail, $m)) {
+            return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
         }
         // 格式4: loop X $k => $v
-        if (preg_match('/^((?:(?!<!--{).)+?)\s+(\S+)\s*=>\s*(\S+)$/si', $rest, $m)) {
-            return self::processLoopDirective(array($body, 'loop', $expr, $m[2], $m[3]), true, $EOB, $loopStackVar);
+        if (preg_match('/^(\S+)\s*=>\s*(\S+)$/', $tail, $m)) {
+            return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
         }
         // 格式5: loop X $k $v（键值必须是 $ 变量，旧同款校验）
-        if (preg_match('/^((?:(?!<!--{)[^<])+?)\s+(\S+)\s+(\S+)$/si', $rest, $m)) {
-            if (preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/i', $m[2]) && preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/i', $m[3])) {
-                return self::processLoopDirective(array($body, 'loop', $expr, $m[2], $m[3]), true, $EOB, $loopStackVar);
+        if (preg_match('/^(\S+)\s+(\S+)$/', $tail, $m)) {
+            if (preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[1]) && preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[2])) {
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[1], $m[2]), true, $EOB, $loopStackVar, $loopSavedVar);
             }
         }
-        // 格式6: loop X $v（值必须是 $ 变量，单行，旧同款校验）
-        if (preg_match('/^((?:(?!<!--{)[^\n])+?)\s+(\S+)$/i', $rest, $m)) {
-            if (preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[2])) {
-                return self::processLoopDirective(array($body, 'loop', $expr, $m[2]), false, $EOB, $loopStackVar);
+        // 格式6: loop X $v（值必须是 $ 变量，单行）
+        if (preg_match('/^(\S+)$/', $tail, $m)) {
+            if (preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $m[1])) {
+                return self::processLoopDirective(array($body, 'loop', $expr, $m[1]), false, $EOB, $loopStackVar, $loopSavedVar);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * foreach 开标签编译（M2/M4/M5）
+     *
+     * - 数据源表达式只求值一次（历史实现守卫里出现 3 次 + foreach 1 次）；
+     * - 数据源与 as 目标用引号/括号感知扫描拆分（含空格函数调用、
+     *   字符串键 "$a['x y']" 不再被 \S+ 截断）；
+     * - 引入迭代标志：空 Traversable 也能正确进入 foreach-else。
+     *
+     * 无法安全拆分时返回 null（调用方回退旧编译路径）。
+     *
+     * @param array $t directive token
+     * @param string $EOB End Of Block 标识符
+     * @param string $hadVar 迭代标志变量名（不含 $）
+     * @return string|null
+     * @access private
+     * @static
+     */
+    private static function compileForeachOpen($t, $EOB, $hadVar)
+    {
+        $body = $t['body'];
+        if (!preg_match('/^foreach\s/', $body)) {
+            return null;
+        }
+        $expr = trim(substr($body, 8));
+        $split = self::splitForeachExpression($expr);
+        if ($split === null) {
+            return null;
+        }
+        $source = $split[0];
+        $tail = $split[1];
+        if ($source === '' || $tail === '' || substr($tail, 0, 1) === '&') {
+            // 引用遍历（as &$v）保持旧形态——物化副本会破坏引用语义
+            return null;
+        }
+        $srcVar = '$__zte_fe_src_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        $had = '$' . $hadVar;
+        return self::wrapCodeBlock($EOB, $had . '=false;'
+            . $srcVar . '=(' . $source . ');'
+            . 'if((is_array(' . $srcVar . ')&&sizeof(' . $srcVar . ')>0)||' . $srcVar . ' instanceof Traversable){'
+            . 'foreach(' . $srcVar . ' as ' . $tail . '){' . $had . '=true;');
+    }
+
+    /**
+     * 拆分 foreach 表达式为「数据源」与「as 目标」
+     *
+     * 顶层（括号深度 0、字符串之外）查找首个 as 关键字；字符串字面量
+     * 与括号内的 " as " 不参与切分。无法拆分返回 null。
+     *
+     * @param string $expr 形如 "$list as $k => $v" 的表达式
+     * @return array|null array(数据源, as 目标) 或 null
+     * @access private
+     * @static
+     */
+    private static function splitForeachExpression($expr)
+    {
+        $len = strlen($expr);
+        $depth = 0;
+        $inString = false;
+        $stringChar = '';
+        for ($i = 0; $i < $len; $i++) {
+            $char = $expr[$i];
+            if ($inString) {
+                if ($char === '\\') {
+                    $i++;
+                    continue;
+                }
+                if ($char === $stringChar) {
+                    $inString = false;
+                    $stringChar = '';
+                }
+                continue;
+            }
+            if ($char === '"' || $char === "'") {
+                $inString = true;
+                $stringChar = $char;
+                continue;
+            }
+            if ($char === '(' || $char === '[' || $char === '{') {
+                $depth++;
+                continue;
+            }
+            if ($char === ')' || $char === ']' || $char === '}') {
+                $depth--;
+                continue;
+            }
+            if ($depth === 0 && ($char === ' ' || $char === "\t" || $char === "\r" || $char === "\n")) {
+                $m = array();
+                if (preg_match('/\G\s+as\s+/i', $expr, $m, 0, $i)) {
+                    return array(trim(substr($expr, 0, $i)), trim(substr($expr, $i + strlen($m[0]))));
+                }
             }
         }
         return null;
@@ -4339,6 +4769,12 @@ class Zandy_Template
                             $withExpr = trim($wm[1]);
                         }
                         $md5 = 'zte' . self::$compileSeqPrefix . '_' . (self::$compileSeq++);
+                        // M19：only 模式隔离调用方上下文，但 siteConf 是引擎内部配置；
+                        // 非沙箱下保留注入（沙箱下不注入——V2-09 防内部路径泄露）
+                        $onlySiteConfExpr = 'array()';
+                        if (empty($GLOBALS['siteConf']['tpl_sandbox'])) {
+                            $onlySiteConfExpr = "array('siteConf'=>isset(\$siteConf)?\$siteConf:(isset(\$GLOBALS['siteConf'])?\$GLOBALS['siteConf']:array()))";
+                        }
                         $vExp = var_export($arg, true);
                         $tplDirExp = var_export($tplDir, true);
                         $cacheDirExp = var_export($cacheDir, true);
@@ -4348,14 +4784,14 @@ class Zandy_Template
                             . ($withExpr !== null
                                 // 上下文继承 + with 覆盖（with 优先），独立作用域
                                 // include——with 变量不泄漏回调用方作用域；
-                                // only 模式不合并上下文（只传 with）
+                                // only 模式不合并上下文（只传 with + siteConf）
                                 ? ($onlyMode
-                                    ? "\$__zte_with_{$md5}__ = (array)(" . $withExpr . ");"
+                                    ? "\$__zte_with_{$md5}__ = array_merge(" . $onlySiteConfExpr . ", (array)(" . $withExpr . "));"
                                     : "\$__zte_with_{$md5}__ = array_merge(get_defined_vars(), (array)(" . $withExpr . "));")
                                 . "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, \$__zte_with_{$md5}__);"
                                 : ($onlyMode
-                                    // 裸 only：空上下文隔离包含（纯静态组件）
-                                    ? "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, array());"
+                                    // 裸 only：仅站内配置 + 空上下文隔离包含
+                                    ? "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, " . $onlySiteConfExpr . ");"
                                     : "\${$md5} = require \$tpl_{$md5};"))
                             . "if(\${$md5}===false){Zandy_Template::halt('template file: ' . {$tplDirExp} . {$vExp} . '<br><br>include compiled file failed.', true);}";
                         return self::wrapCodeBlock($EOB, $includeCode);
@@ -4578,7 +5014,12 @@ class Zandy_Template
             // v1.14.0：命中/回退分支改用 echo 直出——不再依赖 heredoc 的
             // {$_LANG[...]} 复杂插值（阶段 13 静态 $ 转义会破坏插值，
             // 且插值形态本身是引擎自产代码）
-            return $end . "\r\nif(isset(\$_LANG[\"{$langKeySafe}\"])){echo \$_LANG[\"{$langKeySafe}\"];" . $start . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){echo '#{$langKeyText}#';" . $start . $end . "\r\n}else{echo '{$langKeyText}';" . $start . $end . "\r\n}\r\n" . $start;
+            // M10：autoescape 块内命中值按上下文转义（键名回退文本为静态字面量）
+            $langEcho = '$_LANG["' . $langKeySafe . '"]';
+            if ($escCtx !== null && $escCtx !== '') {
+                $langEcho = self::contextEscapedExpr($langEcho, $escCtx);
+            }
+            return $end . "\r\nif(isset(\$_LANG[\"{$langKeySafe}\"])){echo " . $langEcho . ";" . $start . $end . "\r\n}elseif(isset(\$GLOBALS['siteConf']['tpl_debug'])&&\$GLOBALS['siteConf']['tpl_debug']){echo '#{$langKeyText}#';" . $start . $end . "\r\n}else{echo '{$langKeyText}';" . $start . $end . "\r\n}\r\n" . $start;
         }
         return '';
     }
@@ -4798,7 +5239,18 @@ class Zandy_Template
         $delimiterLeft = self::getDelimiterPattern('logic_left');
         $delimiterRight = self::getDelimiterPattern('logic_right');
         $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
-        if (preg_match($extendsPattern, $s)) {
+        $hasExtends = (bool)preg_match($extendsPattern, $s);
+        if (!$hasExtends && function_exists('zte_preprocess_inheritance')
+            && preg_match("/" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is", $s, $extendsAny, PREG_OFFSET_CAPTURE)
+        ) {
+            // M12：extends 不在首行（前有文本）时明确诊断——历史实现静默失效，
+            // 子模板 block 内容被丢弃且 extends 指令原样泄漏到输出
+            $extendsLine = self::countLineBreaks($s, 0, $extendsAny[0][1]) + 1;
+            self::halt('模板继承错误：extends 指令必须位于模板第一行（忽略空白与模板注释），'
+                . '第 ' . $extendsLine . ' 行检测到 extends——请把 extends 移到模板最前面，'
+                . '或删除 extends 前的文本内容。', true);
+        }
+        if ($hasExtends) {
             // 检测是否有模板继承插件
             if (function_exists('zte_preprocess_inheritance')) {
                 $s = zte_preprocess_inheritance($s, $tplDir, $cacheDir);
@@ -4913,7 +5365,55 @@ class Zandy_Template
             }
         }
         self::validateBlockStack($dirs, $diagnostics);
+        // M15：参数级语义校验与编译期一致——validate 能报出的问题必须是
+        // 编译期会 halt 的同类问题（autoescape 上下文 / trans 参数）
+        $paramDiagnostics = self::scanDirectiveParams($tokens);
+        foreach ($paramDiagnostics as $paramMessage) {
+            if ($diagnostics !== null) {
+                $diagnostics[] = $paramMessage;
+            } else {
+                self::halt($paramMessage, true);
+            }
+        }
         return $dirs;
+    }
+
+    /**
+     * 指令参数级语义校验（M15，validate 与编译期共用）
+     *
+     * 仅覆盖"参数非法必然导致编译失败"的确定性规则，避免误报：
+     *   - autoescape 上下文必须是 js/url/css/html
+     *   - trans 的 key / count 显式为空串（产物是非法 PHP）
+     *
+     * @param array $tokens 完整 token 流（含指令体）
+     * @return array 诊断消息列表
+     * @access private
+     * @static
+     */
+    private static function scanDirectiveParams($tokens)
+    {
+        $messages = array();
+        foreach ($tokens as $t) {
+            if (!isset($t['type']) || $t['type'] !== 'directive') {
+                continue;
+            }
+            if ($t['name'] === 'autoescape') {
+                $ctxValue = strtolower(trim(self::directiveArg($t, 11), "\"' "));
+                if (!in_array($ctxValue, array('js', 'url', 'css', 'html'), true)) {
+                    $messages[] = '模板语法错误：autoescape 上下文必须是 js/url/css/html（第 ' . $t['line'] . ' 行）';
+                }
+                continue;
+            }
+            if ($t['name'] === 'trans') {
+                if (preg_match('/\bkey\s*=\s*""/', $t['body'])) {
+                    $messages[] = '模板语法错误：trans 的 key 不能为空（第 ' . $t['line'] . ' 行）';
+                }
+                if (preg_match('/\bcount\s*=\s*""/', $t['body'])) {
+                    $messages[] = '模板语法错误：trans 的 count 不能为空表达式（第 ' . $t['line'] . ' 行）';
+                }
+            }
+        }
+        return $messages;
     }
 
     /**
@@ -5427,8 +5927,10 @@ class Zandy_Template
         }
 
         // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
-        // v1.14.0：autoescape 上下文内过滤器链输出同样按上下文转义
-        if ($escCtx !== null && $escCtx !== '') {
+        // v1.14.0：autoescape 上下文内过滤器链输出同样按上下文转义。
+        // M9：链中已有 escape（显式转义）或 raw（显式豁免）时不再叠加
+        // 上下文转义——否则 {$v|escape} 在 autoescape html 块内被转义两次。
+        if ($escCtx !== null && $escCtx !== '' && !$hasEscape && !$hasRaw) {
             return self::wrapCodeBlock($EOB, 'echo ' . self::contextEscapedExpr($result, $escCtx) . ';');
         }
         return self::wrapCodeBlock($EOB, "echo $result;");
@@ -5788,7 +6290,12 @@ class Zandy_Template_Engine
         if (isset($this->config['tplDir']) && !isset($this->config['tplBaseDir'])) {
             $sc['tplBaseDir'] = dirname(rtrim($this->config['tplDir'], '/'));
         }
-        if (isset($this->config['cacheDir']) && !isset($this->config['tplCacheBaseDir'])) {
+        // M18：cacheDir 为空字符串视为"未配置"——历史实现 rtrim('','/').'/' 得到
+        // 根目录 "/"，缓存路径被拼成 /ztec/... 并触发误导性的 "is not a valid
+        // cache path"。空值应回退既有 siteConf.tplCacheBaseDir（或由 outCache
+        // 给出"缺少 tplCacheBaseDir"的明确诊断）。
+        if (isset($this->config['cacheDir']) && is_string($this->config['cacheDir'])
+            && trim($this->config['cacheDir']) !== '' && !isset($this->config['tplCacheBaseDir'])) {
             $sc['tplCacheBaseDir'] = rtrim($this->config['cacheDir'], '/') . '/';
         }
         $GLOBALS['siteConf'] = $sc;
