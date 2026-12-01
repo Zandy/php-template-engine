@@ -755,6 +755,14 @@ Zandy_Template::loadBuiltinPlugins();
 | 退役标记 | v1.9.0 提前入库，v1.10 起生效 | 静态编译/渲染入口 docblock 标记 `@deprecated`（IDE/静态分析可见，不删除、无运行时变化） |
 | 移除 | v2.0.0 | 删除静态入口（触发判据制：实例化 API 稳定运行足够久 + 移除必要性成立） |
 
+### Engine 委托方法清单
+
+实例 API 与静态 API 方法对齐（v1.14.0 补齐）：渲染 `out/outString/outHTML/outCache/
+outEval/includeTemplate/includeCompiledWithVars`；编译 `parse/validate/validateDetailed/
+check_syntax`；诊断 `audit/mapCompiledLine/getLastSourceMap`；插件 `registerDirective/
+registerFunction/registerValidator/loadBuiltinPlugins/getRegistered*`；策略
+`checkExpressionAllowed`；变量 `getTemplateVars/set`。全部按 `withSiteConf` 模式委托。
+
 被标记入口：parse / out / outCache / outString / outHTML / outEval / includeTemplate / getTemplateVars / loadBuiltinPlugins / check_syntax。
 迁移方式见 [syntax.md 实例化 API 章节](syntax.md)。
 

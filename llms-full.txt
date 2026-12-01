@@ -76,6 +76,8 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | `tpl_strict_variables` | runtime warnings for undefined variables |
 | `tpl_eval_fallback` | eval syntax fallback (on by default; disable to avoid double-execution side effects) |
 | `tpl_error_map` | PHP 7+: wrap runtime errors with template file + line (source-map lookup) |
+| `tpl_lock_timeout` | Compile lock wait timeout in seconds (default 30) |
+| `tpl_include_max_depth` | template nesting depth limit (default 32), cycle detection |
 | `template_vars_mode` | variable access mode (open/explicit/whitelist) |
 
 ## Tools
@@ -297,6 +299,8 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
 | 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZTE101-107）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
 | 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
+| 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
+| 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
 | eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
 
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
@@ -2230,6 +2234,14 @@ Zandy_Template::loadBuiltinPlugins();
 | 共存期开始 | v1.9.0 | 实例化 API 上线（`Zandy_Template_Engine`），静态 API 全保留 |
 | 退役标记 | v1.9.0 提前入库，v1.10 起生效 | 静态编译/渲染入口 docblock 标记 `@deprecated`（IDE/静态分析可见，不删除、无运行时变化） |
 | 移除 | v2.0.0 | 删除静态入口（触发判据制：实例化 API 稳定运行足够久 + 移除必要性成立） |
+
+### Engine 委托方法清单
+
+实例 API 与静态 API 方法对齐（v1.14.0 补齐）：渲染 `out/outString/outHTML/outCache/
+outEval/includeTemplate/includeCompiledWithVars`；编译 `parse/validate/validateDetailed/
+check_syntax`；诊断 `audit/mapCompiledLine/getLastSourceMap`；插件 `registerDirective/
+registerFunction/registerValidator/loadBuiltinPlugins/getRegistered*`；策略
+`checkExpressionAllowed`；变量 `getTemplateVars/set`。全部按 `withSiteConf` 模式委托。
 
 被标记入口：parse / out / outCache / outString / outHTML / outEval / includeTemplate / getTemplateVars / loadBuiltinPlugins / check_syntax。
 迁移方式见 [syntax.md 实例化 API 章节](syntax.md)。

@@ -72,7 +72,7 @@ length number_format json slice first last reverse merge round abs url_encode
 ## 编译开关（siteConf）
 `auto_escape`（自动转义）/ `tpl_sandbox`（沙箱）/ `tpl_sandbox_policy`（策略对象）/
 `tpl_strict_variables`（严格变量）/ `template_vars_mode`（open/explicit/whitelist）/
-`tpl_error_map`（PHP 7+ 运行时错误映射模板行）
+`tpl_error_map`（PHP 7+ 运行时错误映射模板行）/ `tpl_lock_timeout`（编译锁超时）/ `tpl_include_max_depth`（包含深度上限）
 
 ## 调试工具
 - `Zandy_Template::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZTE101-107/行号/修复建议/源码片段）
