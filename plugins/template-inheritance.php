@@ -80,6 +80,7 @@ if (!function_exists('zte_parse_blocks')) {
 
             while ($depth > 0 && $pos < strlen($contentAfter)) {
                 $nextStart = preg_match($anyStartPattern, $contentAfter, $nestedStart, PREG_OFFSET_CAPTURE, $pos);
+                $nestedEnd = array();
                 $nextEnd = preg_match($anyEndPattern, $contentAfter, $nestedEnd, PREG_OFFSET_CAPTURE, $pos);
 
                 if ($nextStart && $nextEnd) {

@@ -433,6 +433,7 @@ class Zandy_Template
                 // 静默降级为更不安全的形态
                 self::halt('配置错误：template_vars_mode 只支持 open / whitelist / explicit'
                     . '（实际值：' . htmlspecialchars((string)$mode, ENT_QUOTES, 'UTF-8') . '）', true);
+        // v1.14.0 防御：未知 mode（配置拼写错误）不静默返回 null——空数组
         }
     }
 
@@ -608,7 +609,6 @@ class Zandy_Template
         switch ($mods & $cacheMod) {
             case ZANDY_TEMPLATE_CACHE_MOD_PHPC:
                 return Zandy_Template::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-                break;
             case ZANDY_TEMPLATE_CACHE_MOD_HTML:
                 return Zandy_Template::outHTML(
                     $tplFileName,
@@ -618,13 +618,10 @@ class Zandy_Template
                     ZANDY_TEMPLATE_CACHE_MOD_HTML,
                     $vars
                 );
-                break;
             case ZANDY_TEMPLATE_CACHE_MOD_EVAL:
                 return Zandy_Template::outEval($tplFileName, $tplDir);
-                break;
             default:
                 return Zandy_Template::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-                break;
         }
     }
 

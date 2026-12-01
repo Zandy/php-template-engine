@@ -187,6 +187,7 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
                 $depth = 1;
                 $searchPos = $startPos + $startLen;
                 $endPos = false;
+                $endLen = 0;
 
                 while ($depth > 0 && $searchPos < $len) {
                     // 查找下一个开始或结束标签
