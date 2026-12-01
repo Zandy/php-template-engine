@@ -79,6 +79,7 @@ class TemplateInheritanceTest
 
         // 测试 10: 多个 block 覆盖
         self::testMultipleBlocks();
+        self::testLiteralIsolation();
 
         // 输出测试结果
         echo "\n========================================\n";
@@ -558,6 +559,60 @@ TPL;
                 strpos($html, '默认头部') === false &&
                 strpos($html, '默认内容') === false &&
                 strpos($html, '默认底部') === false;
+        });
+    }
+
+    /**
+     * C2（v1.15.0）：literal 穿透防护——extends/block 预处理不得命中
+     * literal 保护区内的字面标签
+     *
+     * 修复前：literal 内的字面 <!--{block ...}--> 会被 zte_parse_blocks
+     * 收集为可覆盖 block、字面 <!--{extends}--> 影响继承判定。
+     */
+    private static function testLiteralIsolation()
+    {
+        // 8a: literal 内的 block 标记不参与继承合并（保持字面输出）
+        self::test("literal 内 block 标记不穿透（C2）", function () {
+            $baseTemplate = <<<'TPL'
+<html><body>
+<!--{block name="content"}-->默认内容<!--{/block}-->
+<!--{literal}-->字面区 <!--{block name="ghost"}-->幽灵<!--{/block}--> 结束<!--{/literal}-->
+</body></html>
+TPL;
+            file_put_contents(self::$tplDir . 'base_lit_iso.htm', $baseTemplate);
+
+            $pageTemplate = <<<'TPL'
+<!--{extends base_lit_iso.htm}-->
+<!--{block name="content"}-->子内容<!--{/block}-->
+TPL;
+            file_put_contents(self::$tplDir . 'page_lit_iso.htm', $pageTemplate);
+
+            $html = Zandy_Template::outString('page_lit_iso.htm', self::$tplDir, self::$cacheDir);
+
+            // 正常 block 被覆盖；literal 内的幽灵 block 保持字面原样（不被
+            // 当成可覆盖 block，也不被 block 指令清理移除）——literal 包裹
+            // 标签本身是控制语法不输出，只有内容字面保留
+            return strpos($html, '子内容') !== false &&
+                strpos($html, '默认内容') === false &&
+                strpos($html, '<!--{block name="ghost"}-->幽灵<!--{/block}-->') !== false;
+        });
+
+        // 8b: literal 内的 extends 标记不触发继承判定（无 extends 的模板原样渲染）
+        self::test("literal 内 extends 标记不穿透（C2）", function () {
+            $template = <<<'TPL'
+<html><body>
+<!--{literal}-->示例文档: <!--{extends not_a_parent.htm}--> 示例结束<!--{/literal}-->
+正文
+</body></html>
+TPL;
+            file_put_contents(self::$tplDir . 'standalone_lit_ext.htm', $template);
+
+            $html = Zandy_Template::outString('standalone_lit_ext.htm', self::$tplDir, self::$cacheDir);
+
+            // 无真实 extends：模板按无继承渲染，literal 内容字面保留
+            //（literal 包裹标签本身不输出）
+            return strpos($html, '<!--{extends not_a_parent.htm}-->') !== false &&
+                strpos($html, '正文') !== false;
         });
     }
 }

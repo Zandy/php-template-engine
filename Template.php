@@ -6470,12 +6470,39 @@ private static function escapeHaltHtml($value)
         if (!$hasExtends && function_exists('zte_preprocess_inheritance')
             && preg_match("/" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is", $s, $extendsAny, PREG_OFFSET_CAPTURE)
         ) {
-            // M12：extends 不在首行（前有文本）时明确诊断——历史实现静默失效，
-            // 子模板 block 内容被丢弃且 extends 指令原样泄漏到输出
-            $extendsLine = self::countLineBreaks($s, 0, $extendsAny[0][1]) + 1;
-            self::halt('模板继承错误：extends 指令必须位于模板第一行（忽略空白与模板注释），'
-                . '第 ' . $extendsLine . ' 行检测到 extends——请把 extends 移到模板最前面，'
-                . '或删除 extends 前的文本内容。', true);
+            // C2：越位检测不得命中 literal 保护区内的字面标签——literal 里的
+            // <!--{extends}--> 是文档/示例文本，不是继承指令。收集 literal
+            // 区间（与 protectLiteralBlocks 同一定位正则），区间外的首个命中
+            // 才判定为越位（行号按原文 offset 计算，与历史一致）
+            $litRanges = array();
+            if (strpos($s, 'literal') !== false) {
+                $leftQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+                $rightQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+                if (preg_match_all('/(' . $leftQ . '-?literal-?' . $rightQ . ').*?(' . $leftQ . '-?\/literal-?' . $rightQ . ')/is', $s, $litM, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+                    foreach ($litM as $lm) {
+                        $litRanges[] = array($lm[0][1], $lm[0][1] + strlen($lm[0][0]));
+                    }
+                }
+            }
+            if (preg_match_all("/" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is", $s, $extendsAll, PREG_OFFSET_CAPTURE)) {
+                foreach ($extendsAll[0] as $hit) {
+                    $inLiteral = false;
+                    foreach ($litRanges as $rg) {
+                        if ($hit[1] >= $rg[0] && $hit[1] < $rg[1]) {
+                            $inLiteral = true;
+                            break;
+                        }
+                    }
+                    if (!$inLiteral) {
+                        // M12：extends 不在首行（前有文本）时明确诊断——历史实现静默失效，
+                        // 子模板 block 内容被丢弃且 extends 指令原样泄漏到输出
+                        $extendsLine = self::countLineBreaks($s, 0, $hit[1]) + 1;
+                        self::halt('模板继承错误：extends 指令必须位于模板第一行（忽略空白与模板注释），'
+                            . '第 ' . $extendsLine . ' 行检测到 extends——请把 extends 移到模板最前面，'
+                            . '或删除 extends 前的文本内容。', true);
+                    }
+                }
+            }
         }
         if ($hasExtends) {
             // 检测是否有模板继承插件

@@ -287,13 +287,19 @@ if (!function_exists('zte_replace_block')) {
  * @param string $delimiterLeft 左分隔符（已 preg_quote）
  * @param string $delimiterRight 右分隔符（已 preg_quote）
  * @param array $chain 输出：继承链，chain[0] 为最顶层父模板，末元素为 leaf
+ * @param array &$inheritGuards literal 保护区（跨递归累积，最终由调用方还原——C2）
  * @return void
  */
-function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain)
+function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain, &$inheritGuards)
 {
     // F-01：tplDir 统一规范化（补尾部分隔符）——与核心 parse() 同一约定，
     // 无尾斜杠时父模板路径曾拼成 "<dir>parent.htm" 报文件不存在
     $tplDir = Zandy_Template::normalizeTplDir($tplDir);
+    // C2：literal 保护区——extends/block 预处理不得穿透 literal 词法语义。
+    // literal 内的字面 <!--{block ...}--> 不是可覆盖 block、字面 <!--{extends}-->
+    // 不是继承指令（与 macros/fragment-cache/插件三路径同一保护形态）。
+    // guards 跨递归累积（每层模板各保护一次），由 zte_parse_inheritance 统一还原。
+    $template = Zandy_Template::protectLiteralBlocks($template, $inheritGuards);
     // 检测 extends 指令（必须在模板第一行，忽略空白和注释）
     // F-02：线性扫描判定（核心共享实现）——嵌套量词正则在 16+ 个 HTML
     // 注释时回溯爆炸，合法模板被误判"extends 不在第一行"
@@ -384,7 +390,7 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
     }
 
     // 先递归收集父模板一侧的继承链，再把自己追加到链尾（顶层父模板在前）
-    zte_collect_inheritance_chain($parentContent, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain);
+    zte_collect_inheritance_chain($parentContent, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
     $chain[] = array(
         'content' => $template,
         'blocks' => zte_parse_blocks($template, $delimiterLeft, $delimiterRight),
@@ -410,11 +416,12 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
     $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
 
     $chain = array();
-    zte_collect_inheritance_chain($template, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain);
+    $inheritGuards = array();
+    zte_collect_inheritance_chain($template, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
 
-    // 没有 extends 指令：继承链只有自身，原样返回
+    // 没有 extends 指令：继承链只有自身，原样返回（先还原 literal 保护区）
     if (count($chain) < 2) {
-        return isset($chain[0]['content']) ? $chain[0]['content'] : $template;
+        return Zandy_Template::restoreLiteralBlocks(isset($chain[0]['content']) ? $chain[0]['content'] : $template, $inheritGuards);
     }
 
     // 自底向上合并：顶层父模板提供默认内容，派生模板逐层覆盖
@@ -469,7 +476,8 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
         $rootContent = zte_replace_block($rootContent, $blockName, $blocks[$blockName]['parent'], $delimiterLeft, $delimiterRight);
     }
 
-    return $rootContent;
+    // C2：还原 literal 保护区（占位符 → 原始字面块）
+    return Zandy_Template::restoreLiteralBlocks($rootContent, $inheritGuards);
 }
 
 /**
