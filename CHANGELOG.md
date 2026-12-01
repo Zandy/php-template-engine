@@ -141,6 +141,28 @@
   outHTML 空目录修复 / check_syntax 真实语义（true/halt）/ 插件重复
   注册 warning
 
+### 大特性：定界符任意可配置（4 常量任意合理组合全语法面工作）
+- **词法层三形态消歧**（同位/包含/分离，运行时自动判定）：
+  - 同位（LOGIC_LEFT === VAR_LEFT，如 `{ }` 主流花括号风格）：**输出形态
+    优先探测**（var/pipe/time/now/date/echo/const/LANG 八正则 \G 锚定），
+    命中→输出 token，全不中→逻辑标签；CSS 花括号配平但非指令名非输出
+    →静态字面（不误编译）
+  - 包含（VAR_LEFT 嵌在 LOGIC_LEFT 尾部，如 `[[{` 含 `{`）：LOGIC 完整
+    配对 + body 首词已知指令名→逻辑；否则输出形态回退（`[[{$v}]]` →
+    `[[` 静态 + 输出 + `]]` 静态）；未知体→指令字面（插件产物接管契约）
+  - 分离（默认 `<!--{ }-->` 与 `{$ }`）：纯位置判定（原语义零变化）
+- **常量守卫**：4 个 define 加 `if (!defined())`（允许 require 前覆盖）+
+  首次使用校验（空串/NUL halt）；硬编码清零（模板注释 closer/literal
+  保护区/loop 表达式右定界符/阶段 13 过滤器检测全部常量派生）
+- **定界符矩阵回归**（DelimiterMatrixTest，150 断言）：8 组合 × 17 语法
+  电池 + 守卫 5 + 随机组合 fuzz 16（编译/lint/双渲染确定性，固定种子）
+- **已知限制**（文档化 syntax.md「定界符配置」）：同形组合要求静态文本
+  花括号配平；病态形态默认行为变化（`<!--{$v}-->` 从指令字面变为变量
+  输出，常规模板默认产物逐字节不变，世代号已 bump）；插件指令命名避开
+  输出形态首词
+- 产物世代号 bump：定界符可配置改变同模板产物形态语义（compiler_version
+  世代盐使片段缓存自动失效重渲染）
+
 ### 测试与验证### 测试与验证
 - 新增套件：SecurityHardening(35)/SecurityCore(74)/SecurityPathInfo(24)/
   OutputSafety(15)/RuntimeErrorMap(16)/ValidateCli(15)/PluginDefects(17)/
