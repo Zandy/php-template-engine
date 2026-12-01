@@ -277,6 +277,32 @@ class Zandy_Template
      * @param bool $send_email 是否发送告警邮件（默认 false）
      * @return void 此方法不会返回，会终止脚本执行
      */
+    /**
+ * halt/错误页面文案的 HTML 转义（A4 统一：显示用转义单一出口）
+ *
+ * 统一 ENT_QUOTES + UTF-8：历史实现部分调用缺参（默认 ENT_COMPAT 不转义
+ * 单引号），错误文案含单引号路径时属性上下文存在注入面。仅用于引擎
+ * 自产文案的显示转义；产物内运行时输出转义（用户数据）不经过本方法。
+ *
+ * @param mixed $value 任意标量（强转 string）
+ * @return string HTML 转义后的文本
+ * @access private
+ * @static
+ */
+private static function escapeHaltHtml($value)
+{
+    return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
+}
+
+    /**
+     * 终止引擎执行并输出错误
+     *
+     * @param string $msg 错误消息
+     * @param bool $send_email 是否发送告警邮件
+     * @return void
+     * @access public
+     * @static
+     */
     public static function halt($msg, $send_email = false)
     {
         @header('HTTP/1.1 503 Service Temporarily Unavailable');
@@ -446,7 +472,7 @@ class Zandy_Template
                 // 历史实现静默回落 open（可读全部全局变量），配置错误不得
                 // 静默降级为更不安全的形态
                 self::halt('配置错误：template_vars_mode 只支持 open / whitelist / explicit'
-                    . '（实际值：' . htmlspecialchars((string)$mode, ENT_QUOTES, 'UTF-8') . '）', true);
+                    . '（实际值：' . self::escapeHaltHtml((string)$mode) . '）', true);
         // v1.14.0 防御：未知 mode（配置拼写错误）不静默返回 null——空数组
         }
     }
@@ -687,7 +713,7 @@ class Zandy_Template
                         self::restoreObLevel($__zte_ob);
                         if ($__zte_try >= 2) {
                             self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                                . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                                . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
                         }
                         $__zte_force = true;
                         continue;
@@ -707,7 +733,7 @@ class Zandy_Template
                         self::restoreObLevel($__zte_ob);
                         if ($__zte_try >= 2) {
                             self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                                . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                                . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
                         }
                         $__zte_force = true;
                         continue;
@@ -751,7 +777,7 @@ class Zandy_Template
                     self::restoreObLevel($__zte_ob);
                     if ($__zte_try >= 2) {
                         self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                            . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                            . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
                     }
                     $__zte_force = true;
                     continue;
@@ -771,7 +797,7 @@ class Zandy_Template
                     self::restoreObLevel($__zte_ob);
                     if ($__zte_try >= 2) {
                         self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                            . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                            . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
                     }
                     $__zte_force = true;
                     continue;
@@ -1111,7 +1137,7 @@ class Zandy_Template
             $chain[] = basename($key);
             self::halt(
                 '模板包含环检测：模板在包含栈中重复出现（'
-                . htmlspecialchars(implode(' -> ', $chain), ENT_QUOTES, 'UTF-8')
+                . self::escapeHaltHtml(implode(' -> ', $chain))
                 . '）——请检查 template 指令是否构成循环包含',
                 true
             );
@@ -1119,7 +1145,7 @@ class Zandy_Template
         if (count(self::$templateIncludeStack) >= $max) {
             self::halt(
                 '模板包含深度超限（上限 ' . $max . ' 层，当前包含 '
-                . htmlspecialchars((string)$tplName, ENT_QUOTES, 'UTF-8')
+                . self::escapeHaltHtml((string)$tplName)
                 . '）——请检查模板包含链是否过深或存在循环',
                 true
             );
@@ -1207,7 +1233,7 @@ class Zandy_Template
             }
             if ($__zte_try >= 2) {
                 self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                    . htmlspecialchars(basename((string)$__zte_compiled_file), ENT_QUOTES, 'UTF-8'), true);
+                    . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
             }
             $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
         }
@@ -1291,13 +1317,13 @@ class Zandy_Template
         // 级遍历已封闭，普通双点串（a..b）不会越出缓存目录。
         $tplSegments = preg_split('/[\/\\\\]/', $tplFileName);
         if (in_array('..', $tplSegments, true)) {
-            self::halt('"' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
+            self::halt('"' . self::escapeHaltHtml($tplFileName) . '" is not a valid tpl path', true);
         }
         if (is_readable($f)) {
             // 模板名穿越校验：模板目录之外的文件不得编译（模板名可能来自路由参数；
             // 本方法既有失败契约为 halt，与模板缺失行为一致）
             if (!self::isTemplatePathInTplDir($f, $tplDir2)) {
-                self::halt('"' . htmlspecialchars($f, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
+                self::halt('"' . self::escapeHaltHtml($f) . '" is not a valid tpl path', true);
             }
             // ③ 锁+编译+写读域：新鲜度判定 → 编译锁 → 编译 → 原子写（A1 拆分）
             self::ensureCompiledArtifact($cacheRealFilename, $f, $tplFileName, $cacheDir, $forceRefreshCache);
@@ -1305,7 +1331,7 @@ class Zandy_Template
         } else {
             // V2-10：页面只显示模板名（不含部署绝对路径），完整路径写 error_log
             @error_log('Zandy_Template 模板不存在：' . $f);
-            $msg = '<p>The template file <b>' . htmlspecialchars($tplFileName, ENT_QUOTES, 'UTF-8') . '</b> does not exists!</p>';
+            $msg = '<p>The template file <b>' . self::escapeHaltHtml($tplFileName) . '</b> does not exists!</p>';
             self::halt($msg, true);
             die();
             //return false;
@@ -1498,7 +1524,7 @@ class Zandy_Template
         // 纵深防御：写入/删除目标必须位于缓存根目录内且不是符号链接
         if (!self::isCachePathSafe($cacheRealFilename, $tplCacheBaseDir)) {
             self::halt('缓存路径不安全（越界或符号链接）：'
-                . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+                . self::escapeHaltHtml($cacheRealFilename), true);
         }
         return $cacheRealFilename;
     }
@@ -1595,7 +1621,7 @@ class Zandy_Template
         // 的缓存路径。必须位于编译分支内部——缓存命中路径不经过本分支
         $tmpArtifact = self::writeCacheTempFile($cacheRealFilename, $r);
         if ($tmpArtifact === false) {
-            self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+            self::halt('save compiled file failed: ' . self::escapeHaltHtml($cacheRealFilename), true);
             return;
         }
 
@@ -1608,7 +1634,7 @@ class Zandy_Template
         self::check_syntax($tmpArtifact, $f, true);
         if (!self::renameCacheTempFile($tmpArtifact, $cacheRealFilename)) {
             @unlink($tmpArtifact);
-            self::halt('save compiled file failed: ' . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
+            self::halt('save compiled file failed: ' . self::escapeHaltHtml($cacheRealFilename), true);
             return;
         }
 
@@ -2444,7 +2470,7 @@ class Zandy_Template
                 );
                 self::halt(
                     '<div style="border: 1px solid #c00; padding: 8px; font-size: 13px;">'
-                    . '模板语法错误（' . htmlspecialchars($displayTpl, ENT_QUOTES, 'UTF-8') . $lineInfo . '）'
+                    . '模板语法错误（' . self::escapeHaltHtml($displayTpl) . $lineInfo . '）'
                     . '，请联系管理员查看服务器错误日志。</div>',
                     true
                 );
@@ -2454,24 +2480,24 @@ class Zandy_Template
                 $explode = explode("\n", file_get_contents($filename));
                 $line_count = count($explode);
 
-                $tplinfo = "Compiled file: <strong>" . htmlspecialchars($compiled_file) . "</strong><br />";
-                $tplinfo .= "Template file: <strong>" . htmlspecialchars($template_file) . "</strong><br />";
+                $tplinfo = "Compiled file: <strong>" . self::escapeHaltHtml($compiled_file) . "</strong><br />";
+                $tplinfo .= "Template file: <strong>" . self::escapeHaltHtml($template_file) . "</strong><br />";
                 $tplinfo .= "Error on line: <strong style=\"color: red;\">{$error_line}</strong><br />";
 
                 $msg = "<div style=\"border: 1px solid blue; padding: 3px; font-size: 12px;\">";
                 $msg .= $tplinfo . "<hr size=\"1\" />";
-                $msg .= "<strong>Error message:</strong> " . htmlspecialchars($error_message) . "<br />";
+                $msg .= "<strong>Error message:</strong> " . self::escapeHaltHtml($error_message) . "<br />";
                 $msg .= "<div style=\"border: 1px solid red; padding: 3px;\">";
 
                 // 显示错误行及上下文（确保数组索引有效）
                 if ($error_line > 1 && isset($explode[$error_line - 2])) {
-                    $msg .= "<strong>prev line ({$error_line} - 1):</strong>" . str_replace(" ", "&nbsp;", htmlspecialchars($explode[$error_line - 2])) . "<br />";
+                    $msg .= "<strong>prev line ({$error_line} - 1):</strong>" . str_replace(" ", "&nbsp;", self::escapeHaltHtml($explode[$error_line - 2])) . "<br />";
                 }
                 if (isset($explode[$error_line - 1])) {
-                    $msg .= "<span style=\"color: blue;\"><strong style=\"color: red;\">error line ({$error_line}):</strong>" . str_replace(" ", "&nbsp;", htmlspecialchars($explode[$error_line - 1])) . "</span><br />";
+                    $msg .= "<span style=\"color: blue;\"><strong style=\"color: red;\">error line ({$error_line}):</strong>" . str_replace(" ", "&nbsp;", self::escapeHaltHtml($explode[$error_line - 1])) . "</span><br />";
                 }
                 if ($error_line < $line_count && isset($explode[$error_line])) {
-                    $msg .= "<strong>next line ({$error_line} + 1):</strong>" . str_replace(" ", "&nbsp;", htmlspecialchars($explode[$error_line])) . "<br />";
+                    $msg .= "<strong>next line ({$error_line} + 1):</strong>" . str_replace(" ", "&nbsp;", self::escapeHaltHtml($explode[$error_line])) . "<br />";
                 }
 
                 $msg .= "</div></div>";
@@ -2480,10 +2506,10 @@ class Zandy_Template
             } else {
                 // 无法提取行号，但仍然显示文件名信息
                 $msg = "<div style=\"border: 1px solid blue; padding: 3px; font-size: 12px;\">";
-                $msg .= "Compiled file: <strong>" . htmlspecialchars($compiled_file) . "</strong><br />";
-                $msg .= "Template file: <strong>" . htmlspecialchars($template_file) . "</strong><br />";
+                $msg .= "Compiled file: <strong>" . self::escapeHaltHtml($compiled_file) . "</strong><br />";
+                $msg .= "Template file: <strong>" . self::escapeHaltHtml($template_file) . "</strong><br />";
                 $msg .= "<hr size=\"1\" />";
-                $msg .= "<strong>Error message:</strong> " . htmlspecialchars($error_message) . "<br />";
+                $msg .= "<strong>Error message:</strong> " . self::escapeHaltHtml($error_message) . "<br />";
                 $msg .= "</div>";
 
                 self::halt($msg, true);
@@ -4724,7 +4750,7 @@ class Zandy_Template
                 // 静态段行号预结算（未闭合诊断也要用到标签处的最新行号）
                 // D2：只结算 [$linePos, $lPos) 的新增区间，连续注释不再反复回扫
                 if ($lPos > $linePos) {
-                    $line += $hasCr ? self::countLineBreaks($s, $linePos, $lPos) : substr_count($s, "\n", $linePos, $lPos - $linePos);
+                    $line += self::lineDelta($s, $linePos, $lPos, $hasCr);
                     $linePos = $lPos;
                 }
                 $bodyStart = $lPos + $leftLen;
@@ -4804,7 +4830,7 @@ class Zandy_Template
                     // D2：注释分支同步推进换行结算位置——历史实现只推进 $scan，
                     // 下一轮从冻结的 $staticStart 重数整段前缀（连续注释 O(n²)）
                     if ($afterTag > $linePos) {
-                        $line += $hasCr ? self::countLineBreaks($s, $linePos, $afterTag) : substr_count($s, "\n", $linePos, $afterTag - $linePos);
+                        $line += self::lineDelta($s, $linePos, $afterTag, $hasCr);
                         $linePos = $afterTag;
                     }
                     $scan = $afterTag;
@@ -4871,7 +4897,7 @@ class Zandy_Template
                         $tokens[] = array('type' => 'directive', 'name' => $tagName, 'body' => $body, 'offset' => $lPos, 'line' => $staticLine, 'raw' => substr($s, $lPos, $afterTag - $lPos), 'leftTrim' => $leftTrim, 'rightTrim' => $rightTrim);
                     }
                     if ($afterTag > $linePos) {
-                        $line += $hasCr ? self::countLineBreaks($s, $linePos, $afterTag) : substr_count($s, "\n", $linePos, $afterTag - $linePos);
+                        $line += self::lineDelta($s, $linePos, $afterTag, $hasCr);
                         $linePos = $afterTag;
                     }
                     $scan = $afterTag;
@@ -4898,7 +4924,7 @@ class Zandy_Template
             $raw = $m[0];
             $endPos = $vPos + strlen($raw);
             if ($vPos > $linePos) {
-                $line += $hasCr ? self::countLineBreaks($s, $linePos, $vPos) : substr_count($s, "\n", $linePos, $vPos - $linePos);
+                $line += self::lineDelta($s, $linePos, $vPos, $hasCr);
                 $linePos = $vPos;
             }
             if ($vPos > $staticStart) {
@@ -4921,7 +4947,7 @@ class Zandy_Template
             }
             $tokens[] = $tok;
             // v1.14.0：兼容纯 CR 行尾（历史只数 \n，纯 \r 文件行号全为 1）
-            $line += $hasCr ? self::countLineBreaks($s, $vPos, $endPos) : substr_count($s, "\n", $vPos, $endPos - $vPos);
+            $line += self::lineDelta($s, $vPos, $endPos, $hasCr);
             $linePos = $endPos;
             $scan = $endPos;
             $staticStart = $endPos;
@@ -4930,7 +4956,7 @@ class Zandy_Template
         // 尾部静态段
         if ($staticStart < $len) {
             if ($len > $linePos) {
-                $line += $hasCr ? self::countLineBreaks($s, $linePos, $len) : substr_count($s, "\n", $linePos, $len - $linePos);
+                $line += self::lineDelta($s, $linePos, $len, $hasCr);
                 $linePos = $len;
             }
             $tokens[] = array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
@@ -4988,6 +5014,26 @@ class Zandy_Template
         // CRLF 在 LF 与 CR 中各计 1 次：合并为 1 次换行
         $crlf = substr_count($s, "\r\n", $from, $len);
         return $lf + $cr - $crlf;
+    }
+
+    /**
+     * 行号推进计数（A4 统一：词法器 6 处 $hasCr 三元模式收敛为单一语义）
+     *
+     * 快路径（区间无 CR，$hasCr=false）：一次 substr_count 原生扫描，与
+     * 历史内联实现同成本；慢路径（$hasCr=true）：countLineBreaks 做
+     * CRLF 合并计数。返回 [from, to) 区间内的换行数。
+     *
+     * @param string $s 模板内容
+     * @param int $from 区间起点
+     * @param int $to 区间终点
+     * @param bool $hasCr 区间是否可能含 CR（调用方预探测）
+     * @return int 换行数
+     * @access private
+     * @static
+     */
+    private static function lineDelta($s, $from, $to, $hasCr)
+    {
+        return $hasCr ? self::countLineBreaks($s, $from, $to) : substr_count($s, "\n", $from, $to - $from);
     }
 
     /**
@@ -5441,7 +5487,7 @@ class Zandy_Template
             $out = implode('', $heredocParts);
         }
         if (!empty($unknownFilters)) {
-            $firstName = htmlspecialchars((string)key($unknownFilters), ENT_QUOTES, 'UTF-8');
+            $firstName = self::escapeHaltHtml((string)key($unknownFilters));
             self::halt('未注册的过滤器: "' . $firstName . '"——需要加载 plugins/filters.php 或注册对应函数插件', true);
         }
         // 片段缓存后处理由调用方编排（applyPostStages），此处返回核心产物
@@ -5990,7 +6036,7 @@ class Zandy_Template
             // 静态路径：编译期即判定，越界在编译期点名失败
             $target = $tplDir . $arg;
             if (!self::isTemplatePathInTplDir($target, $baseDir) || !self::isLexicalPathInBase($target, $baseDir)) {
-                self::halt('include 路径越界（模板目录之外，第 ' . $t['line'] . ' 行）：' . htmlspecialchars($arg, ENT_QUOTES, 'UTF-8'), true);
+                self::halt('include 路径越界（模板目录之外，第 ' . $t['line'] . ' 行）：' . self::escapeHaltHtml($arg), true);
             }
             $pathExpr = var_export($target, true);
         } else {
