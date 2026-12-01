@@ -273,24 +273,32 @@ if (!function_exists('zte_replace_block')) {
 }
 
 /**
- * 解析模板继承关系
+ * 收集整条模板继承链（从最顶层父模板到 leaf）
+ *
+ * 历史实现每层递归都立即把父模板的 block 替换掉再返回，返回给上层的父内容
+ * 已经没有 block 标记，上层（尤其 leaf）无法再覆盖，导致三级及以上继承中
+ * leaf 的 block 覆盖丢失。这里改为先收集完整继承链，最后由调用方自底向上合并。
  *
  * @param string $template 模板内容
  * @param string $tplDir 模板目录
  * @param string $cacheDir 缓存目录
  * @param array $visited 已访问的模板（用于检测循环继承）
- * @return string 处理后的模板内容
+ * @param string $delimiterLeft 左分隔符（已 preg_quote）
+ * @param string $delimiterRight 右分隔符（已 preg_quote）
+ * @param array $chain 输出：继承链，chain[0] 为最顶层父模板，末元素为 leaf
+ * @return void
  */
-function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array())
+function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain)
 {
-    $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-    $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
-
     // 检测 extends 指令（必须在模板第一行，忽略空白和注释）
     $extendsPattern = "/^\\s*(?:<!--.*?-->\\s*)*" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is";
     if (!preg_match($extendsPattern, $template, $extendsMatch)) {
-        // 没有 extends 指令，直接返回
-        return $template;
+        // 没有 extends 指令：继承链的顶层，内容中的 block 标记保持原样
+        $chain[] = array(
+            'content' => $template,
+            'blocks' => zte_parse_blocks($template, $delimiterLeft, $delimiterRight),
+        );
+        return;
     }
 
     // 解析父模板路径（支持表达式，如 $condition ? 'parent1.htm' : 'parent2.htm'）
@@ -365,81 +373,93 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
 
     $parentContent = file_get_contents($parentFile);
 
-    // 递归处理父模板的继承关系
-    $parentContent = zte_parse_inheritance($parentContent, $tplDir, $cacheDir, $visited);
+    // 先递归收集父模板一侧的继承链，再把自己追加到链尾（顶层父模板在前）
+    zte_collect_inheritance_chain($parentContent, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain);
+    $chain[] = array(
+        'content' => $template,
+        'blocks' => zte_parse_blocks($template, $delimiterLeft, $delimiterRight),
+    );
+}
 
-    // 解析所有 block（父模板和子模板）
-    $blocks = array();
+/**
+ * 解析模板继承关系
+ *
+ * 先收集整条继承链，再从最顶层父模板向 leaf 逐层合并 block 定义，
+ * 最后一次性替换顶层父模板中的 block 标记。这样 leaf 的覆盖始终参与最终合并，
+ * 且 {parent} 在每个层级都能取到上一层累计的父内容（多级链不丢失）。
+ *
+ * @param string $template 模板内容
+ * @param string $tplDir 模板目录
+ * @param string $cacheDir 缓存目录
+ * @param array $visited 已访问的模板（用于检测循环继承）
+ * @return string 处理后的模板内容
+ */
+function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array())
+{
+    $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+    $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
 
-    // 解析父模板的 block
-    $parentBlocks = zte_parse_blocks($parentContent, $delimiterLeft, $delimiterRight);
-    foreach ($parentBlocks as $block) {
-        $blocks[$block['name']] = array(
-            'parent' => $block['content'],
-            'mode' => $block['mode'],
-        );
+    $chain = array();
+    zte_collect_inheritance_chain($template, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain);
+
+    // 没有 extends 指令：继承链只有自身，原样返回
+    if (count($chain) < 2) {
+        return isset($chain[0]['content']) ? $chain[0]['content'] : $template;
     }
 
-    // 解析子模板的 block
-    $childBlocks = zte_parse_blocks($template, $delimiterLeft, $delimiterRight);
-    foreach ($childBlocks as $block) {
-        $blockName = $block['name'];
-        $blockMode = $block['mode'];
-        $blockContent = $block['content'];
+    // 自底向上合并：顶层父模板提供默认内容，派生模板逐层覆盖
+    $blocks = array();
+    $parentCallPattern = "/" . $delimiterLeft . "parent" . $delimiterRight . "/i";
+    foreach ($chain as $level) {
+        foreach ($level['blocks'] as $block) {
+            $blockName = $block['name'];
+            $blockMode = $block['mode'];
+            $blockContent = $block['content'];
 
-        if (!isset($blocks[$blockName])) {
-            // 子模板定义了父模板没有的 block，直接使用子模板的内容
-            $blocks[$blockName] = array(
-                'parent' => '',
-                'mode' => 'replace',
-            );
-        }
+            if (!isset($blocks[$blockName])) {
+                // 该层首次定义此 block（顶层父模板的默认内容），无父内容可继承
+                $blocks[$blockName] = array(
+                    'parent' => '',
+                    'mode' => 'replace',
+                );
+            }
 
-        // 处理 parent 调用
-        $parentCallPattern = "/" . $delimiterLeft . "parent" . $delimiterRight . "/i";
-        if (preg_match($parentCallPattern, $blockContent)) {
-            // 替换 parent 调用为父模板的 block 内容
+            // 处理 parent 调用：替换为当前层级累计的父块内容
             // 使用回调返回父块内容：preg_replace 的 replacement 参数会解释 $数字/\数字 反向引用，
             // 父块内容含 $100、\1 之类的文本会被反向引用机制吞掉（历史缺陷）
-            $parentBlockContent = $blocks[$blockName]['parent'];
-            $blockContent = preg_replace_callback($parentCallPattern, function ($m) use ($parentBlockContent) {
-                return $parentBlockContent;
-            }, $blockContent);
-        }
+            if (preg_match($parentCallPattern, $blockContent)) {
+                $parentBlockContent = $blocks[$blockName]['parent'];
+                $blockContent = preg_replace_callback($parentCallPattern, function ($m) use ($parentBlockContent) {
+                    return $parentBlockContent;
+                }, $blockContent);
+            }
 
-        // 根据模式合并内容
-        if ($blockMode === 'append') {
-            // append：在父模板内容后追加
-            $blocks[$blockName]['parent'] = $blocks[$blockName]['parent'] . $blockContent;
-        } elseif ($blockMode === 'prepend') {
-            // prepend：在父模板内容前追加
-            $blocks[$blockName]['parent'] = $blockContent . $blocks[$blockName]['parent'];
-        } else {
-            // replace：完全替换
-            $blocks[$blockName]['parent'] = $blockContent;
+            // 根据模式合并内容
+            if ($blockMode === 'append') {
+                // append：在父模板内容后追加
+                $blocks[$blockName]['parent'] = $blocks[$blockName]['parent'] . $blockContent;
+            } elseif ($blockMode === 'prepend') {
+                // prepend：在父模板内容前追加
+                $blocks[$blockName]['parent'] = $blockContent . $blocks[$blockName]['parent'];
+            } else {
+                // replace：完全替换
+                $blocks[$blockName]['parent'] = $blockContent;
+            }
+            $blocks[$blockName]['mode'] = $blockMode;
         }
     }
 
-    // 替换父模板中的 block 为合并后的内容
-    // 注意：需要正确处理嵌套 block 的情况
-    // 按顺序替换（先替换子模板定义的 block，这些会覆盖父模板的 block）
-    // 注意：需要从最外层到最内层替换，避免嵌套 block 的问题
+    // 顶层父模板内容：其中的 block 标记在此前从未被替换，leaf 覆盖得以生效
+    $rootContent = $chain[0]['content'];
+
+    // 按 block 首次出现顺序替换（顶层父模板的 block 在前，派生的新 block 在后）：
+    // 外层 block 的内容可能包含内层 block 标记，先外层后内层才能逐层落到最终内容
     $blockNames = array_keys($blocks);
     foreach ($blockNames as $blockName) {
-        $parentContent = zte_replace_block($parentContent, $blockName, $blocks[$blockName]['parent'], $delimiterLeft, $delimiterRight);
+        $rootContent = zte_replace_block($rootContent, $blockName, $blocks[$blockName]['parent'], $delimiterLeft, $delimiterRight);
     }
 
-    // 移除子模板中已处理的 block（但保留其他内容）
-    // 注意：子模板的 block 已经被处理并合并到父模板中，这里只需要移除它们
-    // 由于 block 已经被 zte_parse_blocks 解析，我们可以通过位置信息移除
-    $childBlocks = zte_parse_blocks($template, $delimiterLeft, $delimiterRight);
-    // 从后往前移除，避免位置偏移问题
-    $childBlocks = array_reverse($childBlocks);
-    foreach ($childBlocks as $block) {
-        $template = substr($template, 0, $block['start']) . substr($template, $block['end']);
-    }
-
-    return $parentContent;
+    return $rootContent;
 }
 
 /**
