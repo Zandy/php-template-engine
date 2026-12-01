@@ -19,5 +19,5 @@ if ($error && $error !== $prev_error && ($error['type'] === E_PARSE || $error['t
     // 语法错误，错误信息会通过 ob_get_clean() 获取
     // 但 @eval 会抑制输出，所以需要使用 error_get_last()
     // 这里我们设置一个标志，让主代码知道有错误
-    $GLOBALS['_zte_eval_error'] = $error;
+    Zandy_Template::$evalError = $error;
 }

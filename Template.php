@@ -2933,9 +2933,9 @@ private static function escapeHaltHtml($value)
         // }}}
 
         // PHP 5.6 中，@eval 会抑制错误输出，需要使用 error_get_last() 获取错误
-        if (PHP_VERSION_ID < 70000 && isset($GLOBALS['_zte_eval_error'])) {
-            $error = $GLOBALS['_zte_eval_error'];
-            unset($GLOBALS['_zte_eval_error']);
+        if (PHP_VERSION_ID < 70000 && self::$evalError !== null) {
+            $error = self::$evalError;
+            self::$evalError = null;
 
             $error_message = $error['message'];
             $error_line = isset($error['line']) ? intval($error['line']) : 0;
@@ -3920,6 +3920,11 @@ private static function escapeHaltHtml($value)
     private static $tplBaseDirOpenWarned = '';
     /** B3：outCache 路径解析进程内 memo（键 = 调用参数，容量 128 超限全清） */
     private static $cachePathMemo = array();
+    /** 片段缓存模板标识（引擎↔fragment-cache 插件内部契约，@internal——v1.16.0 全局态治理） */
+    public static $fragmentTplFile = null;
+    public static $fragmentTplFilePrev = null;
+    /** outEval 的 parse error 捕获态（引擎↔parse_error 分支文件内部契约，@internal） */
+    public static $evalError = null;
 
     // }}}
 
@@ -6766,16 +6771,16 @@ private static function escapeHaltHtml($value)
         $zteFragOwned = false;
         if (function_exists('zte_preprocess_fragment_cache')) {
             if ('' !== $tplFileName) {
-                $GLOBALS['__zte_fragment_tpl_file_prev'] = isset($GLOBALS['__zte_fragment_tpl_file']) ? $GLOBALS['__zte_fragment_tpl_file'] : null;
-                $GLOBALS['__zte_fragment_tpl_file'] = $tplFileName;
+                self::$fragmentTplFilePrev = self::$fragmentTplFile;
+                self::$fragmentTplFile = $tplFileName;
                 $zteFragOwned = true;
-            } elseif (!isset($GLOBALS['__zte_fragment_tpl_file'])) {
+            } elseif (self::$fragmentTplFile === null) {
                 // V2-08：顶层匿名 parse（无文件名且无外层标识）用模板内容哈希参与
                 // 片段缓存键——历史实现 fileId 为空，同 tplDir 下所有匿名模板共用
                 // 键盐，cache key 相同即互相串内容。内容哈希确定性且不同内容隔离；
                 // 嵌套递归 parse（外层已设置标识）继续继承外层标识。
-                $GLOBALS['__zte_fragment_tpl_file_prev'] = null;
-                $GLOBALS['__zte_fragment_tpl_file'] = '@content:' . md5($s);
+                self::$fragmentTplFilePrev = null;
+                self::$fragmentTplFile = '@content:' . md5($s);
                 $zteFragOwned = true;
             }
             $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
@@ -6828,11 +6833,11 @@ private static function escapeHaltHtml($value)
 
         // 恢复/清理片段缓存模板标识（仅由设置它的 parse 层负责）
         if ($zteFragOwned) {
-            if (isset($GLOBALS['__zte_fragment_tpl_file_prev'])) {
-                $GLOBALS['__zte_fragment_tpl_file'] = $GLOBALS['__zte_fragment_tpl_file_prev'];
-                unset($GLOBALS['__zte_fragment_tpl_file_prev']);
+            if (self::$fragmentTplFilePrev !== null) {
+                self::$fragmentTplFile = self::$fragmentTplFilePrev;
+                self::$fragmentTplFilePrev = null;
             } else {
-                unset($GLOBALS['__zte_fragment_tpl_file']);
+                self::$fragmentTplFile = null;
             }
         }
 
