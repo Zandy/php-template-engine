@@ -1307,8 +1307,24 @@ private static function escapeHaltHtml($value)
             $tplFileName .= '.htm';
         }
         // ① 校验域：解析并校验模板目录/缓存目录（A1 拆分，halt 文案与顺序保持原样）
-        list($tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir) = self::resolveCacheDirectories($tplDir, $cacheDir);
-        // ② 缓存产物路径域：目录树构造 + 缓存键 + 纵深防御（A1 拆分）
+        // B3（v1.15.0）：进程内 memo 仅缓存目录解析四元组（同请求内重复渲染
+        // 同一模板跳过 4 次 realpath/stat）。memo 键含 host 标签与编译配置
+        // 摘要（FPM worker 复用时 host/配置变化不得复用旧结果）。
+        // buildCacheArtifactPath **不** memo 化——其内的 isCachePathSafe
+        // 纵深防御（符号链接/越界复核）是检查-写入窗口的 TOCTOU 防线，
+        // 语义上必须每次执行（SecurityCore 3.4 符号链接用例锁定）。
+        // 容量上限 128，超限全清回源。
+        $memoKey = self::currentHostTag() . '|' . self::compileConfigSignature() . '|' . $tplDir . '|' . $cacheDir;
+        if (isset(self::$cachePathMemo[$memoKey])) {
+            list($tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir) = self::$cachePathMemo[$memoKey];
+        } else {
+            list($tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir) = self::resolveCacheDirectories($tplDir, $cacheDir);
+            if (count(self::$cachePathMemo) > 128) {
+                self::$cachePathMemo = array();
+            }
+            self::$cachePathMemo[$memoKey] = array($tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir);
+        }
+        // ② 缓存产物路径域：目录树构造 + 缓存键 + 纵深防御（A1 拆分，每次执行）
         $cacheRealFilename = self::buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir);
         $f = $tplDir2 . $tplFileName; // tpl file full name
         // 模板名含 ".." 路径分量直接拒绝（v1.14.0：此前朴素 strpos 把
@@ -3760,6 +3776,8 @@ private static function escapeHaltHtml($value)
     private static $compileSeqPrefix = '';
     /** C3：tplBaseDir 未配置的 fail-open 一次性告警标志（防 error_log 轰炸） */
     private static $tplBaseDirOpenWarned = false;
+    /** B3：outCache 路径解析进程内 memo（键 = 调用参数，容量 128 超限全清） */
+    private static $cachePathMemo = array();
 
     // }}}
 
