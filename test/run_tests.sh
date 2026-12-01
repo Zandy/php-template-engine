@@ -79,6 +79,10 @@ run_test SandboxPolicyTest.php
 echo "0g2. 运行安全加固测试..."
 run_test SecurityHardeningTest.php
 
+# 运行安全核心测试（阶段 1：调用面提取/插件参数/参数覆盖/过滤器复检/缓存键）
+echo "0g3. 运行安全核心测试..."
+run_test SecurityCoreTest.php
+
 # 运行文档即测试（v1.10：#31，syntax.md 语法表可执行化）
 echo "0h. 运行文档即测试..."
 run_test DocAsTest.php

@@ -323,6 +323,85 @@ class Zandy_Template
     }
 
     /**
+     * 编译配置摘要（缓存键盐，H2）
+     *
+     * 影响编译产物的配置变化必须使旧缓存失效，否则「先无沙箱编译、后开沙箱」
+     * 会复用未拦截/未转义的旧产物。摘要覆盖 auto_escape / tpl_strict_variables /
+     * tpl_sandbox / tpl_sandbox_policy / template_vars_mode（含白名单）。
+     * 策略白名单排序后序列化，保证声明顺序不同但语义相同的配置命中同一键。
+     *
+     * @return string 32 位 md5 摘要
+     * @access private
+     * @static
+     */
+    private static function compileConfigSignature()
+    {
+        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $parts = array();
+        $keys = array('auto_escape', 'tpl_strict_variables', 'tpl_sandbox', 'template_vars_mode', 'tpl_eval_fallback');
+        foreach ($keys as $k) {
+            $parts[$k] = isset($siteConf[$k]) ? $siteConf[$k] : null;
+        }
+        $parts['tpl_sandbox_policy'] = self::sandboxPolicySignature(
+            isset($siteConf['tpl_sandbox_policy']) ? $siteConf['tpl_sandbox_policy'] : null
+        );
+        $parts['template_vars_whitelist'] = isset($siteConf['template_vars_whitelist'])
+            ? $siteConf['template_vars_whitelist']
+            : null;
+        return md5(serialize($parts));
+    }
+
+    /**
+     * 沙箱策略签名（数组/对象两种配置形态统一规范化）
+     *
+     * @param mixed $policy 策略对象、数组或未配置
+     * @return string 规范化签名
+     * @access private
+     * @static
+     */
+    private static function sandboxPolicySignature($policy)
+    {
+        if ($policy instanceof Zandy_Template_SandboxPolicy) {
+            return $policy->signature();
+        }
+        if (is_array($policy)) {
+            $norm = array();
+            foreach (array('functions', 'methods', 'properties', 'statics') as $group) {
+                $list = isset($policy[$group]) && is_array($policy[$group]) ? array_values($policy[$group]) : array();
+                sort($list, SORT_STRING);
+                $norm[$group] = $list;
+            }
+            return 'array:' . serialize($norm);
+        }
+        return $policy === null ? '' : 'other:' . gettype($policy);
+    }
+
+    /**
+     * 当前主机标识（缓存路径分层用）
+     *
+     * PROJECT_NAME 优先；否则取 Host 头并白名单清洗（仅 [A-Za-z0-9._-]，
+     * 多点串折叠为单点）。空主机（CLI）统一为 cli。
+     *
+     * @return string 形如 ztec/<host> 的路径片段
+     * @access private
+     * @static
+     */
+    private static function currentHostTag()
+    {
+        if (defined('PROJECT_NAME')) {
+            $host = strtolower(PROJECT_NAME);
+        } else {
+            $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
+            // Host 头来自外部输入，白名单清洗：仅保留 [A-Za-z0-9._-] 并把任意长度点串折叠为单点
+            // （历史实现仅替换 ':'；str_replace('..','.') 对 .... 这类偶数点串折叠不完全，
+            //   仍会残留 '..' 目录穿越分量）
+            $host = preg_replace('/[^A-Za-z0-9._-]/', '', $host);
+            $host = preg_replace('/\.{2,}/', '.', $host);
+        }
+        return 'ztec/' . ($host == '' ? 'cli' : $host);
+    }
+
+    /**
      * 通用输出方法：根据缓存模式返回不同的结果
      *
      * 这是一个通用方法，根据 $cacheMod 参数调用不同的输出方法：
@@ -428,23 +507,28 @@ class Zandy_Template
         // v1.14.0：tpl_error_map 开启（且 PHP 7+）时，运行时异常包装为
         // Zandy_Template_RuntimeException——携带模板行号（source map 反查）
         $errorMap = !empty($GLOBALS['siteConf']['tpl_error_map']);
+        // H1/C3：编译缓存路径在任何 extract 之前取得，且模板代码在独立作用域
+        // （includeCompiledWithVars）执行——用户变量与模板赋值都无法覆盖
+        // 本方法作用域内的路径变量（LFI / 任意文件删除闭环）。
         if (!$errorMap || PHP_VERSION_ID < 70000) {
-            // 先 extract 再取得编译缓存路径：路径赋值位于 extract 之后，
-            // 用户变量（即使恶意传入 '__zte_compiled_file' 键）无法劫持 include 目标（LFI 防护闭环）
             ob_start();
+            $__zte_compiled_file = null;
+            $__zte_vars = null;
             try {
-                extract(self::extractTemplateVars($vars));
                 $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-                include $__zte_compiled_file;
+                $__zte_vars = self::extractTemplateVars($vars);
+                self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
                 return ob_get_clean();
             } catch (ParseError $__zte_e) {
                 // v1.14.0：产物损坏（外部篡改/截断）→ 删除并强制重编译重试一次；
                 // 二次失败冒泡（防无限重试）。PHP 5.6 无 ParseError 类，此块不匹配
                 ob_end_clean();
-                @unlink($__zte_compiled_file);
+                if ($__zte_compiled_file !== null && $__zte_vars !== null) {
+                    self::discardCompiledFile($__zte_compiled_file, $cacheDir);
+                }
                 $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
                 ob_start();
-                include $__zte_compiled_file;
+                self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
                 return ob_get_clean();
             } catch (Exception $__zte_e) {
                 ob_end_clean();
@@ -456,21 +540,26 @@ class Zandy_Template
             }
         }
         ob_start();
-        extract(self::extractTemplateVars($vars));
-        $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-        $__zte_map = self::$lastSourceMap;
+        $__zte_compiled_file = null;
+        $__zte_vars = null;
+        $__zte_map = null;
         try {
-            include $__zte_compiled_file;
+            $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+            $__zte_vars = self::extractTemplateVars($vars);
+            $__zte_map = self::$lastSourceMap;
+            self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
             return ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
             if ($e instanceof ParseError) {
                 // v1.14.0：产物损坏 → 重编译重试一次（再失败才包装抛出）
-                @unlink($__zte_compiled_file);
+                if ($__zte_compiled_file !== null && $__zte_vars !== null) {
+                    self::discardCompiledFile($__zte_compiled_file, $cacheDir);
+                }
                 $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
                 ob_start();
                 try {
-                    include $__zte_compiled_file;
+                    self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
                     return ob_get_clean();
                 } catch (Throwable $e2) {
                     ob_end_clean();
@@ -479,6 +568,60 @@ class Zandy_Template
             }
             throw self::wrapTemplateError($e, $tplFileName, $__zte_compiled_file, $__zte_map);
         }
+    }
+
+    /**
+     * 安全删除编译产物（仅限缓存目录内且非符号链接）
+     *
+     * 异常重试路径会 unlink 编译产物；模板代码在独立作用域执行后本不应
+     * 影响该路径，此处再做一次 realpath 边界 + 符号链接校验，作为纵深防御。
+     *
+     * @param string $compiledFile 编译产物路径
+     * @param string $cacheDir 缓存目录（空字符串时回退 siteConf.tplCacheBaseDir）
+     * @return bool 是否执行删除
+     * @access private
+     * @static
+     */
+    private static function discardCompiledFile($compiledFile, $cacheDir)
+    {
+        $baseDir = is_string($cacheDir) && $cacheDir !== ''
+            ? $cacheDir
+            : (isset($GLOBALS['siteConf']['tplCacheBaseDir']) ? $GLOBALS['siteConf']['tplCacheBaseDir'] : '');
+        if (!self::isCachePathSafe($compiledFile, $baseDir)) {
+            return false;
+        }
+        return @unlink($compiledFile);
+    }
+
+    /**
+     * 缓存路径安全判定：位于缓存目录内（realpath 边界）且不是符号链接
+     *
+     * @param string $path 目标文件路径
+     * @param string $baseDir 缓存目录边界
+     * @return bool true = 可安全写入/删除
+     * @access private
+     * @static
+     */
+    private static function isCachePathSafe($path, $baseDir)
+    {
+        if (!is_string($path) || $path === '' || !is_string($baseDir) || $baseDir === '') {
+            return false;
+        }
+        // 目标本身是符号链接：拒绝（防写入/删除被重定向到目录之外）
+        if (is_link($path)) {
+            return false;
+        }
+        $base = realpath($baseDir);
+        if ($base === false) {
+            return false;
+        }
+        $base = rtrim($base, '/\\');
+        // realpath(dirname) 会解析父目录中的符号链接：指向外部时前缀校验失败
+        $dir = realpath(dirname($path));
+        if ($dir === false) {
+            return false;
+        }
+        return $dir === $base || 0 === strpos($dir, $base . DIRECTORY_SEPARATOR);
     }
 
     /**
@@ -570,6 +713,27 @@ class Zandy_Template
     }
 
     /**
+     * 在独立作用域内执行编译产物（outHTML 的 eval 版本）
+     *
+     * 与 includeCompiledWithVars 同一隔离目标：模板代码只污染本方法作用域，
+     * 无法覆写调用方（outHTML）的路径变量（C2 任意文件写入）。
+     * EXTR_SKIP 保护本方法参数名不被同名用户变量覆盖。
+     *
+     * @param string $code 编译产物 PHP 代码
+     * @param array $vars 变量集
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function evalTemplateScope($code, $vars)
+    {
+        if (is_array($vars)) {
+            extract($vars, EXTR_SKIP);
+        }
+        eval($code);
+    }
+
+    /**
      * 安全地 include 模板文件（推荐用于 outCache 方式）
      *
      * 使用示例：
@@ -596,10 +760,10 @@ class Zandy_Template
      */
     public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
-        // 先 extract 再取得编译缓存路径（同 outString 的 LFI 防护闭环）
-        extract(self::extractTemplateVars($vars));
+        // H1：编译缓存路径在 extract 之前取得，模板在独立作用域执行——
+        // 用户变量不得覆盖 tplDir/tplFileName/cacheDir（模板来源被切换）
         $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-        include $__zte_compiled_file;
+        self::includeCompiledWithVars($__zte_compiled_file, self::extractTemplateVars($vars));
     }
 
     /**
@@ -734,17 +898,7 @@ class Zandy_Template
         }
         // }}}
 
-        if (defined('PROJECT_NAME')) {
-            $host = strtolower(PROJECT_NAME);
-        } else {
-            $host = isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '';
-            // Host 头来自外部输入，白名单清洗：仅保留 [A-Za-z0-9._-] 并把任意长度点串折叠为单点
-            // （历史实现仅替换 ':'；str_replace('..','.') 对 .... 这类偶数点串折叠不完全，
-            //   仍会残留 '..' 目录穿越分量）
-            $host = preg_replace('/[^A-Za-z0-9._-]/', '', $host);
-            $host = preg_replace('/\.{2,}/', '.', $host);
-        }
-        $host = 'ztec/' . ($host == '' ? 'cli' : $host);
+        $host = self::currentHostTag();
 
         $index = substr(basename($tplFileName), 0, 1);
         $xx = str_replace($tplBaseDir, '', $tplDir2); // 取得文件相对目录层次以创建cache目录
@@ -790,11 +944,20 @@ class Zandy_Template
             if (!self::isTemplatePathInTplDir($f, $tplDir2)) {
                 self::halt('"' . htmlspecialchars($f, ENT_QUOTES, 'UTF-8') . '" is not a valid tpl path', true);
             }
-            $cacheRealFilename = $cacheDir2 . $tplFileName . '.' . md5($f . '|' . ZANDY_TEMPLATE_COMPILER_VERSION) . '.php';
+            // 缓存键：编译器世代盐 + 编译配置摘要（H2：配置变化不得复用旧产物）。
+            // 配置摘要放在世代盐之前，保持 ".md5.php" 结尾形态向后兼容。
+            $cacheRealFilename = $cacheDir2 . $tplFileName . '.'
+                . substr(self::compileConfigSignature(), 0, 12) . '.'
+                . md5($f . '|' . ZANDY_TEMPLATE_COMPILER_VERSION) . '.php';
             $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
             $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
             if (!file_exists($cacheRealDir)) {
                 Zandy_Template::mkdir($cacheRealDir, 0777, true);
+            }
+            // 纵深防御：写入/删除目标必须位于缓存根目录内且不是符号链接
+            if (!self::isCachePathSafe($cacheRealFilename, $tplCacheBaseDir)) {
+                self::halt('缓存路径不安全（越界或符号链接）：'
+                    . htmlspecialchars($cacheRealFilename, ENT_QUOTES, 'UTF-8'), true);
             }
             // tplCacheMaxTime default is one day（新鲜度判定见 isCompiledCacheStale）
             $tplMtime = is_file($f) ? filemtime($f) : false;
@@ -898,108 +1061,298 @@ class Zandy_Template
     }
 
     /**
-     * 表达式调用面提取（字符串感知，P5-4）
+     * 表达式调用面提取（token_get_all 词法扫描，阶段 1 重写）
      *
-     * 跳过引号字面量（内含的 name( 不误报），识别四类调用面：
-     * 函数调用 name( / 方法调用 ->name( / 属性访问 ->name / 静态调用
-     * Class::name( 与实例化 new Class(。PHP 语言构造（isset/empty/
-     * array/list/unset）由执行层放行。
-     *
-     * 另收集"动态调用面"（dynamic）：变量函数 $fn(...)、动态方法/属性
-     * ->$name / ->{...}、动态静态调用 ::$name / ::{...}。这些形态在编译期
-     * 无法静态判定，配置策略时一律拒绝（宁严勿松）。
+     * 手写字符扫描器会被空白/注释/字符串可调用/变量变量等形态绕过，
+     * 此处改用 PHP 官方词法器：把表达式包进 "<?php expr;" 后 token 化，
+     * 跳过 T_WHITESPACE/T_COMMENT/T_DOC_COMMENT，识别：
+     *   - 函数调用 name(（含命名空间名 \Foo\bar）
+     *   - 方法调用 ->name( / 属性访问 ->name
+     *   - 静态调用 Class::method(（类名与方法名都提取）
+     *   - 实例化 new Class
+     *   - 动态调用面：$fn( / $$x / ${...} / ->$m / ::$m / 字符串可调用 /
+     *     数组可调用 / 动态实例化——策略模式下不可静态判定，一律拒绝
+     *   - 危险语言构造：反引号、include/include_once/require/require_once/eval
+     *     （与是否配置策略无关，沙箱开启即拒绝）
      *
      * @param string $expr 表达式原文
-     * @return array array('functions'=>[], 'methods'=>[], 'properties'=>[], 'statics'=>[], 'dynamic'=>[])
+     * @return array functions/methods/properties/statics/dynamic/forbidden
      * @access private
      * @static
      */
     private static function extractExpressionCalls($expr)
     {
-        $calls = array('functions' => array(), 'methods' => array(), 'properties' => array(), 'statics' => array(), 'dynamic' => array());
-        $len = strlen($expr);
-        $inString = false;
-        $stringChar = '';
-        $i = 0;
-        // 去字符串视图：引号字面量整体替换为空格，供动态调用面正则判定
-        //（字符串内的 ->$x / $f( 属于文本，不得误判为动态调用）
-        $dequoted = '';
-        while ($i < $len) {
-            $ch = $expr[$i];
-            if ($inString) {
-                $dequoted .= ' ';
-                if ($ch === '\\') {
-                    $dequoted .= ' ';
-                    $i += 2;
+        $calls = array(
+            'functions' => array(),
+            'methods' => array(),
+            'properties' => array(),
+            'statics' => array(),
+            'dynamic' => array(),
+            'forbidden' => array(),
+        );
+        $expr = (string)$expr;
+        if (trim($expr) === '') {
+            return $calls;
+        }
+        // 前缀 php 开放标签：表达式按 PHP 代码词法化；词法错误不会抛异常
+        $rawTokens = @token_get_all('<?php ' . $expr . ';');
+        if (!is_array($rawTokens)) {
+            return $calls;
+        }
+
+        // 归约：丢弃空白/注释/开放标签；命名空间分段合并为单个名字 token
+        $nameIds = array(T_STRING, T_NS_SEPARATOR);
+        if (defined('T_NAME_QUALIFIED')) {
+            $nameIds[] = T_NAME_QUALIFIED;
+            $nameIds[] = T_NAME_FULLY_QUALIFIED;
+            $nameIds[] = T_NAME_RELATIVE;
+        }
+        $sig = array();
+        $buf = '';
+        foreach ($rawTokens as $tok) {
+            if (is_array($tok)) {
+                $id = $tok[0];
+                $text = $tok[1];
+            } else {
+                $id = null;
+                $text = $tok;
+            }
+            if ($id === T_WHITESPACE || $id === T_COMMENT || $id === T_DOC_COMMENT
+                || $id === T_OPEN_TAG || $id === T_CLOSE_TAG) {
+                // 空白/注释中断命名空间合并（Foo \ Bar 非法，不需要跨空白合并）
+                if ($buf !== '') {
+                    $sig[] = array('id' => 'name', 'text' => $buf);
+                    $buf = '';
+                }
+                continue;
+            }
+            if ($id === T_INCLUDE || $id === T_INCLUDE_ONCE || $id === T_REQUIRE
+                || $id === T_REQUIRE_ONCE || $id === T_EVAL
+                || $id === T_PRINT || $id === T_ECHO || $id === T_EXIT) {
+                // 语言构造在表达式位置出现即不可信（print/echo/exit/die 可绕过
+                // 函数白名单输出或中断渲染，include/require/eval 直接执行代码）
+                $calls['forbidden'][] = '语言构造 ' . strtolower(trim($text));
+                continue;
+            }
+            if ($id === null && $text === '`') {
+                // 反引号 shell 执行（token 化为单字符 '`'）
+                $calls['forbidden'][] = '反引号命令执行';
+                continue;
+            }
+            if (in_array($id, $nameIds, true)) {
+                $buf .= $text;
+                continue;
+            }
+            if ($buf !== '') {
+                $sig[] = array('id' => 'name', 'text' => $buf);
+                $buf = '';
+            }
+            $sig[] = array('id' => $id, 'text' => $text);
+        }
+        if ($buf !== '') {
+            $sig[] = array('id' => 'name', 'text' => $buf);
+        }
+
+        $n = count($sig);
+        for ($i = 0; $i < $n; $i++) {
+            $t = $sig[$i];
+            $id = $t['id'];
+            $text = $t['text'];
+            $prevText = $i > 0 ? $sig[$i - 1]['text'] : null;
+            $nextText = $i + 1 < $n ? $sig[$i + 1]['text'] : null;
+            $isArrow = ($prevText === '->' || $prevText === '?->');
+
+            if ($id === T_VARIABLE) {
+                if ($isArrow) {
+                    // 动态方法名/属性名：$o->$m / $o->$p
+                    $calls['dynamic'][] = '动态方法/属性访问';
+                } elseif ($prevText === '::') {
+                    $calls['dynamic'][] = '动态静态调用';
+                }
+                if ($nextText === '(') {
+                    // $fn(...) 变量函数调用
+                    $calls['dynamic'][] = '变量函数调用';
+                }
+                continue;
+            }
+
+            if ($id === 'name') {
+                if ($nextText === '(') {
+                    if ($isArrow) {
+                        $calls['methods'][] = $text;
+                    } elseif ($prevText === '::') {
+                        // 静态方法名（类名在同级名字 token 处单独提取）
+                        $calls['statics'][] = $text;
+                    } elseif ($i > 0 && $sig[$i - 1]['id'] === T_NEW) {
+                        // new Class(...)：实例化已在 T_NEW 分支归入 statics
+                    } else {
+                        $calls['functions'][] = $text;
+                    }
+                } elseif ($nextText === '::') {
+                    // 静态调用/常量访问的类名
+                    $calls['statics'][] = $text;
+                } elseif ($isArrow) {
+                    $calls['properties'][] = $text;
+                }
+                continue;
+            }
+
+            if ($id === T_NEW) {
+                $nxt = $i + 1 < $n ? $sig[$i + 1] : null;
+                if ($nxt === null) {
                     continue;
                 }
-                if ($ch === $stringChar) {
-                    $inString = false;
+                if ($nxt['id'] === 'name') {
+                    $calls['statics'][] = $nxt['text'];
+                } elseif ($nxt['id'] === T_VARIABLE || $nxt['text'] === '$' || $nxt['text'] === '(') {
+                    $calls['dynamic'][] = '动态实例化';
                 }
-                $i++;
+                // new class（匿名类）不在此判定：类体与构造参数仍逐个被扫描
                 continue;
             }
-            if ($ch === '"' || $ch === "'") {
-                $inString = true;
-                $stringChar = $ch;
-                $dequoted .= ' ';
-                $i++;
-                continue;
-            }
-            if (ctype_alpha($ch) || $ch === '_') {
-                $start = $i;
-                while ($i < $len && (ctype_alnum($expr[$i]) || $expr[$i] === '_')) {
-                    $i++;
-                }
-                $name = substr($expr, $start, $i - $start);
-                $dequoted .= $name;
-                // 前一非空白字符与后一非空白字符
-                $k = $start - 1;
-                while ($k >= 0 && ($expr[$k] === ' ' || $expr[$k] === "\t")) {
-                    $k--;
-                }
-                $prev = $k >= 0 ? $expr[$k] : '';
-                $prev2 = $k >= 1 ? $expr[$k - 1] : '';
-                $j = $i;
-                while ($j < $len && ($expr[$j] === ' ' || $expr[$j] === "\t")) {
-                    $j++;
-                }
-                $next = $j < $len ? $expr[$j] : '';
-                if ($next === '(') {
-                    if ($prev === '>' && $prev2 === '-') {
-                        $calls['methods'][] = $name;
-                    } elseif ($prev === ':' && $prev2 === ':') {
-                        // 仅双冒号才是作用域解析；单冒号是过滤器参数分隔符
-                        $calls['statics'][] = $name;
-                    } elseif ($prev === '$') {
-                        // 变量函数 $fn(...)/动态方法 ->$m(...)：交由 dynamic 面拦截
-                    } else {
-                        // new Class( 实例化归入 statics（策略按类名管控）
-                        $calls['functions'][] = $name;
-                    }
-                } elseif ($prev === '>' && $prev2 === '-') {
-                    $calls['properties'][] = $name;
+
+            if ($id === T_CONSTANT_ENCAPSED_STRING) {
+                if ($nextText === '(') {
+                    // 字符串可调用："system"(...)
+                    $calls['dynamic'][] = '字符串可调用';
                 }
                 continue;
             }
-            $dequoted .= $ch;
-            $i++;
+
+            if ($id === null) {
+                if ($text === '$') {
+                    // 变量变量：${...} 与 $$x
+                    $calls['dynamic'][] = '变量变量';
+                    continue;
+                }
+                if (($prevText === '->' || $prevText === '?->' || $prevText === '::') && $text === '{') {
+                    $calls['dynamic'][] = '动态方法/属性访问';
+                    continue;
+                }
+                if (($text === ']' || $text === ')') && $nextText === '(') {
+                    // 数组可调用 / 闭包返回值调用：不可静态判定
+                    $calls['dynamic'][] = '动态可调用表达式';
+                    continue;
+                }
+            }
         }
-        // 动态调用面（策略下不可静态判定 → 一律拒绝）
-        if (preg_match('/\$\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\(/', $dequoted)) {
-            $calls['dynamic'][] = '变量函数调用';
-        }
-        if (preg_match('/->\s*(\$|\{)/', $dequoted)) {
-            $calls['dynamic'][] = '动态方法/属性访问';
-        }
-        if (preg_match('/::\s*(\$|\{)/', $dequoted)) {
-            $calls['dynamic'][] = '动态静态调用';
+
+        // 去重：同一表达式重复出现的同一调用面只报告一次
+        foreach ($calls as $k => $v) {
+            $calls[$k] = array_values(array_unique($v));
         }
         return $calls;
     }
 
     /**
+     * 表达式安全检查（沙箱/策略统一入口，插件可复用）
+     *
+     * 判定顺序：
+     *   1. 超全局变量（$GLOBALS 与 $_* 家族）——沙箱开启即拒绝（历史行为）
+     *   2. 危险语言构造（反引号/include/require/eval）——沙箱开启即拒绝
+     *   3. 策略白名单（仅配置 tpl_sandbox_policy 时）：
+     *      函数/方法/属性/静态调用逐项校验；不可静态判定的动态调用面一律拒绝
+     *
+     * 未开启沙箱且无策略时直接放行（保持非沙箱模式的既有行为）。
+     * 检查失败调用 halt（诊断含模板行号，$line 为 0 时省略行号）。
+     *
+     * @param string $expr 表达式原文
+     * @param int $line 模板行号（可选，诊断用）
+     * @return bool 通过返回 true；失败 halt（不返回）
+     * @access public
+     * @static
+     */
+    public static function checkExpressionAllowed($expr, $line = 0)
+    {
+        $siteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
+        $sandbox = !empty($siteConf['tpl_sandbox']);
+        if (!$sandbox) {
+            // 策略仅在沙箱开启时生效（与编译内核 gate 一致）
+            return true;
+        }
+        $policy = null;
+        if (isset($siteConf['tpl_sandbox_policy'])) {
+            $policyConfig = $siteConf['tpl_sandbox_policy'];
+            if ($policyConfig instanceof Zandy_Template_SandboxPolicy) {
+                $policy = $policyConfig;
+            } elseif (is_array($policyConfig)) {
+                $policy = Zandy_Template_SandboxPolicy::fromArray($policyConfig);
+            }
+        }
+        self::enforceSandboxExpression($expr, $policy, $line);
+        return true;
+    }
+
+    /**
+     * 沙箱/策略执行主体（超全局 + 危险构造 + 策略白名单）
+     *
+     * @param string $expr 表达式原文
+     * @param Zandy_Template_SandboxPolicy|null $policy 策略对象（null = 仅布尔沙箱）
+     * @param int $line 模板行号
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function enforceSandboxExpression($expr, $policy, $line)
+    {
+        $lineInfo = $line > 0 ? '（第 ' . $line . ' 行）' : '';
+        $calls = self::extractExpressionCalls($expr);
+        if (preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $expr)) {
+            self::halt('沙箱模式：禁用超全局变量访问' . $lineInfo, true);
+        }
+        foreach ($calls['forbidden'] as $kind) {
+            self::halt('沙箱模式：禁止' . $kind . $lineInfo, true);
+        }
+        if ($policy === null) {
+            return;
+        }
+        $builtin = array('isset', 'empty', 'array', 'list', 'unset');
+        foreach ($calls['functions'] as $fn) {
+            if (in_array(strtolower($fn), $builtin, true)) {
+                continue; // PHP 语言构造是语法非函数，永远放行
+            }
+            if (!$policy->isFunctionAllowed($fn) && !$policy->isFunctionAllowed(self::shortCallName($fn))) {
+                self::halt('沙箱策略：禁止调用函数 ' . $fn . $lineInfo, true);
+            }
+        }
+        foreach ($calls['methods'] as $m) {
+            if (!$policy->isMethodAllowed($m)) {
+                self::halt('沙箱策略：禁止调用方法 ' . $m . $lineInfo, true);
+            }
+        }
+        foreach ($calls['properties'] as $p) {
+            if (!$policy->isPropertyAllowed($p)) {
+                self::halt('沙箱策略：禁止访问属性 ' . $p . $lineInfo, true);
+            }
+        }
+        foreach ($calls['statics'] as $s) {
+            if (!$policy->isStaticAllowed($s) && !$policy->isStaticAllowed(self::shortCallName($s))) {
+                self::halt('沙箱策略：禁止静态调用/实例化 ' . $s . $lineInfo, true);
+            }
+        }
+        foreach ($calls['dynamic'] as $kind) {
+            self::halt('沙箱策略：禁止' . $kind . '（无法静态判定' . $lineInfo . '）', true);
+        }
+    }
+
+    /**
+     * 调用名短名提取（\Foo\bar → bar），用于白名单短名匹配
+     *
+     * @param string $name 完整调用名
+     * @return string 最后一段名字
+     * @access private
+     * @static
+     */
+    private static function shortCallName($name)
+    {
+        $pos = strrpos($name, '\\');
+        return $pos === false ? $name : substr($name, $pos + 1);
+    }
+
+    /**
      * 沙箱策略执行（P5-4）：表达式调用面逐一过白名单，未列出即 halt
+     *
+     * 保留为私有兼容入口：策略模式下等价于 enforceSandboxExpression。
      *
      * @param string $expr 表达式原文
      * @param Zandy_Template_SandboxPolicy $policy 策略对象
@@ -1010,34 +1363,7 @@ class Zandy_Template
      */
     private static function enforceSandboxPolicy($expr, $policy, $line)
     {
-        $builtin = array('isset', 'empty', 'array', 'list', 'unset');
-        $calls = self::extractExpressionCalls($expr);
-        foreach ($calls['functions'] as $fn) {
-            if (in_array(strtolower($fn), $builtin, true)) {
-                continue; // PHP 语言构造是语法非函数，永远放行
-            }
-            if (!$policy->isFunctionAllowed($fn)) {
-                self::halt('沙箱策略：禁止调用函数 ' . $fn . '（第 ' . $line . ' 行）', true);
-            }
-        }
-        foreach ($calls['methods'] as $m) {
-            if (!$policy->isMethodAllowed($m)) {
-                self::halt('沙箱策略：禁止调用方法 ' . $m . '（第 ' . $line . ' 行）', true);
-            }
-        }
-        foreach ($calls['properties'] as $p) {
-            if (!$policy->isPropertyAllowed($p)) {
-                self::halt('沙箱策略：禁止访问属性 ' . $p . '（第 ' . $line . ' 行）', true);
-            }
-        }
-        foreach ($calls['statics'] as $s) {
-            if (!$policy->isStaticAllowed($s)) {
-                self::halt('沙箱策略：禁止静态调用/实例化 ' . $s . '（第 ' . $line . ' 行）', true);
-            }
-        }
-        foreach ($calls['dynamic'] as $kind) {
-            self::halt('沙箱策略：禁止' . $kind . '（无法静态判定，第 ' . $line . ' 行）', true);
-        }
+        self::enforceSandboxExpression($expr, $policy, $line);
     }
 
     /**
@@ -1681,7 +2007,15 @@ class Zandy_Template
         // 不同子目录同名模板（sub/a.htm 与 other/a.htm）会共用缓存互相覆盖
         $a = pathinfo($tplFileName);
         $tplBase = isset($a['filename']) ? $a['filename'] : $tplFileName;
-        $cacheRealFilename = $cacheDir . $tplBase . '.' . md5($tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION) . '.htm';
+        // H3：缓存键纳入模板目录、host 与编译配置摘要——
+        // 不同 tplDir 的同名模板、不同站点宿主不得互相覆盖；
+        // auto_escape/sandbox 等配置变化不得复用旧 HTML 产物。
+        $cacheRealFilename = $cacheDir . $tplBase . '.'
+            . md5(
+                $tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION
+                . '|' . $tplDir . '|' . self::currentHostTag()
+                . '|' . self::compileConfigSignature()
+            ) . '.htm';
         $f = $tplDir . $tplFileName;
         if (is_file($f)) {
             // 模板名穿越校验：模板目录之外的文件不得读取或执行（模板名可能来自路由参数）
@@ -1697,16 +2031,20 @@ class Zandy_Template
                 || filemtime($f) > filemtime($cacheRealFilename)
                 || $forceRefreshCache
             ) {
-                // 用户变量在 eval 之前注入（编译产物需要），此时路径参数已全部使用完毕
-                extract(self::extractTemplateVars($vars));
+                // C2/H1：模板代码在独立作用域执行（不污染本方法路径变量），
+                // 用户变量也只注入该作用域——模板无法改写 cacheRealFilename。
                 ob_start();
                 $s = file_get_contents($f);
                 $parsed = Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
-                eval($parsed); // need GLOBALS var
+                self::evalTemplateScope($parsed, self::extractTemplateVars($vars));
                 $r = ob_get_clean();
                 $cacheRealDir = dirname($cacheDir . $tplFileName);
                 if (!file_exists($cacheRealDir)) {
                     Zandy_Template::mkdir($cacheRealDir, 0777, true);
+                }
+                // 纵深防御：写入/删除目标必须位于缓存目录内且不是符号链接
+                if (!self::isCachePathSafe($cacheRealFilename, $cacheDir)) {
+                    return false;
                 }
                 //file_put_contents($cacheRealFilename, $r, LOCK_EX);
 
@@ -1750,6 +2088,9 @@ class Zandy_Template
             } else {
                 // 如果缓存文件已存在，需要读取缓存文件内容（当需要返回内容时）
                 if ($outMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) {
+                    if (!self::isCachePathSafe($cacheRealFilename, $cacheDir)) {
+                        return false;
+                    }
                     $r = file_get_contents($cacheRealFilename);
                 }
             }
@@ -3337,11 +3678,13 @@ class Zandy_Template
                 $awaitSwitchCase = false;
                 // pipe（过滤器）参数在产物中是裸 PHP 表达式，同样属于可执行面
                 $outputChecked = in_array($t['kind'], array('var', 'echo', 'pipe'), true);
-                if ($sandbox && $outputChecked && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $t['raw'])) {
-                    self::halt('沙箱模式：禁用超全局变量访问（第 ' . $t['line'] . ' 行）', true);
-                }
-                if ($sandboxPolicy !== null && $outputChecked) {
-                    self::enforceSandboxPolicy(isset($t['expr']) ? $t['expr'] : $t['raw'], $sandboxPolicy, $t['line']);
+                // 统一入口：超全局/危险语言构造（沙箱）+ 策略白名单（策略模式）
+                if ($outputChecked && ($sandbox || $sandboxPolicy !== null)) {
+                    self::enforceSandboxExpression(
+                        isset($t['expr']) ? $t['expr'] : $t['raw'],
+                        $sandboxPolicy,
+                        $t['line']
+                    );
                 }
                 $topCtx = !empty($escCtx) ? $escCtx[count($escCtx) - 1] : null;
                 $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
@@ -3363,12 +3706,7 @@ class Zandy_Template
                     $exprCarrierNames = array('if', 'elseif', 'for', 'foreach', 'loop', 'set', 'switch', 'case', 'break-case', 'trans', 'template');
                     if (in_array($t['name'], $exprCarrierNames, true)) {
                         $checkExpr = $t['name'] === 'trans' ? self::transExpressionSurface($t) : $t['body'];
-                        if ($sandbox && preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $checkExpr)) {
-                            self::halt('沙箱模式：禁用超全局变量访问（第 ' . $t['line'] . ' 行）', true);
-                        }
-                        if ($sandboxPolicy !== null) {
-                            self::enforceSandboxPolicy($checkExpr, $sandboxPolicy, $t['line']);
-                        }
+                        self::enforceSandboxExpression($checkExpr, $sandboxPolicy, $t['line']);
                     }
                 }
                 if ($awaitSwitchCase && in_array($t['name'], array('case', 'default', 'break-case', 'break-default'), true)) {
@@ -4830,6 +5168,27 @@ class Zandy_Template
                         trigger_error("Filter handler for '$filterName' is not callable", E_USER_WARNING);
                         continue;
                     }
+                    // V2-06：pipe token 检查发生在引号剥离前（字符串内容被跳过），
+                    // 剥引号后参数会作为 PHP 表达式拼进产物——此处必须复检。
+                    // 已知“参数即表达式”的过滤器检查完整参数；其余过滤器仅在参数
+                    // 以 $ 开头（表达式直通约定）时复检；页码型过滤器只查首段。
+                    if ($filterParams !== '') {
+                        $exprCandidates = array();
+                        $lowerFilter = strtolower($filterName);
+                        if ($lowerFilter === 'page_links') {
+                            $parts = explode(',', $filterParams);
+                            $exprCandidates[] = $parts[0];
+                        } elseif (in_array($lowerFilter, array('merge', 'query_merge'), true)) {
+                            $exprCandidates[] = $filterParams;
+                        } elseif ($filterParams[0] === '$') {
+                            $exprCandidates[] = $filterParams;
+                        }
+                        foreach ($exprCandidates as $candidateExpr) {
+                            if (trim($candidateExpr) !== '') {
+                                self::checkExpressionAllowed(trim($candidateExpr));
+                            }
+                        }
+                    }
                     // 调用函数插件处理，传入当前结果和参数
                     $result = $handler($result, $filterParams);
                 } else {
@@ -5093,6 +5452,28 @@ class Zandy_Template_SandboxPolicy
     public function isStaticAllowed($name)
     {
         return isset($this->statics[strtolower($name)]);
+    }
+
+    /**
+     * 策略签名（缓存键盐用）：白名单排序后序列化，声明顺序无关
+     *
+     * @return string 规范化签名
+     */
+    public function signature()
+    {
+        $out = array();
+        $groups = array(
+            'functions' => $this->functions,
+            'methods' => $this->methods,
+            'properties' => $this->properties,
+            'statics' => $this->statics,
+        );
+        foreach ($groups as $group => $map) {
+            $keys = array_keys($map);
+            sort($keys, SORT_STRING);
+            $out[$group] = $keys;
+        }
+        return 'policy:' . serialize($out);
     }
 
     /** 数组配置 → 策略对象 */
