@@ -1074,17 +1074,19 @@ full nested block and replaces layer by layer from the inside out — nested
 loop structure and inner data-source independence are correct (the legacy
 greedy truncation + orphan close-tag leak is fixed).
 
-**Capability forms** (contract v2, v1.15.0):
+**Capability forms and known boundary** (byte-level verified in v1.16.0):
 
-- Loop bodies with **static text** or `{$var}` output directives **both nest
-  fully** — custom-loop has migrated to contract v2 (handlers receive
-  text/PHP mixed segments joined via `mixSegmentsToPhp()`), so output
-  directives inside nested loop bodies work completely (the legacy heredoc
-  text-wrapping limitation is resolved)
-- Legacy-contract (v1, string content) plugins remain limited in the nested
-  +output form — **migrating to contract v2 removes the limitation**
-  (locking tests: `test/ContractV2Test.php`; NestedBlockPluginTest case 9
-  is a positive assertion)
+- Loop bodies containing `{$var}` output directives and nested core block
+  directives (if/foreach/loop/for/autoescape/when): **fully supported**,
+  variable values emitted completely (43 pairwise combinations verified in
+  `test/NestCombMatrixTest.php`)
+- **Plugin-in-plugin** (custom-loop inside custom-loop): the inner loop
+  executes and evaluates variables, but the inner closing tag leaks a `-->`
+  fragment (known boundary — the contract-v2 mixed-segment passthrough
+  removes it; flips once its EOB-ownership defect is fixed; locking test:
+  NestedBlockPluginTest case 9)
+- `when` is only legal at the stack top (when inside whens is illegal; a
+  when inside a loop body is not parsed and stays literal)
 
 ### Custom Plugins
 

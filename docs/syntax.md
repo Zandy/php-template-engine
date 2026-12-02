@@ -1077,14 +1077,17 @@ v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `cus
 栈式配对提取完整嵌套块、由内向外逐层替换，嵌套循环结构与内层数据源独立
 性均正确（历史实现非贪婪截断 + 孤立闭合标签残留已修复）。
 
-**能力形态**（契约 v2，v1.15.0）：
+**能力形态与已知边界**（v1.16.0 字节级实证锁定）：
 
-- 循环体为**静态文本**或含 `{$var}` 输出指令**均可嵌套**——custom-loop
-  已迁移契约 v2（handler 收文本/PHP 混合体分段，`mixSegmentsToPhp()`
-  拼接），嵌套循环体内的输出指令完整可用（历史 heredoc 文本化限制已解）
-- 旧契约（v1，收字符串）的插件在嵌套+输出指令形态下仍受 heredoc
-  文本化限制——**迁移契约 v2 即可解除**（锁定测试见
-  `test/ContractV2Test.php`；NestedBlockPluginTest 用例 9 为正向断言）
+- 循环体内含 `{$var}` 输出指令、核心块指令（if/foreach/loop/for/
+  autoescape/when）嵌套：**完全可用**，变量值完整输出（两两矩阵
+  43 组合实证，见 `test/NestCombMatrixTest.php`）
+- **插件嵌插件**（custom-loop 嵌 custom-loop）：内层被执行且变量求值，
+  但内层闭合标签的 `-->` 残片会泄漏（已知边界——契约 v2 分段直出
+  可消除，其 EOB 归属缺陷修复后翻转；锁定测试：NestedBlockPluginTest
+  用例 9）
+- `when` 仅栈顶形态合法（whens 体内嵌 when 非法；循环体内的 when
+  不被解析、字面保留）
 
 ### 自定义插件
 

@@ -44,6 +44,13 @@
 ### 测试
 - 全套 **1568 断言**（v1.15.0 1427 → +141：矩阵扩展 121 + 契约核实 20）
 - 13 PHP 版本 CI 全绿（PHP 5.6 yield/生成器兼容决定性验证）
+- **NestCombMatrixTest 补注册进 CI 全套**（嵌套暴力矩阵 45+ 断言纳入守卫）
+- **切分器边界归属修复**：End 的 `\r\n` 归 p 段开头、`EOB;` 保留 PHP 段段首
+  （heredoc 终止符是 PHP 段必要前缀）——此前 End 整体剥离丢失 EOB; 致契约 v2
+  拼接后 heredoc 未终止、后续产物文本化（嵌套+输出指令形态字节级
+  round-trip fuzz 200/200 驱动定位与修复）
+- **内部态静态属性化补齐**：evalError 的 PHP 5.6 分支文件写侧同步
+  （docker 5.6 实测验证）
 
 
 ## v1.14.0 附：正确性阶段 4 详单（M1~M20，发布段落概要的细化）
@@ -101,12 +108,15 @@
   `AXYXYZ<!--{/custom-loop}-->B`）修复为完整嵌套循环（`AXYYZXYYZB`）；
   由内向外逐层替换保证 heredoc 接管契约 EOB 守恒，handler 契约零变化；
   迭代上限 200 防病态模板
-- **契约 v2（混合体分段）**：`registerDirective` 第四参 `$options['contract'] = 2`——
-  handler 第一参收文本/PHP 混合体分段（`segmentArtifactContent()` 解析，
-  `mixSegmentsToPhp()` 拼接），**嵌套循环体内的 `{$var}` 输出指令完整可用**
-  （历史 heredoc 文本化限制解除）；内置 custom-loop 已迁移契约 v2 为样板；
-  旧契约零破坏（缺省 v1，`contract=2 + before` 降级告警）；切分器边界
-  归属（EOB; 保留在 PHP 段段首）经产物字节级 round-trip 验证
+- **契约 v2（混合体分段，实验性机制）**：`registerDirective` 第四参
+  `$options['contract'] = 2`——handler 第一参收文本/PHP 混合体分段
+  （`segmentArtifactContent()` 解析，`mixSegmentsToPhp()` 拼接）；旧契约
+  零破坏（缺省 v1，`contract=2 + before` 降级告警）。字节级实证边界
+  （v1.16.0 收敛）：**契约 v1 下 custom-loop × 核心块/输出指令形态完全
+  可用**（两两矩阵 43 组合）；custom-loop 嵌 custom-loop 有 `-->` 闭合
+  残片泄漏（v1 可消除该残片的 v2 切分器在 custom-loop×核心块形态存在
+  EOB 归属缺陷）——切分器修复登记 v1.17 编译模型专项，内置插件维持
+  契约 v1（custom-loop 之外的内置插件均不消费 content，迁移无收益）
 - **模板继承 literal 穿透**：extends/block 预处理加 literal 保护区——
   literal 内的字面 `<!--{block}-->` 不再被收集为可覆盖块、字面
   `<!--{extends}-->` 不再参与继承判定与首行越位误报（与 macros /
