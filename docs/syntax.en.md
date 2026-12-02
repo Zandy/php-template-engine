@@ -1074,19 +1074,21 @@ full nested block and replaces layer by layer from the inside out — nested
 loop structure and inner data-source independence are correct (the legacy
 greedy truncation + orphan close-tag leak is fixed).
 
-**Capability forms and known boundary** (byte-level verified in v1.16.0):
+**Capability forms** (byte-level verified in v1.16.0 + cross-verified by
+an independent model):
 
 - Loop bodies containing `{$var}` output directives and nested core block
   directives (if/foreach/loop/for/autoescape/when): **fully supported**,
-  variable values emitted completely (43 pairwise combinations verified in
+  variable values emitted completely (49 pairwise combinations verified in
   `test/NestCombMatrixTest.php`)
-- **Plugin-in-plugin** (custom-loop inside custom-loop): the inner loop
-  executes and evaluates variables, but the inner closing tag leaks a `-->`
-  fragment (known boundary — the contract-v2 mixed-segment passthrough
-  removes it; flips once its EOB-ownership defect is fixed; locking test:
-  NestedBlockPluginTest case 9)
-- `when` is only legal at the stack top (when inside whens is illegal; a
-  when inside a loop body is not parsed and stays literal)
+- **Plugin-in-plugin** (custom-loop inside custom-loop): **fully supported**
+  — the inner loop executes and evaluates variables with no tag/fragment
+  leakage (NestedBlockPluginTest case 9; the historical "`-->` fragment"
+  boundary was a misdiagnosis — the original case template carried a
+  literal `-->` text in its inner body, cross-verified as clean once
+  removed)
+- `when` (a plugin directive; requires `plugins/when-directive.php`)
+  nests at any depth; without the plugin the when tags stay literal
 
 ### Custom Plugins
 

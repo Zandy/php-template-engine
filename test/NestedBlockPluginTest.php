@@ -89,23 +89,25 @@ class NestedBlockPluginTest extends TestKit
         $this->assertTrue($r['exit'] !== 0 && strpos($r['err'], "多余的 '/custom-loop'") !== false,
             '孤立闭合被结构校验明确拦截（halt 报多余闭合）', '实际: exit=' . $r['exit'] . ' err: ' . substr($r['err'], 0, 200));
 
-        // 9. 插件嵌插件形态边界锁定（v1.16.0 字节级实证）：custom-loop 嵌
-        // custom-loop 时内层被执行且变量求值（<x>/<y>/<z> 出现），但外层
-        // heredoc 包裹使内层闭合标签的 "-->" 残片泄漏（输出 "{{<x>-->}}"）。
-        // custom-loop × 核心块（if/foreach/loop/autoescape）形态完全无限制
-        // （NestCombMatrixTest 两两矩阵覆盖）。v1 契约的真实边界即 "-->"
-        // 残片；契约 v2（分段直出）可消除残片但其在 custom-loop×核心块
-        // 形态存在 EOB 归属缺陷——登记 v1.17 编译模型专项后翻转残片断言。
+        // 9. 插件嵌插件形态（v1.16.0 交叉核实纠正）：custom-loop 嵌
+        // custom-loop **完全可用**——内层执行且变量求值、无任何标签/
+        // 残片泄漏。历史"--> 闭合残片泄漏"系误诊：原用例模板内层体
+        // 自带字面 '-->' 文本（<{$c}>-->），输出中的 --> 是模板数据
+        // 而非编译器残片（独立核实者 DeepSeek 实证 + 本地复证）。
+        // custom-loop × 核心块/输出指令形态同样完全无限制
+        // （NestCombMatrixTest 两两矩阵覆盖）。契约 v2 切分器的
+        // EOB 归属缺陷仍在（custom-loop×核心块形态产坏产物）——
+        // v1.17 编译模型专项，不影响契约 v1 的完整性。
         $r = $this->renderFile(array(
-            'mixed.htm' => '<!--{custom-loop $rows as $row}-->{{<!--{custom-loop $row as $c}--><{$c}>--><!--{/custom-loop}-->}}<!--{/custom-loop}-->',
+            'mixed.htm' => '<!--{custom-loop $rows as $row}-->{{<!--{custom-loop $row as $c}--><{$c}><!--{/custom-loop}-->}}<!--{/custom-loop}-->',
         ), 'mixed.htm', array('rows' => array(array('x'), array('y', 'z'))));
         $this->assertTrue($r['exit'] === 0, '插件嵌插件形态零 fatal', 'stderr: ' . substr($r['err'], 0, 200));
         $this->assertTrue(strpos($r['out'], '<!--{custom-loop') === false && strpos($r['out'], '<!--{/custom-loop}-->') === false,
-            '插件嵌插件形态无开/闭标签完整字面泄漏', '实际: ' . substr($r['out'], 0, 300));
+            '插件嵌插件形态无标签字面泄漏', '实际: ' . substr($r['out'], 0, 300));
         $this->assertTrue(strpos($r['out'], '<x>') !== false && strpos($r['out'], '<y>') !== false && strpos($r['out'], '<z>') !== false,
-            '内层循环体执行且变量求值（x/y/z 输出）', '实际: ' . substr($r['out'], 0, 300));
-        $this->assertTrue(strpos($r['out'], '-->') !== false,
-            '已知边界：内层闭标签 "-->" 残片泄漏（v1.17 契约 v2 落地后翻转为不存在）', '实际: ' . substr($r['out'], 0, 300));
+            '内层循环体执行且变量求值（x/y/z 完整输出）', '实际: ' . substr($r['out'], 0, 300));
+        $this->assertTrue(strpos($r['out'], '-->') === false,
+            '无任何闭合残片/注释碎片泄漏（历史 --> 残片系误诊翻转）', '实际: ' . substr($r['out'], 0, 300));
 
         return $this->summary('块级插件嵌套回归测试');
     }
