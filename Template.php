@@ -5412,8 +5412,15 @@ private static function escapeHaltHtml($value)
         // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义
         $escCtx = array();
         // 空白控制（v1.12.0）：左修剪只裁静态尾（$lastWasStatic 防误裁
-        // heredoc 开启标记的换行）；右修剪由下一个静态 token 消费
+        // heredoc 开启标记的换行）；右修剪由下一个静态 token 消费。
+        // B4 修复（v1.16.0）：$lastWasStatic 的 guard 不够——rtrim($out)
+        // 会把 heredoc 开行 marker（echo <<<EOB\r\n）尾部的 \r\n 当文本
+        // 空白裁掉（if/set 体首文本被裁空时触发），阶段 13 的串匹配
+        // END marker（\r\nEOB;）随之失配，后续 PHP 段被误当 heredoc 文本
+        // 逐 $ 转义 → 产物语法坏 → halt。改为登记最后一个静态段在 $out
+        // 中的结束位置，左修剪只在段内 rtrim——结构字节绝不触碰。
         $lastWasStatic = false;
+        $lastStaticStart = -1;
         $pendingRightTrim = false;
         $emit = function ($chunk, $tplLine = null) use (&$out, &$prodLine, &$sourceMap) {
             if ($tplLine !== null) {
@@ -5447,6 +5454,7 @@ private static function escapeHaltHtml($value)
                     $pendingRightTrim = false;
                 }
                 // 原始文本直出（含终审后的守卫形态）——转义统一在阶段 13 收尾
+                $lastStaticStart = strlen($out);
                 $emit($staticText);
                 $lastWasStatic = true;
             } elseif ($t['type'] === 'output') {
@@ -5466,24 +5474,28 @@ private static function escapeHaltHtml($value)
                 $topCtx = !empty($escCtx) ? $escCtx[count($escCtx) - 1] : null;
                 $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
                 $lastWasStatic = false;
+                $lastStaticTail = -1;
                 $pendingRightTrim = false;
             } else {
                 // 空白控制（v1.12.0）：左修剪裁掉紧邻的静态尾空白
                 //（仅当上一发射是静态文本——防误裁 heredoc 开启标记的换行）
                 if (!empty($t['leftTrim']) && $lastWasStatic) {
-                    // B4：只裁最后一个 chunk 的尾空白（rtrim(串尾) 与 rtrim(全串)
-                    // 语义等价——串尾空白必然位于最后一个 chunk 尾部；全串
-                    // rtrim 是 O(产物长) 的重复扫描放大器）
-                    // （chunks 数组方案曾尝试替代 .=，实测 PHP 字符串扩容策略
-                    // 高效（精确增长+余量，无倍增浪费），chunks 的每元素
-                    // zval+字符串头结构开销反而使峰值 +750KB——负优化回退，
-                    // 仅保留本处的尾 chunk 裁剪（CPU 正收益））
-                    $out = rtrim($out);
+                    // B4 修复（v1.16.0）：只对最后一个静态文本段【段范围内】裁尾
+                    // 空白。历史 rtrim($out) 会把紧贴段前的结构字节（heredoc 开行
+                    // marker echo <<<EOB\r\n 的尾部 \r\n）连同文本空白一起裁掉——
+                    // 该 \r\n 是 START marker 的组成部分，被裁后阶段 13 的 END
+                    // marker（\r\nEOB;）串匹配失配，后续 PHP 段被误当 heredoc 文本
+                    // 逐 $ 转义 → 产物语法坏 → halt。段范围 rtrim 语义与 rtrim(全串)
+                    // 在合法场景等价（lastWasStatic 时静态段必为串尾），但结构字节
+                    // 绝不触碰。
+                    $out = substr($out, 0, $lastStaticStart)
+                        . rtrim(substr($out, $lastStaticStart));
                 }
                 if (!empty($t['rightTrim'])) {
                     $pendingRightTrim = true;
                 }
                 $lastWasStatic = false;
+                $lastStaticStart = -1;
                 // 表达式承载指令：沙箱检查必须先于任何提前 continue
                 //（switch/trans 在下方有各自早退分支，历史位置导致检查不可达）
                 if ($sandbox || $sandboxPolicy !== null) {

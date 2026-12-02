@@ -18,11 +18,20 @@
 - compileViaTokensCore 参数兼容数组|生成器（Traversable 统一 foreach）
 
 ### 语法维度嵌套矩阵（NestCombMatrixTest + SyntaxDimensionMatrixTest）
-- **两两嵌套矩阵 43 组合**（if/foreach/for/loop/autoescape/custom-loop/when
-  全块指令两两，各层数据注入 + 混合形态全覆盖）
+- **两两嵌套矩阵 37 组合**（if/foreach/for/loop/autoescape/custom-loop/when
+  全块指令两两，各层数据注入；when 仅栈顶形态合法——内层 when 与
+  when 内嵌非 if 均非法，已按实证排除）
 - **三层代表 10 组 / 深度压力 5 组**（if×8/foreach×4/custom-loop×4/loop×5/
   六层混合栈）
 - **随机 fuzz 30 轮**（固定种子深度 1-5，零 fatal 零泄漏断言）
+- **特例宿主矩阵 7 形态**（switch/php/literal 作为嵌套宿主与内层；
+  literal 字面保留契约按原文断言）
+- **空白控制×嵌套 6 形态**（字节级期望锁定；含 B4 左修剪越界裁切
+  修复的回归哨兵——修复前该组模板直接 halt）
+- **template 包含深度×嵌套 3 形态**（循环体内 template 引子模板；
+  深链超限/包含环的明确诊断 halt 也是契约）
+- **片段缓存 depends/tags×嵌套 4 形态**（cache 宿主/内层 × if/foreach/
+  custom-loop + 二次渲染命中一致性）
 - **错误形态拦截**（闭合缺失/交错 → 结构校验不静默）
 - 含 **include/template 跨文件嵌套、fragment-cache 缓存块交叉（命中两态
   一致）、macro 定义+调用嵌套、set 变量作用域交叉、表达式形态×宿主
@@ -36,8 +45,7 @@
   捕获态（4 处含 5.6 分支文件）→ public static（@internal）；保留
   user/server_host/ON_PRODUCT（用户配置契约）与 plugins 函数式内部态
 
-### 契约 v2 迁移核实
-- custom-loop 为唯一消费 content 的 after 内置块级指令插件（探针实验
+### 契约 v2 迁移核实- custom-loop 为唯一消费 content 的 after 内置块级指令插件（探针实验
   逐插件锁定，宁缺毋滥零迁移）；4 组行为探针固化 20 条断言（v1 失效
   机制重现/直拼型安全/边界重写型安全/反置加载顺序健壮）
 
@@ -101,7 +109,16 @@
 - **测试公共基建**：test/lib/TestKit.php（隔离环境/断言/临时目录治理），
   新套件一律使用；存量套件随改随迁
 
-### 正确性修复（3 项）
+### 正确性修复（4 项）
+- **空白控制左修剪越界裁切（B4 流式编译回归）**：左修剪 `{-` 的
+  `rtrim($out)` 会把紧贴静态段前的结构字节（heredoc 开行 marker
+  `echo <<<EOB\r\n` 的尾部 `\r\n`）连同文本空白一起裁掉——阶段 13 的
+  END marker（`\r\nEOB;`）串匹配随之失配，后续 PHP 段被误当 heredoc
+  文本逐 `$` 转义，产物语法坏 → halt。触发形态：指令标签（if/set 等）
+  与左修迭代标签之间的静态段被裁空（如 `<!--{if true}--> <!--{-foreach
+  $p as $i}-->`）。修复为静态段范围裁切（登记段起点，段内 rtrim），
+  结构字节绝不触碰；修复前左修剪在该形态下既不生效又产坏产物，
+  修剪×嵌套此前零测试覆盖（v1.16.0 盲区盘点 #3 驱动发现）
 - **块级插件嵌套**：parsePlugins 块匹配由非贪婪 `(.*?)` 改为栈式配对 +
   迭代分层替换（replaceBlockDirectivesBalanced）——嵌套同名块（如 custom-loop
   套 custom-loop）从「外层错位截断 + 孤立闭合标签残留」（实测
