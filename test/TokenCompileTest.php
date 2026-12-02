@@ -695,8 +695,13 @@ class TokenCompileTest extends TestKit
         sort($newTimes);
         $newMed = $newTimes[3] * 1000;
         echo "  [性能基线] token 编译器 {$newMed}ms（139KB 中位数）\n";
-        // 旧正则流水线已删除（v1.11.0），无对照方——守绝对灾难级回归
-        $this->assertTrue($newMed < 500, 'token 编译器无灾难级编译性能回归（139KB <500ms；本地基线 8-17ms，CI runner 慢 5-10 倍）');
+        // 旧正则流水线已删除（v1.11.0），无对照方——守绝对灾难级回归。
+        // 阈值按解释器代际分级：PHP 5.6/7.0 老解释器对现代代码天然慢 3-5×
+        //（5.6 job 实测基线 418ms，已占 500ms 阈值 84%——共享 runner ±20%
+        // 波动即假阴性），灾难判定本身不变（本测试曾捕获 3925ms 的
+        // O(N×L) 左修剪实现退化，见 CHANGELOG 正确性修复段）
+        $perfGate = PHP_VERSION_ID < 70100 ? 1500 : 500;
+        $this->assertTrue($newMed < $perfGate, 'token 编译器无灾难级编译性能回归（139KB <' . $perfGate . "ms；本地基线 8-17ms，CI runner 慢 5-10 倍）");
     }
 
     public function runShadowComparison()
