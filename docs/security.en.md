@@ -209,11 +209,11 @@ if ($resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEP
 | Entry point | When `tplBaseDir` is not configured | When configured |
 |------|--------------------|--------|
 | `outCache` / instance API | **Required** (missing → explicit error and halt) | Path boundary validation active |
-| `outHTML` / `outEval` | Historical pass-through (fail-open) + **one-time error_log notice** (since v1.15.0) | Path boundary validation active |
+| `outHTML` / `outEval` | Historical pass-through (fail-open) + **daily-deduplicated error_log notice** (since v1.15.0) | Path boundary validation active |
 
 Without `tplBaseDir`, outHTML/outEval have no boundary baseline (validation is
 skipped and the template directory may point anywhere). Since v1.15.0 this state
-emits a one-time error_log notice; once deployment is ready, set
+emits a daily-deduplicated error_log notice; once deployment is ready, set
 `$GLOBALS['siteConf']['tplRequireBaseDir'] = true` to enforce it (missing →
 refuse to render, fully aligning with the outCache contract). Configure
 `tplBaseDir` in all production environments and enable `tplRequireBaseDir`

@@ -108,6 +108,7 @@ class ConcurrencyP1Test extends TestKit
         $this->testB13OutHTMLNoBogusDir();
         $this->testB14CheckSyntaxDocsMatchImplementation();
         $this->testB15DuplicateRegistrationWarns();
+        $this->testContractOptionRemovedWarns();
         // C 组：批次 2 文档遗留
         $this->testC1ValidatorDocsUpdated();
 
@@ -830,7 +831,39 @@ class ConcurrencyP1Test extends TestKit
     // ==================== B-15 重复注册告警 ====================
 
     /** 重复注册 trigger_error(E_USER_WARNING) 提示；先到先得行为不变 */
+    private function testContractOptionRemovedWarns()
+    {
+        // v1.16.0 破坏性变更守卫：契约 v2 实验机制移除后，contract 选项
+        // 注册必须 E_USER_WARNING（防 v1.15.0 契约 v2 老插件 handler
+        // 静默收到字符串而非分段数组）且 handler 实收契约 v1 字符串
+        $warnings = array();
+        set_error_handler(function ($errno, $errstr) use (&$warnings) {
+            $warnings[] = array($errno, $errstr);
+            return true;
+        }, E_USER_WARNING);
+        $name = 'v2rem_' . substr(md5(uniqid()), 0, 8);
+        $argType = null;
+        Zandy_Template::registerDirective($name, function ($content, $params, $ctx) use (&$argType) {
+            $argType = gettype($content);
+            return 'W';
+        }, 'after', array('contract' => 2));
+        restore_error_handler();
+        $this->assertTrue(
+            count($warnings) === 1 && $warnings[0][0] === E_USER_WARNING && strpos($warnings[0][1], 'contract') !== false,
+            '契约 v2 移除 BC 守卫：contract 选项注册触发 E_USER_WARNING（含 contract 字样）'
+        );
+        // 渲染触发 handler（after 插件在 parse 阶段执行），验证实参类型
+        $tplDir = $this->makeEnv();
+        file_put_contents($tplDir . 'x.htm', 'A<!--{' . $name . '}-->B<!--{/' . $name . '}-->C');
+        Zandy_Template::parse('A<!--{' . $name . '}-->B<!--{/' . $name . '}-->C', $tplDir, $tplDir . 'cache/');
+        $this->assertTrue(
+            $argType === 'string',
+            '契约 v2 移除 BC 守卫：handler 第一参实收契约 v1 字符串'
+        );
+    }
+
     private function testB15DuplicateRegistrationWarns()
+
     {
         $warnings = array();
         set_error_handler(function ($errno, $errstr) use (&$warnings) {

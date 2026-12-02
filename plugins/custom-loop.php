@@ -74,8 +74,9 @@ Zandy_Template::registerValidator(function ($s) {
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
 // 契约 v1：handler 收字符串 content——核心块/输出指令/插件嵌插件形态
-// 全部完全可用（49 组合矩阵 + 穷举 19607 实证），契约 v2 实验机制已
-// 随 v1.16.0 冻结期废弃移除（立项动机系误诊，从未随版本发布）
+// 全部完全可用（49 组合矩阵 + 穷举 19607 实证），契约 v2 实验机制
+// （曾随 v1.15.0 发布）已随 v1.16.0 冻结期破坏性移除（立项动机系误诊，
+// 迁移说明见 CHANGELOG）
 Zandy_Template::registerDirective('custom-loop', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $params = trim($params);
