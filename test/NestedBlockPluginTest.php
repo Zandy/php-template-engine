@@ -89,17 +89,23 @@ class NestedBlockPluginTest extends TestKit
         $this->assertTrue($r['exit'] !== 0 && strpos($r['err'], "多余的 '/custom-loop'") !== false,
             '孤立闭合被结构校验明确拦截（halt 报多余闭合）', '实际: exit=' . $r['exit'] . ' err: ' . substr($r['err'], 0, 200));
 
-        // 9. 混合形态正向：嵌套 + 循环体内 {$c} 输出指令——契约 v2
-        // （custom-loop 已迁移，分段直出）下变量值完整输出（v1.15.0 曾
-        // 文本化锁定为限制，契约 v2 落地后翻转为正向断言）
+        // 9. 插件嵌插件形态边界锁定（v1.16.0 字节级实证）：custom-loop 嵌
+        // custom-loop 时内层被执行且变量求值（<x>/<y>/<z> 出现），但外层
+        // heredoc 包裹使内层闭合标签的 "-->" 残片泄漏（输出 "{{<x>-->}}"）。
+        // custom-loop × 核心块（if/foreach/loop/autoescape）形态完全无限制
+        // （NestCombMatrixTest 两两矩阵覆盖）。v1 契约的真实边界即 "-->"
+        // 残片；契约 v2（分段直出）可消除残片但其在 custom-loop×核心块
+        // 形态存在 EOB 归属缺陷——登记 v1.17 编译模型专项后翻转残片断言。
         $r = $this->renderFile(array(
             'mixed.htm' => '<!--{custom-loop $rows as $row}-->{{<!--{custom-loop $row as $c}--><{$c}>--><!--{/custom-loop}-->}}<!--{/custom-loop}-->',
         ), 'mixed.htm', array('rows' => array(array('x'), array('y', 'z'))));
-        $this->assertTrue($r['exit'] === 0, '混合形态（嵌套+输出指令）零 fatal', 'stderr: ' . substr($r['err'], 0, 200));
+        $this->assertTrue($r['exit'] === 0, '插件嵌插件形态零 fatal', 'stderr: ' . substr($r['err'], 0, 200));
         $this->assertTrue(strpos($r['out'], '<!--{custom-loop') === false && strpos($r['out'], '<!--{/custom-loop}-->') === false,
-            '混合形态无标签字面泄漏', '实际: ' . substr($r['out'], 0, 200));
+            '插件嵌插件形态无开/闭标签完整字面泄漏', '实际: ' . substr($r['out'], 0, 300));
         $this->assertTrue(strpos($r['out'], '<x>') !== false && strpos($r['out'], '<y>') !== false && strpos($r['out'], '<z>') !== false,
-            '混合形态变量值输出（x/y/z 完整——契约 v2 分段直出）', '实际: ' . substr($r['out'], 0, 250));
+            '内层循环体执行且变量求值（x/y/z 输出）', '实际: ' . substr($r['out'], 0, 300));
+        $this->assertTrue(strpos($r['out'], '-->') !== false,
+            '已知边界：内层闭标签 "-->" 残片泄漏（v1.17 契约 v2 落地后翻转为不存在）', '实际: ' . substr($r['out'], 0, 300));
 
         return $this->summary('块级插件嵌套回归测试');
     }
