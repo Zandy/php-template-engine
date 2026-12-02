@@ -3178,14 +3178,10 @@ private static function escapeHaltHtml($value)
             $EOB = self::generateEOB($s);
             $zteFragOwned = false;
             $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
-            // B4（v1.16.0）流式编译：诊断与编译各自以生成器流消费词法（词法
-            // 两遍、token 零物化——编译内存峰值消除 token 数组驻留；D5 的
-            // 单次词法+数组复用形态退役，时间换内存，编译为部署期一次性成本）。
-            // 未开启校验时编译单遍词法（更省）。
-            $diag = null;
-            if (self::$enableValidation) {
-                self::scanDirectiveStructureGen($s, $diag);
-            }
+            // v1.17.0 诊断单遍融合：结构校验内联进编译循环（blockStackStep
+            // 逐 token 执行）——词法只走一遍（B4 的"诊断 Gen + 编译 Gen"
+            // 双遍词法退役；编译时间实测基线 9.39ms/400KB → 融合后逼近
+            // 关闭态 6.54ms）。token 仍零物化，内存峰值形态不变。
             $tokGen = self::lexTokenStreamGen($s);
             $cacheDir = self::normalizePath($cacheDir);
             $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokGen);
@@ -5230,12 +5226,8 @@ private static function escapeHaltHtml($value)
         // 前置阶段：继承/宏/片段缓存/before 插件（原始目录，与 parse 原顺序一致）
         $zteFragOwned = false;
         $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
-        // B4（v1.16.0）流式编译：诊断 Gen 一遍 + 编译 Gen 一遍（token 零物化；
-        // B4 v1.15.0 的 offset 生命周期管理随数组形态退役——生成器流天然释放）
-        $diag = null;
-        if (self::$enableValidation) {
-            self::scanDirectiveStructureGen($s, $diag);
-        }
+        // v1.17.0 诊断单遍融合：同 outCache 链——结构校验已内联编译循环，
+        // 词法单遍（诊断遍删除，结构错误在编译循环内 halt 首错）
         $tokGen = self::lexTokenStreamGen($s);
         $cacheDir = self::normalizePath($cacheDir);
         $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokGen);
@@ -5313,7 +5305,22 @@ private static function escapeHaltHtml($value)
         // $switchStack 保存外层 switch 的旧状态，供嵌套 switch 闭合时恢复
         $switchAwaiting = false;
         $switchStack = array();
+        // v1.17.0 诊断单遍融合：块栈校验状态（命名隔离 $block* 前缀——
+        // 编译循环已有 $top/$switchStack 等自有栈，互不触碰）
+        $blockStackState = array('stack' => array());
         foreach ($tokens as $t) {
+            // 融合内联：块栈结构校验（v1.17.0）——必须位于循环最顶部、
+            // 所有提前 continue 之前（switchAwaiting 首输出/literal/autoescape/
+            // trans 等分支不得绕过结构校验）；halt($msg, true) 第二参数与
+            // 原诊断遍一致（告警邮件 + 503）。单错误模板报错文本与时机
+            // 不变（金样/接受集测试守护）；多错误模板首错选择可能翻转
+            // （行为契约：接受/拒绝集合不变，见设计文档）。
+            if (self::$enableValidation && $t['type'] === 'directive') {
+                $fusionMessage = self::blockStackStep($blockStackState, $t);
+                if ($fusionMessage !== null) {
+                    self::halt($fusionMessage, true);
+                }
+            }
             if ($t['type'] === 'static') {
                 if ($switchAwaiting) {
                     if (trim($t['text']) === '') {
@@ -5588,6 +5595,14 @@ private static function escapeHaltHtml($value)
                     }
                 }
                 $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
+            }
+        }
+        // v1.17.0 融合 EOF 检查：词法流消费完毕后栈非空 = 未闭合块——
+        // 时机在 lastSourceMap 赋值/产物收尾之前（原诊断遍 EOF 语义等价）
+        if (self::$enableValidation) {
+            $fusionEofMessage = self::blockStackFinalize($blockStackState);
+            if ($fusionEofMessage !== null) {
+                self::halt($fusionEofMessage, true);
             }
         }
         self::$lastSourceMap = $sourceMap;
@@ -6767,57 +6782,18 @@ private static function escapeHaltHtml($value)
         return $s;
     }
 
-    /**
-     * 指令层结构扫描（解析现代化 2a/2b）：消费三态词法的指令 token 做块栈校验
-     *
-     * @param string $s 模板内容
-     * @return array 指令 token 列表，每项 array('name' => string, 'offset' => int, 'line' => int)
-     * @access private
-     * @static
-     */
-    /**
-     * 指令层结构扫描——流式形态（B4 v1.16.0 编译内存现代化）
-     *
-     * 与 scanDirectiveStructure() 同一校验逻辑，但消费 lexTokenStreamGen()
-     * 生成器流：诊断遍历不做 token 数组物化（编译内存峰值消除 token 驻留）。
-     * 编译主路径（compileViaTokens）使用本方法 + 第二遍生成器流完成
-     * "诊断+编译"双消费（词法两遍、零物化——时间换内存，编译为部署期
-     * 一次性成本）。诊断 API（validateDetailed 等）仍用物化形态。
-     *
-     * @param string $s 模板内容
-     * @param array|null &$diagnostics 诊断收集（引用）
-     * @return void
-     * @access private
-     * @static
-     */
-    private static function scanDirectiveStructureGen($s, &$diagnostics = null)
-    {
-        $dirs = array();
-        foreach (self::lexTokenStreamGen($s, $diagnostics) as $t) {
-            if ($t['type'] === 'directive') {
-                // body 一并下传：break/continue 仅在校验"会被编译的形态"
-                //（body 恰为指令名）时才做上下文检查（F-06）
-                $dirs[] = array('name' => $t['name'], 'offset' => $t['offset'], 'line' => $t['line'], 'body' => $t['body']);
-            }
-        }
-        self::validateBlockStack($dirs, $diagnostics);
-        // M15：参数级语义校验与编译期一致——validate 能报出的问题必须是
-        // 编译期会 halt 的同类问题（autoescape 上下文 / trans 参数）
-        $paramDiagnostics = self::scanDirectiveParams($dirs);
-        foreach ($paramDiagnostics as $paramMessage) {
-            if ($diagnostics !== null) {
-                $diagnostics[] = $paramMessage;
-            } else {
-                self::halt($paramMessage, true);
-            }
-        }
-    }
+    // v1.17.0 诊断单遍融合：scanDirectiveStructureGen（流式诊断遍，B4 引入）
+    // 已删除——结构校验内联进 compileViaTokensCore（blockStackStep 逐 token
+    // 执行 + blockStackFinalize EOF 检查），词法单遍。其编译路径的参数检查
+    //（scanDirectiveParams）自 B4 起因 $dirs 缺 type 字段本就静默空转
+    //（复核 审计发现，trans count 修复 8ecf999 已按根因补回拦截）。
+    // 诊断 API 仍用下方物化形态 scanDirectiveStructure（validate/validateDetailed）。
 
-    private static function scanDirectiveStructure($s, &$diagnostics = null, &$tokensOut = null)
+    private static function scanDirectiveStructure($s, &$diagnostics = null)
     {
+        // v1.17.0 融合：$tokensOut 死参移除（原 D5"token 流交调用方复用"——
+        // 编译路径已内联校验不再复用物化流；仅 validate API 消费本方法）
         $tokens = self::lexTokenStream($s, $diagnostics);
-        // D5：把本次 token 流交给调用方复用——结构校验与编译核心共享一次词法分析
-        $tokensOut = $tokens;
         $dirs = array();
         foreach ($tokens as $t) {
             if ($t['type'] === 'directive') {

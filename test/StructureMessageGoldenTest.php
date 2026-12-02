@@ -120,8 +120,9 @@ class StructureMessageGoldenTest extends TestKit
             // CRLF 行尾：行号同样准确
             array("X\r\nY\r\n<!--{/if}-->",
                 "模板语法错误：多余的 '/if' 指令（第 3 行），没有对应的开启指令"),
-            // EOF 未闭合行号：开标签在第 3 行
-            array("X\nY\n<!--{if $a}-->",
+            // EOF 未闭合行号：开标签在第 3 行（\$a 转义——保持单一错误：
+            // 未插值会让内核缺条件检查抢先，属行为契约第 2 条首错翻转类）
+            array("X\nY\n<!--{if \$a}-->",
                 "模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：'if'（第 3 行，缺少 /if）"),
         );
         foreach ($lineCases as $i => $case) {
