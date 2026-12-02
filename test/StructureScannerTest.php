@@ -277,13 +277,28 @@ class StructureScannerTest extends TestKit
         $this->assertTrue($ok, '多行指令标签之后的诊断行号精确（孤儿 /loop 在第 3 行）');
     }
 
-    /** 终审 Important 修复回归：大写指令名与流水线 /si 语义一致，纳入结构校验 */
+    /**
+     * 终审 Important 修复回归：大写指令名与流水线 /si 语义一致，纳入结构校验。
+     *
+     * v1.17.0 融合注记：大写开指令（IF）的首错翻转——内核对 body 前缀
+     * 剥离大小写敏感（预存怪癖，validation 关闭同样触发，非融合引入），
+     * 融合前诊断遍整流先跑、第 3 token 交错先报；融合后内核在第 1 token
+     * 即报「缺少条件表达式」（行为契约第 2 条：接受/拒绝集合不变）。
+     * 大写闭指令（/IF）无参数提取面——结构首错照常交错，原意图保留。
+     */
     private function testUppercaseInterleavingHalts()
     {
-        $t = '<!--{IF $a}--><!--{loop $b AS $v}--><!--{/IF}--><!--{/loop}-->';
+        // 大写闭指令：结构校验首错交错（融合前后一致）
+        $t = '<!--{if $a}--><!--{loop $b AS $v}--><!--{/IF}--><!--{/loop}-->';
         $out = self::parseInSubprocess($t);
         $ok = !self::parsedOk($out) && strpos($out, '不匹配') !== false;
-        $this->assertTrue($ok, '大写指令名（IF/LOOP）同样纳入块栈校验（流水线 /si 大小写不敏感）');
+        $this->assertTrue($ok, '大写闭指令（/IF）纳入块栈校验（流水线 /si 大小写不敏感）');
+
+        // 大写开指令：模板仍被拒绝，首错=内核缺条件（预存怪癖抢先，见注记）
+        $t2 = '<!--{IF $a}--><!--{loop $b AS $v}--><!--{/IF}--><!--{/loop}-->';
+        $out2 = self::parseInSubprocess($t2);
+        $ok2 = !self::parsedOk($out2) && strpos($out2, '缺少条件表达式') !== false;
+        $this->assertTrue($ok2, '大写开指令（IF）仍被拦截（融合后首错=内核缺条件，原首错=交错）');
     }
 }
 
