@@ -11,7 +11,7 @@
 #                    re:Zing       捕获 CamelCase 复合标识（ZingPlugin/isZingFile/scanZing）
 #                    re:\bzing\b   捕获独立小写 zing；
 #                    英文 -ize 词族子串（sanitizing/amazing/authorizing）两式均不命中）
-# 豁免：.opencode/ 自身不入 git（词表文件合法包含违禁词）
+# 豁免：门禁与词表文件已在版本控制（内容含违禁词属规则定义），扫描时排除 .opencode/
 set -u
 TOP=$(git rev-parse --show-toplevel)
 WORDS="$TOP/.opencode/forbidden-words.txt"
