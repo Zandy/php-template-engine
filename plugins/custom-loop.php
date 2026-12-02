@@ -73,10 +73,9 @@ Zandy_Template::registerValidator(function ($s) {
 });
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
-// 契约 v1（稳定形态，v1.15.0）：handler 收字符串 content——单层/静态嵌套
-// 完全可用；嵌套+输出指令混合形态为已知边界（syntax.md 已知限制）。
-// 契约 v2（混合体分段直出）机制已实现（contract=2 显式注册），完整验证
-// 登记 v1.17 编译模型专项（EOB 边界×阶段13 转义×嵌套轮次的设计级交互）。
+// 契约 v1：handler 收字符串 content——核心块/输出指令/插件嵌插件形态
+// 全部完全可用（49 组合矩阵 + 穷举 19607 实证），契约 v2 实验机制已
+// 随 v1.16.0 冻结期废弃移除（立项动机系误诊，从未随版本发布）
 Zandy_Template::registerDirective('custom-loop', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $params = trim($params);
