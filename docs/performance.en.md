@@ -96,18 +96,22 @@ token array is never materialized) — measured compile-time memory peak
 dropped from **24.5× to 16.4×** of template size (about 3 MB saved per
 590 KB template).
 
-Structural validation (`setValidationEnabled`, **on** by default) runs an
-extra diagnostic lexing pass — measured at **29%~35%** of compile time
-(413 KB~993 KB templates). For **production** (templates stable) it is
-recommended to disable validation:
+Structural validation (`setValidationEnabled`, **on** by default) is
+**fused into the compile loop** since v1.17.0: structural checks run
+inline while lexing happens once — the validation overhead dropped from
+~29%~35% (v1.16.0) to a measured **15%~21%** (400 KB template median
+9.4 ms -> 7.4 ms). **Production no longer needs to disable validation**
+(error quality and interception stay intact); only turn it off for
+extreme performance needs:
 
 ```php
 Zandy_Template::setValidationEnabled(false);
 ```
 
-With validation off, compilation becomes a single lexing pass (29%~35%
-faster); keep the default in development (structural errors surface at
-compile time).
+With validation off, structural checks are skipped (another 15%~21%
+faster) at the cost of compile-time interception — structural errors
+surface at runtime instead. Only recommended for deployments whose
+templates are already fully verified.
 
 ### 0.1 Concurrent Compile Lock (built in)
 
