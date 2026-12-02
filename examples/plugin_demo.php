@@ -92,8 +92,8 @@ echo "嵌套块模板内容:\n";
 echo $template1b . "\n\n";
 
 $phpCode1b = Zandy_Template::parse($template1b);
-echo "执行结果（外层 2 行 × 内层行内元素数；custom-loop 为契约 v2——\n";
-echo "嵌套循环体内的 {\$var} 输出指令完整可用（v1.15.0 契约 v2 分段直出））:\n";
+echo "执行结果（外层 2 行 × 内层行内元素数；custom-loop 为契约 v1——\n";
+echo "嵌套循环体内的核心块与输出指令完整可用）:\n";
 extract($vars1b);
 eval($phpCode1b);
 echo "\n\n";

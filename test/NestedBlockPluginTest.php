@@ -95,9 +95,8 @@ class NestedBlockPluginTest extends TestKit
         // 自带字面 '-->' 文本（<{$c}>-->），输出中的 --> 是模板数据
         // 而非编译器残片（独立核实者 DeepSeek 实证 + 本地复证）。
         // custom-loop × 核心块/输出指令形态同样完全无限制
-        // （NestCombMatrixTest 两两矩阵覆盖）。契约 v2 切分器的
-        // EOB 归属缺陷仍在（custom-loop×核心块形态产坏产物）——
-        // v1.17 编译模型专项，不影响契约 v1 的完整性。
+        // （NestCombMatrixTest 两两矩阵覆盖）。契约 v2 实验机制已随
+        // 冻结期废弃移除（其切分器 EOB 归属缺陷与之一并退役）。
         $r = $this->renderFile(array(
             'mixed.htm' => '<!--{custom-loop $rows as $row}-->{{<!--{custom-loop $row as $c}--><{$c}><!--{/custom-loop}-->}}<!--{/custom-loop}-->',
         ), 'mixed.htm', array('rows' => array(array('x'), array('y', 'z'))));
