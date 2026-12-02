@@ -2215,6 +2215,13 @@ private static function escapeHaltHtml($value)
     private static function isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)
     {
         clearstatcache(true, $cacheRealFilename);
+        // D-06：forceRefresh 语义 = 无条件重编译，必须在一切新鲜度判定
+        //（含 M16 同秒平局指纹短路）之前判定——否则同秒内 force 调用
+        // 被 M16 的 return false 短路，强制刷新静默失效（核实者
+        // 发现：同进程连续 force 调用 mtime 恒不变、耗时降为命中级）
+        if (self::forceRefreshRequested($forceRefreshCache)) {
+            return true;
+        }
         $cacheMtime = file_exists($cacheRealFilename) ? filemtime($cacheRealFilename) : false;
         if ($cacheMtime === false) {
             return true;
@@ -2249,9 +2256,6 @@ private static function escapeHaltHtml($value)
                     return false;
                 }
             }
-            return true;
-        }
-        if (self::forceRefreshRequested($forceRefreshCache)) {
             return true;
         }
         if (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime) {
@@ -5500,6 +5504,11 @@ private static function escapeHaltHtml($value)
                             . rtrim(substr($out, $lastStaticStart));
                     } else {
                         $out = $trimmed;
+                        // 立即解除 $trimmed 引用：赋值后两变量共享同一串缓冲
+                        //（refcount=2），滞留会迫使下一次 $out .= 触发分离
+                        // 全串拷贝——左修密集语料实测 ~2× 退化（核实者
+                        // 定位，unset 后残余 1.13×）
+                        unset($trimmed);
                     }
                 }
                 if (!empty($t['rightTrim'])) {
