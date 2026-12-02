@@ -79,6 +79,9 @@ if ($delta > 0) {
     //（用户视角）；delta/off = 历史口径（相对关闭态，数值偏大仅作对照）
     echo "（delta/on " . round($delta / max($tOn, 0.01) * 100, 1) . "%"
         . " / delta/off " . round($delta / max($tOff, 0.01) * 100, 1) . "% 对照口径）";
+} elseif ($delta < 0) {
+    // 负差值 = 本次运行负载噪声（校验成本不可能为负）——明示避免误读
+    echo "（本次运行为负载噪声：差值为负不代表校验零成本，建议空闲时复测）";
 }
 echo "\n";
 echo "编译内存峰值: " . round($peak / 1048576, 1) . "MB（模板的 " . round($peak / $tplSize, 1) . "×）\n";
