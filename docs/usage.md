@@ -88,7 +88,7 @@ $GLOBALS['siteConf'] = array(
 - `tplRequireBaseDir` - 可选，路径边界校验收紧开关（布尔，默认关闭，
   v1.15.0 引入）。设为 true 后，`tplBaseDir` 未配置时 outHTML/outEval
   直接拒绝渲染（fail-closed，与 outCache 契约对齐）；默认关闭时保持
-  历史放行行为并输出一次性 error_log 提示。部署环境就绪后建议开启。
+  历史放行行为并输出按天去重的 error_log 提示。部署环境就绪后建议开启。
   详见 security.md「模板根目录边界」
 - `forceRefreshCache` - 可选，全局强制刷新开关（布尔，默认关闭，
   引擎初版即有）。设为 true 时所有 outCache/outHTML 调用视为强制刷新

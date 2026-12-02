@@ -206,10 +206,10 @@ if ($resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEP
 | 入口 | tplBaseDir 未配置时 | 配置后 |
 |------|--------------------|--------|
 | `outCache` / 实例 API | **强制要求**（缺失即明确报错终止） | 路径边界校验生效 |
-| `outHTML` / `outEval` | 历史放行（fail-open）+ **一次性 error_log 提示**（v1.15.0 起） | 路径边界校验生效 |
+| `outHTML` / `outEval` | 历史放行（fail-open）+ **按天去重的 error_log 提示**（v1.15.0 起） | 路径边界校验生效 |
 
 未配置 `tplBaseDir` 时 outHTML/outEval 无法建立边界基准（校验被跳过，
-模板目录可指向任意位置）。v1.15.0 起该状态会输出一次性 error_log 提示；
+模板目录可指向任意位置）。v1.15.0 起该状态会输出按天去重的 error_log 提示；
 部署就绪后设置 `$GLOBALS['siteConf']['tplRequireBaseDir'] = true` 可收紧
 为强制（缺失即拒绝渲染，与 outCache 契约完全对齐）。建议所有生产环境
 配置 `tplBaseDir`，并在升级验证完成后开启 `tplRequireBaseDir`。
