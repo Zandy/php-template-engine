@@ -1,5 +1,51 @@
 # 更新日志
 
+
+## v1.16.0（编译模型现代化——流式编译/语法矩阵完备/全局状态治理）
+
+### B4 流式编译（内存峰值 -33%）
+- **词法器生成器化**：`lexTokenStreamGen()`（12 产出点 yield）——token 流
+  生成器消费，不物化 token 数组；`lexTokenStream()` 保留为物化包装
+  （诊断 API/测试/token 复用路径兼容）
+- **诊断/编译双遍流式**：诊断 Gen 一遍（结构校验）+ 编译 Gen 一遍——
+  token 零物化（编译内存峰值实测 24.5×→16.4×，590KB 模板省约 3MB）；
+  未开启校验时编译单遍词法
+- D5 单次词法+数组复用形态退役（时间换内存——编译为部署期一次性成本）；
+  B4 v1.15.0 的 offset 生命周期管理随数组形态退役（生成器流天然释放）
+- **B4 后续实测与决策**：诊断 Gen 遍成本实测 = 编译时间 29%~35%
+  （双规模）——诊断单遍融合登记 v1.17 候选；生产环境关闭校验的建议
+  已写入 performance.md（附量化依据）
+- compileViaTokensCore 参数兼容数组|生成器（Traversable 统一 foreach）
+
+### 语法维度嵌套矩阵（NestCombMatrixTest + SyntaxDimensionMatrixTest）
+- **两两嵌套矩阵 43 组合**（if/foreach/for/loop/autoescape/custom-loop/when
+  全块指令两两，各层数据注入 + 混合形态全覆盖）
+- **三层代表 10 组 / 深度压力 5 组**（if×8/foreach×4/custom-loop×4/loop×5/
+  六层混合栈）
+- **随机 fuzz 30 轮**（固定种子深度 1-5，零 fatal 零泄漏断言）
+- **错误形态拦截**（闭合缺失/交错 → 结构校验不静默）
+- 含 **include/template 跨文件嵌套、fragment-cache 缓存块交叉（命中两态
+  一致）、macro 定义+调用嵌套、set 变量作用域交叉、表达式形态×宿主
+  指令矩阵**（SyntaxDimensionMatrixTest 121 断言）
+
+### 全局状态治理（第一阶段）
+- **siteConf 读取点统一**：`getSiteConf()` 单入口 + 形态 A（isset 三目
+  读取）15 处替换（引擎 11 + fragment-cache 4）；形态 B（存在性判断/
+  键级 isset）48 处保留——语义需逐处分析，随静态路径整体治理
+- **内部态 $GLOBALS → 静态属性**：片段缓存模板标识（11 处）+ evalError
+  捕获态（4 处含 5.6 分支文件）→ public static（@internal）；保留
+  user/server_host/ON_PRODUCT（用户配置契约）与 plugins 函数式内部态
+
+### 契约 v2 迁移核实
+- custom-loop 为唯一消费 content 的 after 内置块级指令插件（探针实验
+  逐插件锁定，宁缺毋滥零迁移）；4 组行为探针固化 20 条断言（v1 失效
+  机制重现/直拼型安全/边界重写型安全/反置加载顺序健壮）
+
+### 测试
+- 全套 **1568 断言**（v1.15.0 1427 → +141：矩阵扩展 121 + 契约核实 20）
+- 13 PHP 版本 CI 全绿（PHP 5.6 yield/生成器兼容决定性验证）
+
+
 ## v1.14.0 附：正确性阶段 4 详单（M1~M20，发布段落概要的细化）
 
 - **循环语义（M1/M2/M3/M4/M5/M14）**：子模板/片段缓存块内 loop 结束后恢复

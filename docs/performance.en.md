@@ -89,6 +89,26 @@ The recursive scan includes subdirectories, and relative paths serve as template
 inheritance/macro/fragment cache is automatically available (plugins/builtin.php is loaded internally). Already-fresh cache entries are skipped
 automatically (incremental warm-up).
 
+### 0.0b Streaming compilation and the validation switch (v1.16.0)
+
+Since v1.16.0 compilation uses a **streaming lexer** (token generator; the
+token array is never materialized) — measured compile-time memory peak
+dropped from **24.5× to 16.4×** of template size (about 3 MB saved per
+590 KB template).
+
+Structural validation (`setValidationEnabled`, **on** by default) runs an
+extra diagnostic lexing pass — measured at **29%~35%** of compile time
+(413 KB~993 KB templates). For **production** (templates stable) it is
+recommended to disable validation:
+
+```php
+Zandy_Template::setValidationEnabled(false);
+```
+
+With validation off, compilation becomes a single lexing pass (29%~35%
+faster); keep the default in development (structural errors surface at
+compile time).
+
 ### 0.1 Concurrent Compile Lock (built in)
 
 Concurrent compiles of the same cache file are serialized through a lock file—when many requests hit an
