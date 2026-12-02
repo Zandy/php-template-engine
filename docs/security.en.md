@@ -229,6 +229,36 @@ after upgrade verification.
 
 ## HTML Escaping and XSS Protection
 
+### Escape Policy
+
+Zandy_Template uses **manual escaping** with a **default-escape switch**
+since v1.18.0:
+
+- **Default behavior**: no escaping (backward compatible)
+- **Manual**: `{$var|escape}` / `{$var|raw}` per output
+
+### Default Escape Switch (v1.18.0)
+
+**Strongly recommended in production** — an XSS backstop when template
+authors forget `|escape` (mainstream engines' escape-by-default equivalent):
+
+```php
+Zandy_Template::setDefaultEscape('html');
+// or: $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
+```
+
+| Item | Notes |
+|---|---|
+| Contexts | `html` / `js` / `url` / `css`; `''` off (default) |
+| Coverage | All output forms (`{$var}` / echo / filter chains / trans placeholders) |
+| Per-output opt-out | `{$var|raw}` (requires plugins/filters.php) |
+| Block override | `<!--{autoescape js}-->` etc. override the base context |
+| Raw regions | `<!--{php}-->` / `<!--{literal}-->` blocks untouched |
+| Robustness | Array/null outputs render as warnings, not fatal errors |
+
+With the switch off, products are byte-identical to historical behavior.
+
+
 ### Escaping Strategy
 
 Zandy_Template adopts a **manual escaping** strategy:

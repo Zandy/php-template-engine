@@ -1,0 +1,88 @@
+# 语法速查表（Cheatsheet）
+
+一页速查全部模板语法。完整语义与边界见 syntax.md / api.md。
+
+## 定界符与输出
+
+| 语法 | 说明 |
+|---|---|
+| `{$var}` | 变量输出（原生 PHP 表达式；开启默认转义时自动转义） |
+| `{$var\|escape}` / `{$var\|raw}` | 手动转义 / 逐输出豁免转义 |
+| `{$var\|upper\|truncate:10}` | 过滤器链（22 内置 + registerFunction 扩展） |
+| `[%* 注释 *%]` | 模板注释（不出现在产物；跟随定界符适配） |
+| `<!--{set $v = 表达式}-->` | 变量赋值 |
+
+## 条件与循环
+
+```html
+<!--{if 条件}-->…<!--{elseif 条件}-->…<!--{else}-->…<!--{/if}-->
+<!--{loop $arr AS $v}-->…<!--{loop-else}-->…<!--{/loop}-->
+<!--{foreach $arr AS $k => $v}-->…<!--{foreach-else}-->…<!--{/foreach}-->
+<!--{for $i = 0; $i < 10; $i++}-->…<!--{/for}-->
+```
+
+- 循环元数据：`$_zte_loop->index/iteration/first/last/even/odd/remaining/length`
+- 嵌套访问父循环：`$_zte_loop->parent->index`
+- 循环体内 `break` / `continue`
+
+## is 测试语法（可组合进任意表达式位置）
+
+```
+$v is empty / is not empty / is null / is array / is int / is string
+is bool / is float / is numeric / is object / is callable / is scalar
+$o > 1 and $v is empty      （比较在前 ✓ v1.18）
+($v is empty)               （括号包裹 ✓ v1.18）
+$a is array and is not empty （链式省略主语）
+```
+
+## switch
+
+```html
+<!--{switch $x}-->
+<!--{case 1}-->…<!--{break-case 1}-->
+<!--{default}-->…<!--{/switch}-->
+```
+
+## 转义上下文
+
+```html
+<!--{autoescape js}-->…<!--{/autoescape}-->   <!-- js/url/css/html -->
+```
+
+- 全局默认转义：`setDefaultEscape('html')`（v1.18，详见 security.md）
+
+## i18n
+
+```html
+<!--{trans key="greet" name="$name" count="$n"}-->…<!--{/trans}-->
+```
+
+## 组织结构
+
+| 语法 | 说明 |
+|---|---|
+| `<!--{extends expr}-->` + `<!--{block name}-->` | 模板继承（parent/append/prepend，多层） |
+| `<!--{include page.htm}-->` / `<!--{include_once …}-->` | 包含（引号可选，v1.18） |
+| `<!--{template "t.htm" with=["k"=>v] only}-->` | 带参包含/隔离模式 |
+| `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
+| `<!--{fragment cache="key" …}-->…<!--{/fragment}-->` | 片段缓存 |
+
+## 原生能力
+
+- `<!--{php …}-->` / `<!--{echo 表达式}-->`：PHP 代码块/echo
+- `<!--{literal}-->…<!--{/literal}-->`：字面块（引擎语法不解析）
+- 表达式 = 原生 PHP（三元/函数调用/位运算/`??` 全可用）
+
+## CLI
+
+```bash
+php scripts/precompile.php <tplDir> <cacheDir>   # 部署期预热
+php scripts/validate.php <tplDir>                # 语法校验
+php scripts/watch.php <tplDir> <cacheDir>        # 开发监视（v1.18）
+php scripts/benchmark.php [sizeKB]               # 性能基准
+```
+
+## 安全
+
+- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZTE100-107 结构诊断）
+- 开发期校验默认开启；`setValidationEnabled(false)` 关闭
