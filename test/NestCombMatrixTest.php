@@ -14,10 +14,19 @@
  *   4. 随机 fuzz：固定种子随机指令栈（深度 1-5 + 随机输出注入）30 轮，
  *      断言零 fatal + 无标签字面泄漏 + 配对平衡
  *   5. 错误形态：闭合缺失/交错 → 结构校验拦截（不静默）
+ *   6. 特例宿主（v1.16.0 盲区补齐）：switch/php/literal 作为嵌套宿主
+ *      与内层——literal 字面保留契约按原文断言
+ *   7. 空白控制×嵌套（v1.16.0 盲区补齐 + 引擎修复锁定）：字节级期望，
+ *      含 B4 左修剪越界裁切修复的回归哨兵
+ *   8. template 包含深度×嵌套（v1.16.0 盲区补齐）：深度超限/包含环的
+ *      明确诊断 halt 也是契约
+ *   9. 片段缓存 depends/tags×嵌套（v1.16.0 盲区补齐）：宿主/内层 +
+ *      二次渲染命中一致性
  *
  * 特例语义（非 bug，按引擎契约断言）：
  *   - literal 块内一切指令字面保留（不解析、不执行）
  *   - php 块内为原始 PHP（不做模板解析）
+ *   - when 仅栈顶形态合法（循环体内 when 不被解析、字面保留）
  *
  * 渲染一律子进程隔离（PHP 5.6 下编译产物 fatal 不可捕获）——**逐 case
  * 独立子进程**（v1.16.0 收敛：批内 halt 连坐全批 + outString 返回值
@@ -40,6 +49,10 @@ class NestCombMatrixTest extends TestKit
         $this->testTripleRepresentatives();
         $this->testDepthPressure();
         $this->testRandomFuzz();
+        $this->testSpecialHostMatrix();
+        $this->testTrimNestingMatrix();
+        $this->testTemplateDepthMatrix();
+        $this->testCacheNestingMatrix();
         $this->testErrorFormsIntercepted();
         return $this->summary('嵌套组合暴力矩阵测试');
     }
@@ -84,26 +97,46 @@ class NestCombMatrixTest extends TestKit
      * **返回字符串**语义（内部自管 ob），外层 ob_get_clean 捕获恒为空。
      * 故逐 case 独立子进程 + 直接消费 outString 返回值；halt 原文上报。
      */
-    private static function renderOne($tpl)
+    private static function renderOne($tpl, $options = array())
     {
         $root = self::makeRoot('zte_ncm_');
         static $idx = 0;
         $file = "c{$idx}.htm";
         self::writeTemplate($root, $file, $tpl);
+        // 伴随子模板（template 深度链/环等形态需多文件）
+        foreach (!empty($options['files']) ? $options['files'] : array() as $subName => $subContent) {
+            self::writeTemplate($root, $subName, $subContent);
+        }
         $idx++;
         $code = self::bootstrapCode($root);
         $code .= "require_once " . var_export(self::baseDir() . '/plugins/custom-loop.php', true) . ";\n";
         // when 是插件指令（when/…/end-when），须加载 when-directive.php——
         // 未加载时 when 标签字面保留（v1.16.0 renderOne 收敛实证）
         $code .= "require_once " . var_export(self::baseDir() . '/plugins/when-directive.php', true) . ";\n";
+        // 附加插件（fragment-cache 等按形态需要）
+        foreach (!empty($options['plugins']) ? $options['plugins'] : array() as $pluginFile) {
+            $code .= "require_once " . var_export($pluginFile, true) . ";\n";
+        }
+        // 附加 siteConf（tpl_include_max_depth 等）
+        foreach (!empty($options['siteConf']) ? $options['siteConf'] : array() as $confKey => $confVal) {
+            $code .= "\$GLOBALS['siteConf'][" . var_export($confKey, true) . "] = " . var_export($confVal, true) . ";\n";
+        }
         $code .= '$pairs = array("p1", "p2");' . "\n";
         $code .= '$rows = array(array("x"), array("y", "z"));' . "\n";
-        $code .= "try {\n"
-            . "    \$out = Zandy_Template::outString(" . var_export($file, true) . ', '
+        $renderExpr = "Zandy_Template::outString(" . var_export($file, true) . ', '
             . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'cache/', true)
-            . ", false, array('pairs' => \$pairs, 'rows' => \$rows));\n"
-            . "    echo json_encode(array('ok' => true, 'out' => \$out), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n"
-            . "} catch (Throwable \$e) {\n"
+            . ", false, array('pairs' => \$pairs, 'rows' => \$rows))";
+        $code .= "try {\n";
+        if (!empty($options['renderTwice'])) {
+            // 片段缓存命中一致性验证：同进程渲染两次（第二次走缓存路径）
+            $code .= "    \$out1 = $renderExpr;\n"
+                . "    \$out2 = $renderExpr;\n"
+                . "    echo json_encode(array('ok' => true, 'out' => \$out1, 'out2' => \$out2), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n";
+        } else {
+            $code .= "    \$out = $renderExpr;\n"
+                . "    echo json_encode(array('ok' => true, 'out' => \$out), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n";
+        }
+        $code .= "} catch (Throwable \$e) {\n"
             . "    echo json_encode(array('ok' => false, 'err' => \$e->getMessage()), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n"
             . "}\n";
         $script = tempnam(sys_get_temp_dir(), 'zte_ncm_one_') . '.php';
@@ -282,7 +315,194 @@ class NestCombMatrixTest extends TestKit
         $this->assertTrue($failCount === 0, "随机 fuzz 30 轮（固定种子，深度 1-5）零 fatal 零泄漏（失败 {$failCount}）");
     }
 
-    // ---------- 5. 错误形态拦截 ----------
+    // ---------- 5. 特例宿主矩阵（switch/php/literal，v1.16.0 盲区补齐） ----------
+
+    private function testSpecialHostMatrix()
+    {
+        // switch（case 分支宿主）/ php（原始 PHP 块）/ literal（字面保留块）
+        // 作为嵌套宿主与内层——历史矩阵从未覆盖（v1.16.0 盲区盘点 #3）
+        $cases = array(
+            // 期望 => 输出含标记子串
+            'switch宿主>case体if' => array(
+                '<!--{switch 1}--><!--{case 1}-->S<!--{if true}-->SI<!--{/if}--><!--{/switch}-->',
+                array('SSI'),
+            ),
+            'if>switch内层' => array(
+                '<!--{if true}-->A<!--{switch 2}--><!--{case 2}-->SW<!--{/switch}--><!--{/if}-->',
+                array('ASW'),
+            ),
+            'foreach>switch内层' => array(
+                '<!--{foreach $pairs as $oi}-->F{$oi}<!--{switch 1}--><!--{case 1}-->C<!--{/switch}--><!--{/foreach}-->',
+                array('Fp1C', 'Fp2C'),
+            ),
+            'if>php内层' => array(
+                '<!--{if true}-->A<!--{php}-->echo "P";<!--{/php}--><!--{/if}-->',
+                array('AP'),
+            ),
+            // literal 宿主：标签原文**字面保留**是契约（非泄漏）——按原文断言
+            'literal宿主(字面保留契约)' => array(
+                '<!--{literal}--><!--{if true}-->X<!--{/if}--><!--{/literal}-->',
+                array('<!--{if true}-->X<!--{/if}-->'),
+            ),
+            'if>literal内层' => array(
+                '<!--{if true}-->A<!--{literal}-->L<!--{/literal}--><!--{/if}-->',
+                array('AL'),
+            ),
+            'foreach>literal内层' => array(
+                '<!--{foreach $pairs as $oi}-->F{$oi}<!--{literal}-->LT<!--{/literal}--><!--{/foreach}-->',
+                array('Fp1LT', 'Fp2LT'),
+            ),
+        );
+        $failList = array();
+        foreach ($cases as $name => $spec) {
+            list($tpl, $expectMarks) = $spec;
+            $r = self::renderOne($tpl);
+            if (empty($r['ok'])) {
+                $failList[] = $name . '（' . (isset($r['err']) ? substr($r['err'], 0, 100) : '未知') . '）';
+                continue;
+            }
+            foreach ($expectMarks as $mark) {
+                if (strpos($r['out'], $mark) === false) {
+                    $failList[] = $name . '（缺标记 ' . $mark . '——实际: ' . substr($r['out'], 0, 80) . '）';
+                    break;
+                }
+            }
+        }
+        $this->assertTrue(count($failList) === 0,
+            '特例宿主矩阵 ' . (count($cases) - count($failList)) . '/' . count($cases) . ' 通过',
+            '失败: ' . implode(' | ', array_slice($failList, 0, 4)));
+    }
+
+    // ---------- 6. 空白控制×嵌套矩阵（v1.16.0 引擎修复锁定） ----------
+
+    private function testTrimNestingMatrix()
+    {
+        // 空白控制修饰符（v1.12.0）×嵌套组合——字节级期望锁定。
+        // 修复哨兵：嵌套双修+输出指令在 B4 流式编译的左修剪越界裁切下
+        // 会产生坏产物 halt（阶段 13 END marker 失配 → PHP 段被误转义），
+        // v1.16.0 收敛修复为静态段范围裁切——本组为修复回归哨兵。
+        $cases = array(
+            'if左修' => array('O <!--{-if true}--> A <!--{/if}--> Z', 'O A  Z'),
+            'if双修' => array("O\n<!--{-if true-}--> A <!--{/if-}--> Z", 'OA Z'),
+            'foreach双修+输出指令' => array("O\n<!--{-foreach \$pairs as \$oi-}--> I{\$oi} <!--{/foreach-}--> Z", 'OIp1 Ip2 Z'),
+            // 修复哨兵：修复前此模板 halt（Unexpected token \）
+            '嵌套双修+输出指令(修复哨兵)' => array(
+                "O\n<!--{-if true-}--> <!--{-foreach \$pairs as \$oi-}--> I{\$oi} <!--{/foreach-}--> <!--{/if-}--> Z",
+                'OIp1 Ip2 Z',
+            ),
+            '嵌套双修纯文本' => array(
+                "O\n<!--{-if true-}--> <!--{-foreach \$pairs as \$oi-}--> ITEXT <!--{/foreach-}--> <!--{/if-}--> Z",
+                'OITEXT ITEXT Z',
+            ),
+            // 左修复（v1.16.0）后 foreach 左修裁掉 'M1  ' 尾空白——期望为
+            // 修复后正确语义（修复前探针值 'M1  Np1 Np2 M2' 系左修失效形态）
+            '修剪内外混合' => array(
+                "M1  <!--{-foreach \$pairs as \$oi-}--> <!--{if true-}--> N{\$oi} <!--{/if-}--> <!--{/foreach-}-->  M2",
+                'M1Np1 Np2 M2',
+            ),
+        );
+        $failList = array();
+        foreach ($cases as $name => $spec) {
+            list($tpl, $expect) = $spec;
+            $r = self::renderOne($tpl);
+            $actual = empty($r['ok']) ? 'HALT:' . substr(isset($r['err']) ? $r['err'] : '', 0, 60) : $r['out'];
+            if ($actual !== $expect) {
+                $failList[] = $name . '（期望 [' . addcslashes($expect, "\r\n") . '] 实际 [' . addcslashes((string)$actual, "\r\n") . ']）';
+            }
+        }
+        $this->assertTrue(count($failList) === 0,
+            '空白控制×嵌套 ' . (count($cases) - count($failList)) . '/' . count($cases) . ' 字节级通过',
+            '失败: ' . implode(' | ', array_slice($failList, 0, 4)));
+    }
+
+    // ---------- 7. template 包含深度×嵌套矩阵（v1.16.0 盲区补齐） ----------
+
+    private function testTemplateDepthMatrix()
+    {
+        // template 指令包含链（深度上限/环检测）×循环嵌套体。
+        // 预期 halt 形态：深度超限/包含环的**明确诊断**也是契约——
+        // 静默渲染成功或无诊断崩溃都算失败。
+        $files = array(
+            'sub.htm' => 'SUB[<!--{if true}-->SUBIF<!--{/if}-->]',
+            'd1.htm' => 'D1<!--{template d2.htm}-->',
+            'd2.htm' => 'D2<!--{template d3.htm}-->',
+            'd3.htm' => 'D3<!--{template d4.htm}-->',
+            'd4.htm' => 'D4<!--{template d5.htm}-->',
+            'd5.htm' => 'D5',
+            'la.htm' => 'LA<!--{template lb.htm}-->',
+            'lb.htm' => 'LB<!--{template la.htm}-->',
+        );
+        $depthConf = array('siteConf' => array('tpl_include_max_depth' => 4));
+        $failList = array();
+
+        // ① template 作为循环体内层（子模板含条件嵌套）
+        $r = self::renderOne('<!--{foreach $pairs as $oi}-->T{$oi}<!--{template sub.htm}--><!--{/foreach}-->',
+            array('files' => $files) + $depthConf);
+        if (empty($r['ok']) || strpos($r['out'], 'Tp1SUB[SUBIF]') === false || strpos($r['out'], 'Tp2SUB[SUBIF]') === false) {
+            $failList[] = 'template嵌套体（' . (empty($r['ok']) ? substr($r['err'], 0, 80) : '输出缺失: ' . substr($r['out'], 0, 60)) . '）';
+        }
+
+        // ② 深链 5 层 > 上限 4：预期 halt + 明确诊断
+        $r = self::renderOne('<!--{template d1.htm}-->', array('files' => $files) + $depthConf);
+        if (!empty($r['ok']) || strpos(isset($r['err']) ? $r['err'] : '', '深度超限') === false) {
+            $failList[] = '深链5层限4（预期深度超限诊断，实际: ' . (!empty($r['ok']) ? '渲染成功[' . substr($r['out'], 0, 40) . ']' : substr($r['err'], 0, 60)) . '）';
+        }
+
+        // ③ 包含环 la↔lb：预期 halt + 明确诊断
+        $r = self::renderOne('<!--{template la.htm}-->', array('files' => $files) + $depthConf);
+        if (!empty($r['ok']) || strpos(isset($r['err']) ? $r['err'] : '', '包含环') === false) {
+            $failList[] = '环检测（预期包含环诊断，实际: ' . (!empty($r['ok']) ? '渲染成功[' . substr($r['out'], 0, 40) . ']' : substr($r['err'], 0, 60)) . '）';
+        }
+
+        $this->assertTrue(count($failList) === 0, 'template 深度×嵌套 3/3 通过',
+            '失败: ' . implode(' | ', $failList));
+    }
+
+    // ---------- 8. 片段缓存 depends/tags×嵌套矩阵（v1.16.0 盲区补齐） ----------
+
+    private function testCacheNestingMatrix()
+    {
+        // cache 块（tags/depends 属性）×嵌套宿主——片段缓存插件加载后
+        // 的嵌套渲染 + 二次渲染命中一致性
+        $cacheOpts = array('plugins' => array(self::baseDir() . '/plugins/fragment-cache.php'));
+        $cases = array(
+            'cache宿主(tags+depends)>if' => array(
+                '<!--{cache key="ck1" time="60" tags="t1,t2" depends="count($pairs)"}-->CK<!--{if true}-->CI<!--{/if}--><!--{/cache}-->',
+                'CKCI',
+            ),
+            'if>cache内层(tags)' => array(
+                '<!--{if true}-->A<!--{cache key="ck2" time="60" tags="tx"}-->CB<!--{/cache}--><!--{/if}-->',
+                'ACB',
+            ),
+            'foreach>cache内层(depends)' => array(
+                '<!--{foreach $pairs as $oi}-->F{$oi}<!--{cache key="ck4" time="60" depends="$oi"}-->CC<!--{/cache}--><!--{/foreach}-->',
+                'Fp1CCFp2CC',
+            ),
+            'cache宿主×custom-loop嵌套' => array(
+                '<!--{cache key="ckc" time="60" tags="tc" depends="count($pairs)"}-->CK<!--{custom-loop $pairs as $ci}-->CL{$ci}<!--{/custom-loop}--><!--{/cache}-->',
+                'CKCLp1CLp2',
+            ),
+        );
+        $failList = array();
+        foreach ($cases as $name => $spec) {
+            list($tpl, $expect) = $spec;
+            $r = self::renderOne($tpl, $cacheOpts + array('renderTwice' => true));
+            if (empty($r['ok'])) {
+                $failList[] = $name . '（' . (isset($r['err']) ? substr($r['err'], 0, 90) : '未知') . '）';
+                continue;
+            }
+            if (strpos($r['out'], $expect) === false) {
+                $failList[] = $name . '（首渲染缺标记 ' . $expect . '——实际: ' . substr($r['out'], 0, 80) . '）';
+            } elseif (isset($r['out2']) && $r['out2'] !== $r['out']) {
+                $failList[] = $name . '（二次渲染不一致: [' . substr($r['out2'], 0, 60) . '] ≠ [' . substr($r['out'], 0, 60) . ']）';
+            }
+        }
+        $this->assertTrue(count($failList) === 0,
+            '片段缓存×嵌套 ' . (count($cases) - count($failList)) . '/' . count($cases) . ' 通过',
+            '失败: ' . implode(' | ', array_slice($failList, 0, 4)));
+    }
+
+    // ---------- 9. 错误形态拦截 ----------
 
     private function testErrorFormsIntercepted()
     {
