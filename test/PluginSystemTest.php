@@ -453,6 +453,7 @@ class PluginSystemTest
             $template2 = '{$var|upper|escape}';
             $result2 = Zandy_Template::parse($template2);
             // 应该生成：htmlspecialchars(strtoupper($var), ENT_QUOTES, 'UTF-8')
+            //（mock 处理器原样产出——引擎 (string) cast 仅作用于引擎自有包裹层）
             if (strpos($result2, 'htmlspecialchars(strtoupper($var)') === false) {
                 return false;
             }
@@ -833,7 +834,8 @@ PHP;
             // 测试 5: auto_escape=true 时，{$var|upper} 应该自动添加 escape
             $template5 = '{$var|upper}';
             $result5 = Zandy_Template::parse($template5);
-            $test5 = (strpos($result5, 'htmlspecialchars(strtoupper($var), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
+            // v1.18.0：引擎 auto_escape 包裹加 (string) cast（数组/null 警告形态而非 TypeError）
+            $test5 = (strpos($result5, 'htmlspecialchars((string)(strtoupper($var)), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
 
             // 测试 6: auto_escape=true 时，{$var|upper|escape} 应该转义（不重复）
             $template6 = '{$var|upper|escape}';
