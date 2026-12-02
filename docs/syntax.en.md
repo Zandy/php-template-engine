@@ -294,6 +294,10 @@ $diags = $engine->validate($tpl);                            // structural diagn
 
 ## autoescape Context Escaping Block
 
+> v1.18.0: global default-escape switch `setDefaultEscape('html')` /
+> siteConf `tpl_default_escape` — `{$var}` escaped by default, `|raw`
+> opts out. See security.en.md "Default Escape Switch".
+
 ```html
 <script>var s = <!--{autoescape js}-->{$userInput}<!--{/autoescape}-->;</script>
 <a href="?q=<!--{autoescape url}-->{$q}<!--{/autoescape}-->">
