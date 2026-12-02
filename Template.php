@@ -5480,16 +5480,27 @@ private static function escapeHaltHtml($value)
                 // 空白控制（v1.12.0）：左修剪裁掉紧邻的静态尾空白
                 //（仅当上一发射是静态文本——防误裁 heredoc 开启标记的换行）
                 if (!empty($t['leftTrim']) && $lastWasStatic) {
-                    // B4 修复（v1.16.0）：只对最后一个静态文本段【段范围内】裁尾
-                    // 空白。历史 rtrim($out) 会把紧贴段前的结构字节（heredoc 开行
-                    // marker echo <<<EOB\r\n 的尾部 \r\n）连同文本空白一起裁掉——
-                    // 该 \r\n 是 START marker 的组成部分，被裁后阶段 13 的 END
-                    // marker（\r\nEOB;）串匹配失配，后续 PHP 段被误当 heredoc 文本
-                    // 逐 $ 转义 → 产物语法坏 → halt。段范围 rtrim 语义与 rtrim(全串)
-                    // 在合法场景等价（lastWasStatic 时静态段必为串尾），但结构字节
-                    // 绝不触碰。
-                    $out = substr($out, 0, $lastStaticStart)
-                        . rtrim(substr($out, $lastStaticStart));
+                    // B4 修复（v1.16.0）：左修剪不得越过静态段边界裁掉 heredoc
+                    // 结构字节（marker echo <<<EOB\r\n 尾部 \r\n 被裁 → 阶段 13
+                    // END marker \r\nEOB; 串匹配失配 → 后续 PHP 段被误当 heredoc
+                    // 文本逐 $ 转义 → 产物语法坏 → halt）。
+                    // 快慢路径：rtrim 从串尾裁连续空白，若裁掉总量未超出静态段
+                    // 长度，裁切字节必然全部位于段内——与段内裁字节等价，直接
+                    // 采用（C 层单次拷贝，与历史实现同开销）；仅当裁穿段边界
+                    // （段为全空白或尾空白不足，贪婪裁切触及段前结构字节）时走
+                    // 慢路径精确重裁。性能红线：不得用 substr 前缀拷贝实现段内
+                    // 裁切——substr×2+concat 的 3 次全串复制在左修密集语料上
+                    // 为 O(N×L) 放大（29.8KB/200 左修实测 0.8ms→63.3ms，
+                    // PHP 5.6 CI 139KB 语料 418ms→3925ms，一并引以为戒）。
+                    $trimmed = rtrim($out);
+                    $cutLen = strlen($out) - strlen($trimmed);
+                    $segLen = strlen($out) - $lastStaticStart;
+                    if ($cutLen > $segLen) {
+                        $out = substr($out, 0, $lastStaticStart)
+                            . rtrim(substr($out, $lastStaticStart));
+                    } else {
+                        $out = $trimmed;
+                    }
                 }
                 if (!empty($t['rightTrim'])) {
                     $pendingRightTrim = true;
