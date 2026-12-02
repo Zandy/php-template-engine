@@ -1168,6 +1168,17 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- left trim: remove the whitespace be
 - right trim is consumed by the first static segment after the tag (when another directive/output follows immediately there is no whitespace to cut and it silently has no effect)
 - the output syntax `{...}` does not support trim markers (it is ambiguous with the subtraction `-`); the closing tags of php/literal blocks do not support them either
 
+**Counter-example (invalid form — you get an explicit halt diagnostic, not a
+silent error)**:
+
+```html
+<!--{/foreach}-}-->   <!-- ❌ the `-` sits OUTSIDE the `}` — not recognized
+                           as right-trim; the structure validator reports
+                           "unclosed / redundant closing" and halts.
+                           The `-` must live inside the directive body,
+                           immediately before the `}`. -->
+```
+
 ## Syntax Cheat Sheet (Executable Specification)
 
 > This table is a **machine-readable syntax specification** (docs as tests, #31): `test/DocAsTest.php`

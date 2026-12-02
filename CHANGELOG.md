@@ -155,7 +155,7 @@
   `<!--{extends}-->` 不再参与继承判定与首行越位误报（与 macros /
   fragment-cache / 插件三路径的保护形态对齐）
 - **outHTML/outEval 边界契约澄清**：tplBaseDir 未配置时保持历史放行但
-  输出一次性 error_log 提示；新增 `tplRequireBaseDir=true` 收紧开关
+  输出按天去重的 error_log 提示；新增 `tplRequireBaseDir=true` 收紧开关
   （fail-closed，与 outCache 契约对齐）——强制属行为破坏，v2.0 评估默认
 
 ### 性能（3 项 + 1 项撤回）
