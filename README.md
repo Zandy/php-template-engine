@@ -20,6 +20,16 @@ Zandy PHP Template Engine 是编译型 PHP 模板引擎（PHP 5.6-8.6 单文件�
 
 ### 安装
 
+> **Packagist**：包尚未在 Packagist 发布（待仓库所有者在
+> packagist.org 提交）。此期间可用 VCS 仓库直装：
+>
+> ```json
+> {
+>   "repositories": [{ "type": "vcs", "url": "https://github.com/Zandy/php-template-engine" }],
+>   "require": { "zandy/php-template-engine": "^v1.18" }
+> }
+> ```
+
 #### 方式1：使用 Composer（推荐）
 
 ```bash
