@@ -1682,130 +1682,6 @@ private static function escapeHaltHtml($value)
     }
 
     /**
-     * 契约 v2 分段数组 → 产物 PHP 串（v1.15.0，插件用）
-     *
-     * 文本段（'t'）包装为 heredoc 输出（echo <<<EOB … EOB;）；PHP 段（'p'）
-     * 原样直出（自带 EOB; 前缀边界与 echo <<<EOB 后缀边界）。末段若为文本，
-     * 追加 heredoc 结束标记保证拼接点处于 PHP 上下文——调用方（如
-     * custom-loop 契约 v2 handler）的收尾模板不再需要 EOB;。
-     *
-     * @param array $segments 分段数组（segmentArtifactContent 的产物）
-     * @param string $EOB End Of Block 标识符
-     * @return string 产物 PHP 串
-     * @access public（契约 v2 插件 handler 使用）
-     * @static
-     */
-    public static function mixSegmentsToPhp($segments, $EOB)
-    {
-        $out = '';
-        $lastKind = null;
-        $first = true;
-        foreach ((array)$segments as $seg) {
-            $kind = isset($seg[0]) ? $seg[0] : 't';
-            $text = isset($seg[1]) ? (string)$seg[1] : '';
-            if ($kind === 'p') {
-                // PHP 段：自带 EOB; 终止 + echo <<<EOB\r\n 重开（完整边界）——原样直出
-                $out .= $text;
-                $lastKind = 'p';
-                $first = false;
-                continue;
-            }
-            if ($text === '') {
-                continue;
-            }
-            // 文本段：heredoc 开启标记仅首文本段需要（后续文本段的 Start 由
-            // 前一 PHP 段的后缀携带——解析器形态保证）；End 由末段统一补
-            if ($first) {
-                $out .= self::getHeredocStart($EOB);
-                $first = false;
-            }
-            $out .= $text;
-            $lastKind = 't';
-        }
-        if ($lastKind === 't') {
-            $out .= self::getHeredocEnd($EOB);
-        }
-        return $out;
-    }
-
-    /**
-     * 产物子串 → 混合体分段（v1.15.0 契约 v2 解析器，parsePlugins 专用）
-     *
-     * 产物片段形态：文本A [End] PHP_B [Start] 文本C [End] PHP_D [Start] 文本E…
-     * （End = "\r\nEOB;"，Start = "echo <<<EOB\r\n"）。切分规则：
-     *   - 文本段：Start 之后（或片段开头）到 End 之前——**含 End 的前导
-     *     "\r\n"**（自然文本换行）
-     *   - PHP 段：End 之后到下一个 Start **结束**（含 "EOB;" 开头与
-     *     "echo <<<EOB\r\n" 结尾——完整边界由段自身携带）
-     * 交替产出 ['t', 文本] / ['p', PHP]。round-trip 保证：
-     * mixSegmentsToPhp(解析(c)) 与 c 语法等价（Start/End 边界重排但
-     * heredoc 平衡与输出内容一致）。
-     *
-     * @param string $content 产物子串（块 content）
-     * @param string $EOB End Of Block 标识符
-     * @return array 分段数组
-     * @access private
-     * @static
-     */
-    /**
-     * 产物子串 → 混合体分段（v1.15.0 契约 v2 解析器，parsePlugins 专用）
-     *
-     * 产物片段形态：文本A \r\nEOB;\r\n PHP_B echo <<<EOB\r\n 文本C …
-     * （End = "\r\nEOB;"，Start = "echo <<<EOB\r\n"）。切分规则：
-     *   - 文本段：Start 之后（或片段开头）到 End 的 "\r\n" 之前——不含
-     *     End（文本的尾换行随 p 段开头保留，逐字节保真）
-     *   - PHP 段：End 起始（"\r\n" + "EOB;" + PHP + "echo <<<EOB\r\n"）到
-     *     下一个 Start **结束**——**EOB; 完整保留在段首**（heredoc 终止符
-     *     是 PHP 段的必要前缀；此前把 End 整体剥离曾丢失 EOB; 致 mix
-     *     拼接后 heredoc 未终止、后续产物全部文本化）
-     * 交替产出 ['t', 文本] / ['p', PHP]。
-     *
-     * @param string $content 产物子串（块 content）
-     * @param string $EOB End Of Block 标识符
-     * @return array 分段数组
-     * @access private
-     * @static
-     */
-    private static function segmentArtifactContent($content, $EOB)
-    {
-        $endMark = "\r\n" . $EOB . ';';
-        $startMark = 'echo <<<' . $EOB . "\r\n";
-        $endLen = strlen($endMark);
-        $startLen = strlen($startMark);
-        $segments = array();
-        $len = strlen($content);
-        $textStart = 0;
-        $pos = 0;
-        while ($pos <= $len) {
-            $endPos = strpos($content, $endMark, $pos);
-            if ($endPos === false) {
-                // 剩余全文本（含片段开头无 End 的形态）
-                if ($len > $textStart) {
-                    $segments[] = array('t', substr($content, $textStart));
-                }
-                break;
-            }
-            // 文本段：到 End 的 "\r\n" 之前（\r\n 归 p 段开头）
-            $textEnd = $endPos;
-            if ($textEnd > $textStart) {
-                $segments[] = array('t', substr($content, $textStart, $textEnd - $textStart));
-            }
-            // PHP 段：End 起始（\r\n + EOB; + PHP + Start）到下一个 Start 结束
-            $phpStart = $endPos;
-            $startPos = strpos($content, $startMark, $endPos + $endLen);
-            if ($startPos === false) {
-                $segments[] = array('p', substr($content, $phpStart));
-                break;
-            }
-            $phpEnd = $startPos + $startLen;
-            $segments[] = array('p', substr($content, $phpStart, $phpEnd - $phpStart));
-            $textStart = $phpEnd;
-            $pos = $phpEnd;
-        }
-        return $segments;
-    }
-
-    /**
      * 表达式调用面提取（token_get_all 词法扫描，阶段 1 重写）
      *
      * 手写字符扫描器会被空白/注释/字符串可调用/变量变量等形态绕过，
@@ -4695,18 +4571,6 @@ private static function escapeHaltHtml($value)
             $position = 'after'; // 默认值
         }
 
-        // 契约版本（v1.15.0）：$options['contract'] = 2 → handler 第一参收
-        // 分段数组（[kind, content]，kind 't'=文本段/'p'=产物 PHP 段），配合
-        // mixSegmentsToPhp() 拼接——嵌套块内的输出指令从此完全可用。
-        // 契约 v2 仅对 after 位置有意义（before 的 content 是源模板文本，
-        // 无 PHP 段可言）——before + contract=2 降级 v1 并告警。
-        // 缺省 = v1（收字符串 content），旧 handler 零破坏。
-        $contract = isset($options['contract']) ? (int)$options['contract'] : 1;
-        if ($contract === 2 && $position !== 'after') {
-            trigger_error("Plugin contract=2 requires position 'after' (before content is source text); downgraded to contract v1", E_USER_WARNING);
-            $contract = 1;
-        }
-
         // 内置名冲突防护：插件指令若与内置指令同名，会在核心阶段被结构扫描/编译
         // 接管（插件处理器永不执行）——拒绝注册并告警，防潜伏期误配
         $reserved = array(
@@ -4732,9 +4596,6 @@ private static function escapeHaltHtml($value)
         }
 
         self::$plugins[$key][$name] = $handler;
-        if ($contract === 2) {
-            self::$plugins['contract2'][$key][$name] = true;
-        }
     }
 
     /**
@@ -4919,7 +4780,7 @@ private static function escapeHaltHtml($value)
         $vLeft = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
         $leftLen = strlen($left);
         $rightLen = strlen($right);
-        
+
         $len = strlen($s);
         $scan = 0;          // 扫描指针（已判定区域之后）
         $staticStart = 0;   // 待刷新静态段的起点
@@ -7761,15 +7622,13 @@ private static function escapeHaltHtml($value)
         // 处理自定义指令
         if (!empty($plugins['directives'])) {
             foreach ($plugins['directives'] as $name => $handler) {
-                // 契约 v2（v1.15.0）：meta 查询——handler 第一参收分段数组
-                $isV2 = isset(self::$plugins['contract2']['directives_' . $slotName][$name]);
                 // 块级语法：<!--{name params}-->content<!--{/name}-->
                 // v1.15.0 C1：栈式配对 + 迭代分层替代非贪婪 (.*?)——嵌套同名块
                 // 曾错位截断（外层在第一个闭合标签提前消费）+ 孤立闭合标签残留。
                 // 由内向外逐层替换：外层 handler 收到的 content 中内层标签已是
                 // 上一层替换结果（产物代码），heredoc 接管契约（EOB 终止/重开）
                 // 数量守恒，嵌套循环产物语法正确；插件 handler 契约零变化。
-                $s = self::replaceBlockDirectivesBalanced($s, $name, $handler, $context, $EOB, $isV2);
+                $s = self::replaceBlockDirectivesBalanced($s, $name, $handler, $context, $EOB);
 
                 // 匹配单行语法：<!--{name params}--> 或 <!--{name}-->
                 // 注意：参数部分是可选的，使用 \s* 而不是 \s+
@@ -7782,10 +7641,9 @@ private static function escapeHaltHtml($value)
                     $delimiterRight .
                     "(?!" . $delimiterLeft . "\\/" . $nameEscaped . ")/si";
 
-                $s = preg_replace_callback($pattern, function ($m) use ($handler, $context, $EOB, $isV2) {
+                $s = preg_replace_callback($pattern, function ($m) use ($handler, $context) {
                     $params = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : '';
-                    // 契约 v2：单行形态 content 为空 → 空分段数组
-                    return $handler($isV2 ? array() : '', $params, $context);
+                    return $handler('', $params, $context);
                 }, $s);
             }
         }
@@ -7851,7 +7709,7 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function replaceBlockDirectivesBalanced($s, $name, $handler, $context, $EOB, $isV2 = false)
+    private static function replaceBlockDirectivesBalanced($s, $name, $handler, $context, $EOB)
     {
         $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
         $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
@@ -7931,10 +7789,7 @@ private static function escapeHaltHtml($value)
             });
             foreach ($chosen as $pr) {
                 $content = substr($s, $pr['open']['off'] + $pr['open']['len'], $pr['closeOff'] - $pr['open']['off'] - $pr['open']['len']);
-                // 契约 v2：handler 第一参收混合体分段（文本/PHP 交替）——
-                // 嵌套块内的输出指令经 handler 直出不再文本化
-                $arg0 = $isV2 ? self::segmentArtifactContent($content, $EOB) : $content;
-                $repl = $handler($arg0, $pr['open']['params'], $context);
+                $repl = $handler($content, $pr['open']['params'], $context);
                 $s = substr($s, 0, $pr['open']['off']) . $repl . substr($s, $pr['closeOff'] + strlen($closeSeq));
             }
         }

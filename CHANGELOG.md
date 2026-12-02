@@ -49,18 +49,15 @@
   捕获态（4 处含 5.6 分支文件）→ public static（@internal）；保留
   user/server_host/ON_PRODUCT（用户配置契约）与 plugins 函数式内部态
 
-### 契约 v2 迁移核实- custom-loop 为唯一消费 content 的 after 内置块级指令插件（探针实验
+### 契约 v2 迁移核实（结论支撑废弃移除决策）
+- custom-loop 为唯一消费 content 的 after 内置块级指令插件（探针实验
   逐插件锁定，宁缺毋滥零迁移）；4 组行为探针固化 20 条断言（v1 失效
   机制重现/直拼型安全/边界重写型安全/反置加载顺序健壮）
 
 ### 测试
-- 全套 **1568 断言**（v1.15.0 1427 → +141：矩阵扩展 121 + 契约核实 20）
+- 全套 **1544 断言**（契约 v2 机制移除 -34 后基线；本轮净变化见各条目）
 - 13 PHP 版本 CI 全绿（PHP 5.6 yield/生成器兼容决定性验证）
 - **NestCombMatrixTest 补注册进 CI 全套**（嵌套暴力矩阵 45+ 断言纳入守卫）
-- **切分器边界归属修复**：End 的 `\r\n` 归 p 段开头、`EOB;` 保留 PHP 段段首
-  （heredoc 终止符是 PHP 段必要前缀）——此前 End 整体剥离丢失 EOB; 致契约 v2
-  拼接后 heredoc 未终止、后续产物文本化（嵌套+输出指令形态字节级
-  round-trip fuzz 200/200 驱动定位与修复）
 - **内部态静态属性化补齐**：evalError 的 PHP 5.6 分支文件写侧同步
   （docker 5.6 实测验证）
 
@@ -144,16 +141,13 @@
   `AXYXYZ<!--{/custom-loop}-->B`）修复为完整嵌套循环（`AXYYZXYYZB`）；
   由内向外逐层替换保证 heredoc 接管契约 EOB 守恒，handler 契约零变化；
   迭代上限 200 防病态模板
-- **契约 v2（混合体分段，实验性机制）**：`registerDirective` 第四参
-  `$options['contract'] = 2`——handler 第一参收文本/PHP 混合体分段
-  （`segmentArtifactContent()` 解析，`mixSegmentsToPhp()` 拼接）；旧契约
-  零破坏（缺省 v1，`contract=2 + before` 降级告警）。字节级实证
-  （v1.16.0 收敛 + 交叉核实）：**契约 v1 下 custom-loop × 核心块/输出
-  指令/插件嵌插件形态全部完全可用**（两两矩阵 49 组合；历史"-->" 闭合
-  残片说法系误诊——原测试模板内层体自带字面 '-->' 文本）——契约 v1
-  无已知边界；v2 切分器在 custom-loop×核心块形态存在 EOB 归属缺陷
-  （产坏产物），其修复登记 v1.17 编译模型专项，内置插件维持契约 v1
-  （custom-loop 之外的内置插件均不消费 content，迁移无收益）
+- **契约 v2 废弃移除（特性冻结期清理）**：立项动机系误诊（"嵌套循环体
+  输出指令不可用"——双核实者 + 穷举 19,607 组合实证契约 v1 完全可用），
+  且 v2 切分器在 custom-loop×核心块形态存在 EOB 归属缺陷（产坏产物
+  halt）。机制从未随任何版本发布（落地提交不在 v1.15.0 内）——移除
+  零破坏：`registerDirective` 的 contract 选项、`segmentArtifactContent()`、
+  `mixSegmentsToPhp()`、ContractV2Test（34 断言）全部退役；handler
+  契约 v1 不变，内置插件零影响
 - **模板继承 literal 穿透**：extends/block 预处理加 literal 保护区——
   literal 内的字面 `<!--{block}-->` 不再被收集为可覆盖块、字面
   `<!--{extends}-->` 不再参与继承判定与首行越位误报（与 macros /
