@@ -5854,7 +5854,7 @@ private static function escapeHaltHtml($value)
     private static function compileForeachOpen($t, $EOB, $hadVar)
     {
         $body = $t['body'];
-        if (!preg_match('/^foreach\s/', $body)) {
+        if (!preg_match('/^foreach\s/i', $body)) {
             return null;
         }
         $expr = trim(substr($body, 8));
@@ -6009,13 +6009,17 @@ private static function escapeHaltHtml($value)
                 // is 测试语法：与旧流水线共用 convertIsTests 同一转换代码路径
                 //（在原始标签上转换，再从转换结果取表达式——逐字一致保证）
                 $body = self::resolveIfFamilyBody($t);
-                if ($name === 'if' && preg_match('/^if\s/', $body)) {
+                // body 前缀剥离用 /i（2026-12-03）：lexer 对指令名小写化（/si
+                // 流水线），body 保持原样——大写书写（IF $a）此前在这里按小写
+                // 匹配失败，开指令 halt「缺少条件表达式」、SET/TEMPLATE/INCLUDE
+                // 类静默穿透为字面文本（fail-silent）。同类 11 处已全部加 /i。
+                if ($name === 'if' && preg_match('/^if\s/i', $body)) {
                     $ifExpr = substr($body, 3);
                     // F-08：条件表达式编译期语法校验（非法表达式曾直接拼进产物）
                     self::assertExpressionSyntax('if (' . $ifExpr . '){}', $t['line'], "'if' 条件表达式");
                     return self::wrapCodeBlock($EOB, 'if (' . $ifExpr . '){');
                 }
-                if ($name === 'elseif' && preg_match('/^elseif\s/', $body)) {
+                if ($name === 'elseif' && preg_match('/^elseif\s/i', $body)) {
                     $elseifExpr = substr($body, 7);
                     self::assertExpressionSyntax('if (' . $elseifExpr . '){}', $t['line'], "'elseif' 条件表达式");
                     return self::wrapCodeBlock($EOB, '}elseif (' . $elseifExpr . '){');
@@ -6032,7 +6036,7 @@ private static function escapeHaltHtml($value)
             case '/if':
                 return self::wrapCodeBlock($EOB, '}');
             case 'for':
-                if (preg_match('/^for\s/', $body)) {
+                if (preg_match('/^for\s/i', $body)) {
                     $forExpr = substr($body, 4);
                     // F-08：for 三段式表达式编译期语法校验
                     self::assertExpressionSyntax('for (' . $forExpr . '){}', $t['line'], "'for' 循环表达式");
@@ -6044,7 +6048,7 @@ private static function escapeHaltHtml($value)
             case '/for':
                 return self::wrapCodeBlock($EOB, '}');
             case 'foreach':
-                if (preg_match('/^foreach\s/', $body)) {
+                if (preg_match('/^foreach\s/i', $body)) {
                     $foreachExpr = trim(substr($body, 8));
                     // F-08：foreach 表达式编译期语法校验（缺 as 等形态在此拦截）
                     self::assertExpressionSyntax('foreach (' . $foreachExpr . '){}', $t['line'], "'foreach' 循环表达式");
@@ -6065,7 +6069,7 @@ private static function escapeHaltHtml($value)
             case 'php':
                 return self::wrapCodeBlock($EOB, $t['body'] . ';');
             case 'set':
-                if (preg_match('/^set\s/', $body)) {
+                if (preg_match('/^set\s/i', $body)) {
                     $setStmt = substr($body, 4);
                     // F-08：set 赋值语句编译期语法校验
                     self::assertExpressionSyntax($setStmt . ';', $t['line'], "'set' 赋值表达式");
@@ -6073,7 +6077,7 @@ private static function escapeHaltHtml($value)
                 }
                 break;
             case 'template':
-                if (preg_match('/^template\s/', $body)) {
+                if (preg_match('/^template\s/i', $body)) {
                     $rest = substr($body, 9);
                     if (preg_match('/([^\}\s]+)/', $rest, $am)) {
                         $arg = $am[1];
@@ -6138,7 +6142,7 @@ private static function escapeHaltHtml($value)
                 }
                 break;
             case 'include':
-                if (preg_match('/^include\s/', $body)) {
+                if (preg_match('/^include\s/i', $body)) {
                     return self::compileIncludeToken($t, $EOB, $tplDir, 'include');
                 }
                 break;
@@ -6927,7 +6931,7 @@ private static function escapeHaltHtml($value)
                 return $messages;
             }
             if ($t['name'] === 'for') {
-                if (!preg_match('/^for\s/', $t['body'])) {
+                if (!preg_match('/^for\s/i', $t['body'])) {
                     $messages[] = '模板语法错误：\'for\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）';
                 } elseif (!$sandboxActive && !self::isPhpStatementSyntaxValid('for (' . substr($t['body'], 4) . '){}')) {
                     $messages[] = '模板语法错误：\'for\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
@@ -6935,7 +6939,7 @@ private static function escapeHaltHtml($value)
                 return $messages;
             }
             if ($t['name'] === 'foreach') {
-                if (!preg_match('/^foreach\s/', $t['body'])) {
+                if (!preg_match('/^foreach\s/i', $t['body'])) {
                     $messages[] = '模板语法错误：\'foreach\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）';
                 } elseif (!$sandboxActive && !self::isPhpStatementSyntaxValid('foreach (' . trim(substr($t['body'], 8)) . '){}')) {
                     $messages[] = '模板语法错误：\'foreach\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
@@ -6963,7 +6967,7 @@ private static function escapeHaltHtml($value)
                 return $messages;
             }
             if ($t['name'] === 'set') {
-                if (!$sandboxActive && preg_match('/^set\s/', $t['body'])
+                if (!$sandboxActive && preg_match('/^set\s/i', $t['body'])
                     && !self::isPhpStatementSyntaxValid(substr($t['body'], 4) . ';')) {
                     $messages[] = '模板语法错误：\'set\' 赋值表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                 return $messages;
@@ -7035,7 +7039,11 @@ private static function escapeHaltHtml($value)
         foreach ($messages as $msg) {
             $msg = (string)$msg;
             if (isset($seen[$msg])) {
-                return $messages; // 同一诊断不重复报告（交错嵌套会触发多轮配对检查）
+                // 同一诊断不重复报告（交错嵌套会触发多轮配对检查）——
+                // 跳过该条继续分类后续消息。历史缺陷：此处 return $messages
+                // 会把未分类的裸消息数组穿透给调用方（API 契约是带
+                // code/level/suggestion/snippet 的结构数组）——2026-12-03 修复
+                continue;
             }
             $seen[$msg] = true;
             $line = preg_match('/第 (\d+) 行/', $msg, $lm) ? (int)$lm[1] : 0;
