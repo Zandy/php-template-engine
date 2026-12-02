@@ -435,6 +435,14 @@ class NestCombMatrixTest extends TestKit
             $failList[] = 'template嵌套体（' . (empty($r['ok']) ? substr($r['err'], 0, 80) : '输出缺失: ' . substr($r['out'], 0, 60)) . '）';
         }
 
+        // ①b with= 传参 × foreach 嵌套（v1.12.0 形态；语法为 with=表达式，
+        // 历史探针漏等号曾误判"变量不传达"——交叉核实周期定性非 bug）
+        $r = self::renderOne('<!--{foreach $pairs as $oi}-->T{$oi}<!--{template withsub.htm with=["wx" => $oi]}--><!--{/foreach}-->',
+            array('files' => array('withsub.htm' => 'W[{$wx}]') + $files) + $depthConf);
+        if (empty($r['ok']) || strpos($r['out'], 'Tp1W[p1]') === false || strpos($r['out'], 'Tp2W[p2]') === false) {
+            $failList[] = 'with=传参嵌套（' . (empty($r['ok']) ? substr($r['err'], 0, 80) : '输出缺失: ' . substr($r['out'], 0, 60)) . '）';
+        }
+
         // ② 深链 5 层 > 上限 4：预期 halt + 明确诊断
         $r = self::renderOne('<!--{template d1.htm}-->', array('files' => $files) + $depthConf);
         if (!empty($r['ok']) || strpos(isset($r['err']) ? $r['err'] : '', '深度超限') === false) {
