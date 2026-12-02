@@ -33,6 +33,10 @@
 - **片段缓存 depends/tags×嵌套 4 形态**（cache 宿主/内层 × if/foreach/
   custom-loop + 二次渲染命中一致性）
 - **错误形态拦截**（闭合缺失/交错 → 结构校验不静默）
+- **穷举发布门**（`scripts/exhaustive-gate.php`，打 tag 前运行）：
+  7 指令 × 深度 1-5 全序列枚举 19,607 模板，8 并行实测 197.5s——
+  19607/19607 全通过（零 halt 零泄漏）；不进常规 CI（定位为一次性
+  发布门，常规守卫由矩阵 + fuzz 承担）
 - 含 **include/template 跨文件嵌套、fragment-cache 缓存块交叉（命中两态
   一致）、macro 定义+调用嵌套、set 变量作用域交叉、表达式形态×宿主
   指令矩阵**（SyntaxDimensionMatrixTest 121 断言）
