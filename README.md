@@ -1,8 +1,8 @@
-# ZPTE（Zandy_Template）模板引擎
+# Zandy PHP Template Engine（Zandy_Template）
 
 [English](README.en.md) | 中文
 
-ZPTE 是编译型 PHP 模板引擎（PHP 5.6-8.6 单文件零依赖）：变量直接使用原生 PHP 变量，毫无学习成本；模板是纯 HTML 超集（HTML 注释定界逻辑），浏览器可直接预览未编译模板；运行速度快，开发效率高。
+Zandy PHP Template Engine 是编译型 PHP 模板引擎（PHP 5.6-8.6 单文件零依赖）：变量直接使用原生 PHP 变量，毫无学习成本；模板是纯 HTML 超集（HTML 注释定界逻辑），浏览器可直接预览未编译模板；运行速度快，开发效率高。
 
 ## 目录
 

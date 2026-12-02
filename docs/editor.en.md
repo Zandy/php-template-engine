@@ -1,6 +1,6 @@
 # Editor Support
 
-ZPTE's IDE support follows the **LSP (Language Server Protocol) hub
+Zandy PHP Template Engine's IDE support follows the **LSP (Language Server Protocol) hub
 architecture** — the industry-standard shape: semantic capabilities
 (diagnostics/completion/hover/definition/symbols/folding/semantic tokens)
 are served by a single backend, **zpte-language-server**, consumed natively

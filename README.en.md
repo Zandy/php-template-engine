@@ -1,8 +1,8 @@
-# ZPTE (Zandy_Template) Template Engine
+# Zandy PHP Template Engine (Zandy_Template)
 
 English | [中文](README.md)
 
-ZPTE is a compiled PHP template engine (single file, zero dependencies, PHP 5.6-8.6): variables are native PHP variables with zero learning cost; templates are a pure HTML superset (logic delimited by HTML comments), so uncompiled templates preview directly in the browser; fast at runtime, efficient to develop with.
+Zandy PHP Template Engine is a compiled PHP template engine (single file, zero dependencies, PHP 5.6-8.6): variables are native PHP variables with zero learning cost; templates are a pure HTML superset (logic delimited by HTML comments), so uncompiled templates preview directly in the browser; fast at runtime, efficient to develop with.
 
 ## Contents
 

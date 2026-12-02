@@ -1,11 +1,11 @@
 ---
 name: zpte-templates
-description: 编写 ZPTE（Zandy_Template）PHP 模板——语法规则、22 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy_Template) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
+description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 模板——语法规则、22 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
 ---
 
 # ZPTE 模板编写指南
 
-ZPTE（Zandy_Template）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
+ZPTE（Zandy PHP Template Engine，类 Zandy_Template）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
 逻辑用 HTML 注释包裹（`<!--{...}-->`），输出用花括号（`{...}`）——浏览器可直接预览未编译模板。
 
 ## 语法规则
