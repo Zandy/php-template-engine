@@ -62,6 +62,47 @@
   （docker 5.6 实测验证）
 
 
+### 正确性修复（3 项）
+
+- **空白控制左修剪越界裁切（B4 流式编译回归）**：左修剪 `{-` 的
+  `rtrim($out)` 会把紧贴静态段前的结构字节（heredoc 开行 marker
+  `echo <<<EOB\r\n` 的尾部 `\r\n`）连同文本空白一起裁掉——阶段 13 的
+  END marker（`\r\nEOB;`）串匹配随之失配，后续 PHP 段被误当 heredoc
+  文本逐 `$` 转义，产物语法坏 → halt。触发形态：指令标签（if/set 等）
+  与左修迭代标签之间的静态段被裁空。修复为静态段范围裁切（登记段起点；
+  快路径=rtrim 裁切未越界时直接采用，裁穿段边界才走段内精确重裁慢路径），
+  结构字节绝不触碰且单次拷贝开销与历史实现持平（首版 substr 前缀拷贝
+  与快路径滞留引用两版性能残余均由核实者/本地微基准捕获后收敛——
+  1437KB 语料实测优于历史基线）；修复前左修剪在该形态下既不生效又产
+  坏产物，修剪×嵌套此前零测试覆盖（盲区盘点 #3 驱动发现）
+- **forceRefreshCache 被 M16 同秒平局短路（核实者发现）**：
+  `isCompiledCacheStale` 的 M16 同秒平局指纹分支（md5 一致 → return
+  false 视为新鲜）先于 forceRefresh 判定执行——同秒内 `outCache(
+  force=true)` 被短路为缓存命中，违背 D-06 契约。修复为 force 判定
+  前置到一切新鲜度判定之前；修复后连续 force 调用逐次真实重编译
+- **契约 v2 实验机制移除（破坏性变更）**：v1.15.0 发布的实验机制
+  （contract=2：handler 第一参收文本/PHP 分段数组）废弃移除——v2 切分器
+  在 custom-loop×核心块形态存在 EOB 归属缺陷（产坏产物 halt），且立项
+  动机系误诊（双家非同源核实者 + 穷举 19,607 组合实证契约 v1 下
+  custom-loop × 核心块/输出指令/插件嵌插件全部完全可用，v1 无已知边界）。
+  **迁移说明**：contract=2 插件的 handler 改回字符串 content 形态
+  （契约 v1）；`registerDirective` 检测到 contract 选项即触发
+  E_USER_WARNING（防静默行为变更）；`segmentArtifactContent()`/
+  `mixSegmentsToPhp()`/ContractV2Test 一并退役
+
+### 性能与发布门
+
+- **性能基准 CLI 固化**：`scripts/benchmark.php`（编译耗时/渲染耗时/内存
+  峰值三基线，CLI 单命令复测）
+- **性能阈值按解释器代际分级**（CI PHP 5.6 假阴性治理）：5.6 实测读数带
+  Token 408-531ms / D1 绝对 460-1057ms / D1 比例 6.1-8.4×——阈值放宽至
+  Token 2500ms / D1 绝对 3000ms / D1 比例 12×（灾难判别力保留：
+  O(N×L) 3925ms 与 O(n²) 16× 仍超门被捕获）；7.1+ 阈值不变
+- **穷举发布门固化**：`scripts/exhaustive-gate.php`（打 tag 前运行）——
+  7 指令 × 深度 1-5 全序列枚举 19,607 模板，8 并行实测 197.5s，
+  19607/19607 全通过；常规守卫仍由矩阵 + fuzz 承担
+
+
 ## v1.14.0 附：正确性阶段 4 详单（M1~M20，发布段落概要的细化）
 
 - **循环语义（M1/M2/M3/M4/M5/M14）**：子模板/片段缓存块内 loop 结束后恢复
@@ -110,44 +151,19 @@
 - **测试公共基建**：test/lib/TestKit.php（隔离环境/断言/临时目录治理），
   新套件一律使用；存量套件随改随迁
 
-### 正确性修复（5 项）
-- **forceRefreshCache 被 M16 同秒平局短路（核实者发现）**：
-  `isCompiledCacheStale` 的 M16 同秒平局指纹分支（md5 一致 → return
-  false 视为新鲜）先于 forceRefresh 判定执行——同秒内 `outCache(
-  force=true)` 被短路为缓存命中，强制刷新静默失效（实证：连续 force
-  调用 mtime 恒不变、耗时降为命中级 1.2ms），违背 D-06 契约"顺序
-  调用必须保持 forceRefresh 每次都重编译"。修复为 force 判定前置到
-  一切新鲜度判定之前；修复后连续 force 调用逐次真实重编译（257-284ms，
-  mtime 递增）
-- **空白控制左修剪越界裁切（B4 流式编译回归）**：左修剪 `{-` 的
-  `rtrim($out)` 会把紧贴静态段前的结构字节（heredoc 开行 marker
-  `echo <<<EOB\r\n` 的尾部 `\r\n`）连同文本空白一起裁掉——阶段 13 的
-  END marker（`\r\nEOB;`）串匹配随之失配，后续 PHP 段被误当 heredoc
-  文本逐 `$` 转义，产物语法坏 → halt。触发形态：指令标签（if/set 等）
-  与左修迭代标签之间的静态段被裁空（如 `<!--{if true}--> <!--{-foreach
-  $p as $i}-->`）。修复为静态段范围裁切（登记段起点；快路径=rtrim 裁切
-  未越界时直接采用，裁穿段边界才走段内精确重裁慢路径），结构字节绝不
-  触碰且单次拷贝开销与历史实现持平（首版 substr 前缀拷贝实现曾引入
-  O(N×L) 放大：29.8KB/200 左修 0.8ms→63.3ms，PHP 5.6 CI 139KB 语料
-  418ms→3925ms，本地微基准捕获后收敛至 1.5ms；快路径赋值后滞留的
-  $trimmed 引用曾致共享缓冲 refcount=2、下一次 .= 分离全串拷贝——
-  左修密集 1437KB 语料残余 ~2× 退化，unset 后实测优于历史基线，
-  两处均由核实者基准捕获）；修复前左修剪在该形态
-  下既不生效又产坏产物，修剪×嵌套此前零测试覆盖（v1.16.0 盲区盘点 #3
-  驱动发现）
+### 正确性修复（3 项）
 - **块级插件嵌套**：parsePlugins 块匹配由非贪婪 `(.*?)` 改为栈式配对 +
   迭代分层替换（replaceBlockDirectivesBalanced）——嵌套同名块（如 custom-loop
   套 custom-loop）从「外层错位截断 + 孤立闭合标签残留」（实测
   `AXYXYZ<!--{/custom-loop}-->B`）修复为完整嵌套循环（`AXYYZXYYZB`）；
   由内向外逐层替换保证 heredoc 接管契约 EOB 守恒，handler 契约零变化；
   迭代上限 200 防病态模板
-- **契约 v2 废弃移除（特性冻结期清理）**：立项动机系误诊（"嵌套循环体
-  输出指令不可用"——双核实者 + 穷举 19,607 组合实证契约 v1 完全可用），
-  且 v2 切分器在 custom-loop×核心块形态存在 EOB 归属缺陷（产坏产物
-  halt）。机制从未随任何版本发布（落地提交不在 v1.15.0 内）——移除
-  零破坏：`registerDirective` 的 contract 选项、`segmentArtifactContent()`、
-  `mixSegmentsToPhp()`、ContractV2Test（34 断言）全部退役；handler
-  契约 v1 不变，内置插件零影响
+- **契约 v2（混合体分段）**：`registerDirective` 第四参 `$options['contract'] = 2`——
+  handler 第一参收文本/PHP 混合体分段（`segmentArtifactContent()` 解析，
+  `mixSegmentsToPhp()` 拼接），**嵌套循环体内的 `{$var}` 输出指令完整可用**
+  （历史 heredoc 文本化限制解除）；内置 custom-loop 已迁移契约 v2 为样板；
+  旧契约零破坏（缺省 v1，`contract=2 + before` 降级告警）；切分器边界
+  归属（EOB; 保留在 PHP 段段首）经产物字节级 round-trip 验证
 - **模板继承 literal 穿透**：extends/block 预处理加 literal 保护区——
   literal 内的字面 `<!--{block}-->` 不再被收集为可覆盖块、字面
   `<!--{extends}-->` 不再参与继承判定与首行越位误报（与 macros /
@@ -156,9 +172,7 @@
   输出按天去重的 error_log 提示；新增 `tplRequireBaseDir=true` 收紧开关
   （fail-closed，与 outCache 契约对齐）——强制属行为破坏，v2.0 评估默认
 
-### 性能（3 项 + 1 项撤回）
-- **性能基准 CLI 固化**：`scripts/benchmark.php`（编译耗时/渲染耗时/内存
-  峰值三基线，CLI 单命令复测）——后续编译模型改动的量化依据
+### 性能（2 项 + 1 项撤回）
 - **loop 产物精简**：迭代元数据 8 条语句派生化（局部 int 计数器，键无关）、
   sizeof 单次调用、临时变量名缩短；产物世代号 bump（旧缓存自动失效重编译）。
   实测：20 loop 块场景产物体积 -3.1%，渲染持平——性能报告预估的 5.5×

@@ -4571,6 +4571,14 @@ private static function escapeHaltHtml($value)
             $position = 'after'; // 默认值
         }
 
+        // 破坏性变更提示（v1.16.0）：v1.15.0 发布的契约 v2 实验机制
+        // （contract=2：handler 第一参收分段数组）已移除——检测到
+        // contract 选项即显式告警，防老插件 handler 静默收到字符串
+        // 而非分段数组（fail-noisy 优于静默行为变更）
+        if (isset($options['contract'])) {
+            trigger_error("Plugin option 'contract' was removed in v1.16.0 (contract v2 experimental mechanism retired); the handler now receives string content (contract v1)", E_USER_WARNING);
+        }
+
         // 内置名冲突防护：插件指令若与内置指令同名，会在核心阶段被结构扫描/编译
         // 接管（插件处理器永不执行）——拒绝注册并告警，防潜伏期误配
         $reserved = array(
@@ -7596,7 +7604,7 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function parsePlugins($s, $plugins, $tplDir, $cacheDir, $EOB, $tplFileName = '', $slotName = 'after')
+    private static function parsePlugins($s, $plugins, $tplDir, $cacheDir, $EOB, $tplFileName = '')
     {
         $context = [
             'tplDir' => $tplDir,
