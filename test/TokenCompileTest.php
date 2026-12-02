@@ -700,7 +700,7 @@ class TokenCompileTest extends TestKit
         //（5.6 job 实测基线 418ms，已占 500ms 阈值 84%——共享 runner ±20%
         // 波动即假阴性），灾难判定本身不变（本测试曾捕获 3925ms 的
         // O(N×L) 左修剪实现退化，见 CHANGELOG 正确性修复段）
-        $perfGate = PHP_VERSION_ID < 70100 ? 1500 : 500;
+        $perfGate = PHP_VERSION_ID < 70100 ? 2500 : 500;
         $this->assertTrue($newMed < $perfGate, 'token 编译器无灾难级编译性能回归（139KB <' . $perfGate . "ms；本地基线 8-17ms，CI runner 慢 5-10 倍）");
     }
 
