@@ -18,9 +18,9 @@
 - compileViaTokensCore 参数兼容数组|生成器（Traversable 统一 foreach）
 
 ### 语法维度嵌套矩阵（NestCombMatrixTest + SyntaxDimensionMatrixTest）
-- **两两嵌套矩阵 37 组合**（if/foreach/for/loop/autoescape/custom-loop/when
-  全块指令两两，各层数据注入；when 仅栈顶形态合法——内层 when 与
-  when 内嵌非 if 均非法，已按实证排除）
+- **两两嵌套矩阵 49 组合**（if/foreach/for/loop/autoescape/custom-loop/when
+  全块指令两两，各层数据注入；when 插件加载后支持任意嵌套——49 组合
+  经独立核实者矩阵实证，历史"仅栈顶合法"系探针未加载插件的误判）
 - **三层代表 10 组 / 深度压力 5 组**（if×8/foreach×4/custom-loop×4/loop×5/
   六层混合栈）
 - **随机 fuzz 30 轮**（固定种子深度 1-5，零 fatal 零泄漏断言）
@@ -132,12 +132,13 @@
 - **契约 v2（混合体分段，实验性机制）**：`registerDirective` 第四参
   `$options['contract'] = 2`——handler 第一参收文本/PHP 混合体分段
   （`segmentArtifactContent()` 解析，`mixSegmentsToPhp()` 拼接）；旧契约
-  零破坏（缺省 v1，`contract=2 + before` 降级告警）。字节级实证边界
-  （v1.16.0 收敛）：**契约 v1 下 custom-loop × 核心块/输出指令形态完全
-  可用**（两两矩阵 43 组合）；custom-loop 嵌 custom-loop 有 `-->` 闭合
-  残片泄漏（v1 可消除该残片的 v2 切分器在 custom-loop×核心块形态存在
-  EOB 归属缺陷）——切分器修复登记 v1.17 编译模型专项，内置插件维持
-  契约 v1（custom-loop 之外的内置插件均不消费 content，迁移无收益）
+  零破坏（缺省 v1，`contract=2 + before` 降级告警）。字节级实证
+  （v1.16.0 收敛 + 交叉核实）：**契约 v1 下 custom-loop × 核心块/输出
+  指令/插件嵌插件形态全部完全可用**（两两矩阵 49 组合；历史"-->" 闭合
+  残片说法系误诊——原测试模板内层体自带字面 '-->' 文本）——契约 v1
+  无已知边界；v2 切分器在 custom-loop×核心块形态存在 EOB 归属缺陷
+  （产坏产物），其修复登记 v1.17 编译模型专项，内置插件维持契约 v1
+  （custom-loop 之外的内置插件均不消费 content，迁移无收益）
 - **模板继承 literal 穿透**：extends/block 预处理加 literal 保护区——
   literal 内的字面 `<!--{block}-->` 不再被收集为可覆盖块、字面
   `<!--{extends}-->` 不再参与继承判定与首行越位误报（与 macros /

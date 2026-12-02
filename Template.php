@@ -5474,7 +5474,7 @@ private static function escapeHaltHtml($value)
                 $topCtx = !empty($escCtx) ? $escCtx[count($escCtx) - 1] : null;
                 $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
                 $lastWasStatic = false;
-                $lastStaticTail = -1;
+                $lastStaticStart = -1;
                 $pendingRightTrim = false;
             } else {
                 // 空白控制（v1.12.0）：左修剪裁掉紧邻的静态尾空白

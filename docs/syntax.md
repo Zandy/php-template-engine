@@ -1075,17 +1075,17 @@ v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `cus
 栈式配对提取完整嵌套块、由内向外逐层替换，嵌套循环结构与内层数据源独立
 性均正确（历史实现非贪婪截断 + 孤立闭合标签残留已修复）。
 
-**能力形态与已知边界**（v1.16.0 字节级实证锁定）：
+**能力形态**（v1.16.0 字节级实证 + 非同源模型交叉核实锁定）：
 
 - 循环体内含 `{$var}` 输出指令、核心块指令（if/foreach/loop/for/
   autoescape/when）嵌套：**完全可用**，变量值完整输出（两两矩阵
-  43 组合实证，见 `test/NestCombMatrixTest.php`）
-- **插件嵌插件**（custom-loop 嵌 custom-loop）：内层被执行且变量求值，
-  但内层闭合标签的 `-->` 残片会泄漏（已知边界——契约 v2 分段直出
-  可消除，其 EOB 归属缺陷修复后翻转；锁定测试：NestedBlockPluginTest
-  用例 9）
-- `when` 仅栈顶形态合法（whens 体内嵌 when 非法；循环体内的 when
-  不被解析、字面保留）
+  49 组合实证，见 `test/NestCombMatrixTest.php`）
+- **插件嵌插件**（custom-loop 嵌 custom-loop）：**完全可用**——内层
+  执行且变量求值、无标签/残片泄漏（NestedBlockPluginTest 用例 9；
+  历史"-->" 残片边界系误诊——原用例模板内层体自带字面 '-->' 文本，
+  交叉核实实证去除后零残片）
+- `when`（插件指令，须加载 `plugins/when-directive.php`）支持任意
+  深度嵌套；未加载插件时 when 标签字面保留
 
 ### 自定义插件
 

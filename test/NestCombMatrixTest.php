@@ -159,12 +159,9 @@ class NestCombMatrixTest extends TestKit
         $cases = array();
         foreach ($dirs as $outer) {
             foreach ($dirs as $inner) {
-                // when 组合仅保留 when>if：whens 体内嵌 when 非法；非 when
-                // 外层体内的 when 不被解析（实证：循环体内 when 标签字面
-                // 保留——when 仅栈顶形态合法，v1.16.0 renderOne 收敛实证）
-                if (($outer === 'when' && $inner !== 'if') || ($inner === 'when' && $outer !== 'when')) {
-                    continue;
-                }
+                // 全 7×7 组合：when 插件加载后支持任意嵌套（49 组合 +
+                // 独立核实者 7×7 when 矩阵实证，v1.16.0 交叉核实纠正——
+                // 历史"when 仅栈顶合法"系探针未加载插件的误判）
                 $name = $outer . '>' . $inner;
                 $cases[$name] = self::buildPairTemplate($outer, $inner);
             }
@@ -282,12 +279,8 @@ class NestCombMatrixTest extends TestKit
             $tpl = '';
             for ($d = 0; $d < $depth; $d++) {
                 $dir = $dirs[mt_rand(0, count($dirs) - 1)];
-                // when 只能出现在栈顶为 when 的闭合对应（简化：when 仅作为最外层）
-                if ($dir === 'when' && !empty($stack)) {
-                    $dir = 'if';
-                }
-                // autoescape 参数是上下文名（js/url/css/html）而非迭代子句——
-                // 历史实现误传 "$pairs as $v" 触发 halt（v1.16.0 renderOne 收敛实证）
+                // when 插件加载后支持任意深度嵌套（交叉核实实证）——
+                // 不再做栈顶限定替换，fuzz 直接覆盖 when 嵌套形态
                 $openBody = $dir === 'if' || $dir === 'when' ? ' true' : ($dir === 'autoescape' ? ' html' : ' $pairs as $v' . $d);
                 $tpl .= '<!--{' . $dir . $openBody . '}-->';
                 $tpl .= 'L' . $d; // 各层字面标记（变量值输出已由两两矩阵覆盖，fuzz 专注结构平衡）
