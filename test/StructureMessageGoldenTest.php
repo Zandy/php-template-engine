@@ -11,6 +11,7 @@
  *   1. 15 条消息 × 精确触发模板 × 整行逐字匹配（halt 为 exit，走子进程）
  *   2. 行号准确性：多行模板 / CRLF 行尾 / 多行指令标签
  *   3. EOF 未闭合聚合消息：8 家族逐一 + 多块组合列出
+ *   4. halt 退出码 255（告警链路守护）+ 首错翻转锁定（契约第 2 条）
  *
  * 编写守则：模板片段一律单引号拼接（双引号插值吃掉变量名 $ 前缀）。
  */
@@ -152,7 +153,57 @@ class StructureMessageGoldenTest extends TestKit
             $n++;
         }
 
+        // ---------- 多行指令标签行号（复核 Minor-1 补录） ----------
+        // 违规闭合标签自身跨两行——行号归属第 2 行（标签收尾行）
+        $got = $this->parseDiag("X\n<!--{/if\n}-->");
+        $this->assertEquals("模板语法错误：多余的 '/if' 指令（第 2 行），没有对应的开启指令", $got, '多行指令标签行号归属');
+        $n++;
+
+        // ---------- halt 退出码锁定（复核 Minor-2 补录） ----------
+        // halt($msg, true) = 告警邮件 + 503 + exit(255)——退出码回归即告警链路断裂
+        $rcFile = sys_get_temp_dir() . '/zte_gold_rc_' . uniqid() . '.php';
+        file_put_contents($rcFile, '<?php chdir(' . var_export(dirname(__DIR__), true) . '); require ' . var_export(dirname(__DIR__) . '/Template.php', true) . '; Zandy_Template::parse(' . var_export('<!--{/if}-->', true) . ');');
+        $junk = array();
+        exec('php ' . escapeshellarg($rcFile) . ' 2>/dev/null', $junk, $haltRc);
+        @unlink($rcFile);
+        $this->assertTrue($haltRc === 255, 'halt 退出码 255（告警链路守护），实际 ' . $haltRc);
+        $n++;
+
+        // ---------- 首错翻转锁定（v1.17 融合契约第 2 条——两审共同建议） ----------
+        // I1：switchAwaiting 内核检查 vs 交错结构——融合后内核先触发
+        //（锁定翻转后首错，防止未来检查重排无回归保护）
+        $raw = $this->parseRaw('<!--{switch $a}--><!--{if $b}--><!--{break-case}--><!--{/if}--><!--{/switch}-->');
+        $this->assertTrue(strpos($raw, 'switch 的第一个 case 之前不允许出现指令 if') !== false, '翻转锁定 I1：switchAwaiting 内核先触发');
+        $n++;
+        // L1：词法错误 vs 内核检查——融合后更早 token 的内核错误先触发
+        //（旧架构词法 halt 压过一切；此为契约第三类翻转的固化证据）
+        $got = $this->parseDiag("<!--{loop \$a}-->X<!--{/loop}-->\n<!--{if \$b");
+        $this->assertTrue(strpos($got, "'loop' 指令参数无法解析") !== false, '翻转锁定 L1：内核参数检查先于词法未闭合');
+        $n++;
+
         $this->summary('StructureMessageGoldenTest（结构消息金样 ' . $n . ' 例）');
+    }
+
+    /**
+     * 子进程完整输出（无行过滤）——首错翻转锁定用（内核消息无
+     * 「模板语法错误：」前缀，parseDiag 的行首过滤会漏）
+     */
+    private static function parseRaw($template)
+    {
+        $baseDir = dirname(__DIR__);
+        $testCode = '<?php' . "\n"
+            . 'chdir(' . var_export($baseDir, true) . ");\n"
+            . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            . 'ob_start();' . "\n"
+            . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
+            . 'ob_end_clean();' . "\n"
+            . 'echo "PARSE_OK";' . "\n";
+        $testFile = sys_get_temp_dir() . '/zte_goldraw_' . uniqid() . '.php';
+        file_put_contents($testFile, $testCode);
+        $output = array();
+        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
+        @unlink($testFile);
+        return implode("\n", $output);
     }
 }
 

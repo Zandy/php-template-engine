@@ -6839,8 +6839,10 @@ private static function escapeHaltHtml($value)
         // 诊断含「沙箱」字样）；语法校验在编译内核沙箱检查之后仍会执行
         $sandboxActive = !empty($GLOBALS['siteConf']['tpl_sandbox']);
         foreach ($tokens as $t) {
-            // 逐 token 校验逻辑抽取为 scanOneDirectiveParams（v1.16.0 诊断
-            // 融合前置：编译走查循环内联调用单条形态——诊断融合用）
+            // 逐 token 校验逻辑抽取为 scanOneDirectiveParams（v1.16.0 拆分
+            // 时曾标注"诊断融合前置"——v1.17.0 融合落地时按行为契约第 3 条
+            // 决定不内联参数校验（编译内核已有同类检查，重复内联会改消息
+            // 且侵蚀性能）；本方法现仅服务 validate() 物化路径
             foreach (self::scanOneDirectiveParams($t, $sandboxActive) as $m) {
                 $messages[] = $m;
             }
@@ -7162,7 +7164,10 @@ private static function escapeHaltHtml($value)
         foreach ($tokens as $tok) {
             // v1.17.0 诊断融合抽取：单步状态机双消费者——validate（收集模式）
             // 与编译循环（halt 模式，compileViaTokensCore 内联调用）共享同一
-            // 实现，15 条消息构造只有一份（融合前后逐字不变的结构前提）
+            // 实现，15 条消息构造只有一份（融合前后逐字不变的结构前提）。
+            // 下方 halt 分支当前无内部调用方（唯一调用点 scanDirectiveStructure
+            // 恒传收集数组；编译路径由 compileViaTokensCore 内联 halt）——保留
+            // 为 API 兼容与防御位（未来调用方传 null 时语义仍正确）
             $message = self::blockStackStep($state, $tok);
             if ($message !== null) {
                 if ($collecting) {

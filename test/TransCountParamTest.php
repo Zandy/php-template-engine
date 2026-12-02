@@ -57,6 +57,12 @@ class TransCountParamTest extends TestKit
         // 2. 语法非法表达式：同样拦截（根因修复强于 v1.15 窄正则的证明）
         $got = $this->parseResult('<!--{trans key="k" count=")"}-->X<!--{/trans}-->');
         $this->assertFalse($got === 'PARSE_OK', 'trans count=")" 非法表达式必须拦截');
+        $this->assertTrue(strpos($got, 'count 表达式不是合法的 PHP 表达式') !== false, '非法表达式拦截消息指向 count 表达式');
+        $n++;
+
+        // 2b. 空白 count（" "）：宽空格同样拦截（commit 8ecf999 声称形态补测）
+        $got = $this->parseResult('<!--{trans key="k" count=" "}-->X<!--{/trans}-->');
+        $this->assertFalse($got === 'PARSE_OK', 'trans count=" " 空白表达式必须拦截');
         $n++;
 
         // 3. 合法表达式：零影响
@@ -66,7 +72,7 @@ class TransCountParamTest extends TestKit
             $n++;
         }
 
-        $this->summary('TransCountParamTest（trans count 参数回归 ' . $n . ' 例）');
+        $this->summary('TransCountParamTest（trans count 参数回归）');
     }
 }
 

@@ -16,13 +16,16 @@ require_once __DIR__ . '/lib/TestKit.php';
 
 class FusionAcceptanceSetTest extends TestKit
 {
-    /** 子进程 parse：halt 隔离。返回 true=编译通过 */
-    private static function parses($template)
+    /** 子进程 parse：halt 隔离。返回 true=编译通过。$off=true 时子进程内关闭校验 */
+    private static function parses($template, $off = false)
     {
         $baseDir = dirname(__DIR__);
+        $offCode = $off ? 'Zandy_Template::setValidationEnabled(false);' . "\n" : '';
         $testCode = '<?php' . "\n"
             . 'chdir(' . var_export($baseDir, true) . ");\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
+            // 开关必须在子进程内设置——父进程状态不跨进程传递（v1.17 off 路径测试）
+            . $offCode
             . 'ob_start();' . "\n"
             . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
@@ -60,6 +63,11 @@ class FusionAcceptanceSetTest extends TestKit
             'break 2 形态（F-06 字面保留，设计内放行）' => '<!--{loop $items AS $it}--><!--{break 2}--><!--{/loop}-->',
             '跨家族三层规范嵌套' => '<!--{loop $items AS $it}--><!--{if $a}--><!--{switch $b}--><!--{case 1}-->X<!--{break-case}--><!--{/switch}--><!--{/if}--><!--{/loop}-->',
             'trans count 合法表达式' => '<!--{trans key="k" count="n-1"}-->X<!--{/trans}-->',
+            // 复核补录高危形态（两审建议）
+            '嵌套 switch 帧隔离（defaultSeen 不跨帧）' => '<!--{switch $a}--><!--{case 1}--><!--{switch $b}--><!--{default}-->Y<!--{/switch}--><!--{default}-->Z<!--{/switch}-->',
+            'php 块内伪闭合（原始文本不参与校验）' => '<!--{php}--><!--{/if}--><!--{/php}-->',
+            'autoescape 嵌套' => '<!--{autoescape js}--><!--{autoescape html}-->{$v}<!--{/autoescape}--><!--{/autoescape}-->',
+            '保留名前缀指令（breakfast 非保留名）' => '<!--{breakfast}-->X',
         );
         foreach ($valid as $name => $tpl) {
             $this->assertTrue($this->parses($tpl), '合法集必须通过：' . $name);
@@ -94,6 +102,8 @@ class FusionAcceptanceSetTest extends TestKit
             'EOF 未闭合 literal' => '<!--{literal}-->',
             'EOF 未闭合 autoescape' => '<!--{autoescape js}-->',
             'trans count 空串' => '<!--{trans key="k" count=""}-->X<!--{/trans}-->',
+            // 复核补录：switchAwaiting 翻转形态（首错=内核，锁定于金样）
+            'switch 内首输出前嵌 if（switchAwaiting 规则）' => '<!--{switch $a}--><!--{if $b}--><!--{break-case}--><!--{/if}--><!--{/switch}-->',
         );
         foreach ($invalid as $name => $tpl) {
             $this->assertFalse($this->parses($tpl), '非法集必须拦截：' . $name);
@@ -102,9 +112,38 @@ class FusionAcceptanceSetTest extends TestKit
 
         $this->summary('FusionAcceptanceSetTest（接受集 ' . $n . ' 例：合法 ' . count($valid) . ' + 非法 ' . count($invalid) . '）');
     }
+
+    /**
+     * enableValidation=false 路径显式测试（复核 Minor-3 补录）
+     *
+     * 关闭校验 = 跳过循环顶内联结构检查与 EOF 检查（v1.17 融合的两处
+     * 门控）——结构非法模板放行（产物运行期才暴露）。运行中切换的
+     * 时序语义一并锁定（跨调用生效，M1 快照互不影响）。
+     */
+    public function runValidationOffPath()
+    {
+        $n = 0;
+        $illegal = array(
+            '多余闭合 off 放行' => '<!--{/if}-->',
+            'EOF 未闭合 off 放行' => '<!--{if $a}-->',
+            '交错嵌套 off 放行' => '<!--{if $a}--><!--{/loop}-->',
+        );
+        Zandy_Template::setValidationEnabled(false);
+        foreach ($illegal as $name => $tpl) {
+            $this->assertTrue($this->parses($tpl, true), '关闭校验必须放行：' . $name);
+            $n++;
+        }
+        Zandy_Template::setValidationEnabled(true);
+        foreach ($illegal as $name => $tpl) {
+            $this->assertFalse($this->parses($tpl), '恢复校验必须拦截：' . $name);
+            $n++;
+        }
+        $this->summary('FusionAcceptanceSetTest::runValidationOffPath（off 路径 ' . $n . ' 例）');
+    }
 }
 
 $test = new FusionAcceptanceSetTest();
 $test->run();
+$test->runValidationOffPath();
 TestKit::cleanupRoots();
 exit(0);
