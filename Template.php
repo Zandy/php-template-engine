@@ -7168,8 +7168,10 @@ private static function escapeHaltHtml($value)
      * 最近一次未闭合的开标签家族一致（后开先闭），否则编译期 halt 并
      * 报出开闭标签双方的模板行号。
      *
-     * 块家族：if、loop、foreach、for、switch、php。其余指令（含插件
-     * 指令）一律为不透明单 token，不参与配对——插件指令契约不变。
+     * 块家族：if、loop、foreach、for、switch、php、literal、autoescape
+     * （8 家族，与 blockStackStep 的 openFamilies/closeFamilies 一致）。
+     * 其余指令（含插件指令）一律为不透明单 token，不参与配对——插件
+     * 指令契约不变。
      *
      * @param array $tokens scanDirectiveStructure 产出的指令 token 列表
      * @return void 结构错误直接 halt
@@ -7178,7 +7180,52 @@ private static function escapeHaltHtml($value)
      */
     private static function validateBlockStack($tokens, &$diagnostics = null)
     {
-        $openFamilies = array(
+        // 诊断收集模式（validate()）：$diagnostics 非 null 时收集不 halt
+        $collecting = $diagnostics !== null;
+        $state = array('stack' => array());
+        foreach ($tokens as $tok) {
+            // v1.17.0 诊断融合抽取：单步状态机双消费者——validate（收集模式）
+            // 与编译循环（halt 模式，compileViaTokensCore 内联调用）共享同一
+            // 实现，15 条消息构造只有一份（融合前后逐字不变的结构前提）
+            $message = self::blockStackStep($state, $tok);
+            if ($message !== null) {
+                if ($collecting) {
+                    $diagnostics[] = $message;
+                } else {
+                    self::halt($message, true);
+                }
+            }
+        }
+        $eofMessage = self::blockStackFinalize($state);
+        if ($eofMessage !== null) {
+            if ($collecting) {
+                $diagnostics[] = $eofMessage;
+                return; // EOF：全部诊断收集完毕
+            }
+            self::halt($eofMessage, true);
+        }
+    }
+
+    /**
+     * 块栈单步校验（v1.17.0 诊断融合核心抽取）
+     *
+     * validateBlockStack 循环体原样迁移：每 token 至多产出一个结构违规
+     * （原实现每条 structureFail 后 collect 继续 / halt 退出，单 token 内
+     * 不可达第二条），返回消息由调用方决定收集或 halt——语义与原实现
+     * 逐分支等价（含收集模式下各违规分支的栈操作跳过语义）。
+     *
+     * @param array &$state 块栈状态（'stack' 各帧含 family/name/line 与
+     *   elseSeen/defaultSeen/loopElseSeen 标记），调用方跨 token 持有
+     * @param array $tok 单指令 token（name/line[/body]）
+     * @return string|null 结构违规消息（null=本 token 无违规）
+     * @access private
+     * @static
+     */
+    private static function blockStackStep(&$state, $tok)
+    {
+        // 家族映射函数级静态：仅初始化一次（融合后逐 token 调用，避免
+        // 10 万 token 级模板每 token 重建数组的成本；内容与原实现一致）
+        static $openFamilies = array(
             'if' => 'if',
             'loop' => 'loop',
             'foreach' => 'foreach',
@@ -7188,7 +7235,7 @@ private static function escapeHaltHtml($value)
             'literal' => 'literal',
             'autoescape' => 'autoescape',
         );
-        $closeFamilies = array(
+        static $closeFamilies = array(
             '/if' => 'if',
             '/loop' => 'loop',
             '/foreach' => 'foreach',
@@ -7198,154 +7245,131 @@ private static function escapeHaltHtml($value)
             '/literal' => 'literal',
             '/autoescape' => 'autoescape',
         );
-        // 诊断收集模式（validate()）：$diagnostics 非 null 时收集不 halt
-        $collecting = $diagnostics !== null;
-        $structureFail = function ($message) use (&$diagnostics, $collecting) {
-            if ($collecting) {
-                $diagnostics[] = $message;
-                return;
-            }
-            self::halt($message, true);
-        };
-        $stack = array();
-        $loopFamilies = array('loop', 'foreach', 'for');
-        $switchMid = array('case', 'default', 'break-case', 'break-default');
+        static $loopFamilies = array('loop', 'foreach', 'for');
+        static $switchMid = array('case', 'default', 'break-case', 'break-default');
         // 循环空态分支的专用标记 => 所属循环家族
         //（for-else 为历史遗留：产物语义是"循环结束标记"而非 else，挂靠规则相同）
-        $loopElseMap = array('loop-else' => 'loop', 'foreach-else' => 'foreach', 'for-else' => 'for');
-        foreach ($tokens as $tok) {
-            $name = $tok['name'];
-            if (isset($openFamilies[$name])) {
-                $stack[] = array('family' => $openFamilies[$name], 'name' => $name, 'line' => $tok['line']);
-            } elseif (isset($closeFamilies[$name])) {
-                if (empty($stack)) {
-                    $structureFail("模板语法错误：多余的 '{$name}' 指令（第 {$tok['line']} 行），没有对应的开启指令");
-                    if ($collecting) {
-                        continue;
+        static $loopElseMap = array('loop-else' => 'loop', 'foreach-else' => 'foreach', 'for-else' => 'for');
+        $stack = &$state['stack'];
+        $name = $tok['name'];
+        if (isset($openFamilies[$name])) {
+            $stack[] = array('family' => $openFamilies[$name], 'name' => $name, 'line' => $tok['line']);
+            return null;
+        }
+        if (isset($closeFamilies[$name])) {
+            if (empty($stack)) {
+                return "模板语法错误：多余的 '{$name}' 指令（第 {$tok['line']} 行），没有对应的开启指令";
+            }
+            $blockTop = array_pop($stack);
+            if ($blockTop['family'] !== $closeFamilies[$name]) {
+                return "模板语法错误：交错嵌套——'{$name}'（第 {$tok['line']} 行）与最近未闭合的 '{$blockTop['name']}'（第 {$blockTop['line']} 行）不匹配，块嵌套必须后开先闭";
+            }
+            return null;
+        }
+        if ($name === 'elseif' || $name === 'else') {
+            // if 家族中间指令：必须挂在最近的未闭合 if 上，且 else 之后不得再分支
+            if (empty($stack)) {
+                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内";
+            }
+            $blockTop = end($stack);
+            if ($blockTop['family'] !== 'if') {
+                if (in_array($blockTop['family'], $loopFamilies, true)) {
+                    return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）位于 '{$blockTop['name']}'（第 {$blockTop['line']} 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 'if' 块内";
+                }
+                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内（最近未闭合的是 '{$blockTop['name']}'，第 {$blockTop['line']} 行）";
+            }
+            if ($name === 'else') {
+                if (!empty($blockTop['elseSeen'])) {
+                    return "模板语法错误：同一 if 块内重复的 'else'（第 {$tok['line']} 行）";
+                }
+                $stack[count($stack) - 1]['elseSeen'] = true;
+            } elseif (!empty($blockTop['elseSeen'])) {
+                return "模板语法错误：'elseif'（第 {$tok['line']} 行）不得出现在 'else' 之后";
+            }
+            return null;
+        }
+        if (in_array($name, $switchMid, true)) {
+            // switch 家族中间指令：必须是 switch 的直接子块（嵌在 if/loop 里时
+            // 产物是非法 PHP，旧实现只查"在 switch 之后"的宽松标记位）
+            if (empty($stack)) {
+                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 'switch' 块内";
+            }
+            $blockTop = end($stack);
+            if ($blockTop['family'] !== 'switch') {
+                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须是 'switch' 的直接子块（最近未闭合的是 '{$blockTop['name']}'，第 {$blockTop['line']} 行）";
+            }
+            if ($name === 'default' || $name === 'break-default') {
+                if (!empty($blockTop['defaultSeen'])) {
+                    return "模板语法错误：同一 switch 块内重复的 '{$name}'（第 {$tok['line']} 行）";
+                }
+                $stack[count($stack) - 1]['defaultSeen'] = true;
+            }
+            return null;
+        }
+        if ($name === 'break' || $name === 'continue') {
+            // F-06：break/continue 必须位于 loop/foreach/for/switch 块内——
+            // 循环外产物是顶层 break;/continue;，PHP 编译期致命。
+            // 仅校验会被编译的形态（body 恰为指令名；break 2 等形态按字面保留）
+            $tokBody = isset($tok['body']) ? $tok['body'] : $name;
+            if ($tokBody === $name) {
+                $inLoopOrSwitch = false;
+                foreach ($stack as $frame) {
+                    if (in_array($frame['family'], array('loop', 'foreach', 'for', 'switch'), true)) {
+                        $inLoopOrSwitch = true;
+                        break;
                     }
                 }
-                $top = array_pop($stack);
-                if ($top['family'] !== $closeFamilies[$name]) {
-                    $structureFail("模板语法错误：交错嵌套——'{$name}'（第 {$tok['line']} 行）与最近未闭合的 '{$top['name']}'（第 {$top['line']} 行）不匹配，块嵌套必须后开先闭");
-                    if ($collecting) {
-                        continue;
-                    }
+                if (!$inLoopOrSwitch) {
+                    return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须位于 loop/foreach/for/switch 块内";
                 }
-            } elseif ($name === 'elseif' || $name === 'else') {
-                // if 家族中间指令：必须挂在最近的未闭合 if 上，且 else 之后不得再分支
-                if (empty($stack)) {
-                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内");
-                    if ($collecting) {
-                        continue;
-                    }
-                }
-                $top = end($stack);
-                if ($top['family'] !== 'if') {
-                    if (in_array($top['family'], $loopFamilies, true)) {
-                        $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）位于 '{$top['name']}'（第 {$top['line']} 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 'if' 块内");
-                        if ($collecting) {
-                            continue;
-                        }
-                    }
-                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
-                    if ($collecting) {
-                        continue;
-                    }
-                }
-                if ($name === 'else') {
-                    if (!empty($top['elseSeen'])) {
-                        $structureFail("模板语法错误：同一 if 块内重复的 'else'（第 {$tok['line']} 行）");
-                        if ($collecting) {
-                            continue;
-                        }
-                    }
-                    $stack[count($stack) - 1]['elseSeen'] = true;
-                } elseif (!empty($top['elseSeen'])) {
-                    $structureFail("模板语法错误：'elseif'（第 {$tok['line']} 行）不得出现在 'else' 之后");
-                    if ($collecting) {
-                        continue;
-                    }
-                }
-            } elseif (in_array($name, $switchMid, true)) {
-                // switch 家族中间指令：必须是 switch 的直接子块（嵌在 if/loop 里时
-                // 产物是非法 PHP，旧实现只查"在 switch 之后"的宽松标记位）
-                if (empty($stack)) {
-                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 'switch' 块内");
-                    if ($collecting) {
-                        continue;
-                    }
-                }
-                $top = end($stack);
-                if ($top['family'] !== 'switch') {
-                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须是 'switch' 的直接子块（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
-                    if ($collecting) {
-                        continue;
-                    }
-                }
-                if ($name === 'default' || $name === 'break-default') {
-                    if (!empty($top['defaultSeen'])) {
-                        $structureFail("模板语法错误：同一 switch 块内重复的 '{$name}'（第 {$tok['line']} 行）");
-                        if ($collecting) {
-                            continue;
-                        }
-                    }
-                    $stack[count($stack) - 1]['defaultSeen'] = true;
-                }
-            } elseif ($name === 'break' || $name === 'continue') {
-                // F-06：break/continue 必须位于 loop/foreach/for/switch 块内——
-                // 循环外产物是顶层 break;/continue;，PHP 编译期致命。
-                // 仅校验会被编译的形态（body 恰为指令名；break 2 等形态按字面保留）
-                $tokBody = isset($tok['body']) ? $tok['body'] : $name;
-                if ($tokBody === $name) {
-                    $inLoopOrSwitch = false;
-                    foreach ($stack as $frame) {
-                        if (in_array($frame['family'], array('loop', 'foreach', 'for', 'switch'), true)) {
-                            $inLoopOrSwitch = true;
-                            break;
-                        }
-                    }
-                    if (!$inLoopOrSwitch) {
-                        $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须位于 loop/foreach/for/switch 块内");
-                        if ($collecting) {
-                            continue;
-                        }
-                    }
-                }
-            } elseif (isset($loopElseMap[$name])) {
-                // 循环空态分支：必须直接挂在对应家族的循环上，且每个循环至多一个
-                // （被 if/loop 等块隔开时产物捕获错位，旧实现静默产出损坏 PHP）
-                $need = $loopElseMap[$name];
-                if (empty($stack)) {
-                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内");
-                    if ($collecting) {
-                        continue;
-                    }
-                }
-                $top = end($stack);
-                if ($top['family'] !== $need) {
-                    $structureFail("模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内（最近未闭合的是 '{$top['name']}'，第 {$top['line']} 行）");
-                    if ($collecting) {
-                        continue;
-                    }
-                }
-                if (!empty($top['loopElseSeen'])) {
-                    $structureFail("模板语法错误：同一 '{$need}' 块内重复的 '{$name}'（第 {$tok['line']} 行）");
-                }
+            }
+            return null;
+        }
+        if (isset($loopElseMap[$name])) {
+            // 循环空态分支：必须直接挂在对应家族的循环上，且每个循环至多一个
+            //（被 if/loop 等块隔开时产物捕获错位，旧实现静默产出损坏 PHP）
+            $need = $loopElseMap[$name];
+            if (empty($stack)) {
+                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内";
+            }
+            $blockTop = end($stack);
+            if ($blockTop['family'] !== $need) {
+                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内（最近未闭合的是 '{$blockTop['name']}'，第 {$blockTop['line']} 行）";
+            }
+            $duplicate = !empty($blockTop['loopElseSeen']);
+            // 原实现：重复时收集模式下不 continue（消息记录后仍落到标记行）
+            // ——标记幂等（已 true），等价迁移为：返回消息，标记保持原值
+            if (!$duplicate) {
                 $stack[count($stack) - 1]['loopElseSeen'] = true;
             }
-        }
-        if (!empty($stack)) {
-            $parts = array();
-            foreach ($stack as $item) {
-                $parts[] = "'{$item['name']}'（第 {$item['line']} 行，缺少 /{$item['family']}）";
+            if ($duplicate) {
+                return "模板语法错误：同一 '{$need}' 块内重复的 '{$name}'（第 {$tok['line']} 行）";
             }
-            $message = '模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：' . implode('、', $parts);
-            if ($collecting) {
-                $diagnostics[] = $message;
-                return $diagnostics; // EOF：全部诊断收集完毕
-            }
-            self::halt($message, true);
+            return null;
         }
+        return null;
+    }
+
+    /**
+     * 块栈 EOF 检查（v1.17.0 融合抽取）：foreach 结束后调用——栈非空 =
+     * 存在未闭合块，聚合消息列出全部未闭合项（列序 = 开启序）。
+     *
+     * @param array &$state 块栈状态
+     * @return string|null EOF 未闭合消息（null=全部闭合）
+     * @access private
+     * @static
+     */
+    private static function blockStackFinalize(&$state)
+    {
+        $stack = &$state['stack'];
+        if (empty($stack)) {
+            return null;
+        }
+        $parts = array();
+        foreach ($stack as $item) {
+            $parts[] = "'{$item['name']}'（第 {$item['line']} 行，缺少 /{$item['family']}）";
+        }
+        return '模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：' . implode('、', $parts);
     }
 
     /**
