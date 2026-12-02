@@ -51,6 +51,10 @@ run_test CaseInsensitiveDirectiveTest.php
 echo "0f. 运行引号文件名回归测试..."
 run_test QuotedFilenameTest.php
 
+# 运行默认转义回归测试（v1.18.0 L1 安全默认值守护）
+echo "0g. 运行默认转义回归测试..."
+run_test EscapeDefaultTest.php
+
 # 运行 token 编译器测试（词法契约/语料渲染冒烟/性能基线）
 echo "0c. 运行 token 编译器测试..."
 run_test TokenCompileTest.php

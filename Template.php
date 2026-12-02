@@ -167,6 +167,64 @@ class Zandy_Template
     private static $enableValidation = true;
 
     /**
+     * 默认输出转义上下文（v1.18.0 安全默认值开关）
+     *
+     * '' = 关闭（历史行为，转义为 opt-in：autoescape 块）；'html'/'js'/
+     * 'url'/'css' = 全部输出以该上下文垫底转义——{$var} 默认转义，
+     * autoescape 块照常覆盖上下文，{$var|raw} 逐输出豁免（过滤器链含
+     * raw 即免转义，既有机制）。siteConf tpl_default_escape 键等效。
+     *
+     * @var string
+     */
+    private static $defaultEscape = '';
+
+    /**
+     * 设置默认输出转义上下文（v1.18.0）
+     *
+     * @param string $ctx 'html'|'js'|'url'|'css'，'' 或 null 关闭（历史行为）
+     * @return void 未知上下文 trigger_error 并忽略
+     * @access public
+     * @static
+     */
+    public static function setDefaultEscape($ctx)
+    {
+        $ctx = strtolower(trim((string)$ctx));
+        if ($ctx !== '' && !in_array($ctx, array('html', 'js', 'url', 'css'), true)) {
+            trigger_error("setDefaultEscape: 未知转义上下文 '{$ctx}'（允许 html/js/url/css 或空串关闭），已忽略", E_USER_WARNING);
+            return;
+        }
+        self::$defaultEscape = $ctx;
+    }
+
+    /**
+     * 读取默认输出转义上下文（v1.18.0）
+     *
+     * @return string ''（关闭）或 html/js/url/css
+     * @access public
+     * @static
+     */
+    public static function getDefaultEscape()
+    {
+        return self::$defaultEscape;
+    }
+
+    /**
+     * 解析生效的默认转义上下文（static 设置优先，siteConf 键兜底）
+     *
+     * @return string ''（关闭）或 html/js/url/css
+     * @access private
+     * @static
+     */
+    private static function resolveDefaultEscapeCtx()
+    {
+        $ctx = self::$defaultEscape;
+        if ($ctx === '' && isset($GLOBALS['siteConf']['tpl_default_escape'])) {
+            $ctx = strtolower(trim((string)$GLOBALS['siteConf']['tpl_default_escape']));
+        }
+        return in_array($ctx, array('html', 'js', 'url', 'css'), true) ? $ctx : '';
+    }
+
+    /**
      * 最近一次 token 编译的 source map（产物行号 → 模板行号）
      *
      * 每次核心编译（compileViaTokensCore）覆盖写入；
@@ -5275,8 +5333,16 @@ private static function escapeHaltHtml($value)
                 $sandboxPolicy = Zandy_Template_SandboxPolicy::fromArray($policyConfig);
             }
         }
-        // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义
+        // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义。
+        // v1.18.0 默认转义：setDefaultEscape('html')（或 siteConf
+        // tpl_default_escape）开启时以该上下文垫底——{$var} 默认转义，
+        // |raw 为逐输出豁免口（过滤器链含 raw 即免转义），autoescape
+        // 块照常覆盖上下文；关闭时与历史行为逐字节一致
         $escCtx = array();
+        $defaultEscapeCtx = self::resolveDefaultEscapeCtx();
+        if ($defaultEscapeCtx !== '') {
+            $escCtx[] = $defaultEscapeCtx;
+        }
         // 空白控制（v1.12.0）：左修剪只裁静态尾（$lastWasStatic 防误裁
         // heredoc 开启标记的换行）；右修剪由下一个静态 token 消费。
         // B4 修复（v1.16.0）：$lastWasStatic 的 guard 不够——rtrim($out)
@@ -6290,7 +6356,7 @@ private static function escapeHaltHtml($value)
         if ($escCtx === 'css') {
             return 'preg_replace(\'/[^a-zA-Z0-9_#%,.\\s-]/\', \'\', (string)(' . $expr . '))';
         }
-        return 'htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')';
+        return 'htmlspecialchars((string)(' . $expr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')';
     }
 
     private static function compileOutputToken($t, $EOB, $escCtx = null)
@@ -6323,7 +6389,7 @@ private static function escapeHaltHtml($value)
                 if ($escCtx === 'css') {
                     return self::wrapCodeBlock($EOB, 'echo preg_replace(\'/[^a-zA-Z0-9_#%,.\\s-]/\', \'\', (string)(' . $expr . '));');
                 }
-                return self::wrapCodeBlock($EOB, 'echo htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\');');
+                return self::wrapCodeBlock($EOB, 'echo htmlspecialchars((string)(' . $expr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\');');
             }
             $autoEscape = false;
             if (isset($GLOBALS['siteConf']['auto_escape'])) {
@@ -6334,7 +6400,7 @@ private static function escapeHaltHtml($value)
             $strict = isset($GLOBALS['siteConf']['tpl_strict_variables']) && $GLOBALS['siteConf']['tpl_strict_variables'];
             if ($strict && preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $expr)) {
                 if ($autoEscape) {
-                    return self::wrapCodeBlock($EOB, 'if (!isset(' . $expr . ')) { trigger_error(\'strict_variables: 未定义变量 ' . $expr . '\', E_USER_WARNING); } else { echo htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\'); }');
+                    return self::wrapCodeBlock($EOB, 'if (!isset(' . $expr . ')) { trigger_error(\'strict_variables: 未定义变量 ' . $expr . '\', E_USER_WARNING); } else { echo htmlspecialchars((string)(' . $expr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\'); }');
                 }
                 return self::wrapCodeBlock($EOB, 'if (!isset(' . $expr . ')) { trigger_error(\'strict_variables: 未定义变量 ' . $expr . '\', E_USER_WARNING); } else { echo ' . $expr . '; }');
             }
@@ -7678,15 +7744,18 @@ private static function escapeHaltHtml($value)
         }
 
         // 检查是否需要自动转义
-        // 如果没有 raw 也没有 escape，且 auto_escape=true，自动添加 escape
+        // 如果没有 raw 也没有 escape，且 auto_escape=true，自动添加 escape。
+        // v1.18.0 让位规则：setDefaultEscape/tpl_default_escape（escCtx 垫底，
+        // 覆盖 var+pipe 全形态）激活时，legacy pipe-only auto_escape 跳过——
+        // 否则管道输出被引擎包裹两次（htmlspecialchars(htmlspecialchars(...))）
         if (!$hasRaw && !$hasEscape) {
             $autoEscape = false; // 默认值（不自动转义）
-            if (isset($GLOBALS['siteConf']['auto_escape'])) {
+            if (self::resolveDefaultEscapeCtx() === '' && isset($GLOBALS['siteConf']['auto_escape'])) {
                 $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
             }
             if ($autoEscape) {
                 // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）
-                $result = "htmlspecialchars($result, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
+                $result = "htmlspecialchars((string)($result), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
             }
         }
 
