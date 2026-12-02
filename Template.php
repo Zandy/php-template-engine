@@ -5595,7 +5595,7 @@ private static function escapeHaltHtml($value)
             $out = self::parsePlugins($out, array(
                 'directives' => self::$plugins['directives_after'],
                 'functions' => self::$plugins['functions_after']
-            ), $tplDir, $cacheDir, $EOB, $tplFileName, 'after');
+            ), $tplDir, $cacheDir, $EOB, $tplFileName);
         }
         // 阶段 13: 静态文本段逐字保真转义 + 未注册过滤器收尾诊断（旧代码原样）。
         // 必须在 after 插件之后：旧顺序是 12 插件（匹配未转义标签）→ 13 转义，
@@ -6716,7 +6716,7 @@ private static function escapeHaltHtml($value)
             $s = self::parsePlugins($s, [
                 'directives' => self::$plugins['directives_before'],
                 'functions' => self::$plugins['functions_before']
-            ], $tplDir, $cacheDir, $EOB, $tplFileName, 'before');
+            ], $tplDir, $cacheDir, $EOB, $tplFileName);
         }
         // }}}
 

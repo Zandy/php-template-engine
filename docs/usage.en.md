@@ -87,7 +87,7 @@ $GLOBALS['siteConf'] = array(
 - `tplRequireBaseDir` - Optional, path-boundary strictness switch (boolean, off by
   default, introduced in v1.15.0). When true, outHTML/outEval refuse to render if
   `tplBaseDir` is not configured (fail-closed, aligning with the outCache
-  contract); when off, the historical pass-through is kept with a one-time
+  contract); when off, the historical pass-through is kept with a daily-deduplicated
   error_log notice. Recommended once your deployment is ready. See
   "Template root boundary" in security.en.md
 - `forceRefreshCache` - Optional, global force-refresh switch (boolean, off by
