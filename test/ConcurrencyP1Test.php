@@ -828,9 +828,9 @@ class ConcurrencyP1Test extends TestKit
         );
     }
 
-    // ==================== B-15 重复注册告警 ====================
+    // ==================== 契约 v2 移除 BC 守卫 ====================
 
-    /** 重复注册 trigger_error(E_USER_WARNING) 提示；先到先得行为不变 */
+    /** contract 选项已移除：注册即 E_USER_WARNING；handler 实收契约 v1 字符串 */
     private function testContractOptionRemovedWarns()
     {
         // v1.16.0 破坏性变更守卫：契约 v2 实验机制移除后，contract 选项
@@ -862,8 +862,10 @@ class ConcurrencyP1Test extends TestKit
         );
     }
 
-    private function testB15DuplicateRegistrationWarns()
+    // ==================== B-15 重复注册告警 ====================
 
+    /** 重复注册 trigger_error(E_USER_WARNING) 提示；先到先得行为不变 */
+    private function testB15DuplicateRegistrationWarns()
     {
         $warnings = array();
         set_error_handler(function ($errno, $errstr) use (&$warnings) {
