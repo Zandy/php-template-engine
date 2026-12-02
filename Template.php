@@ -6564,6 +6564,78 @@ private static function escapeHaltHtml($value)
             }
         }
 
+        // --- 6.0.4 通用兜底通道（v1.18.0）---
+        // 前三道锚定通道（链式/双测试/单式）只覆盖"测试打头"形态——比较在
+        // 前（$o > 1 and $v is empty）、括号包裹（($v is empty)）、交错链式
+        // （显式/省略混合，台账#6）此前 halt「条件表达式不合法」。本通道对
+        // if/elseif 标签体做逐字符扫描：字符串字面量整段跳过（"it is empty"
+        // 不误转——锚定通道的隐性保护在此显式化），quote 外替换两类序列：
+        //   P1 显式主语：$var is [not] TYPE → convertTest($var, ...)
+        //   P2 省略主语续接：and|or is [not] TYPE（主语继承最近一次显式测试）
+        // 位于锚定通道之后运行：已转换形态（empty($v)）不再含 is 测试序列，
+        // 通道天然幂等；未命中时标签原样返回。
+        $s = preg_replace_callback(
+            "/(" . $delimiterLeftPattern . ")(if|elseif)\\s([^}]*?)(" . $delimiterRightPattern . ")/is",
+            function ($m) use ($convertTest) {
+                $body = $m[3];
+                if (stripos($body, 'is') === false) {
+                    return $m[0];
+                }
+                $types = self::testTypePattern();
+                $out = '';
+                $len = strlen($body);
+                $i = 0;
+                $lastSubject = null;
+                while ($i < $len) {
+                    $ch = $body[$i];
+                    // 字符串字面量：整段原样拷贝（引号与转义序列不做任何处理）
+                    if ($ch === '"' || $ch === "'") {
+                        $j = $i + 1;
+                        while ($j < $len) {
+                            if ($body[$j] === '\\\\') {
+                                $j += 2;
+                                continue;
+                            }
+                            if ($body[$j] === $ch) {
+                                $j++;
+                                break;
+                            }
+                            $j++;
+                        }
+                        $out .= substr($body, $i, $j - $i);
+                        $i = $j;
+                        continue;
+                    }
+                    // P1 显式主语测试
+                    if ($ch === '$' && preg_match('/\\G(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\\[[^\\]]*\\])?)\\s+is\\s+(not\\s+)?(' . $types . ')\\b/i', $body, $mm, 0, $i)) {
+                        $expr = $convertTest($mm[1], strtolower($mm[3]), trim($mm[2]) === 'not');
+                        if ($expr !== '') {
+                            $out .= $expr;
+                            $lastSubject = $mm[1];
+                            $i += strlen($mm[0]);
+                            continue;
+                        }
+                    }
+                    // P2 省略主语续接（and|or is TYPE——主语继承最近显式测试）
+                    if ($lastSubject !== null && preg_match('/\\G((?:and|&&|or|\\|\\|)\\s+)is\\s+(not\\s+)?(' . $types . ')\\b/i', $body, $mm, 0, $i)) {
+                        $expr = $convertTest($lastSubject, strtolower($mm[3]), trim($mm[2]) === 'not');
+                        if ($expr !== '') {
+                            $out .= $mm[1] . $expr;
+                            $i += strlen($mm[0]);
+                            continue;
+                        }
+                    }
+                    $out .= $ch;
+                    $i++;
+                }
+                if ($out === $body) {
+                    return $m[0]; // 无转换发生：标签原样返回
+                }
+                return $m[1] . $m[2] . ' ' . $out . $m[4];
+            },
+            $s
+        );
+
         return $s;
     }
 
