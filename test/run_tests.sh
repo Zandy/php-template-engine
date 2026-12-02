@@ -43,6 +43,10 @@ run_test FusionAcceptanceSetTest.php
 echo "0d. 运行 trans count 参数回归测试..."
 run_test TransCountParamTest.php
 
+# 运行指令大小写不敏感回归测试（body 前缀 /i 修复守护）
+echo "0e. 运行指令大小写不敏感回归测试..."
+run_test CaseInsensitiveDirectiveTest.php
+
 # 运行 token 编译器测试（词法契约/语料渲染冒烟/性能基线）
 echo "0c. 运行 token 编译器测试..."
 run_test TokenCompileTest.php

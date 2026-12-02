@@ -8,8 +8,10 @@
 - **结构校验内联编译循环**：`validateBlockStack` 抽取为
   `blockStackStep` 单步状态机（validate API 与编译循环共享同一实现，
   15 条结构消息单一来源）——编译循环逐 token 内联执行 + EOF 未闭合
-  检查，词法从两遍变一遍。400KB 模板编译中位实测 **9.4ms→7.4ms
-  （-21.3%）**，off 路径不退化；token 仍零物化（内存峰值形态不变）
+  检查，词法从两遍变一遍。400KB 模板编译中位：独立会话对照
+  **9.4ms→7.4ms（-21.3%）**，同窗口交错 A/B 复测 **-17.3%**
+  （8.14ms→6.73ms，双侧 IQR 无重叠）——保守区间 12%~21%；off 路径
+  不退化；token 仍零物化（内存峰值形态不变）
 - **双入口诊断遍删除 + 死代码清理**：outCache/parse 两链的
   `scanDirectiveStructureGen` 调用删除；死函数与 `$tokensOut` 死参
   清理（tombstone 注明归宿）
@@ -26,6 +28,17 @@
 
 ### 正确性修复
 
+- **大写指令形态破损（预存，双审发现）**：lexer 对指令名小写化
+  （/si 流水线）但内核 11 处 body 前缀剥离用大小写敏感正则——
+  `IF $a`/`ELSEIF`/`FOR`/`FOREACH` 大写 halt「缺少条件表达式」；
+  `SET`/`TEMPLATE`/`INCLUDE` 大写**静默穿透**（标签原样漏进产物
+  HTML，fail-silent）。修复：前缀正则全部加 /i（小写行为零变化，
+  大小写平权由 CaseInsensitiveDirectiveTest 15 例守护，含语义级
+  真赋值/真加载断言）
+- **validateDetailed 去重分支穿透裸消息（预存，复核发现）**：
+  去重命中时 `return $messages` 把未分类的裸字符串数组穿透给调用方
+  （API 契约是带 code/level/suggestion/snippet 的结构数组）。修复：
+  改为 `continue` 跳过重复继续分类
 - **trans count 空表达式编译出非法 PHP（v1.16.0 回归）**：B4 流式
   编译后诊断遍 `$dirs` 缺 `type` 字段致 `scanOneDirectiveParams`
   静默空转（编译路径参数检查失效）——`<!--{trans count=""}-->`

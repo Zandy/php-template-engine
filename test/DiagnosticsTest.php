@@ -83,6 +83,24 @@ class DiagnosticsTest extends TestKit
         $d2 = $engine->validateDetailed('A<!--{/if}-->B');
         $this->assertTrue(count($d2) === 1 && $d2[0]['code'] === 'ZTE102', '实例化 API validateDetailed 转发');
 
+        // ── 去重分支返回结构守护（既有缺陷修复：去重命中曾 return $messages
+        // 逃逸分类——裸字符串穿透公开 API 契约；修复后应跳过重复并继续分类） ──
+        $dupTpl = '<!--{/if}--><!--{/if}--><!--{/loop}--><!--{/loop}-->';
+        $d3 = Zandy_Template::validateDetailed($dupTpl);
+        $allArrays = true;
+        foreach ($d3 as $d) {
+            if (!is_array($d) || !isset($d['code'], $d['message'], $d['suggestion'])) {
+                $allArrays = false;
+            }
+        }
+        $this->assertTrue(count($d3) > 0 && $allArrays, '去重命中后仍返回分类结构（裸字符串穿透 = 回归）');
+        // 去重语义：同文本诊断不重复出现
+        $msgs = array();
+        foreach ($d3 as $d) {
+            $msgs[] = $d['message'];
+        }
+        $this->assertTrue(count($msgs) === count(array_unique($msgs)), '去重生效：同文本诊断不重复报告');
+
         return $this->summary('结构化诊断测试');
     }
 }

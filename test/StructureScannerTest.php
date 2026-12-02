@@ -280,11 +280,12 @@ class StructureScannerTest extends TestKit
     /**
      * 终审 Important 修复回归：大写指令名与流水线 /si 语义一致，纳入结构校验。
      *
-     * v1.17.0 融合注记：大写开指令（IF）的首错翻转——内核对 body 前缀
-     * 剥离大小写敏感（预存怪癖，validation 关闭同样触发，非融合引入），
-     * 融合前诊断遍整流先跑、第 3 token 交错先报；融合后内核在第 1 token
-     * 即报「缺少条件表达式」（行为契约第 2 条：接受/拒绝集合不变）。
-     * 大写闭指令（/IF）无参数提取面——结构首错照常交错，原意图保留。
+     * 行为演进史（三层，测试随之演进）：
+     *   融合前——诊断遍整流先跑，本模板首错=交错（大写开指令在内核
+     *   因 body 前缀大小写敏感被误判缺条件，但诊断遍抢先）
+     *   v1.17 融合后——首错翻转为内核「缺少条件表达式」（契约第 2 条）
+     *   2026-12-03 body 前缀 /i 修复后——大写 IF 真正可用，内核假警报
+     *   消失，本模板回归结构首错=交错（终态：大小写平权 + 结构校验照常）
      */
     private function testUppercaseInterleavingHalts()
     {
@@ -294,11 +295,12 @@ class StructureScannerTest extends TestKit
         $ok = !self::parsedOk($out) && strpos($out, '不匹配') !== false;
         $this->assertTrue($ok, '大写闭指令（/IF）纳入块栈校验（流水线 /si 大小写不敏感）');
 
-        // 大写开指令：模板仍被拒绝，首错=内核缺条件（预存怪癖抢先，见注记）
+        // 大写开指令终态：缺条件假警报消失（body 前缀 /i 修复），
+        // 模板结构本身交错 → 结构首错照常（大小写平权 + 结构校验并存）
         $t2 = '<!--{IF $a}--><!--{loop $b AS $v}--><!--{/IF}--><!--{/loop}-->';
         $out2 = self::parseInSubprocess($t2);
-        $ok2 = !self::parsedOk($out2) && strpos($out2, '缺少条件表达式') !== false;
-        $this->assertTrue($ok2, '大写开指令（IF）仍被拦截（融合后首错=内核缺条件，原首错=交错）');
+        $ok2 = !self::parsedOk($out2) && strpos($out2, '不匹配') !== false;
+        $this->assertTrue($ok2, '大写开指令（IF）可用后，交错结构照常拦截（终态契约）');
     }
 }
 
