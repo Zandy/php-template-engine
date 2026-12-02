@@ -6081,6 +6081,9 @@ private static function escapeHaltHtml($value)
                     $rest = substr($body, 9);
                     if (preg_match('/([^\}\s]+)/', $rest, $am)) {
                         $arg = $am[1];
+                    // 引号文件名剥离（v1.18.0，与 compileIncludeToken 同款）：
+                    // 文档规范不引号，带引号书写此前把引号当文件名字面量
+                    self::stripTemplateArgQuotes($arg);
                         // V2-13：编译期即拒绝 NUL/超长模板名（运行期 outCache 仍复核）
                         self::validateTemplateName($arg);
                         // with= 传参（v1.12.0）：文件名后的 with= 表达式
@@ -6206,12 +6209,32 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
+    /**
+     * 引号文件名剥离（v1.18.0，引用传递就地修改）
+     *
+     * 文档规范为不引号形态（include helper.php），但带引号书写
+     * （include "helper.php"）自然合理——此前引号被当路径字面量拼进
+     * include 路径（tpl/"helper.php"）运行期 include 失败。剥离成对
+     * 首尾引号；动态表达式（$ 开头）引号内变量引用语义不变
+     *
+     * @param string &$arg 指令参数（就地剥离）
+     * @access private
+     * @static
+     */
+    private static function stripTemplateArgQuotes(&$arg)
+    {
+        if (strlen($arg) >= 2 && (($arg[0] === '"' && $arg[strlen($arg) - 1] === '"') || ($arg[0] === "'" && $arg[strlen($arg) - 1] === "'"))) {
+            $arg = trim(substr($arg, 1, -1));
+        }
+    }
+
     private static function compileIncludeToken($t, $EOB, $tplDir, $keyword)
     {
         $arg = trim(substr($t['body'], strlen($keyword) + 1));
         if ('' === $arg) {
             return null;
         }
+        self::stripTemplateArgQuotes($arg);
         // 边界目录：tplDir 为空时以当前工作目录为界（历史相对 cwd 语义）
         $baseDir = '' !== $tplDir ? $tplDir : getcwd() . DIRECTORY_SEPARATOR;
         $var = '__zte_inc_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
