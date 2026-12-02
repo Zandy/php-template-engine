@@ -31,6 +31,18 @@ run_test CrossNestedMatrixTest.php
 echo "0b. 运行结构扫描器测试..."
 run_test StructureScannerTest.php
 
+# 运行结构消息金样测试（v1.17 融合前置：15 条消息逐字固化）
+echo "0b. 运行结构消息金样测试..."
+run_test StructureMessageGoldenTest.php
+
+# 运行融合接受集测试（v1.17 融合前置：合法/非法集合固化）
+echo "0c. 运行融合接受集测试..."
+run_test FusionAcceptanceSetTest.php
+
+# 运行 trans count 参数回归测试（v1.16.0 B4 回归修复守护）
+echo "0d. 运行 trans count 参数回归测试..."
+run_test TransCountParamTest.php
+
 # 运行 token 编译器测试（词法契约/语料渲染冒烟/性能基线）
 echo "0c. 运行 token 编译器测试..."
 run_test TokenCompileTest.php
