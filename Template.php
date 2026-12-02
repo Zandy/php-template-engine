@@ -1704,7 +1704,7 @@ private static function escapeHaltHtml($value)
             $kind = isset($seg[0]) ? $seg[0] : 't';
             $text = isset($seg[1]) ? (string)$seg[1] : '';
             if ($kind === 'p') {
-                // PHP 段：自带完整边界（EOB; 前缀 + echo <<<EOB\r\n 后缀）——原样直出
+                // PHP 段：自带 EOB; 终止 + echo <<<EOB\r\n 重开（完整边界）——原样直出
                 $out .= $text;
                 $lastKind = 'p';
                 $first = false;
@@ -6955,22 +6955,47 @@ private static function escapeHaltHtml($value)
         // 诊断含「沙箱」字样）；语法校验在编译内核沙箱检查之后仍会执行
         $sandboxActive = !empty($GLOBALS['siteConf']['tpl_sandbox']);
         foreach ($tokens as $t) {
-            if (!isset($t['type'])) {
-                continue;
+            // 逐 token 校验逻辑抽取为 scanOneDirectiveParams（v1.16.0 诊断
+            // 融合前置：编译走查循环内联调用单条形态——诊断融合用）
+            foreach (self::scanOneDirectiveParams($t, $sandboxActive) as $m) {
+                $messages[] = $m;
             }
+        }
+        return $messages;
+    }
+
+    /**
+     * 单 token 参数级语义校验（v1.16.0 诊断融合拆分——scanDirectiveParams
+     * 的循环体原样迁移；返回该 token 的诊断消息列表）
+     *
+     * F-09：输出表达式语法（与 compileOutputToken 同一校验；守卫形态
+     * （$$ 变量变量、含 =/; 的互污染形态）按字面保留不校验）
+     *
+     * @param array $t token
+     * @param bool $sandboxActive 沙箱/策略开启（跳过表达式语法诊断）
+     * @return array 诊断消息列表
+     * @access private
+     * @static
+     */
+    private static function scanOneDirectiveParams($t, $sandboxActive)
+    {
+        $messages = array();
+        if (!isset($t['type'])) {
+            return $messages;
+        }
             // F-09：输出表达式语法（与 compileOutputToken 同一校验；
             // 守卫形态（$$ 变量变量、含 =/; 的互污染形态）按字面保留不校验）
             if ($t['type'] === 'output') {
                 if ($sandboxActive) {
-                    continue;
+                    return $messages;
                 }
                 if ($t['kind'] === 'var') {
                     $expr = $t['expr'];
                     if (strpos($expr, '$$') === 0) {
-                        continue;
+                        return $messages;
                     }
                     if (strpos($expr, '=') !== false || strpos($expr, ';') !== false) {
-                        continue;
+                        return $messages;
                     }
                     if (!self::isPhpStatementSyntaxValid('echo (' . $expr . ');')) {
                         $messages[] = '模板语法错误：输出表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
@@ -6980,17 +7005,17 @@ private static function escapeHaltHtml($value)
                         $messages[] = '模板语法错误：echo 表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                     }
                 }
-                continue;
+                return $messages;
             }
             if ($t['type'] !== 'directive') {
-                continue;
+                return $messages;
             }
             if ($t['name'] === 'autoescape') {
                 $ctxValue = strtolower(trim(self::directiveArg($t, 11), "\"' "));
                 if (!in_array($ctxValue, array('js', 'url', 'css', 'html'), true)) {
                     $messages[] = '模板语法错误：autoescape 上下文必须是 js/url/css/html（第 ' . $t['line'] . ' 行）';
                 }
-                continue;
+                return $messages;
             }
             if ($t['name'] === 'trans') {
                 if (preg_match('/\bkey\s*=\s*""/', $t['body'])) {
@@ -6999,7 +7024,7 @@ private static function escapeHaltHtml($value)
                 if (preg_match('/\bcount\s*=\s*""/', $t['body'])) {
                     $messages[] = '模板语法错误：trans 的 count 不能为空表达式（第 ' . $t['line'] . ' 行）';
                 }
-                continue;
+                return $messages;
             }
             // F-07/F-08：if 家族（is 测试经 convertIsTests 转换后校验，与编译同路径）
             if ($t['name'] === 'if' || $t['name'] === 'elseif') {
@@ -7013,7 +7038,7 @@ private static function escapeHaltHtml($value)
                         $messages[] = '模板语法错误：\'' . $keyword . '\' 条件表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                     }
                 }
-                continue;
+                return $messages;
             }
             if ($t['name'] === 'for') {
                 if (!preg_match('/^for\s/', $t['body'])) {
@@ -7021,7 +7046,7 @@ private static function escapeHaltHtml($value)
                 } elseif (!$sandboxActive && !self::isPhpStatementSyntaxValid('for (' . substr($t['body'], 4) . '){}')) {
                     $messages[] = '模板语法错误：\'for\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                 }
-                continue;
+                return $messages;
             }
             if ($t['name'] === 'foreach') {
                 if (!preg_match('/^foreach\s/', $t['body'])) {
@@ -7029,34 +7054,33 @@ private static function escapeHaltHtml($value)
                 } elseif (!$sandboxActive && !self::isPhpStatementSyntaxValid('foreach (' . trim(substr($t['body'], 8)) . '){}')) {
                     $messages[] = '模板语法错误：\'foreach\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                 }
-                continue;
+                return $messages;
             }
             // F-07：loop 六格式探测（与编译同一 parseLoopOpenParts）
             if ($t['name'] === 'loop') {
                 if (self::parseLoopOpenParts($t) === null) {
                     $messages[] = '模板语法错误：\'loop\' 指令参数无法解析（第 ' . $t['line'] . ' 行）';
                 }
-                continue;
+                return $messages;
             }
             if ($t['name'] === 'switch') {
                 if (!$sandboxActive && !self::isPhpStatementSyntaxValid('switch (' . self::directiveArg($t, 7) . '){}')) {
                     $messages[] = '模板语法错误：\'switch\' 表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                 }
-                continue;
+                return $messages;
             }
             if ($t['name'] === 'case' || $t['name'] === 'break-case') {
                 $caseExpr = self::directiveArg($t, $t['name'] === 'case' ? 5 : 11);
                 if (!$sandboxActive && !self::isPhpStatementSyntaxValid('switch (0) { case ' . $caseExpr . ': }')) {
                     $messages[] = '模板语法错误：\'' . $t['name'] . '\' 表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                 }
-                continue;
+                return $messages;
             }
             if ($t['name'] === 'set') {
                 if (!$sandboxActive && preg_match('/^set\s/', $t['body'])
                     && !self::isPhpStatementSyntaxValid(substr($t['body'], 4) . ';')) {
                     $messages[] = '模板语法错误：\'set\' 赋值表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
-                }
-                continue;
+                return $messages;
             }
         }
         return $messages;
@@ -7125,7 +7149,7 @@ private static function escapeHaltHtml($value)
         foreach ($messages as $msg) {
             $msg = (string)$msg;
             if (isset($seen[$msg])) {
-                continue; // 同一诊断不重复报告（交错嵌套会触发多轮配对检查）
+                return $messages; // 同一诊断不重复报告（交错嵌套会触发多轮配对检查）
             }
             $seen[$msg] = true;
             $line = preg_match('/第 (\d+) 行/', $msg, $lm) ? (int)$lm[1] : 0;

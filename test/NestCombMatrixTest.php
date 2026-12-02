@@ -19,8 +19,9 @@
  *   - literal 块内一切指令字面保留（不解析、不执行）
  *   - php 块内为原始 PHP（不做模板解析）
  *
- * 渲染一律子进程隔离（PHP 5.6 下编译产物 fatal 不可捕获）——每子进程
- * 跑一批组合控制总时长。
+ * 渲染一律子进程隔离（PHP 5.6 下编译产物 fatal 不可捕获）——**逐 case
+ * 独立子进程**（v1.16.0 收敛：批内 halt 连坐全批 + outString 返回值
+ * 语义下外层 ob 捕获恒空，两个批次机制缺陷均已实证修复）。
  */
 
 require_once __DIR__ . '/lib/TestKit.php';
@@ -60,8 +61,9 @@ class NestCombMatrixTest extends TestKit
             'for' => array(' $ix = 0; $ix < 2; $ix++', '/for'),
             'loop' => array(' $pairs as $ITER', '/loop'),
             'autoescape' => array(' html', '/autoescape'),
+            // when 是插件指令：闭合标签为 end-when（非 /when）
             'custom-loop' => array(' $pairs as $ITER', '/custom-loop'),
-            'when' => array(' true', '/when'),
+            'when' => array(' true', 'end-when'),
         );
         $oOpen = '<!--{' . $outer . str_replace('$ITER', '$oi', $spec[$outer][0]) . '}-->';
         $oClose = '<!--{' . $spec[$outer][1] . '}-->';
@@ -74,35 +76,37 @@ class NestCombMatrixTest extends TestKit
         return $oOpen . $oMark . $iOpen . $iMark . 'CORE' . $iClose . $oClose;
     }
 
-    /** 单子进程渲染一批模板（stdin 场景清单 JSON），输出逐条结果 JSON */
-    private static function renderBatch(array $cases)
+    /**
+     * 单子进程渲染单个模板（每 case 独立隔离）
+     *
+     * 历史教训（v1.16.0 收敛）：批量子进程内任一 case 触发 halt（exit，
+     * 不可捕获）会连坐整批（后续 case 全报"未执行"）；且 outString 是
+     * **返回字符串**语义（内部自管 ob），外层 ob_get_clean 捕获恒为空。
+     * 故逐 case 独立子进程 + 直接消费 outString 返回值；halt 原文上报。
+     */
+    private static function renderOne($tpl)
     {
         $root = self::makeRoot('zte_ncm_');
-        $manifest = array();
-        $idx = 0;
-        foreach ($cases as $name => $tpl) {
-            self::writeTemplate($root, "c{$idx}.htm", $tpl);
-            $manifest[] = array('name' => $name, 'file' => "c{$idx}.htm");
-            $idx++;
-        }
+        static $idx = 0;
+        $file = "c{$idx}.htm";
+        self::writeTemplate($root, $file, $tpl);
+        $idx++;
         $code = self::bootstrapCode($root);
         $code .= "require_once " . var_export(self::baseDir() . '/plugins/custom-loop.php', true) . ";\n";
-        $code .= '$manifest = ' . var_export($manifest, true) . ";\n";
+        // when 是插件指令（when/…/end-when），须加载 when-directive.php——
+        // 未加载时 when 标签字面保留（v1.16.0 renderOne 收敛实证）
+        $code .= "require_once " . var_export(self::baseDir() . '/plugins/when-directive.php', true) . ";\n";
         $code .= '$pairs = array("p1", "p2");' . "\n";
-        $code .= '$results = array();' . "\n";
-        $code .= 'foreach ($manifest as $m) {' . "\n"
-            . "    ob_start();\n"
-            . "    try {\n"
-            . "        Zandy_Template::outString(\$m['file'], " . var_export($root . 'tpl/', true) . ', '
-            . var_export($root . 'cache/', true) . ", false, array('pairs' => \$pairs));\n"
-            . "        \$results[] = array('name' => \$m['name'], 'ok' => true, 'out' => ob_get_clean());\n"
-            . "    } catch (Throwable \$e) {\n"
-            . "        ob_end_clean();\n"
-            . "        \$results[] = array('name' => \$m['name'], 'ok' => false, 'err' => \$e->getMessage());\n"
-            . "    }\n"
+        $code .= '$rows = array(array("x"), array("y", "z"));' . "\n";
+        $code .= "try {\n"
+            . "    \$out = Zandy_Template::outString(" . var_export($file, true) . ', '
+            . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'cache/', true)
+            . ", false, array('pairs' => \$pairs, 'rows' => \$rows));\n"
+            . "    echo json_encode(array('ok' => true, 'out' => \$out), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n"
+            . "} catch (Throwable \$e) {\n"
+            . "    echo json_encode(array('ok' => false, 'err' => \$e->getMessage()), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n"
             . "}\n";
-        $code .= 'echo json_encode($results, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);';
-        $script = tempnam(sys_get_temp_dir(), 'zte_ncm_run_') . '.php';
+        $script = tempnam(sys_get_temp_dir(), 'zte_ncm_one_') . '.php';
         file_put_contents($script, "<?php\n" . $code);
         $lines = array();
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' 2>&1', $lines);
@@ -110,7 +114,8 @@ class NestCombMatrixTest extends TestKit
         $raw = implode("\n", $lines);
         $decoded = json_decode($raw, true);
         if (!is_array($decoded) && getenv('ZTE_DUMP_RAW')) { echo 'RAW[' . substr($raw, 0, 400) . ']'; }
-        return is_array($decoded) ? $decoded : array(array('name' => 'BATCH', 'ok' => false, 'err' => substr($raw, 0, 300)));
+        // 非 json 退出 = halt（编译期语法拦截等）——原样上报为失败形态
+        return is_array($decoded) ? $decoded : array('ok' => false, 'err' => substr($raw, 0, 200));
     }
 
     // ---------- 1. 两两嵌套矩阵 ----------
@@ -119,26 +124,22 @@ class NestCombMatrixTest extends TestKit
     {
         $dirs = self::$blockDirectives;
         $cases = array();
-        $expectPairs = array();
         foreach ($dirs as $outer) {
             foreach ($dirs as $inner) {
-                if ($outer === 'when' && $inner !== 'if') {
-                    continue; // when 的体内仅 if 为合法分支形态（whens 体内嵌 when 非法）
+                // when 组合仅保留 when>if：whens 体内嵌 when 非法；非 when
+                // 外层体内的 when 不被解析（实证：循环体内 when 标签字面
+                // 保留——when 仅栈顶形态合法，v1.16.0 renderOne 收敛实证）
+                if (($outer === 'when' && $inner !== 'if') || ($inner === 'when' && $outer !== 'when')) {
+                    continue;
                 }
                 $name = $outer . '>' . $inner;
                 $cases[$name] = self::buildPairTemplate($outer, $inner);
-                $expectPairs[$name] = true;
             }
-        }
-        $results = self::renderBatch($cases);
-        $byName = array();
-        foreach ($results as $r) {
-            $byName[$r['name']] = $r;
         }
         $passCount = 0;
         $failList = array();
         foreach ($cases as $name => $tpl) {
-            $r = isset($byName[$name]) ? $byName[$name] : array('ok' => false, 'err' => '未执行');
+            $r = self::renderOne($tpl);
             $label = "两两嵌套 {$name}";
             if (!empty($r['ok'])) {
                 $out = $r['out'];
@@ -168,29 +169,24 @@ class NestCombMatrixTest extends TestKit
             'if>foreach>loop' => '<!--{if true}--><!--{foreach $pairs as $oi}--><!--{loop $pairs as $ii}-->[{$oi}{$ii}]<!--{/loop}--><!--{/foreach}--><!--{/if}-->',
             'foreach>if>custom-loop' => '<!--{foreach $pairs as $oi}--><!--{if true}--><!--{custom-loop $pairs as $ii}-->({$oi}{$ii})<!--{/custom-loop}--><!--{/if}--><!--{/foreach}-->',
             'loop>autoescape>if' => '<!--{loop $pairs as $oi}--><!--{autoescape html}--><!--{if true}-->{$oi}A<!--{/if}--><!--{/autoescape}--><!--{/loop}-->',
-            'when>if>foreach' => '<!--{when true}--><!--{if true}--><!--{foreach $pairs as $ii}-->W{$ii}<!--{/foreach}--><!--{/if}--><!--{/when}-->',
+            'when>if>foreach' => '<!--{when true}--><!--{if true}--><!--{foreach $pairs as $ii}-->W{$ii}<!--{/foreach}--><!--{/if}--><!--{end-when}-->',
             'foreach>switch>if' => '<!--{foreach $pairs as $oi}--><!--{switch 1}--><!--{case 1}--><!--{if true}-->S{$oi}<!--{/if}--><!--{/switch}--><!--{/foreach}-->',
             'custom-loop>foreach>if' => '<!--{custom-loop $pairs as $oi}--><!--{foreach $pairs as $ii}--><!--{if true}-->C{$oi}{$ii}<!--{/if}--><!--{/foreach}--><!--{/custom-loop}-->',
             'if>autoescape>custom-loop' => '<!--{if true}--><!--{autoescape html}--><!--{custom-loop $pairs as $ii}-->AE{$ii}<!--{/custom-loop}--><!--{/autoescape}--><!--{/if}-->',
-            'for>loop>when' => '<!--{for $i = 1..2}--><!--{loop $pairs as $oi}--><!--{when true}-->F{$oi}<!--{/when}--><!--{/loop}--><!--{/for}-->',
+            // 内层原为 when——实证循环体内 when 不被解析（字面泄漏），
+            // when 仅栈顶形态合法；三层用 if 保持"迭代>迭代>条件"形态
+            'for>loop>if' => '<!--{for $ix = 0; $ix < 2; $ix++}--><!--{loop $pairs as $oi}--><!--{if true}-->F{$oi}<!--{/if}--><!--{/loop}--><!--{/for}-->',
             'autoescape>loop>foreach' => '<!--{autoescape html}--><!--{loop $pairs as $oi}--><!--{foreach $pairs as $ii}-->D{$ii}<!--{/foreach}--><!--{/loop}--><!--{/autoescape}-->',
             'loop>custom-loop>autoescape' => '<!--{loop $pairs as $oi}--><!--{custom-loop $pairs as $ii}--><!--{autoescape html}-->L{$ii}<!--{/autoescape}--><!--{/custom-loop}--><!--{/loop}-->',
         );
-        $results = self::renderBatch($cases);
-        $byName = array();
-        foreach ($results as $r) {
-            $byName[$r['name']] = $r;
-        }
         $fails = array();
         foreach ($cases as $name => $tpl) {
-            $r = isset($byName[$name]) ? $byName[$name] : array('ok' => false, 'err' => '未执行');
-            if (empty($r['ok']) || strpos($r['out'], 'CORE') !== false || true) {
-                // 三层组合的断言：零 fatal + 输出非空 + 无标签泄漏
-                if (empty($r['ok'])) {
-                    $fails[] = $name . '（' . (isset($r['err']) ? substr($r['err'], 0, 100) : '') . '）';
-                } elseif (strpos($r['out'], '<!--{') !== false) {
-                    $fails[] = $name . '（标签泄漏）';
-                }
+            $r = self::renderOne($tpl);
+            // 三层组合的断言：零 fatal + 无标签泄漏
+            if (empty($r['ok'])) {
+                $fails[] = $name . '（' . (isset($r['err']) ? substr($r['err'], 0, 100) : '') . '）';
+            } elseif (strpos($r['out'], '<!--{') !== false) {
+                $fails[] = $name . '（标签泄漏: ' . substr($r['out'], 0, 80) . '）';
             }
         }
         $this->assertTrue(count($fails) === 0, '三层代表组合 10 组零 fatal 零泄漏', '失败: ' . implode(' | ', $fails));
@@ -225,18 +221,15 @@ class NestCombMatrixTest extends TestKit
             'loop×5' => $build('loop', 5),
             '混合栈 if>foreach>if>loop>if>custom-loop' => '<!--{if true}--><!--{foreach $pairs as $a}--><!--{if true}--><!--{loop $pairs as $b}--><!--{if true}--><!--{custom-loop $pairs as $c}-->MIX<!--{/custom-loop}--><!--{/if}--><!--{/loop}--><!--{/if}--><!--{/foreach}--><!--{/if}-->',
         );
-        $results = self::renderBatch($cases);
-        $byName = array();
-        foreach ($results as $r) {
-            $byName[$r['name']] = $r;
-        }
         $fails = array();
         foreach ($cases as $name => $tpl) {
-            $r = isset($byName[$name]) ? $byName[$name] : array('ok' => false);
+            $r = self::renderOne($tpl);
             if (empty($r['ok'])) {
                 $fails[] = $name . '（fatal）';
             } elseif (strpos($r['out'], 'DEEP') === false && strpos($r['out'], 'MIX') === false) {
-                $fails[] = $name . '（深层体未输出）';
+                $fails[] = $name . '（深层体未输出: ' . substr($r['out'], 0, 80) . '）';
+            } elseif (strpos($r['out'], '<!--{') !== false) {
+                $fails[] = $name . '（标签泄漏: ' . substr($r['out'], 0, 80) . '）';
             }
         }
         $this->assertTrue(count($fails) === 0, '深度压力 5 组合全部通过', '失败: ' . implode(' | ', $fails));
@@ -260,25 +253,24 @@ class NestCombMatrixTest extends TestKit
                 if ($dir === 'when' && !empty($stack)) {
                     $dir = 'if';
                 }
-                $openBody = $dir === 'if' || $dir === 'when' ? ' true' : ' $pairs as $v' . $d;
+                // autoescape 参数是上下文名（js/url/css/html）而非迭代子句——
+                // 历史实现误传 "$pairs as $v" 触发 halt（v1.16.0 renderOne 收敛实证）
+                $openBody = $dir === 'if' || $dir === 'when' ? ' true' : ($dir === 'autoescape' ? ' html' : ' $pairs as $v' . $d);
                 $tpl .= '<!--{' . $dir . $openBody . '}-->';
                 $tpl .= 'L' . $d; // 各层字面标记（变量值输出已由两两矩阵覆盖，fuzz 专注结构平衡）
                 $stack[] = array($dir, $openBody);
             }
             while (!empty($stack)) {
                 $top = array_pop($stack);
-                $close = $top[0] === 'if' ? '/if' : ($top[0] === 'when' ? '/when' : ($top[0] === 'autoescape' ? '/autoescape' : ($top[0] === 'custom-loop' ? '/custom-loop' : ($top[0] === 'loop' ? '/loop' : '/foreach'))));
+                // when 的闭合标签是 end-when（插件指令，非 /when）
+                $close = $top[0] === 'if' ? '/if' : ($top[0] === 'when' ? 'end-when' : ($top[0] === 'autoescape' ? '/autoescape' : ($top[0] === 'custom-loop' ? '/custom-loop' : ($top[0] === 'loop' ? '/loop' : '/foreach'))));
                 $tpl .= '<!--{' . $close . '}-->';
             }
             $cases['fuzz' . $round] = $tpl;
         }
-        $results = self::renderBatch($cases);
-        $byName = array();
-        foreach ($results as $r) {
-            $byName[$r['name']] = $r;
-        }
+        $failCount = 0;
         foreach ($cases as $name => $tpl) {
-            $r = isset($byName[$name]) ? $byName[$name] : array('ok' => false);
+            $r = self::renderOne($tpl);
             if (empty($r['ok'])) {
                 $failCount++;
                 continue;
