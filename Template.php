@@ -5434,6 +5434,12 @@ private static function escapeHaltHtml($value)
                     $tBody = $t['body'];
                     $gk = preg_match('/key\s*=\s*"([^"]*)"/', $tBody, $km) ? $km[1] : '';
                     $gc = preg_match('/count\s*=\s*"([^"]*)"/', $tBody, $cm) ? $cm[1] : '0';
+                    // V1.16 回归修复（2026-12-02，DeepSeek flash 审计发现）：B4
+                    // 流式编译后诊断遍的 $dirs 缺 type 字段致参数检查静默空转，
+                    // count="" 空串在此编译出非法 PHP（$tvn = ();）——恢复
+                    // v1.15 的编译期拦截（根因修复：对产物裸表达式做语法校验，
+                    // 比诊断遍的窄正则更鲁棒：''/" "/任意非法表达式全拦截）
+                    self::assertExpressionSyntax('(' . $gc . ');', $t['line'], "'trans' 的 count 表达式");
                     $gz = preg_match('/zero\s*=\s*"([^"]*)"/', $tBody, $zm) ? $zm[1] : '';
                     $go = preg_match('/one\s*=\s*"([^"]*)"/', $tBody, $om) ? $om[1] : '';
                     $gt = preg_match('/other\s*=\s*"([^"]*)"/', $tBody, $tm) ? $tm[1] : '';
