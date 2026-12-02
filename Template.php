@@ -1,14 +1,15 @@
 <?php
 /**
- * @version $Id: Template.php 45318 2013-03-19 13:21:07Z zandy $
+ * ZPTE — Zandy PHP Template Engine（zpte.dev）
+ * 引擎类：Zandy_Template（2006 年创始类名，与品牌名自然一致）
+ * 单文件 · 零依赖 · HTML 注释语法（浏览器可直接预览）· PHP 5.6-8.6
  *
- * ! Zandy_Template 模板系统横空出世！——这么强的东西，应该搞个发明奖什么的了，哈哈——自娱一下
- * Filename : Zandy_Template.php
+ * 历史沿革：20060211 创建（ZandyTemplate → 20070528 改名 Zandy_Template
+ * → Zandy PHP Template Engine）；产物内 ZTE- 标识与 zte_/ztec_ 技术前缀
+ * 为 Zandy Template Engine 的历史缩写，兼容保留
+ *
+ * @version $Id: Template.php 45318 2013-03-19 13:21:07Z zandy $
  * @author  : Zandy
- * Create   : 20060211
- * LastMod  : 20060227 20060301 20060313 20060329
- * Usage    :
- * Desc     : 20060227 由 TPL 改名为 ZandyTemplate，20070528 由 TPL 改名为 Zandy_Template
  * 版权所有，违者必揪！
  */
 //ini_set('display_errors', 1);

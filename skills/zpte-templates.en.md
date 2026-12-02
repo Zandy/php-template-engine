@@ -1,11 +1,11 @@
 ---
 name: zpte-templates
-description: Write ZPTE (Zandy_Template) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls. Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
+description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls. Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
 ---
 
 # ZPTE Template Authoring Guide
 
-ZPTE (Zandy_Template) is a single-file template engine for PHP 5.6-8.6. Templates are a **pure HTML superset**:
+ZPTE (Zandy PHP Template Engine, class Zandy_Template) is a single-file template engine for PHP 5.6-8.6. Templates are a **pure HTML superset**:
 logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`) — uncompiled templates preview directly in the browser.
 
 ## Syntax Rules

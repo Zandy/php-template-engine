@@ -6,7 +6,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${1:-$ROOT/llms-full.txt}"
 {
-  echo "# ZPTE Template Engine — 完整文档（llms-full.txt）"
+  echo "# Zandy PHP Template Engine — 完整文档（llms-full.txt）"
   echo ""
   echo "> 本文件由 scripts/build-llms-full.sh 自动生成——请勿手工编辑。"
   echo "> 源文档变更后重新生成：bash scripts/build-llms-full.sh"

@@ -1,6 +1,6 @@
 # 编辑器支持
 
-ZPTE 的 IDE 支持采用 **LSP（Language Server Protocol）中心架构**——业界标准形态：
+Zandy PHP Template Engine 的 IDE 支持采用 **LSP（Language Server Protocol）中心架构**——业界标准形态：
 语义能力（诊断/补全/悬停/定义跳转/大纲/折叠/语义着色）由独立后端
 **zpte-language-server** 统一供给，VSCode / JetBrains / Neovim / Zed 全部原生
 支持 LSP——一处实现，全 IDE 共享，零漂移。

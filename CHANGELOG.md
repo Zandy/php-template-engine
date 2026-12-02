@@ -200,7 +200,7 @@
 
 ### IDE 工具链（LSP 中心架构——业界标准形态，五个新仓库工件）
 
-ZPTE 的 IDE 支持重构为 **Language Server 单后端**架构（业界标准：VSCode/JetBrains/
+Zandy PHP Template Engine 的 IDE 支持重构为 **Language Server 单后端**架构（业界标准：VSCode/JetBrains/
 Neovim/Zed 全部原生支持 LSP）——语义能力一处实现，全 IDE 共享，零漂移：
 
 - **zpte-language-server 0.2.0**（新仓库，PHP 实现零依赖 stdIO JSON-RPC 2.0）：
