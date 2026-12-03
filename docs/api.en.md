@@ -2,6 +2,11 @@
 
 This document provides the complete API reference for the Zandy_Template template engine.
 
+> **Signature convention**: PHP signatures in this document are **typed illustrative
+> forms** (documenting parameter/return contracts) — the engine's actual code uses
+> untyped signatures (PHP 5.6 compatibility), so callers do not need PHP 7+. Refer
+> to each method's parameter/return descriptions for the authoritative types.
+
 ## Table of Contents
 
 - [outString()](#outstring)

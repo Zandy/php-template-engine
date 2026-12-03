@@ -1622,6 +1622,10 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 
 本文档提供 Zandy_Template 模板引擎的完整 API 参考。
 
+> **签名约定**：文中 PHP 签名为**类型化示意形态**（标注参数/返回契约）——
+> 引擎实际代码为无类型签名（PHP 5.6 兼容约束），调用方无需 PHP 7+。
+> 类型以各方法的参数/返回值说明为准。
+
 ## 目录
 
 - [outString()](#outstring)
