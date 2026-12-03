@@ -367,8 +367,8 @@ class Zandy_Template
     private static function resolveDefaultEscapeCtx()
     {
         $ctx = self::$defaultEscape;
-        if ($ctx === '' && isset($GLOBALS['siteConf']['tpl_default_escape'])) {
-            $ctx = strtolower(trim((string)$GLOBALS['siteConf']['tpl_default_escape']));
+        if ($ctx === '' && self::siteConfValue('tpl_default_escape') !== null) {
+            $ctx = strtolower(trim((string)self::siteConfValue('tpl_default_escape')));
         }
         return in_array($ctx, array('html', 'js', 'url', 'css'), true) ? $ctx : '';
     }
@@ -528,6 +528,61 @@ private static function escapeHaltHtml($value)
         return isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
     }
 
+    /**
+     * 读取单个站点配置项（站点配置访问器，v1.17.0 \$GLOBALS 演变阶段 A）
+     *
+     * 引擎内部读取统一走本方法——\$GLOBALS 直读收敛到 getSiteConf 单点。
+     * 外部写入通道（直接写 $GLOBALS['siteConf']）保持兼容：本方法实时
+     * 读取，写侧无需变更即可被引擎感知。
+     *
+     * @param string $key     配置键
+     * @param mixed  $default 未设置时的默认值
+     * @return mixed
+     * @access public
+     * @static
+     */
+    public static function siteConfValue($key, $default = null)
+    {
+        $conf = self::getSiteConf();
+        return isset($conf[$key]) ? $conf[$key] : $default;
+    }
+
+    /**
+     * 写入单个站点配置项（站点配置访问器，v1.17.0 \$GLOBALS 演变阶段 A）
+     *
+     * 键级写入（不整表覆盖）——桥/宿主推荐入口，替代直接写
+     * $GLOBALS['siteConf']（键级写在 PHP 8.1+ 的 $GLOBALS 限制下仍合法，
+     * 且收敛写入面）。
+     *
+     * @param string $key   配置键
+     * @param mixed  $value 值
+     * @return void
+     * @access public
+     * @static
+     */
+    public static function setSiteConfValue($key, $value)
+    {
+        if (!isset($GLOBALS['siteConf']) || !is_array($GLOBALS['siteConf'])) {
+            $GLOBALS['siteConf'] = array();
+        }
+        $GLOBALS['siteConf'][$key] = $value;
+    }
+
+    /**
+     * 批量写入站点配置（键级合并，不覆盖未列出的键）
+     *
+     * @param array $conf 键值对
+     * @return void
+     * @access public
+     * @static
+     */
+    public static function setSiteConf($conf)
+    {
+        foreach ((array)$conf as $k => $v) {
+            self::setSiteConfValue($k, $v);
+        }
+    }
+
 
     public static function halt($msg, $send_email = false)
     {
@@ -560,7 +615,7 @@ private static function escapeHaltHtml($value)
      */
     private static function isDebugMode()
     {
-        if (isset($GLOBALS['siteConf']['tpl_debug']) && $GLOBALS['siteConf']['tpl_debug']) {
+        if (self::siteConfValue('tpl_debug') !== null && self::siteConfValue('tpl_debug')) {
             return true;
         }
         return defined('TPL_DEBUG') && TPL_DEBUG;
@@ -607,8 +662,8 @@ private static function escapeHaltHtml($value)
      * 3. 'explicit': 显式模式，只使用显式传递的变量（最安全）
      *
      * 配置方式：
-     * $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
-     * $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
+     * self::siteConfValue('template_vars_mode') = 'whitelist';
+     * self::siteConfValue('template_vars_whitelist') = ['user', 'data', 'items'];
      *
      * 沙箱模式（`tpl_sandbox` 开启）下只注入显式传递的 vars：
      * - 不注入 `siteConf`（可经它读取模板目录、缓存目录等内部路径）；
@@ -828,8 +883,8 @@ private static function escapeHaltHtml($value)
      * - ZANDY_TEMPLATE_CACHE_MOD_EVAL (4): 返回可 eval 的 PHP 代码字符串
      *
      * @param string $tplFileName 模板文件名（如 'header.htm'）
-     * @param string $tplDir 模板目录路径（可选，默认使用 $GLOBALS['siteConf']['tplDir']）
-     * @param string $cacheDir 缓存目录路径（可选，默认使用 $GLOBALS['siteConf']['tplCacheBaseDir']）
+     * @param string $tplDir 模板目录路径（可选，默认使用 self::siteConfValue('tplDir')）
+     * @param string $cacheDir 缓存目录路径（可选，默认使用 self::siteConfValue('tplCacheBaseDir')）
      * @param bool $forceRefreshCache 是否强制刷新缓存（默认 false）
      * @param int $cacheMod 缓存模式（默认 ZANDY_TEMPLATE_CACHE_MOD_PHPC）：
      *   - ZANDY_TEMPLATE_CACHE_MOD_PHPC (1): 返回 PHP 缓存文件路径
@@ -910,8 +965,8 @@ private static function escapeHaltHtml($value)
      * $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
      *
      * // 方式3：配置白名单模式
-     * $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
-     * $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+     * self::siteConfValue('template_vars_mode') = 'whitelist';
+     * self::siteConfValue('template_vars_whitelist') = ['user', 'data'];
      * $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
      */
@@ -919,7 +974,7 @@ private static function escapeHaltHtml($value)
     {
         // v1.14.0：tpl_error_map 开启（且 PHP 7+）时，运行时异常包装为
         // Zandy_Template_RuntimeException——携带模板行号（source map 反查）
-        $errorMap = !empty($GLOBALS['siteConf']['tpl_error_map']);
+        $errorMap = !empty(self::siteConfValue('tpl_error_map'));
         // H1/C3：编译缓存路径在任何 extract 之前取得，且模板代码在独立作用域
         // （includeCompiledWithVars）执行——用户变量与模板赋值都无法覆盖
         // 本方法作用域内的路径变量（LFI / 任意文件删除闭环）。
@@ -1106,7 +1161,7 @@ private static function escapeHaltHtml($value)
     {
         $baseDir = is_string($cacheDir) && $cacheDir !== ''
             ? $cacheDir
-            : (isset($GLOBALS['siteConf']['tplCacheBaseDir']) ? $GLOBALS['siteConf']['tplCacheBaseDir'] : '');
+            : (self::siteConfValue('tplCacheBaseDir') !== null ? self::siteConfValue('tplCacheBaseDir') : '');
         if (!self::isCachePathSafe($compiledFile, $baseDir)) {
             return false;
         }
@@ -1351,8 +1406,8 @@ private static function escapeHaltHtml($value)
     public static function pushTemplateInclude($artifactPath, $tplName = '')
     {
         $max = 32;
-        if (isset($GLOBALS['siteConf']['tpl_include_max_depth']) && (int)$GLOBALS['siteConf']['tpl_include_max_depth'] > 0) {
-            $max = (int)$GLOBALS['siteConf']['tpl_include_max_depth'];
+        if (self::siteConfValue('tpl_include_max_depth') !== null && (int)self::siteConfValue('tpl_include_max_depth') > 0) {
+            $max = (int)self::siteConfValue('tpl_include_max_depth');
         }
         $key = (string)$artifactPath;
         if (in_array($key, self::$templateIncludeStack, true)) {
@@ -1424,8 +1479,8 @@ private static function escapeHaltHtml($value)
      * Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
      *
      * // 方式3：配置白名单模式
-     * $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
-     * $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+     * self::siteConfValue('template_vars_mode') = 'whitelist';
+     * self::siteConfValue('template_vars_whitelist') = ['user', 'data'];
      * $GLOBALS['user'] = $user;
      * Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
      *
@@ -1475,8 +1530,8 @@ private static function escapeHaltHtml($value)
      * include $cacheFile;
      *
      * // 方式2：使用配置模式
-     * $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
-     * $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
+     * self::siteConfValue('template_vars_mode') = 'whitelist';
+     * self::siteConfValue('template_vars_whitelist') = ['user', 'data'];
      * $GLOBALS['user'] = $user;
      * $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
      * extract(Zandy_Template::getTemplateVars());  // 使用配置的白名单
@@ -1499,8 +1554,8 @@ private static function escapeHaltHtml($value)
      * 编译后的 PHP 文件可以直接使用 include 包含执行。
      *
      * @param string $tplFileName 模板文件名（如 'header.htm'）
-     * @param string $tplDir 模板目录路径（可选，默认使用 $GLOBALS['siteConf']['tplDir']）
-     * @param string $cacheDir 缓存目录路径（可选，默认使用 $GLOBALS['siteConf']['tplCacheBaseDir']）
+     * @param string $tplDir 模板目录路径（可选，默认使用 self::siteConfValue('tplDir')）
+     * @param string $cacheDir 缓存目录路径（可选，默认使用 self::siteConfValue('tplCacheBaseDir')）
      * @param bool $forceRefreshCache 是否强制刷新缓存（默认 false）
      * @return string|false 返回缓存文件的完整路径，失败返回 false
      *
@@ -2460,8 +2515,8 @@ private static function escapeHaltHtml($value)
         }
         // 总超时：tpl_lock_timeout（秒，默认 30；<=0 或非法值按默认）
         $timeout = 30.0;
-        if (isset($GLOBALS['siteConf']['tpl_lock_timeout']) && is_numeric($GLOBALS['siteConf']['tpl_lock_timeout'])) {
-            $configured = (float)$GLOBALS['siteConf']['tpl_lock_timeout'];
+        if (self::siteConfValue('tpl_lock_timeout') !== null && is_numeric(self::siteConfValue('tpl_lock_timeout'))) {
+            $configured = (float)self::siteConfValue('tpl_lock_timeout');
             if ($configured > 0) {
                 $timeout = $configured;
             }
@@ -2677,7 +2732,7 @@ private static function escapeHaltHtml($value)
                 // include 副作用等价）——含写操作的模板每编译周期双触发。
                 // siteConf.tpl_eval_fallback=false 关闭：双缺环境降级为
                 // "无法校验"（放行 + error_log 告警），不执行模板代码
-                $evalFallbackEnabled = !isset($GLOBALS['siteConf']['tpl_eval_fallback']) || $GLOBALS['siteConf']['tpl_eval_fallback'];
+                $evalFallbackEnabled = self::siteConfValue('tpl_eval_fallback') === null || self::siteConfValue('tpl_eval_fallback');
                 if (!$evalFallbackEnabled) {
                     error_log('Zandy_Template: 语法检查跳过——opcache 与 exec 均不可用，且 tpl_eval_fallback 已关闭（产物未经语法验证直接交付）');
                     return true;
@@ -3102,8 +3157,8 @@ private static function escapeHaltHtml($value)
      * 模板会被编译并缓存为 HTML 文件，支持原子写入（避免并发写入问题）。
      *
      * @param string $tplFileName 模板文件名（如 'page.htm'）
-     * @param string $tplDir 模板目录路径（可选，默认使用 $GLOBALS['siteConf']['tplDir']）
-     * @param string $cacheDir 缓存目录路径（可选，仅非空字符串视为有效目录，带或不带尾斜杠均可。缺省时依次回退 $GLOBALS['siteConf']['cacheHTMLDir'] → $GLOBALS['siteConf']['tplCacheBaseDir']）
+     * @param string $tplDir 模板目录路径（可选，默认使用 self::siteConfValue('tplDir')）
+     * @param string $cacheDir 缓存目录路径（可选，仅非空字符串视为有效目录，带或不带尾斜杠均可。缺省时依次回退 self::siteConfValue('cacheHTMLDir') → self::siteConfValue('tplCacheBaseDir')）
      * @param bool $forceRefreshCache 是否强制刷新缓存（默认 false）
      * @param int $outMod 输出模式（默认 ZANDY_TEMPLATE_CACHE_MOD_HTML）：
      *   - ZANDY_TEMPLATE_CACHE_MOD_HTML (2): 返回 HTML 文件路径
@@ -3292,7 +3347,7 @@ private static function escapeHaltHtml($value)
      * 适用于需要直接执行模板代码的场景，或需要自定义变量作用域的场景。
      *
      * @param string $tplFileName 模板文件名（如 'template.htm'）
-     * @param string $tplDir 模板目录路径（可选，默认使用 $GLOBALS['siteConf']['tplDir']）
+     * @param string $tplDir 模板目录路径（可选，默认使用 self::siteConfValue('tplDir')）
      * @return string|false 返回可 eval 的 PHP 代码字符串，失败返回 false
      *
      * @example
@@ -5471,11 +5526,11 @@ private static function escapeHaltHtml($value)
         // source map 记账（产物行 → 模板行）与沙箱开关（编译期禁用面）
         $prodLine = 1;
         $sourceMap = array();
-        $sandbox = isset($GLOBALS['siteConf']['tpl_sandbox']) && $GLOBALS['siteConf']['tpl_sandbox'];
+        $sandbox = self::siteConfValue('tpl_sandbox') !== null && self::siteConfValue('tpl_sandbox');
         // P5-4 策略对象：数组配置自动转对象；未配置时保持 v1.8.0 行为
         $sandboxPolicy = null;
-        if ($sandbox && isset($GLOBALS['siteConf']['tpl_sandbox_policy'])) {
-            $policyConfig = $GLOBALS['siteConf']['tpl_sandbox_policy'];
+        if ($sandbox && self::siteConfValue('tpl_sandbox_policy') !== null) {
+            $policyConfig = self::siteConfValue('tpl_sandbox_policy');
             if ($policyConfig instanceof Zandy_Template_SandboxPolicy) {
                 $sandboxPolicy = $policyConfig;
             } elseif (is_array($policyConfig)) {
@@ -6334,7 +6389,7 @@ private static function escapeHaltHtml($value)
                         // M19：only 模式隔离调用方上下文，但 siteConf 是引擎内部配置；
                         // 非沙箱下保留注入（沙箱下不注入——V2-09 防内部路径泄露）
                         $onlySiteConfExpr = 'array()';
-                        if (empty($GLOBALS['siteConf']['tpl_sandbox'])) {
+                        if (empty(self::siteConfValue('tpl_sandbox'))) {
                             $onlySiteConfExpr = "array('siteConf'=>isset(\$siteConf)?\$siteConf:(isset(\$GLOBALS['siteConf'])?\$GLOBALS['siteConf']:array()))";
                         }
                         $vExp = var_export($arg, true);
@@ -6555,12 +6610,12 @@ private static function escapeHaltHtml($value)
                 return self::wrapCodeBlock($EOB, 'echo htmlspecialchars((string)(' . $expr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\');');
             }
             $autoEscape = false;
-            if (isset($GLOBALS['siteConf']['auto_escape'])) {
-                $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
+            if (self::siteConfValue('auto_escape') !== null) {
+                $autoEscape = (bool)self::siteConfValue('auto_escape');
             }
             // P5-1 strict_variables：简单变量输出编译 isset 检查——未定义时运行期
             // 告警（不中断渲染），与"未定义变量静默输出空"的默认哲学可选切换
-            $strict = isset($GLOBALS['siteConf']['tpl_strict_variables']) && $GLOBALS['siteConf']['tpl_strict_variables'];
+            $strict = self::siteConfValue('tpl_strict_variables') !== null && self::siteConfValue('tpl_strict_variables');
             if ($strict && preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $expr)) {
                 if ($autoEscape) {
                     return self::wrapCodeBlock($EOB, 'if (!isset(' . $expr . ')) { trigger_error(\'strict_variables: 未定义变量 ' . $expr . '\', E_USER_WARNING); } else { echo htmlspecialchars((string)(' . $expr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\'); }');
@@ -7165,7 +7220,7 @@ private static function escapeHaltHtml($value)
         // 沙箱/策略开启时跳过表达式语法诊断——编译内核的沙箱检查
         //（enforceSandboxExpression）必须先于语法校验触发（安全边界优先，
         // 诊断含「沙箱」字样）；语法校验在编译内核沙箱检查之后仍会执行
-        $sandboxActive = !empty($GLOBALS['siteConf']['tpl_sandbox']);
+        $sandboxActive = !empty(self::siteConfValue('tpl_sandbox'));
         foreach ($tokens as $t) {
             // 逐 token 校验逻辑抽取为 scanOneDirectiveParams（v1.16.0 拆分
             // 时曾标注"诊断融合前置"——v1.17.0 融合落地时按行为契约第 3 条
@@ -7428,7 +7483,7 @@ private static function escapeHaltHtml($value)
     public static function audit($template)
     {
         $tokens = self::lexTokenStream($template);
-        $autoEscape = isset($GLOBALS['siteConf']['auto_escape']) && $GLOBALS['siteConf']['auto_escape'];
+        $autoEscape = self::siteConfValue('auto_escape') !== null && self::siteConfValue('auto_escape');
         $escCtx = array();
         $report = array();
         foreach ($tokens as $t) {
@@ -7913,8 +7968,8 @@ private static function escapeHaltHtml($value)
         // 否则管道输出被引擎包裹两次（htmlspecialchars(htmlspecialchars(...))）
         if (!$hasRaw && !$hasEscape) {
             $autoEscape = false; // 默认值（不自动转义）
-            if (self::resolveDefaultEscapeCtx() === '' && isset($GLOBALS['siteConf']['auto_escape'])) {
-                $autoEscape = (bool)$GLOBALS['siteConf']['auto_escape'];
+            if (self::resolveDefaultEscapeCtx() === '' && self::siteConfValue('auto_escape') !== null) {
+                $autoEscape = (bool)self::siteConfValue('auto_escape');
             }
             if ($autoEscape) {
                 // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）
