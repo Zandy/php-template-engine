@@ -55,6 +55,10 @@ run_test QuotedFilenameTest.php
 echo "0g. 运行默认转义回归测试..."
 run_test EscapeDefaultTest.php
 
+# 运行片段缓存存储委托测试（存储委托 + 外部存储钩子守护）
+echo "0h. 运行片段缓存存储委托测试..."
+run_test FragmentStoreTest.php
+
 # 运行 token 编译器测试（词法契约/语料渲染冒烟/性能基线）
 echo "0c. 运行 token 编译器测试..."
 run_test TokenCompileTest.php

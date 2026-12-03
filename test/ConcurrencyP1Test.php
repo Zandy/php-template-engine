@@ -194,9 +194,11 @@ class ConcurrencyP1Test extends TestKit
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'f.htm', '<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->');
         $compiled = Zandy_Template::parse('<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->', $tplDir, $tplDir . 'cache/');
+        // v1.17.0 存储委托：读路径走 zte_fragment_store_read（默认实现保留
+        // @ 抑制与 miss 语义——下方 pcntl 竞态用例守护行为本身）
         $this->assertTrue(
-            strpos($compiled, '@file_get_contents($fragmentCacheFile)') !== false,
-            'A-2 片段缓存读路径生成代码使用 @file_get_contents（删除竞态告警不入页面）'
+            strpos($compiled, 'zte_fragment_store_read($fragmentCacheFile)') !== false,
+            'A-2 片段缓存读路径生成代码走存储委托（默认 @ 抑制——删除竞态告警不入页面）'
         );
         $this->assertTrue(
             strpos($compiled, '$fragmentCacheRaw === false') !== false,

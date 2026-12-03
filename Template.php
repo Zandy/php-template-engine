@@ -215,6 +215,56 @@ class Zandy_Template
      * @access private
      * @static
      */
+    /**
+     * 片段缓存外部存储钩子（v1.17.0 存储委托）
+     *
+     * null = 默认文件存储（历史行为）；array{exists,read,write} 三个
+     * 可调用 = 外部存储（PSR-16 适配见 zpte-cache-psr16 桥）：
+     *   exists(string $file): bool
+     *   read(string $file): string|false   （serialize 形态原文）
+     *   write(string $file, string $raw): bool
+     * 键 = 片段缓存文件路径（适配器可自行映射）；进程内 memo 在外部
+     * 存储模式下自动旁路（文件 mtime 缺失）。
+     *
+     * @var array|null
+     */
+    private static $fragmentStoreHooks = null;
+
+    /**
+     * 注册片段缓存外部存储钩子（v1.17.0）
+     *
+     * @param array|null $hooks array{exists:callable,read:callable,write:callable} 或 null 撤销
+     * @return void 缺钩子/不可调用时 trigger_error 并忽略
+     * @access public
+     * @static
+     */
+    public static function setFragmentCacheStore($hooks)
+    {
+        if ($hooks === null) {
+            self::$fragmentStoreHooks = null;
+            return;
+        }
+        foreach (array('exists', 'read', 'write') as $k) {
+            if (!isset($hooks[$k]) || !is_callable($hooks[$k])) {
+                trigger_error("setFragmentCacheStore: 缺少可调用的 '{$k}' 钩子，已忽略", E_USER_WARNING);
+                return;
+            }
+        }
+        self::$fragmentStoreHooks = $hooks;
+    }
+
+    /**
+     * 读取片段缓存存储钩子（fragment-cache.php 委托函数内部消费）
+     *
+     * @return array|null
+     * @access public
+     * @static
+     */
+    public static function fragmentStoreHooks()
+    {
+        return self::$fragmentStoreHooks;
+    }
+
     private static function resolveDefaultEscapeCtx()
     {
         $ctx = self::$defaultEscape;

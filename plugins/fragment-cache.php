@@ -68,6 +68,76 @@ if (!function_exists('zte_fragment_unserialize')) {
  * @param string $cacheDir 缓存目录
  * @return string 处理后的模板内容
  */
+if (!function_exists('zte_fragment_store_exists')) {
+    /**
+     * 片段缓存存储委托：存在性判定
+     *
+     * 默认（未注册外部存储）：文件存在性判定，语义与历史实现逐字等价。
+     * 注册外部存储（Zandy_Template::setFragmentCacheStore）后委托钩子——
+     * 适配 PSR-16 等外部后端（zpte-cache-psr16 桥提供适配器）。
+     *
+     * 注意：外部存储模式下进程内 memo（文件 mtime 键控）自动旁路
+     * （无文件则 mtime 缺失，memo_get 返回 null 落到本委托读取）。
+     *
+     * @param string $file 片段缓存文件路径（委托键——适配器可自行映射）
+     * @return bool
+     */
+    function zte_fragment_store_exists($file)
+    {
+        $hooks = Zandy_Template::fragmentStoreHooks();
+        if ($hooks !== null) {
+            return (bool)call_user_func($hooks['exists'], $file);
+        }
+        return file_exists($file);
+    }
+}
+
+if (!function_exists('zte_fragment_store_read')) {
+    /**
+     * 片段缓存存储委托：读取原始串（serialize 形态）
+     * 返回 false = 未命中（调用方按缓存 miss 处理）
+     */
+    function zte_fragment_store_read($file)
+    {
+        $hooks = Zandy_Template::fragmentStoreHooks();
+        if ($hooks !== null) {
+            return call_user_func($hooks['read'], $file);
+        }
+        return @file_get_contents($file);
+    }
+}
+
+if (!function_exists('zte_fragment_store_write')) {
+    /**
+     * 片段缓存存储委托：写入原始串
+     *
+     * 默认实现 = V2-11 文件原子写语义逐字保留：is_link 符号链接复核
+     * （防御性跳写）+ tempnam 随机临时文件（同目录）+ 0644 + rename
+     * 原子替换。返回 false = 写失败（调用方按失败路径处理）。
+     */
+    function zte_fragment_store_write($file, $raw)
+    {
+        $hooks = Zandy_Template::fragmentStoreHooks();
+        if ($hooks !== null) {
+            return (bool)call_user_func($hooks['write'], $file, $raw);
+        }
+        if (is_link($file)) {
+            return false;
+        }
+        $tmp = @tempnam(dirname($file), '.ztef');
+        if ($tmp !== false && @file_put_contents($tmp, $raw) !== false) {
+            @chmod($tmp, 0644);
+            @rename($tmp, $file);
+            @chmod($file, 0644);
+            return true;
+        }
+        if ($tmp !== false) {
+            @unlink($tmp);
+        }
+        return false;
+    }
+}
+
 if (!function_exists('zte_fragment_literal_spans')) {
     /**
      * 提取内容中全部 literal 块的跨度（P0-3）
@@ -783,19 +853,13 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
 
             $generateCacheCode .= $tagsCode .
                 "        );\n" .
-                "        // V2-11：tempnam 随机临时文件（目录内）+ 符号链接复核 + 0644 + rename 原子替换\n" .
-                "        if (!is_link(\$fragmentCacheFile)) {\n" .
-                "            \$fragmentTmpFile = @tempnam(\$fragmentCacheDir, '.ztef');\n" .
-                "            if (\$fragmentTmpFile !== false && @file_put_contents(\$fragmentTmpFile, serialize(\$fragmentCacheData)) !== false) {\n" .
-                "                @chmod(\$fragmentTmpFile, 0644);\n" .
-                "                @rename(\$fragmentTmpFile, \$fragmentCacheFile);\n" .
-                "                @chmod(\$fragmentCacheFile, 0644);\n" .
-                "                zte_fragment_memo_set(\$fragmentCacheFile, serialize(\$fragmentCacheData));\n" .
-                "            } else {\n" .
-                "                if (\$fragmentTmpFile !== false) { @unlink(\$fragmentTmpFile); }\n" .
-                "                // 缓存写入失败，记录错误但继续执行\n" .
-                "                error_log('Fragment cache: Failed to write cache file: ' . \$fragmentCacheFile);\n" .
-                "            }\n" .
+                "        // 存储委托：默认文件原子写（is_link 复核 + tempnam + rename 语义在委托内逐字保留）；\n" .
+                "        // 注册外部存储（setFragmentCacheStore）时走注册钩子\n" .
+                "        if (zte_fragment_store_write(\$fragmentCacheFile, serialize(\$fragmentCacheData))) {\n" .
+                "            zte_fragment_memo_set(\$fragmentCacheFile, serialize(\$fragmentCacheData));\n" .
+                "        } else {\n" .
+                "            // 缓存写入失败，记录错误但继续执行\n" .
+                "            error_log('Fragment cache: Failed to write cache: ' . \$fragmentCacheFile);\n" .
                 "        }\n";
 
             if ($enableCompress) {
@@ -863,13 +927,13 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
         $phpCode .= "// 检查缓存是否存在且未过期\n" .
             "\$fragmentCacheData = null;\n" .
             "\$fragmentCacheValid = false;\n" .
-            "if (file_exists(\$fragmentCacheFile)) {\n" .
+            "if (zte_fragment_store_exists(\$fragmentCacheFile)) {\n" .
             // D-04：file_get_contents 加 @——file_exists 与读取之间文件被并发删除时，
             // 告警文本（含缓存绝对路径）不得进入页面；读取失败按缓存 miss 处理
             // B2：进程内 memo 先查（mtime 失效键复核，外部修改自动回源）
             "    \$fragmentCacheRaw = zte_fragment_memo_get(\$fragmentCacheFile);\n" .
             "    if (\$fragmentCacheRaw === null) {\n" .
-            "        \$fragmentCacheRaw = @file_get_contents(\$fragmentCacheFile);\n" .
+            "        \$fragmentCacheRaw = zte_fragment_store_read(\$fragmentCacheFile);\n" .
             "        zte_fragment_memo_set(\$fragmentCacheFile, \$fragmentCacheRaw);\n" .
             "    }\n" .
             (PHP_VERSION_ID >= 70000
@@ -1276,9 +1340,9 @@ if (!function_exists('zte_fragment_cache')) {
         $fragmentCacheExpire = time() + $time;
 
         // 检查缓存
-        if (file_exists($fragmentCacheFile)) {
+        if (zte_fragment_store_exists($fragmentCacheFile)) {
             // D-04：@ 抑制删除竞态告警——读取失败按缓存 miss 处理
-            $fragmentCacheData = zte_fragment_unserialize(@file_get_contents($fragmentCacheFile));
+            $fragmentCacheData = zte_fragment_unserialize(zte_fragment_store_read($fragmentCacheFile));
             if ($fragmentCacheData && is_array($fragmentCacheData) &&
                 isset($fragmentCacheData['expire']) &&
                 $fragmentCacheData['expire'] > time()) {
@@ -1339,17 +1403,8 @@ if (!function_exists('zte_fragment_cache')) {
             $fragmentCacheData['tags'] = $tags;
         }
 
-        // V2-11：tempnam 随机临时文件（目录内）+ 符号链接复核 + 0644 + rename 原子替换
-        if (!is_link($fragmentCacheFile)) {
-            $fragmentTmpFile = @tempnam($fragmentCacheDir, '.ztef');
-            if ($fragmentTmpFile !== false && @file_put_contents($fragmentTmpFile, serialize($fragmentCacheData)) !== false) {
-                @chmod($fragmentTmpFile, 0644);
-                @rename($fragmentTmpFile, $fragmentCacheFile);
-                @chmod($fragmentCacheFile, 0644);
-            } elseif ($fragmentTmpFile !== false) {
-                @unlink($fragmentTmpFile);
-            }
-        }
+        // 存储委托（默认文件原子写语义在委托内逐字保留；外部存储走注册钩子）
+        zte_fragment_store_write($fragmentCacheFile, serialize($fragmentCacheData));
 
         // 输出内容
         if ($compressed) {
