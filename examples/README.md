@@ -488,3 +488,6 @@ php test/run_tests.sh
 - **项目主页**：查看根目录 README.md 了解项目特性和快速开始
 - **测试文档**：查看 [test/README.md](../test/README.md) 了解测试说明
 
+- trans_icu_demo.php — trans ICU 完整复数（locale + CLDR 六档：ru 示例）
+- set_default_escape_demo.php — 默认输出转义开关（XSS 对比 + |raw 豁免）
+- fragment_store_demo.php — 片段缓存存储委托（自定义存储三钩子）
