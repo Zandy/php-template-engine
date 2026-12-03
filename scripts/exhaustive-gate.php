@@ -27,8 +27,8 @@ if (isset($argv[2]) && $argv[1] === '--worker') {
     $root = $gateDir . '/w' . $batchId . '/';
     @mkdir($root . 'tpl', 0777, true);
     @mkdir($root . 'cache', 0777, true);
-    $GLOBALS['siteConf'] = array('tplBaseDir' => $root . 'tpl/', 'tplCacheBaseDir' => $root . 'cache/');
     require __DIR__ . '/../Template.php';
+    Zandy_Template::setSiteConf(array('tplBaseDir' => $root . 'tpl/', 'tplCacheBaseDir' => $root . 'cache/'));
     require __DIR__ . '/../plugins/custom-loop.php';
     require __DIR__ . '/../plugins/when-directive.php';
     $pairs = array('p1', 'p2');

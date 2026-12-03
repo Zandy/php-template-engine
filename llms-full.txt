@@ -1620,9 +1620,14 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
   - [isValidationEnabled()](#isvalidationenabled)
   - [loadBuiltinPlugins()](#loadbuiltinplugins)
 - [站点配置访问器](#siteconfvalue)
+  - [getSiteConf()](#getsiteconf)
+  - [siteConfRaw()](#siteconfraw)
   - [siteConfValue()](#siteconfvalue)
   - [setSiteConfValue()](#setsiteconfvalue)
   - [setSiteConf()](#setsiteconf)
+  - [onProduct()](#onproduct)
+  - [serverHost()](#serverhost)
+  - [globalValue()](#globalvalue)
 - [输出转义](#setdefaultescape)
   - [setDefaultEscape()](#setdefaultescape)
 - [片段缓存存储委托](#setfragmentcachestore)
@@ -2125,6 +2130,34 @@ $result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
 // 能执行到这里即语法正确（$result === true）；语法错误已在内部 halt
 ```
 
+### getSiteConf()
+
+读取站点配置数组（未设置返回空数组；插件生态复用）
+
+#### 语法
+
+```php
+public static function getSiteConf(): array
+```
+
+#### 返回值
+
+站点配置数组；未设置返回空数组。
+
+### siteConfRaw()
+
+读取站点配置原始形态（区分"未设置"与"空数组"；高级形态，生态侧通常无需使用）
+
+#### 语法
+
+```php
+public static function siteConfRaw(): array|null
+```
+
+#### 返回值
+
+未设置返回 `null`；设置返回配置数组（含空数组）。getSiteConf() 把未设置折叠为空数组，本方法保留区分。
+
 ### siteConfValue()
 
 读取单个站点配置项（引擎内部读点统一入口；外部直写 $GLOBALS['siteConf'] 的兼容通道实时生效）
@@ -2191,6 +2224,54 @@ Zandy_Template::setSiteConf(array(
     'tpl_sandbox' => true,
 ));
 ```
+
+### onProduct()
+
+是否生产环境（实时读取 `$GLOBALS['ON_PRODUCT']` 旗标）
+
+#### 语法
+
+```php
+public static function onProduct(): bool
+```
+
+#### 返回值
+
+- 未设置或假值：`false`
+- 宿主设置真值后：`true`（引擎加载后写入仍实时感知）
+
+### serverHost()
+
+服务器主机名（实时读取 `$GLOBALS['server_host']`）
+
+#### 语法
+
+```php
+public static function serverHost(): string
+```
+
+#### 返回值
+
+主机名字符串；未设置返回空串 `''`。错误呈现场景用于诊断信息附注。
+
+### globalValue()
+
+动态全局变量读取（白名单模式等按名读取场景；与 siteConfValue 同构）
+
+#### 语法
+
+```php
+public static function globalValue(string $key, mixed $default = null): mixed
+```
+
+#### 参数
+
+- `$key` (string) - 全局变量名
+- `$default` (mixed) - 未设置时的默认值
+
+#### 返回值
+
+全局变量值；未设置返回 `$default`。
 
 ### setDefaultEscape()
 

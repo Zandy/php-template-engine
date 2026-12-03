@@ -25,13 +25,12 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $sizeKB = isset($argv[1]) ? max(10, (int)$argv[1]) : 400;
-$GLOBALS['siteConf'] = array(
+require_once dirname(__DIR__) . '/Template.php';
+Zandy_Template::setSiteConf(array(
     'tplBaseDir' => sys_get_temp_dir() . '/',
     'tplCacheBaseDir' => sys_get_temp_dir() . '/',
     'tplDir' => sys_get_temp_dir() . '/',
-);
-
-require_once dirname(__DIR__) . '/Template.php';
+));
 
 // 生成测试模板（if/foreach 嵌套 + 输出指令 + 静态文本——真实形态）
 // v1.17.0 修正：历史按 210B/迭代估算导致实际大小 ≈ 参数 × 4（传 400
@@ -62,11 +61,11 @@ echo "模板: " . round($tplSize / 1024) . "KB（if/foreach 嵌套 + 静态文�
 
 Zandy_Template::setValidationEnabled(true);
 $tOn = medianMs(function () use ($tpl) {
-    Zandy_Template::parse($tpl, $GLOBALS['siteConf']['tplDir'], $GLOBALS['siteConf']['tplCacheBaseDir']);
+    Zandy_Template::parse($tpl, Zandy_Template::siteConfValue('tplDir'), Zandy_Template::siteConfValue('tplCacheBaseDir'));
 });
 Zandy_Template::setValidationEnabled(false);
 $tOff = medianMs(function () use ($tpl) {
-    Zandy_Template::parse($tpl, $GLOBALS['siteConf']['tplDir'], $GLOBALS['siteConf']['tplCacheBaseDir']);
+    Zandy_Template::parse($tpl, Zandy_Template::siteConfValue('tplDir'), Zandy_Template::siteConfValue('tplCacheBaseDir'));
 });
 
 $peak = memory_get_peak_usage(true);

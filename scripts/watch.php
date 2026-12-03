@@ -37,12 +37,12 @@ require_once dirname(__DIR__) . '/Template.php';
 if (is_file(dirname(__DIR__) . '/plugins/builtin.php')) {
     require_once dirname(__DIR__) . '/plugins/builtin.php';
 }
-// siteConf（outCache 路径校验需要 tplBaseDir/tplDir/tplCacheBaseDir 全套）
-$GLOBALS['siteConf'] = array(
+// siteConf（outCache 路径校验需要 tplBaseDir/tplDir/tplCacheBaseDir 全套）——走引擎写访问器
+Zandy_Template::setSiteConf(array(
     'tplDir' => $tplDir,
     'tplBaseDir' => dirname(rtrim($tplDir, '/')) . '/',
     'tplCacheBaseDir' => $cacheDir,
-);
+));
 
 /** 递归扫描模板目录：相对路径 => mtime（含 size 双因子，防同秒改动漏检） */
 function watchSnapshot($dir, $base)
