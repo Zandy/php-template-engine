@@ -55,6 +55,7 @@ $a is array and is not empty （链式省略主语）
 
 ```html
 <!--{trans key="greet" name="$name" count="$n"}-->…<!--{/trans}-->
+<!--{trans key="apples" locale="ru" count="$n" one="…" few="…" many="…" other="…"}-->…<!--{/trans}-->
 ```
 
 ## 组织结构

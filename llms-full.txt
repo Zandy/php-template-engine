@@ -405,6 +405,24 @@ $diags = $engine->validate($tpl);                            // 结构诊断
 <!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->
 ```
 
+### ICU 完整复数（locale 属性）
+
+添加可选 `locale` 属性启用 CLDR 基数类别选形——变体属性扩容
+`two` / `few` / `many`（六档：zero/one/two/few/many/other），按语言
+规则自动选档：
+
+```html
+<!--{trans key="apples" locale="ru" count="$n" one="1 статья" few="2-4 статьи" many="5+ статей" other="%d статей"}-->
+```
+
+- 规则覆盖常用语系：无复数系（zh/ja/ko/th/vi/id/ms）恒走 other；
+  阿拉伯语六档；俄/乌/波兰 slavic 档；法系 one 含 0；葡系 0-1；
+  英/德/西/意等 n=1 走 one；未知 locale 回落英文式
+- 类别变体缺失时回退 `other`；`other` 缺失回落语言包字符串
+  （语言包优先语义不变）；`%d` 与命名占位符照常替换
+- 不写 `locale` 属性时保持传统三档（zero/one/other），产物形态与
+  历史版本逐字节一致
+
 - 语言包（$_LANG）键查找优先，命中时 `%d` 占位替换为 count；未命中回退 zero/one/other 三形态（count 表达式为任意 PHP 表达式）
 
 ## 循环
@@ -1601,6 +1619,20 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
   - [setValidationEnabled()](#setvalidationenabled)
   - [isValidationEnabled()](#isvalidationenabled)
   - [loadBuiltinPlugins()](#loadbuiltinplugins)
+- [站点配置访问器](#siteconfvalue)
+  - [siteConfValue()](#siteconfvalue)
+  - [setSiteConfValue()](#setsiteconfvalue)
+  - [setSiteConf()](#setsiteconf)
+- [输出转义](#setdefaultescape)
+  - [setDefaultEscape()](#setdefaultescape)
+- [片段缓存存储委托](#setfragmentcachestore)
+  - [setFragmentCacheStore()](#setfragmentcachestore)
+  - [fragmentStoreHooks()](#fragmentstorehooks)
+- [trans ICU 复数](#transpluralcategory)
+  - [transPluralCategory()](#transpluralcategory)
+  - [transPickVariant()](#transpickvariant)
+- [片段运行时状态](#fragmentruntimeget)
+  - [fragmentRuntimeGet() / fragmentRuntimeSet() / fragmentRuntimeUnset()](#fragmentruntimeget--fragmentruntimeset--fragmentruntimeunset)
 - [缓存模式常量](#缓存模式常量)
 
 ## outString()
@@ -2093,7 +2125,188 @@ $result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
 // 能执行到这里即语法正确（$result === true）；语法错误已在内部 halt
 ```
 
-## 缓存模式常量
+### siteConfValue()
+
+读取单个站点配置项（引擎内部读点统一入口；外部直写 $GLOBALS['siteConf'] 的兼容通道实时生效）
+
+#### 语法
+
+```php
+public static function siteConfValue(string $key, mixed $default = null): mixed
+```
+
+#### 参数
+
+- `$key` (string) - 配置键（tplDir / tplCacheBaseDir / tpl_sandbox / default_escape 等）
+- `$default` (mixed) - 未设置时的默认值
+
+#### 返回值
+
+配置值；未设置返回 `$default`。
+
+### setSiteConfValue()
+
+写入单个站点配置项（键级写入，不整表覆盖）
+
+#### 语法
+
+```php
+public static function setSiteConfValue(string $key, mixed $value): void
+```
+
+#### 参数
+
+- `$key` (string) - 配置键
+- `$value` (mixed) - 值
+
+#### 返回值
+
+无返回值。写入对引擎实时生效。
+
+### setSiteConf()
+
+批量写入站点配置（键级合并，不覆盖未列出的键）
+
+#### 语法
+
+```php
+public static function setSiteConf(array $conf): void
+```
+
+#### 参数
+
+- `$conf` (array) - 键值对数组
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 桥/宿主推荐入口（替代直接写 $GLOBALS['siteConf']）
+Zandy_Template::setSiteConf(array(
+    'tplDir' => '/path/views/',
+    'tplCacheBaseDir' => '/path/cache/',
+    'tpl_sandbox' => true,
+));
+```
+
+### setDefaultEscape()
+
+设置默认输出转义上下文（安全默认值：全部输出形态垫底转义，`|raw` 逐输出豁免）
+
+#### 语法
+
+```php
+public static function setDefaultEscape(string $ctx): void
+```
+
+#### 参数
+
+- `$ctx` (string) - `'html'` / `'js'` / `'url'` / `'css'`；`''` 关闭（默认，向后兼容）
+
+#### 返回值
+
+无返回值。未知上下文 trigger_error 并忽略。
+
+#### 使用示例
+
+```php
+// 生产环境强烈建议开启（XSS 兜底；详见 security.md）
+Zandy_Template::setDefaultEscape('html');
+```
+
+### setFragmentCacheStore()
+
+注册片段缓存外部存储钩子（数据层委托；默认文件原子写语义不变）
+
+#### 语法
+
+```php
+public static function setFragmentCacheStore(array|null $hooks): void
+```
+
+#### 参数
+
+- `$hooks` (array|null) - `array{exists: callable, read: callable, write: callable}`（键 = 片段缓存文件路径；read 未命中返回 false）；null 撤销
+
+#### 返回值
+
+无返回值。缺钩子/不可调用时 trigger_error 并忽略。
+
+#### 使用示例
+
+```php
+// PSR-16 适配器见 zpte-cache-psr16 桥
+Zandy_Template::setFragmentCacheStore($adapter->hooks());
+```
+
+### fragmentStoreHooks()
+
+读取当前片段缓存存储钩子
+
+#### 语法
+
+```php
+public static function fragmentStoreHooks(): array|null
+```
+
+#### 返回值
+
+钩子数组或 null（默认文件存储）。
+
+### transPluralCategory()
+
+CLDR 基数类别判定（trans 指令 ICU 复数选形）
+
+#### 语法
+
+```php
+public static function transPluralCategory(string $locale, mixed $number): string
+```
+
+#### 参数
+
+- `$locale` (string) - 语言码（大小写/下划线不敏感）
+- `$number` (mixed) - count 求值结果（整数或小数）
+
+#### 返回值
+
+`'zero'|'one'|'two'|'few'|'many'|'other'`。规则覆盖常用语系；未知 locale 回落英文式（n=1 → one）。
+
+### transPickVariant()
+
+按类别挑选变体（类别缺失回退 other，other 缺失返回空串）
+
+#### 语法
+
+```php
+public static function transPickVariant(array $variants, string $category): string
+```
+
+#### 参数
+
+- `$variants` (array) - `array('zero'=>…,'one'=>…,'two'=>…,'few'=>…,'many'=>…,'other'=>…)`
+- `$category` (string) - transPluralCategory 的类别名
+
+#### 返回值
+
+选中的变体文本。
+
+### fragmentRuntimeGet() / fragmentRuntimeSet() / fragmentRuntimeUnset()
+
+片段缓存运行时状态访问器（fragment-cache 插件内部消费——勿外部依赖）
+
+#### 语法
+
+```php
+public static function fragmentRuntimeGet(string $key, mixed $default = null): mixed
+public static function fragmentRuntimeSet(string $key, mixed $value): void
+public static function fragmentRuntimeUnset(string $key): void
+```
+
+#### 缓存模式常量
 
 ### ZANDY_TEMPLATE_CACHE_MOD_PHPC (1)
 

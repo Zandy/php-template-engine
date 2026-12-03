@@ -315,6 +315,24 @@ $diags = $engine->validate($tpl);                            // 结构诊断
 <!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->
 ```
 
+### ICU 完整复数（locale 属性）
+
+添加可选 `locale` 属性启用 CLDR 基数类别选形——变体属性扩容
+`two` / `few` / `many`（六档：zero/one/two/few/many/other），按语言
+规则自动选档：
+
+```html
+<!--{trans key="apples" locale="ru" count="$n" one="1 статья" few="2-4 статьи" many="5+ статей" other="%d статей"}-->
+```
+
+- 规则覆盖常用语系：无复数系（zh/ja/ko/th/vi/id/ms）恒走 other；
+  阿拉伯语六档；俄/乌/波兰 slavic 档；法系 one 含 0；葡系 0-1；
+  英/德/西/意等 n=1 走 one；未知 locale 回落英文式
+- 类别变体缺失时回退 `other`；`other` 缺失回落语言包字符串
+  （语言包优先语义不变）；`%d` 与命名占位符照常替换
+- 不写 `locale` 属性时保持传统三档（zero/one/other），产物形态与
+  历史版本逐字节一致
+
 - 语言包（$_LANG）键查找优先，命中时 `%d` 占位替换为 count；未命中回退 zero/one/other 三形态（count 表达式为任意 PHP 表达式）
 
 ## 循环

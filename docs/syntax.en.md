@@ -314,6 +314,29 @@ $diags = $engine->validate($tpl);                            // structural diagn
 <!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->
 ```
 
+### ICU Full Pluralization (locale attribute)
+
+Add the optional `locale` attribute to enable CLDR cardinal-category
+selection — variant attributes extend to `two` / `few` / `many`
+(six categories: zero/one/two/few/many/other):
+
+```html
+<!--{trans key="apples" locale="ru" count="$n" one="1 статья" few="2-4 статьи" many="5+ статей" other="%d статей"}-->
+```
+
+- Rule coverage for common language families: no-plural family
+  (zh/ja/ko/th/vi/id/ms) always `other`; Arabic six categories;
+  Slavic (ru/uk/pl) categories; French `one` includes 0; Portuguese
+  0-1; en/de/es/it use `one` for n=1; unknown locales fall back to
+  the English-style rule
+- A missing category variant falls back to `other`; a missing
+  `other` falls back to the language-pack string (language-pack
+  priority unchanged); `%d` and named placeholders are replaced as
+  usual
+- Without the `locale` attribute the classic three-form
+  (zero/one/other) behavior applies, byte-identical to previous
+  versions
+
 - the language pack ($_LANG) key is looked up first; on a hit the `%d` placeholders are replaced with count; on a miss it falls back to the zero/one/other forms (the count expression can be any PHP expression)
 
 ## Loops
