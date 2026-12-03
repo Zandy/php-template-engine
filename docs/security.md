@@ -226,7 +226,7 @@ if ($resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEP
 
 ### 转义策略
 
-Zandy_Template 采用**手动转义**策略，并自 v1.18.0 起提供**默认转义开关**：
+Zandy_Template 采用**手动转义**策略，并自 v1.17.0 起提供**默认转义开关**：
 
 - **默认行为**：不转义（保持向后兼容）
 - **转义方式**：需要转义时手动添加 `|escape` 修饰符
@@ -234,7 +234,7 @@ Zandy_Template 采用**手动转义**策略，并自 v1.18.0 起提供**默认�
   - 转义：`{$var|escape}` → `htmlspecialchars($var, ENT_QUOTES, 'UTF-8')`
   - 不转义：`{$var}` → `$var`
 
-### 默认转义开关（v1.18.0）
+### 默认转义开关（v1.17.0）
 
 生产环境**强烈建议开启默认转义**——模板作者忘写 `|escape` 时的
 XSS 兜底（主流模板引擎的 escape-by-default 等价能力）：

@@ -232,12 +232,12 @@ after upgrade verification.
 ### Escape Policy
 
 Zandy_Template uses **manual escaping** with a **default-escape switch**
-since v1.18.0:
+since v1.17.0:
 
 - **Default behavior**: no escaping (backward compatible)
 - **Manual**: `{$var|escape}` / `{$var|raw}` per output
 
-### Default Escape Switch (v1.18.0)
+### Default Escape Switch (v1.17.0)
 
 **Strongly recommended in production** — an XSS backstop when template
 authors forget `|escape` (mainstream engines' escape-by-default equivalent):
