@@ -650,7 +650,7 @@ Neovim/Zed 全部原生支持 LSP）——语义能力一处实现，全 IDE 共
 - **收敛：error handler 返回 false**——历史实现吞掉 error_level 范围内的全部 warning（只进引擎私有日志），与框架将 warning 转异常的做法直接冲突；收敛后标准错误处理继续（display_errors/error_log 生效），引擎日志/邮件保留为叠加告警
 - **新增：阶段互污染防护**——变量输出阶段会匹配引擎自产代码（循环栈形态），echo 包裹损坏产物；含赋值/语句/内部变量形态保持原样（根治需结构扫描器，见改进方案 Phase 2）
 - **新增：交叉嵌套矩阵测试**（26 断言）——单层 6 格式基线、嵌套格式交叉、loop-else else 体、表达式两态一致性、UTF-8 转义完整性，覆盖格式间交互盲区
-- **澄清：loop-else 专用标记**——loop 的 else 为 <!--{loop-else}-->（与 foreach-else/for-else 对称），与 if 的 <!--{else}--> 是两种语法；else 体含 if 正常渲染；已知限制：else 体内嵌套 loop 暂不支持（结构扫描器规划中）
+- **澄清：loop-else 专用标记**——loop 的 else 为 <!--{loop-else}-->（与 foreach-else/for-else 对称），与 if 的 <!--{else}--> 是两种语法；else 体含 if 与嵌套 loop 均正常渲染（本条发布时"嵌套 loop 暂不支持"的限制，现行版本已消除——v1.17 起双栈配对机制实证）
 - **配套：PluginSystemTest 产物形态断言更新 + 过滤器注册依赖修复**
 
 **升级须知**：
