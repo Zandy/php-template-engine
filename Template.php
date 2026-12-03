@@ -6989,6 +6989,114 @@ private static function escapeHaltHtml($value)
     }
 
     /**
+     * markdown 代码栅栏展示上下文 literal 化（台账 #5：示例文本误报根治）
+     *
+     * 行首 ``` 或 ~~~ 栅栏（markdown 代码块）内的指令标签是展示文本：
+     * 包裹 literal 后走词法原始捕获家族——不执行、不参与结构校验、
+     * 继承/越位机制不吞（literal 产物 nowdoc 逐字保真，输出字节不变，
+     * 标签零输出且不含换行——行号映射不变）。与既有 literal 区间相交
+     * 的栅栏跳过（literal 优先，不双包裹）；未闭合栅栏按 markdown 语义
+     * 延伸到 EOF。
+     *
+     * @param string $s 模板内容
+     * @return string
+     * @access private
+     * @static
+     */
+    private static function literalizeDisplayFences($s)
+    {
+        if (strpos($s, '```') === false && strpos($s, '~~~') === false) {
+            return $s;
+        }
+        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
+        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $litOpen = $left . 'literal' . $right;
+        $litClose = $left . '/literal' . $right;
+
+        // 1. 既有 literal 区间（定位正则与继承越位检测同款）
+        $litRanges = self::protectedLiteralRanges($s);
+
+        // 1b. 模板注释区间（<!--{* ... *}-->）——栅栏落在注释内不包裹
+        //     （注释由词法层剥离，包裹会在注释剥离后残留孤立 literal 标签）
+        $skipRanges = $litRanges;
+        if (preg_match_all('/' . preg_quote($left, '/') . '\*.*?\*' . preg_quote($right, '/') . '/s', $s, $cm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+            foreach ($cm as $cm1) {
+                $skipRanges[] = array($cm1[0][1], $cm1[0][1] + strlen($cm1[0][0]));
+            }
+        }
+
+        // 2. 栅栏配对：行首 ```/~~~（允许缩进；信息串不含反引号），
+        //    同字符标记配对，未闭合延伸到 EOF
+        if (!preg_match_all('/^[ \t]*(`{3,}|~{3,})[^`\r\n]*$/m', $s, $fm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+            return $s;
+        }
+        $opens = array('`' => -1, '~' => -1);
+        $ranges = array();
+        foreach ($fm as $m) {
+            $ch = $m[1][0][0];
+            $start = $m[0][1];
+            if ($opens[$ch] < 0) {
+                $opens[$ch] = $start;
+            } else {
+                $ranges[] = array($opens[$ch], $start + strlen($m[0][0]));
+                $opens[$ch] = -1;
+            }
+        }
+        foreach ($opens as $st) {
+            if ($st >= 0) {
+                $ranges[] = array($st, strlen($s));
+            }
+        }
+
+        // 3. 与 literal/模板注释相交的栅栏跳过；自右向左包裹（偏移不失效）
+        $wrap = array();
+        foreach ($ranges as $rg) {
+            $hit = false;
+            foreach ($skipRanges as $sr) {
+                if ($rg[0] < $sr[1] && $sr[0] < $rg[1]) {
+                    $hit = true;
+                    break;
+                }
+            }
+            if (!$hit) {
+                $wrap[] = $rg;
+            }
+        }
+        for ($i = count($wrap) - 1; $i >= 0; $i--) {
+            $rg = $wrap[$i];
+            $s = substr($s, 0, $rg[0]) . $litOpen . substr($s, $rg[0], $rg[1] - $rg[0]) . $litClose . substr($s, $rg[1]);
+        }
+        return $s;
+    }
+
+    /**
+     * 收集 literal 块受保护区间（[起始字节偏移, 结束字节偏移) 数组）
+     *
+     * 供验证器第二参使用——验证器可据此跳过展示文本（源文本本身
+     * 不变，strlen 契约保持）。
+     *
+     * @param string $s 模板内容
+     * @return array
+     * @access private
+     * @static
+     */
+    private static function protectedLiteralRanges($s)
+    {
+        $ranges = array();
+        if (strpos($s, 'literal') === false) {
+            return $ranges;
+        }
+        $leftQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
+        $rightQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        if (preg_match_all('/(' . $leftQ . '-?literal-?' . $rightQ . ').*?(' . $leftQ . '-?\/literal-?' . $rightQ . ')/is', $s, $litM, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+            foreach ($litM as $lm) {
+                $ranges[] = array($lm[0][1], $lm[0][1] + strlen($lm[0][0]));
+            }
+        }
+        return $ranges;
+    }
+
+    /**
      * 前置阶段（解析现代化 2b 提取，parse 与 token 编译器共用）：
      * 阶段 1 继承 → 1.5a 宏 → 1.5b 片段缓存（含全局标识管理）→ 1.5c before 插件。
      * 注意：$tplDir/$cacheDir 传原始值（与 parse 原顺序一致——规范化在其后）。
@@ -7005,6 +7113,9 @@ private static function escapeHaltHtml($value)
      */
     private static function applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, &$zteFragOwned)
     {
+        // 阶段 0：markdown 代码栅栏展示上下文 literal 化（台账 #5）——
+        // 栅栏内指令是展示文本，先于继承/验证器/词法全链路保护
+        $s = self::literalizeDisplayFences($s);
         // 说明：模板继承需要在其他处理之前完成，因为它需要读取父模板并合并
         // 注意：extends 指令必须在模板第一行
         // F-02：首行判定改线性扫描（matchLeadingExtends）——嵌套量词正则
@@ -7096,8 +7207,11 @@ private static function escapeHaltHtml($value)
         // 看到的是 PHP 代码，基于原文标签的结构校验在产物上会误判/漏判。
         // 执行点固定后，是否执行只取决于 setValidationEnabled 与注册表。
         if (self::$enableValidation && !empty(self::$plugins['validators'])) {
+            // 受保护区间（literal 块 + 栅栏 literal 化区间）——验证器可据此
+            // 跳过展示文本（单参验证器不受影响：PHP 忽略多余实参）
+            $protectedRanges = self::protectedLiteralRanges($s);
             foreach (self::$plugins['validators'] as $validator) {
-                $validator($s);
+                $validator($s, $protectedRanges);
             }
         }
         if (!empty(self::$plugins['directives_before']) || !empty(self::$plugins['functions_before'])) {
@@ -7373,6 +7487,8 @@ private static function escapeHaltHtml($value)
     public static function validateDetailed($template)
     {
         $messages = array();
+        // 展示上下文先行：栅栏内示例文本不产生结构诊断（台账 #5）
+        $template = self::literalizeDisplayFences($template);
         self::scanDirectiveStructure($template, $messages);
         $lines = explode("\n", $template);
         // 分类规则（顺序敏感：复合特征优先——交错嵌套/switch 子块等消息

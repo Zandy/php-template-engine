@@ -1129,6 +1129,18 @@ v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `cus
 - `<!--{for-else}-->`：for 循环无 else 语义——该标签视为**循环结束**，
   其后的内容在循环结束后输出（历史版本编译失败，现已支持此写法）
 
+### 展示上下文（markdown 代码栅栏）
+
+- 行首 ``` 或 ~~~ 栅栏（markdown 代码块）内的所有内容视为**展示文本**：
+  指令标签逐字输出——不执行、不产生结构诊断、继承/越位机制不吞
+- 适用场景：文档类模板内嵌语法示例、README 形态模板
+- 栅栏未闭合时按 markdown 语义延伸到文件末尾
+- 与显式保护机制的关系：栅栏 = 自动 literal；`<!--{literal}-->` 包裹与
+  模板注释 `<!--{* ... *}-->` 内的栅栏不受影响（既有保护优先）
+- 栅栏外指令照常解析执行
+- **反例（防呆）**：不在栅栏内的示例文本仍会被解析执行——展示用途的
+  语法示例请放栅栏内，或用 `<!--{literal}-->` 包裹
+
 
 
 ## template 传参（with=）
@@ -1293,6 +1305,8 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "插件 slug 中文保留", "plugins": ["text"], "tpl": "{\"你好 世界\"|slug}", "expect": "你好-世界"},
   {"name": "插件 excerpt 截断", "plugins": ["text"], "tpl": "{\"hello world foo\"|excerpt:5}", "expect": "hello…"},
   {"name": "插件 excerpt 不截短", "plugins": ["text"], "tpl": "[{\"hi\"|excerpt:5}]", "expect": "[hi]"},
+  {"name": "展示上下文 栅栏内指令逐字", "tpl": "A\n```\n<!--{if $on}-->YES<!--{/if}-->\n```", "vars": {"on": true}, "expect": "A\n```\n<!--{if $on}-->YES<!--{/if}-->\n```"},
+  {"name": "展示上下文 栅栏外照常执行", "tpl": "```\n<!--{if $on}-->X<!--{/if}-->\n```\n<!--{if $on}-->OUT<!--{/if}-->", "vars": {"on": true}, "expect": "```\n<!--{if $on}-->X<!--{/if}-->\n```\nOUT"},
   {"name": "插件 mask 手机号", "plugins": ["text"], "tpl": "{\"13812341234\"|mask:3,4}", "expect": "138****1234"},
   {"name": "插件 filesize KB", "plugins": ["number"], "tpl": "{1536|filesize}", "expect": "1.5 KB"},
   {"name": "插件 filesize B", "plugins": ["number"], "tpl": "{500|filesize}", "expect": "500 B"},
