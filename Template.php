@@ -6447,7 +6447,10 @@ private static function escapeHaltHtml($value)
                 self::halt('模板语法错误：\'' . $name . '\' 指令缺少条件表达式（第 ' . $t['line'] . ' 行）——用法 <!--{' . $name . ' $condition}-->...<!--{/if}-->', true);
                 break;
             case 'else':
-                if ($body === 'else') {
+                // body 大小写不敏感（2026-12-03 补口）：lexer 对指令名小写化、
+                // body 保持原样——ELSE/Else 此前在 === 'else' 处按小写匹配
+                // 失败，静默穿透为字面文本（同类 11 处 /i 的 === 漏网角）
+                if (strtolower($body) === 'else') {
                     // 旧替换串 "}else{"（捕获组 \1 = else 字面量）
                     return self::wrapCodeBlock($EOB, '}else{');
                 }
@@ -7677,6 +7680,9 @@ private static function escapeHaltHtml($value)
      */
     public static function audit($template)
     {
+        // 展示上下文先行：栅栏内指令/输出标签是展示文本，不计入审计点
+        //（与 validate/validateDetailed 同契约）
+        $template = self::literalizeDisplayFences($template);
         $tokens = self::lexTokenStream($template);
         $autoEscape = self::siteConfValue('auto_escape') !== null && self::siteConfValue('auto_escape');
         $escCtx = array();

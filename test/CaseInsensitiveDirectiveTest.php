@@ -35,6 +35,7 @@ class CaseInsensitiveDirectiveTest extends TestKit
         // ── 编译通过矩阵（9 类指令大写形态——修复前 IF/ELSEIF/FOR/FOREACH halt） ──
         $compileCases = array(
             'IF'       => '<!--{IF $a}-->X<!--{/if}-->',
+            'ELSE'     => '<!--{if $a}-->X<!--{ELSE}-->Y<!--{/if}-->',
             'ELSEIF'   => '<!--{if $a}-->X<!--{ELSEIF $b}-->Y<!--{else}-->Z<!--{/if}-->',
             'FOR'      => '<!--{FOR $i = 0; $i < 2; $i++}-->X<!--{/for}-->',
             'FOREACH'  => '<!--{FOREACH $items AS $it}-->X<!--{/foreach}-->',
@@ -70,6 +71,16 @@ class CaseInsensitiveDirectiveTest extends TestKit
         file_put_contents($tplDir . 'if_up.htm', '<!--{IF $flag}-->YES<!--{else}-->NO<!--{/if}-->');
         $html = Zandy_Template::outString('if_up.htm', $tplDir, $cacheDir, true, array('flag' => true));
         $this->assertTrue(strpos($html, 'YES') !== false, 'IF 大写语义：真分支渲染');
+        $n++;
+        // ELSE 大写语义渲染（修复前 body === 'else' 严格比较——ELSE 静默穿透字面文本）
+        file_put_contents($tplDir . 'else_up.htm', '<!--{IF $flag}-->YES<!--{ELSE}-->NO<!--{/if}-->');
+        $html = Zandy_Template::outString('else_up.htm', $tplDir, $cacheDir, true, array('flag' => false));
+        $this->assertTrue(strpos($html, 'NO') !== false, 'ELSE 大写语义：假分支渲染（修复前 ELSE 穿透字面）');
+        $n++;
+        // Else 混合大小写
+        file_put_contents($tplDir . 'else_mix.htm', '<!--{IF $flag}-->YES<!--{Else}-->NO<!--{/if}-->');
+        $html = Zandy_Template::outString('else_mix.htm', $tplDir, $cacheDir, true, array('flag' => false));
+        $this->assertTrue(strpos($html, 'NO') !== false, 'Else 混合大小写语义：假分支渲染');
         $n++;
 
         // ── 小写对照组（/i 不得改变既有行为） ──

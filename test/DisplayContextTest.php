@@ -256,6 +256,15 @@ class DisplayContextTest extends TestKit
         $this->assertTrue(strpos($out, '```~~~') === false, "无标记粘连产物");
     }
 
+    /** audit 对栅栏内输出标签零计数（展示上下文与 validate 同契约） */
+    public function testAuditIgnoresFenceContent()
+    {
+        $tpl = "A\n```\n{\$user}\n{echo \$x}\n```\n{\$user}";
+        $report = Zandy_Template::audit($tpl);
+        $this->assertTrue(count($report) === 1,
+            "audit 只计栅栏外输出点（期望 1 条，实际 " . count($report) . ": " . substr(print_r($report, true), 0, 150) . "）");
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -279,6 +288,7 @@ class DisplayContextTest extends TestKit
         $this->testBuiltinValidatorsFencedExample();
         $this->testFenceContainingLiteralCloseSkipped();
         $this->testMixedFenceChars();
+        $this->testAuditIgnoresFenceContent();
 
         $ok = $this->summary('展示上下文（markdown 栅栏）');
         self::cleanupRoots();
