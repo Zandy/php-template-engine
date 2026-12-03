@@ -6836,7 +6836,10 @@ private static function escapeHaltHtml($value)
      * 单遍字符扫描器。历史 4 层语义正则（链式/对称双测试/22 单式/
      * 通用兜底）退役——顺序耦合（"链式缺陷类"根源）架构性消失；
      * 字符串感知内建（引号与转义），字面量安全显式化。
-     * 差分 oracle：convertIsTestsLegacyCore（124 语料语义零差异实证）。
+     * 差分验证：开发期以旧 4 层实现为 oracle 做过 124 语料对照（该
+     * oracle 已于差分通过后删除，无法从仓库复现）；补核发现差分语料
+     * 未含大小写混用 NOT——`strtolower` 修复 + ChainedTestSyntaxTest
+     * 大小写断言补齐（语义零差异表述修正为"小写语料零差异"）。
      */
     private static function convertIsTests($s)
     {
@@ -6913,9 +6916,11 @@ private static function escapeHaltHtml($value)
                 $i = $j;
                 continue;
             }
-            // P1 显式主语测试：$var is [not] TYPE（含尾随操作符归一）
+            // P1 显式主语测试：$var is [not] TYPE（含尾随操作符归一；
+            // not 词形大小写不敏感——IS NOT / Is Not 与小写同义，
+            // 严格比较漏 strtolower 会使否定静默反转）
             if ($ch === '$' && preg_match('/\G(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\s+is\s+(not\s+)?(' . $types . ')\b/i', $body, $mm, 0, $i)) {
-                $expr = $convertTest($mm[1], strtolower($mm[3]), trim($mm[2]) === 'not');
+                $expr = $convertTest($mm[1], strtolower($mm[3]), strtolower(trim($mm[2])) === 'not');
                 if ($expr !== '') {
                     if (preg_match('/(?<![\w$])(and|&&|or|\|\|)\s+$/i', $out, $om)) {
                         $opNorm = (stripos($om[1], 'or') !== false || $om[1] === '||') ? '||' : '&&';
@@ -6928,9 +6933,10 @@ private static function escapeHaltHtml($value)
                     continue;
                 }
             }
-            // P2 省略主语续接：and|or is [not] TYPE（主语继承最近显式测试）
+            // P2 省略主语续接：and|or is [not] TYPE（主语继承最近显式测试；
+            // not 词形大小写不敏感——同 P1）
             if ($lastSubject !== null && preg_match('/\G((?:and|&&|or|\|\|))(\s+)is\s+(not\s+)?(' . $types . ')\b/i', $body, $mm, 0, $i)) {
-                $expr = $convertTest($lastSubject, strtolower($mm[4]), trim($mm[3]) === 'not');
+                $expr = $convertTest($lastSubject, strtolower($mm[4]), strtolower(trim($mm[3])) === 'not');
                 if ($expr !== '') {
                     $opNorm = (stripos($mm[1], 'or') !== false || $mm[1] === '||') ? '||' : '&&';
                     $out .= $opNorm . $mm[2] . $expr;
@@ -7019,8 +7025,7 @@ private static function escapeHaltHtml($value)
      * @static
      */
     private static function literalizeDisplayFences($s)
-    {
-        if (strpos($s, '```') === false && strpos($s, '~~~') === false) {
+    {        if (strpos($s, '```') === false && strpos($s, '~~~') === false) {
             return $s;
         }
         $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
@@ -7055,11 +7060,14 @@ private static function escapeHaltHtml($value)
         //    - 闭合：同字符、长度≥开启（```` 包 ``` 示例不提前闭合）、
         //      行内栅栏标记后仅空白（```text 形式的信息串行不是闭合）
         //    - 栅栏内容中的 ``` 行不闭合不开启（展示栅栏语法的示例）
+        //    - 单活动栅栏：同一时刻只跟踪一个开启栅栏（不按字符分轨）——
+        //      ``` 栅栏内的 ~~~ 行是内容（异种标记不开新区间），避免
+        //      区间重叠导致的顺序拼接内容重复
         //    - 未闭合延伸到 EOF
         if (!preg_match_all('/^[ \t]*(`{3,}|~{3,})[^`\r\n]*\r?$/m', $s, $fm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
             return $s;
         }
-        $opens = array('`' => null, '~' => null);
+        $open = null;
         $ranges = array();
         foreach ($fm as $m) {
             $mStart = $m[0][1];
@@ -7079,19 +7087,19 @@ private static function escapeHaltHtml($value)
             $ch = $m[1][0][0];
             $mlen = strlen($m[1][0]);
             $after = substr($m[0][0], strspn($m[0][0], " \t") + $mlen);
-            if ($opens[$ch] !== null) {
-                if ($mlen >= $opens[$ch]['len'] && ltrim($after, " \t\r") === '') {
-                    $ranges[] = array($opens[$ch]['start'], $m[0][1] + strlen($m[0][0]));
-                    $opens[$ch] = null;
+            if ($open !== null) {
+                // 闭合候选：同字符、长度≥开启、行内栅栏标记后仅空白——
+                // 其余（异种字符/长度不足/信息串行）一律是栅栏内容行
+                if ($ch === $open['char'] && $mlen >= $open['len'] && ltrim($after, " \t\r") === '') {
+                    $ranges[] = array($open['start'], $m[0][1] + strlen($m[0][0]));
+                    $open = null;
                 }
             } else {
-                $opens[$ch] = array('start' => $m[0][1], 'len' => $mlen);
+                $open = array('char' => $ch, 'len' => $mlen, 'start' => $m[0][1]);
             }
         }
-        foreach ($opens as $st) {
-            if ($st !== null) {
-                $ranges[] = array($st['start'], strlen($s));
-            }
+        if ($open !== null) {
+            $ranges[] = array($open['start'], strlen($s));
         }
 
         // 3. 过滤：整体落入保护区 → 跳过；栅栏体内含 /literal 闭合标记
@@ -7128,6 +7136,23 @@ private static function escapeHaltHtml($value)
         }
         $out .= substr($s, $pos);
         return $out;
+    }
+
+    /**
+     * Markdown 代码栅栏展示上下文 literal 化（生态公开形态）
+     *
+     * 供插件在自行读取模板文件后调用（如继承链父模板、before 插件
+     * 拼接的外部内容）——使栅栏内指令标签在插件自身处理前即受展示
+     * 上下文保护。与内部 literalizeDisplayFences 同实现（幂等）。
+     *
+     * @param string $s 模板内容
+     * @return string
+     * @access public
+     * @static
+     */
+    public static function displayFenceLiteralize($s)
+    {
+        return self::literalizeDisplayFences($s);
     }
 
     /**
@@ -7531,8 +7556,9 @@ private static function escapeHaltHtml($value)
     public static function validate($template)
     {
         $diagnostics = array();
-        // 展示上下文先行：栅栏内示例文本不产生结构诊断（与 validateDetailed
-        // 同契约——两条 API 路径行为一致）
+        // 展示上下文先行 + BOM 剥离（与 validateDetailed/parse 入口一致——
+        // BOM 紧跟首行栅栏时三条路径行为一致）
+        $template = preg_replace('/^\xEF\xBB\xBF/', '', $template);
         $template = self::literalizeDisplayFences($template);
         self::scanDirectiveStructure($template, $diagnostics);
         return $diagnostics;
