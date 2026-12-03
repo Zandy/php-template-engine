@@ -31,6 +31,7 @@ This document provides the complete API reference for the Zandy_Template templat
   - [onProduct()](#onproduct)
   - [serverHost()](#serverhost)
   - [globalValue()](#globalvalue)
+  - [displayFenceLiteralize()](#displayfenceliteralize)
 - [Output Escaping](#setdefaultescape)
   - [setDefaultEscape()](#setdefaultescape)
 - [Fragment Cache Storage Delegation](#setfragmentcachestore)
@@ -685,6 +686,29 @@ public static function globalValue(string $key, mixed $default = null): mixed
 #### Return Value
 
 The global variable value; `$default` when unset.
+
+### displayFenceLiteralize()
+
+Markdown code-fence display-context literalization (ecosystem-facing form; idempotent)
+
+#### Syntax
+
+```php
+public static function displayFenceLiteralize(string $s): string
+```
+
+#### Parameters
+
+- `$s` (string) - Template content
+
+#### Return Value
+
+The processed template content — directive tags inside line-leading ``` / ~~~
+fences are wrapped in literal (output verbatim without executing). Already-wrapped
+fences are skipped idempotently; fences inside literal blocks, template comments,
+or `<!--{php}-->` bodies are not scanned. Call this after reading a template file
+yourself (e.g. inheritance-chain parents) so fence examples are protected before
+your own processing.
 
 ### setDefaultEscape()
 
