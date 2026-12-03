@@ -637,6 +637,71 @@ private static function escapeHaltHtml($value)
         }
     }
 
+    /**
+     * 读取站点配置原始形态（未设置返回 null，设置返回数组）
+     *
+     * 与 getSiteConf() 的差异：不把"未设置"折叠成空数组——需要区分
+     * "宿主未配置"与"配置为空数组"的读点使用本方法（变量注入 isset
+     * 语义守护）。引擎内部（含 Engine 实例类）$GLOBALS['siteConf']
+     * 直读收敛到本方法与 getSiteConf/setSiteConfValue 三个单点。
+     * 生态侧通常无需使用（高级形态）。
+     *
+     * @return array|null
+     * @access public
+     * @static
+     */
+    public static function siteConfRaw()
+    {
+        return isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+    }
+
+    /**
+     * 是否生产环境（ON_PRODUCT 旗标访问器）
+     *
+     * 实时读取 $GLOBALS['ON_PRODUCT']——宿主在引擎加载后设置仍被感知
+     * （迟绑定 BC 通道契约）。未设置或假值返回 false。
+     *
+     * @return bool
+     * @access public
+     * @static
+     */
+    public static function onProduct()
+    {
+        return isset($GLOBALS['ON_PRODUCT']) && $GLOBALS['ON_PRODUCT'] ? true : false;
+    }
+
+    /**
+     * 服务器主机名（server_host 旗标访问器）
+     *
+     * 实时读取 $GLOBALS['server_host']，未设置返回空串。错误呈现
+     * 场景使用（诊断信息附注宿主标识）。
+     *
+     * @return string
+     * @access public
+     * @static
+     */
+    public static function serverHost()
+    {
+        return isset($GLOBALS['server_host']) ? $GLOBALS['server_host'] : '';
+    }
+
+    /**
+     * 动态全局变量读取（白名单模式等按名读取场景）
+     *
+     * 与 siteConfValue 同构：键存在返回值，否则返回默认值。
+     * 收敛引擎内部 $GLOBALS[$key] 形态的动态直读。
+     *
+     * @param string $key    全局变量名
+     * @param mixed  $default 未设置时的默认值
+     * @return mixed
+     * @access public
+     * @static
+     */
+    public static function globalValue($key, $default = null)
+    {
+        return isset($GLOBALS[$key]) ? $GLOBALS[$key] : $default;
+    }
+
 
     public static function halt($msg, $send_email = false)
     {
@@ -737,8 +802,9 @@ private static function escapeHaltHtml($value)
         if ($explicitVars !== null && is_array($explicitVars)) {
             // 非沙箱模式始终包含 siteConf（模板引擎历史约定）；
             // 沙箱模式不注入——siteConf 含内部路径等敏感配置（V2-09）
-            if (!$sandbox && isset($GLOBALS['siteConf'])) {
-                $explicitVars['siteConf'] = $GLOBALS['siteConf'];
+            $siteConfRaw = self::siteConfRaw();
+            if (!$sandbox && $siteConfRaw !== null) {
+                $explicitVars['siteConf'] = $siteConfRaw;
             }
             return $explicitVars;
         }
@@ -764,20 +830,23 @@ private static function escapeHaltHtml($value)
                     // "生产白名单模式"却漏填列表时，反而暴露全部全局变量，
                     // 安全配置写错 = 静默失效且更不安全
                     $vars = [];
-                    if (isset($GLOBALS['siteConf'])) {
-                        $vars['siteConf'] = $GLOBALS['siteConf'];
+                    $siteConfRaw = self::siteConfRaw();
+                    if ($siteConfRaw !== null) {
+                        $vars['siteConf'] = $siteConfRaw;
                     }
                     return $vars;
                 }
                 $vars = [];
                 foreach ($whitelist as $key) {
-                    if (isset($GLOBALS[$key])) {
-                        $vars[$key] = $GLOBALS[$key];
+                    $val = self::globalValue($key);
+                    if ($val !== null) {
+                        $vars[$key] = $val;
                     }
                 }
                 // 始终包含 siteConf（模板引擎需要）
-                if (isset($GLOBALS['siteConf'])) {
-                    $vars['siteConf'] = $GLOBALS['siteConf'];
+                $siteConfRaw = self::siteConfRaw();
+                if ($siteConfRaw !== null) {
+                    $vars['siteConf'] = $siteConfRaw;
                 }
                 return $vars;
 
@@ -785,8 +854,9 @@ private static function escapeHaltHtml($value)
                 // 显式模式：只使用显式传递的变量
                 // 如果没有显式传递，只包含 siteConf
                 $vars = [];
-                if (isset($GLOBALS['siteConf'])) {
-                    $vars['siteConf'] = $GLOBALS['siteConf'];
+                $siteConfRaw = self::siteConfRaw();
+                if ($siteConfRaw !== null) {
+                    $vars['siteConf'] = $siteConfRaw;
                 }
                 return $vars;
 
@@ -4737,7 +4807,7 @@ private static function escapeHaltHtml($value)
         if (function_exists('send_mail')) {
             $title = '<title>[Sev-2]Template Engine Error</title>';
             $alarm_email = 'alarm2@example.com';
-            if (isset($GLOBALS['ON_PRODUCT']) && $GLOBALS['ON_PRODUCT']) {
+            if (self::onProduct()) {
                 $title = '<title>[Sev-1]Template Engine Error</title>';
                 $alarm_email = 'alarm1@example.com';
             }
@@ -4747,8 +4817,8 @@ private static function escapeHaltHtml($value)
             if (file_exists('/var/job/hostname.conf')) {
                 $msg .= file_get_contents('/var/job/hostname.conf');
             }
-            if (isset($GLOBALS['server_host'])) {
-                $msg .= "<br>" . $GLOBALS['server_host'];
+            if (self::serverHost() !== '') {
+                $msg .= "<br>" . self::serverHost();
             }
 
             $msg .= "<br>" . print_r(debug_backtrace(), true);
@@ -8460,7 +8530,7 @@ class Zandy_Template_Engine
      */
     private function withSiteConf($callback)
     {
-        $prev = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $prev = Zandy_Template::siteConfRaw();
         $sc = is_array($prev) ? $prev : array();
         foreach ($this->config as $k => $v) {
             $sc[$k] = $v;

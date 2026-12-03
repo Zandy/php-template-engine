@@ -17,6 +17,23 @@ This document provides the complete API reference for the Zandy_Template templat
 - [outHTML()](#outhtml)
 - [outEval()](#outeval)
 - [check_syntax()](#check_syntax)
+- [Site Configuration Accessors](#getsiteconf)
+  - [getSiteConf()](#getsiteconf)
+  - [siteConfRaw()](#siteconfraw)
+  - [siteConfValue()](#siteconfvalue)
+  - [setSiteConfValue()](#setsiteconfvalue)
+  - [setSiteConf()](#setsiteconf)
+  - [onProduct()](#onproduct)
+  - [serverHost()](#serverhost)
+  - [globalValue()](#globalvalue)
+- [Output Escaping](#setdefaultescape)
+  - [setDefaultEscape()](#setdefaultescape)
+- [Fragment Cache Storage Delegation](#setfragmentcachestore)
+  - [setFragmentCacheStore()](#setfragmentcachestore)
+  - [fragmentStoreHooks()](#fragmentstorehooks)
+- [trans ICU Plurals](#transpluralcategory)
+  - [transPluralCategory()](#transpluralcategory)
+  - [transPickVariant()](#transpickvariant)
 - [Plugin System](#plugin-system)
   - [registerDirective()](#registerdirective)
   - [registerFunction()](#registerfunction)
@@ -520,6 +537,251 @@ $result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
 // Reaching this line means the syntax is valid ($result === true);
 // a syntax error would have halted inside
 ```
+
+### getSiteConf()
+
+Read the site configuration array (returns an empty array when unset; reusable by the plugin ecosystem)
+
+#### Syntax
+
+```php
+public static function getSiteConf(): array
+```
+
+#### Return Value
+
+The site configuration array; an empty array when unset.
+
+### siteConfRaw()
+
+Read the site configuration in raw form (distinguishes "unset" from "empty array"; advanced — rarely needed on the ecosystem side)
+
+#### Syntax
+
+```php
+public static function siteConfRaw(): array|null
+```
+
+#### Return Value
+
+`null` when unset; the configuration array (possibly empty) when set. getSiteConf() folds "unset" into an empty array; this method keeps the distinction.
+
+### siteConfValue()
+
+Read a single site config value (unified entry for engine-internal reads; writes through the external `$GLOBALS['siteConf']` compatibility channel take effect immediately)
+
+#### Syntax
+
+```php
+public static function siteConfValue(string $key, mixed $default = null): mixed
+```
+
+#### Parameters
+
+- `$key` (string) - Config key (tplDir / tplCacheBaseDir / tpl_sandbox / default_escape etc.)
+- `$default` (mixed) - Default when unset
+
+#### Return Value
+
+The config value; `$default` when unset.
+
+### setSiteConfValue()
+
+Write a single site config value (key-level write, no whole-array overwrite)
+
+#### Syntax
+
+```php
+public static function setSiteConfValue(string $key, mixed $value): void
+```
+
+#### Parameters
+
+- `$key` (string) - Config key
+- `$value` (mixed) - Value
+
+#### Return Value
+
+No return value. Writes take effect immediately.
+
+### setSiteConf()
+
+Batch-write site config (key-level merge; keys not listed are left untouched)
+
+#### Syntax
+
+```php
+public static function setSiteConf(array $conf): void
+```
+
+#### Parameters
+
+- `$conf` (array) - Key/value pairs
+
+#### Return Value
+
+No return value.
+
+#### Usage Example
+
+```php
+// Recommended entry for bridges/hosts (replaces direct $GLOBALS['siteConf'] writes)
+Zandy_Template::setSiteConf(array(
+    'tplDir' => '/path/views/',
+    'tplCacheBaseDir' => '/path/cache/',
+    'tpl_sandbox' => true,
+));
+```
+
+### onProduct()
+
+Whether the environment is production (reads the `$GLOBALS['ON_PRODUCT']` flag live)
+
+#### Syntax
+
+```php
+public static function onProduct(): bool
+```
+
+#### Return Value
+
+- Unset or falsy: `false`
+- `true` once the host sets a truthy value (writes after engine load are still seen live)
+
+### serverHost()
+
+Server hostname (reads `$GLOBALS['server_host']` live)
+
+#### Syntax
+
+```php
+public static function serverHost(): string
+```
+
+#### Return Value
+
+The hostname string; an empty string `''` when unset. Used by error presentation for diagnostic annotations.
+
+### globalValue()
+
+Dynamic global variable read (whitelist mode and other by-name reads; same shape as siteConfValue)
+
+#### Syntax
+
+```php
+public static function globalValue(string $key, mixed $default = null): mixed
+```
+
+#### Parameters
+
+- `$key` (string) - Global variable name
+- `$default` (mixed) - Default when unset
+
+#### Return Value
+
+The global variable value; `$default` when unset.
+
+### setDefaultEscape()
+
+Set the default output-escape context (safe default: every output form escapes unless exempted per-output via `|raw`)
+
+#### Syntax
+
+```php
+public static function setDefaultEscape(string $ctx): void
+```
+
+#### Parameters
+
+- `$ctx` (string) - `'html'` / `'js'` / `'url'` / `'css'`; `''` disables (default, backward compatible)
+
+#### Return Value
+
+No return value. Unknown contexts trigger_error and are ignored.
+
+#### Usage Example
+
+```php
+// Strongly recommended in production (XSS backstop; see security.md)
+Zandy_Template::setDefaultEscape('html');
+```
+
+### setFragmentCacheStore()
+
+Register external fragment-cache storage hooks (data-layer delegation; the default file atomic-write semantics are unchanged)
+
+#### Syntax
+
+```php
+public static function setFragmentCacheStore(array|null $hooks): void
+```
+
+#### Parameters
+
+- `$hooks` (array|null) - `array{exists: callable, read: callable, write: callable}` (key = fragment cache file path; read returns false on miss); null revokes
+
+#### Return Value
+
+No return value. Missing/non-callable hooks trigger_error and are ignored.
+
+#### Usage Example
+
+```php
+// See the zpte-cache-psr16 bridge for a PSR-16 adapter
+Zandy_Template::setFragmentCacheStore($adapter->hooks());
+```
+
+### fragmentStoreHooks()
+
+Read the current fragment-cache storage hooks
+
+#### Syntax
+
+```php
+public static function fragmentStoreHooks(): array|null
+```
+
+#### Return Value
+
+The hooks array or null (default file storage).
+
+### transPluralCategory()
+
+CLDR cardinal category resolution (ICU plural variant selection for the trans directive)
+
+#### Syntax
+
+```php
+public static function transPluralCategory(string $locale, mixed $number): string
+```
+
+#### Parameters
+
+- `$locale` (string) - Language code (case/underscore insensitive)
+- `$number` (mixed) - The evaluated count (integer or decimal)
+
+#### Return Value
+
+`'zero'|'one'|'two'|'few'|'many'|'other'`. Rules cover common locales; unknown locales fall back to English-style (n=1 → one).
+
+### transPickVariant()
+
+Pick a variant by category (falls back to `other` when the category is missing; returns an empty string when `other` is missing too)
+
+#### Syntax
+
+```php
+public static function transPickVariant(array $variants, string $category): string
+```
+
+#### Parameters
+
+- `$variants` (array) - `array('zero'=>…,'one'=>…,'two'=>…,'few'=>…,'many'=>…,'other'=>…)`
+- `$category` (string) - A category name from transPluralCategory
+
+#### Return Value
+
+The matching variant string; the `other` variant when the category is absent; an empty string when `other` is absent too.
 
 ## Cache Mode Constants
 

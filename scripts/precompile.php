@@ -35,11 +35,11 @@ if (is_file($builtinPlugins)) {
     require_once $builtinPlugins;
 }
 
-$GLOBALS['siteConf'] = array(
+Zandy_Template::setSiteConf(array(
     'tplDir' => $tplDir,
     'tplBaseDir' => dirname(rtrim($tplDir, '/')),
     'tplCacheBaseDir' => $cacheDir,
-);
+));
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
