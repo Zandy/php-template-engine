@@ -25,7 +25,7 @@ logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`)
 ### Control Structures (HTML-comment delimited)
 ```
 <!--{if $a > 5}-->...<!--{elseif $b}-->...<!--{else}-->...<!--{/if}-->
-<!--{if $x is empty}--> is-tests, 11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar (with is not & chaining)
+<!--{if $x is empty}--> is-tests, 11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar (with is not, chaining & anywhere-in-expression)
 <!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     six formats (AS / key-value / value-only)
 <!--{loop $rows $r}-->...<!--{loop-else}-->empty<!--{/loop}-->   empty-state branch
 <!--{foreach $rows as $r}-->...<!--{foreach-else}-->empty<!--{/foreach}-->
