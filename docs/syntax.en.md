@@ -294,7 +294,7 @@ $diags = $engine->validate($tpl);                            // structural diagn
 
 ## autoescape Context Escaping Block
 
-> v1.18.0: global default-escape switch `setDefaultEscape('html')` /
+> v1.17.0: global default-escape switch `setDefaultEscape('html')` /
 > siteConf `tpl_default_escape` — `{$var}` escaped by default, `|raw`
 > opts out. See security.en.md "Default Escape Switch".
 

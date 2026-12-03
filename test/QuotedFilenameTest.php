@@ -1,6 +1,6 @@
 <?php
 /**
- * 引号文件名回归测试（v1.18.0）
+ * 引号文件名回归测试（v1.17.0）
  *
  * 缺陷史：include/template 的文件名提取不剥引号——文档规范为不引号
  * 形态（include helper.php），带引号书写（include "helper.php"）把

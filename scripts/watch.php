@@ -1,6 +1,6 @@
 <?php
 /**
- * 模板开发监视 CLI（v1.18.0，D1）
+ * 模板开发监视 CLI（v1.17.0，D1）
  *
  * 轮询监视模板目录变更，自动重编译受影响模板——开发期免手动
  * forceRefreshCache/清缓存（与 precompile.php 同族：watch = 常驻，

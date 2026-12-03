@@ -30,8 +30,8 @@
 ```
 $v is empty / is not empty / is null / is array / is int / is string
 is bool / is float / is numeric / is object / is callable / is scalar
-$o > 1 and $v is empty      （比较在前 ✓ v1.18）
-($v is empty)               （括号包裹 ✓ v1.18）
+$o > 1 and $v is empty      （比较在前 ✓ v1.17）
+($v is empty)               （括号包裹 ✓ v1.17）
 $a is array and is not empty （链式省略主语）
 ```
 
@@ -49,7 +49,7 @@ $a is array and is not empty （链式省略主语）
 <!--{autoescape js}-->…<!--{/autoescape}-->   <!-- js/url/css/html -->
 ```
 
-- 全局默认转义：`setDefaultEscape('html')`（v1.18，详见 security.md）
+- 全局默认转义：`setDefaultEscape('html')`（v1.17，详见 security.md）
 
 ## i18n
 
@@ -62,7 +62,7 @@ $a is array and is not empty （链式省略主语）
 | 语法 | 说明 |
 |---|---|
 | `<!--{extends expr}-->` + `<!--{block name}-->` | 模板继承（parent/append/prepend，多层） |
-| `<!--{include page.htm}-->` / `<!--{include_once …}-->` | 包含（引号可选，v1.18） |
+| `<!--{include page.htm}-->` / `<!--{include_once …}-->` | 包含（引号可选，v1.17） |
 | `<!--{template "t.htm" with=["k"=>v] only}-->` | 带参包含/隔离模式 |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
 | `<!--{fragment cache="key" …}-->…<!--{/fragment}-->` | 片段缓存 |
@@ -78,7 +78,7 @@ $a is array and is not empty （链式省略主语）
 ```bash
 php scripts/precompile.php <tplDir> <cacheDir>   # 部署期预热
 php scripts/validate.php <tplDir>                # 语法校验
-php scripts/watch.php <tplDir> <cacheDir>        # 开发监视（v1.18）
+php scripts/watch.php <tplDir> <cacheDir>        # 开发监视（v1.17）
 php scripts/benchmark.php [sizeKB]               # 性能基准
 ```
 

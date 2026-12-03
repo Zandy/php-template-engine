@@ -1,9 +1,23 @@
 # 更新日志
 
 
-## v1.18.0（is 测试泛化 / 默认转义开关 / 引号路径 / watch CLI）
+## v1.17.0（诊断单遍融合——编译提速 21% + is 测试泛化 / 默认转义开关）
 
-### 新特性
+### B5 诊断单遍融合（编译时间 -21%）
+
+
+- **结构校验内联编译循环**：`validateBlockStack` 抽取为
+  `blockStackStep` 单步状态机（validate API 与编译循环共享同一实现，
+  15 条结构消息单一来源）——编译循环逐 token 内联执行 + EOF 未闭合
+  检查，词法从两遍变一遍。400KB 模板编译中位：独立会话对照
+  **9.4ms→7.4ms（-21.3%）**，同窗口交错 A/B 复测 **-17.3%**
+  （8.14ms→6.73ms，双侧 IQR 无重叠）——保守区间 12%~21%；off 路径
+  不退化；token 仍零物化（内存峰值形态不变）
+- **双入口诊断遍删除 + 死代码清理**：outCache/parse 两链的
+  `scanDirectiveStructureGen` 调用删除；死函数与 `$tokensOut` 死参
+  清理（tombstone 注明归宿）
+### 新特性（is 测试泛化 / 默认转义 / 引号路径 / watch）
+
 
 - **is 测试泛化**：`convertIsTests` 第 6.0.4 通用兜底通道（字符串
   字面量感知的逐字符扫描）——三类此前 halt 的形态转为合法：比较在
@@ -20,33 +34,11 @@
 - **watch.php 开发监视 CLI**：mtime+size 快照 diff，新增/修改自动
   重编译、删除清缓存（与 precompile 同族）
 
-### 正确性修复
+### 修复（默认转义联动）
+
 
 - **防双转义**：legacy pipe-only `auto_escape` 在默认转义激活时
   让位（否则管道输出 htmlspecialchars 套两层）
-
-### 工具与文档
-
-- `docs/cheatsheet.md` 语法速查表（新）
-- `security(.en).md` 默认转义章节；`syntax(.en).md` autoescape 指针
-- `scripts/benchmark.php` 双口径（delta/on + delta/off）；尺寸参数
-  映射修正
-
-
-## v1.17.0（诊断单遍融合——编译提速 21%）
-
-### B5 诊断单遍融合（编译时间 -21%）
-
-- **结构校验内联编译循环**：`validateBlockStack` 抽取为
-  `blockStackStep` 单步状态机（validate API 与编译循环共享同一实现，
-  15 条结构消息单一来源）——编译循环逐 token 内联执行 + EOF 未闭合
-  检查，词法从两遍变一遍。400KB 模板编译中位：独立会话对照
-  **9.4ms→7.4ms（-21.3%）**，同窗口交错 A/B 复测 **-17.3%**
-  （8.14ms→6.73ms，双侧 IQR 无重叠）——保守区间 12%~21%；off 路径
-  不退化；token 仍零物化（内存峰值形态不变）
-- **双入口诊断遍删除 + 死代码清理**：outCache/parse 两链的
-  `scanDirectiveStructureGen` 调用删除；死函数与 `$tokensOut` 死参
-  清理（tombstone 注明归宿）
 - **行为契约**（非"零变化"，三点可验证表述）：
   1. 单错误模板：结构消息逐字不变（金样测试 28 例逐字固化守护）
   2. 多错误模板：接受/拒绝集合不变，首错选择可能翻转——三类先后
@@ -88,6 +80,10 @@
   （融合后 15%~21%，生产环境一般无需关闭校验）
 
 
+
+- `docs/cheatsheet.md` 语法速查表（新）
+- `security(.en).md` 默认转义章节；`syntax(.en).md` autoescape 指针
+- `scripts/benchmark.php` 双口径（delta/on + delta/off）；尺寸参数
 ## v1.16.0（编译模型现代化——流式编译/语法矩阵完备/全局状态治理）
 
 ### 破坏性变更

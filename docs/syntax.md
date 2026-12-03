@@ -295,7 +295,7 @@ $diags = $engine->validate($tpl);                            // 结构诊断
 
 ## autoescape 上下文转义块
 
-> v1.18.0：全局默认转义开关 `setDefaultEscape('html')` / siteConf
+> v1.17.0：全局默认转义开关 `setDefaultEscape('html')` / siteConf
 > `tpl_default_escape`——{$var} 默认转义，`|raw` 豁免。详见
 > security.md「默认转义开关」。
 

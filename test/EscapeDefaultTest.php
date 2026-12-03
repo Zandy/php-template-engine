@@ -1,6 +1,6 @@
 <?php
 /**
- * 默认转义回归测试（v1.18.0 L1 安全默认值）
+ * 默认转义回归测试（v1.17.0 L1 安全默认值）
  *
  * 行为：setDefaultEscape('html')（或 siteConf tpl_default_escape）开启后
  * {$var} 默认 htmlspecialchars 转义；|raw 逐输出豁免（既有机制）；
