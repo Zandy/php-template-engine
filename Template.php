@@ -292,11 +292,19 @@ class Zandy_Template
             case 'zh': case 'ja': case 'ko': case 'th': case 'vi': case 'id': case 'ms':
                 return 'other';
             case 'ar':
-                if ($n === 0.0) { return 'zero'; }
-                if ($n === 1.0) { return 'one'; }
-                if ($n === 2.0) { return 'two'; }
+                if ($n === 0.0) {
+                    return 'zero';
+                }
+                if ($n === 1.0) {
+                    return 'one';
+                }
+                if ($n === 2.0) {
+                    return 'two';
+                }
                 $r = (int)fmod($n, 100);
-                if ($r >= 3 && $r <= 10) { return 'few'; }
+                if ($r >= 3 && $r <= 10) {
+                    return 'few';
+                }
                 if ($r >= 11 && $r <= 99) { return 'many'; }
                 return 'other';
             case 'ru': case 'uk':
