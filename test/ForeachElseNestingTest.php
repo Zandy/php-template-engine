@@ -1,0 +1,167 @@
+<?php
+/**
+ * foreach-else 深嵌套归属 + 静态分支空态语义守护测试（台账 #4 销案批）
+ *
+ * 锁定两组契约：
+ * 1. 深嵌套归属——foreach-else 各归各层（v1.17 融合后双栈机制的正确性
+ *    实证固化：2/3/4 层 × if 干扰 × 跨家族）
+ * 2. 静态分支（引用遍历 as &$v）空态语义与主路径统一——空 Traversable
+ *    也走 foreach-else（修复前平面 }}else{ 挂守卫 if，零迭代不触发 else），
+ *    且引用写回契约不破（物化会破——修复用原始表达式）
+ */
+
+require_once __DIR__ . '/../Template.php';
+require_once __DIR__ . '/lib/TestKit.php';
+
+// 抑制预期的 PHP Warning（未定义变量是测试的一部分）
+$oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
+
+/** 空 Traversable（零元素迭代器） */
+class ZteEmptyTrav implements IteratorAggregate
+{
+    public function getIterator()
+    {
+        return new ArrayIterator(array());
+    }
+}
+
+class ForeachElseNestingTest extends TestKit
+{
+    private $tplDir;
+    private $cacheDir;
+
+    public function __construct()
+    {
+        $root = self::makeRoot('zte_fe_');
+        $this->tplDir = $root . 'tpl/';
+        $this->cacheDir = $root . 'cache/';
+    }
+
+    public function __destruct()
+    {
+        self::cleanupRoots();
+        error_reporting($oldErrorReporting ?? E_ALL);
+    }
+
+    /** 渲染模板源（parse+eval，返回输出；失败返回 halt 信息前缀标记） */
+    private function render($template, $vars = array(), &$globalArrChanged = null)
+    {
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => dirname($this->tplDir),
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $this->tplDir,
+        );
+        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        foreach ($vars as $k => $v) {
+            $GLOBALS[$k] = $v;
+        }
+        ob_start();
+        $ok = true;
+        try {
+            extract($GLOBALS, EXTR_SKIP);
+            eval($code);
+            $out = ob_get_clean();
+        } catch (ParseError $e) {
+            ob_end_clean();
+            $ok = false;
+            $out = 'ParseError: ' . $e->getMessage();
+        }
+        return array($ok, $out);
+    }
+
+    /** 深嵌套归属：内层空走内层 else、外层空走外层 else */
+    public function testDeepNestingOwnership()
+    {
+        // 2 层：外非空+内空 → 内层 else
+        $tpl2 = '<!--{foreach $A as $a}-->A1<!--{foreach $B as $b}-->B1<!--{foreach-else}-->B0<!--{/foreach}-->A2<!--{foreach-else}-->A0<!--{/foreach}-->';
+        list($ok, $out) = $this->render($tpl2, array('A' => array('x'), 'B' => array()));
+        $this->assertTrue($ok && $out === 'A1B0A2', "2 层：外非空内空走内层 else（期望 A1B0A2，实际 {$out}）");
+
+        // 2 层：外空 → 外层 else（内层不执行）
+        list($ok2, $out2) = $this->render($tpl2, array('A' => array(), 'B' => array('y')));
+        $this->assertTrue($ok2 && $out2 === 'A0', "2 层：外空走外层 else（期望 A0，实际 {$out2}）");
+
+        // 3 层：仅最内空
+        $tpl3 = '<!--{foreach $A as $a}-->A<!--{foreach $B as $b}-->B<!--{foreach $C as $c}-->C<!--{foreach-else}-->c0<!--{/foreach}--><!--{foreach-else}-->b0<!--{/foreach}--><!--{foreach-else}-->a0<!--{/foreach}-->';
+        list($ok3, $out3) = $this->render($tpl3, array('A' => array(1), 'B' => array(2), 'C' => array()));
+        $this->assertTrue($ok3 && $out3 === 'ABc0', "3 层：仅最内空（期望 ABc0，实际 {$out3}）");
+
+        // 4 层：第二层空 → 第二层 else，三四层不执行
+        $tpl4 = '<!--{foreach $A as $a}-->A<!--{foreach $B as $b}-->B<!--{foreach $C as $c}-->C<!--{foreach $D as $d}-->D<!--{foreach-else}-->d0<!--{/foreach}--><!--{foreach-else}-->c0<!--{/foreach}--><!--{foreach-else}-->b0<!--{/foreach}--><!--{foreach-else}-->a0<!--{/foreach}-->';
+        list($ok4, $out4) = $this->render($tpl4, array('A' => array(1), 'B' => array(), 'C' => array(3), 'D' => array(4)));
+        $this->assertTrue($ok4 && $out4 === 'Ab0', "4 层：第二层空（期望 Ab0，实际 {$out4}）");
+    }
+
+    /** if 干扰：if 为 foreach 的前序兄弟，不干扰后续 foreach-else 归属 */
+    public function testIfInterference()
+    {
+        $tpl = '<!--{foreach $A as $a}--><!--{if true}-->T<!--{/if}--><!--{foreach $B as $b}-->B<!--{foreach-else}-->B0<!--{/foreach}--><!--{foreach-else}-->A0<!--{/foreach}-->';
+        list($ok, $out) = $this->render($tpl, array('A' => array('x'), 'B' => array()));
+        $this->assertTrue($ok && $out === 'TB0', "if 干扰：else 归内层 foreach（期望 TB0，实际 {$out}）");
+        list($ok2, $out2) = $this->render($tpl, array('A' => array(), 'B' => array()));
+        $this->assertTrue($ok2 && $out2 === 'A0', "if 干扰：外空走外层 else（期望 A0，实际 {$out2}）");
+    }
+
+    /** 跨家族：loop-else 体嵌 foreach-else——各归各家族 */
+    public function testCrossFamily()
+    {
+        $tpl = '<!--{loop $L AS $k => $v}-->L1<!--{foreach $B as $b}-->FB<!--{foreach-else}-->FB0<!--{/foreach}--><!--{loop-else}-->L0<!--{/loop}-->';
+        list($ok, $out) = $this->render($tpl, array('L' => array('k' => 'v'), 'B' => array()));
+        $this->assertTrue($ok && $out === 'L1FB0', "跨家族：foreach-else 归 foreach（期望 L1FB0，实际 {$out}）");
+        list($ok2, $out2) = $this->render($tpl, array('L' => array(), 'B' => array()));
+        $this->assertTrue($ok2 && $out2 === 'L0', "跨家族：loop 空走 loop-else（期望 L0，实际 {$out2}）");
+    }
+
+    /** 引用遍历空态（RED 核心）：空 Traversable 也走 foreach-else */
+    public function testRefFormEmptyTraversable()
+    {
+        $tpl = '<!--{foreach $t as &$v}-->R<!--{foreach-else}-->E<!--{/foreach}-->';
+        list($ok, $out) = $this->render($tpl, array('t' => new ZteEmptyTrav()));
+        $this->assertTrue($ok && $out === 'E', "引用遍历：空 Traversable 走 else（期望 E，实际 {$out}）");
+        list($ok2, $out2) = $this->render($tpl, array('t' => array()));
+        $this->assertTrue($ok2 && $out2 === 'E', "引用遍历：空数组走 else（期望 E，实际 {$out2}）");
+        list($ok3, $out3) = $this->render($tpl, array('t' => array('p')));
+        $this->assertTrue($ok3 && $out3 === 'R', "引用遍历：非空走循环体（期望 R，实际 {$out3}）");
+    }
+
+    /** 引用写回契约（回归守护）：循环体内改 $v 必须写回调用方数组 */
+    public function testRefFormWriteback()
+    {
+        $tpl = '<!--{foreach $arr as &$v}--><!--{php}-->$v = $v . "!";<!--{/php}--><!--{/foreach}-->';
+        $out = self::runPhp(
+            "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
+            . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
+            . "\$GLOBALS['arr'] = array('a', 'b');"
+            . "\$code = Zandy_Template::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "eval(\$code);"
+            . "echo \$GLOBALS['arr'][0], ',', \$GLOBALS['arr'][1];"
+        );
+        $this->assertTrue(strpos($out, 'a!,b!') !== false, "引用写回契约：循环体内修改 \$v 写回调用方数组（实际 {$out}）");
+    }
+
+    public function runAll()
+    {
+        echo "========================================\n";
+        echo "Zandy_Template foreach-else 深嵌套与空态语义守护测试\n";
+        echo "========================================\n\n";
+
+        $this->testDeepNestingOwnership();
+        $this->testIfInterference();
+        $this->testCrossFamily();
+        $this->testRefFormEmptyTraversable();
+        $this->testRefFormWriteback();
+
+        $ok = $this->summary('foreach-else 深嵌套与空态语义');
+        self::cleanupRoots();
+        return $ok;
+    }
+}
+
+// 运行测试
+if (php_sapi_name() === 'cli') {
+    $test = new ForeachElseNestingTest();
+    $result = $test->runAll();
+    error_reporting(E_ALL);
+    exit($result ? 0 : 1);
+}

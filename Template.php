@@ -6272,9 +6272,19 @@ private static function escapeHaltHtml($value)
         }
         $source = $split[0];
         $tail = $split[1];
-        if ($source === '' || $tail === '' || substr($tail, 0, 1) === '&') {
-            // 引用遍历（as &$v）保持旧形态——物化副本会破坏引用语义
+        if ($source === '' || $tail === '') {
             return null;
+        }
+        if (substr($tail, 0, 1) === '&') {
+            // 引用遍历（as &$v）：守卫与 foreach 均用原始表达式——物化副本
+            // 会使引用绑定到 COW 副本、写回调用方数组丢失；循环体首插入
+            // 迭代标志，foreach-else 空态语义与主路径统一（空 Traversable
+            // 也走 else）。守卫+foreach 双求值为静态分支既有属性。
+            self::assertExpressionSyntax('foreach (' . $source . ' as ' . $tail . '){}', $t['line'], "'foreach' 循环表达式");
+            $had = '$' . $hadVar;
+            return self::wrapCodeBlock($EOB, $had . '=false;'
+                . 'if((is_array(' . $source . ')&&sizeof(' . $source . ')>0)||' . $source . ' instanceof Traversable){'
+                . 'foreach(' . $source . ' as ' . $tail . '){' . $had . '=true;');
         }
         // F-08：物化形态同样做编译期语法校验（数据源/as 目标非法在此拦截）
         self::assertExpressionSyntax('foreach (' . $source . ' as ' . $tail . '){}', $t['line'], "'foreach' 循环表达式");
@@ -6471,9 +6481,6 @@ private static function escapeHaltHtml($value)
                 break;
             case '/foreach':
                 return self::wrapCodeBlock($EOB, '}}');
-            case 'foreach-else':
-                // else 体嵌套 loop 的根治在 Task 3（块栈走查）；本版先按旧形态直译
-                return self::wrapCodeBlock($EOB, '}}else{');
             case 'php':
                 return self::wrapCodeBlock($EOB, $t['body'] . ';');
             case 'set':
