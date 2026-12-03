@@ -26,6 +26,7 @@ logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`)
 ```
 <!--{if $a > 5}-->...<!--{elseif $b}-->...<!--{else}-->...<!--{/if}-->
 <!--{if $x is empty}--> is-tests, 11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar (with is not, chaining & anywhere-in-expression)
+line-leading ``` fence: display context — directives inside fences are output verbatim without executing (embed examples in doc templates without literal)
 <!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     six formats (AS / key-value / value-only)
 <!--{loop $rows $r}-->...<!--{loop-else}-->empty<!--{/loop}-->   empty-state branch
 <!--{foreach $rows as $r}-->...<!--{foreach-else}-->empty<!--{/foreach}-->

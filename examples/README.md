@@ -489,12 +489,14 @@ php test/run_tests.sh
 ├── trans_icu_demo.php           # trans ICU 完整复数示例（locale + CLDR 六档：ru）
 ├── set_default_escape_demo.php  # 默认输出转义开关示例（XSS 对比 + |raw 豁免）
 ├── fragment_store_demo.php      # 片段缓存存储委托示例（自定义存储三钩子）
+├── display_fence_demo.php       # 展示上下文示例（栅栏内指令逐字/栅栏外照常执行）
 ```
 
 ```bash
 php examples/trans_icu_demo.php          # ru 复数档位 n=1..6 实跑矩阵
 php examples/set_default_escape_demo.php # XSS 载荷三态对比（关闭/开启/|raw）
 php examples/fragment_store_demo.php     # 自定义存储两渲染（命中时间戳不变）
+php examples/display_fence_demo.php      # 栅栏内逐字/栅栏外照常执行自检
 ```
 
 - **完整语法参考**：查看根目录的 [README.md](../README.md) 了解所有语法和功能

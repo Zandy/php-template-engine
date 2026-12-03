@@ -26,6 +26,7 @@ ZPTE（Zandy PHP Template Engine，类 Zandy_Template）是 PHP 5.6-8.6 单文�
 ```
 <!--{if $a > 5}-->...<!--{elseif $b}-->...<!--{else}-->...<!--{/if}-->
 <!--{if $x is empty}--> is 测试 11 类型：empty/null/array/object/int/string/bool/float/numeric/callable/scalar（含 is not、链式与表达式任意位置）
+行首 ``` 栅栏：展示上下文——栅栏内指令逐字输出不执行（文档模板嵌示例免 literal）
 <!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     六种格式（AS/键值/仅值）
 <!--{loop $rows $r}-->...<!--{loop-else}-->空<!--{/loop}-->   空态分支
 <!--{foreach $rows as $r}-->...<!--{foreach-else}-->空<!--{/foreach}-->

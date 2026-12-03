@@ -1657,6 +1657,7 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
   - [onProduct()](#onproduct)
   - [serverHost()](#serverhost)
   - [globalValue()](#globalvalue)
+  - [displayFenceLiteralize()](#displayfenceliteralize)
 - [输出转义](#setdefaultescape)
   - [setDefaultEscape()](#setdefaultescape)
 - [片段缓存存储委托](#setfragmentcachestore)
@@ -2301,6 +2302,27 @@ public static function globalValue(string $key, mixed $default = null): mixed
 #### 返回值
 
 全局变量值；未设置返回 `$default`。
+
+### displayFenceLiteralize()
+
+markdown 代码栅栏展示上下文 literal 化（生态公开形态；幂等）
+
+#### 语法
+
+```php
+public static function displayFenceLiteralize(string $s): string
+```
+
+#### 参数
+
+- `$s` (string) - 模板内容
+
+#### 返回值
+
+处理后的模板内容——行首 ``` / ~~~ 栅栏内指令标签被 literal 包裹（逐字
+输出不执行）。已包裹栅栏幂等跳过；literal/模板注释/`<!--{php}-->` 内
+的栅栏不参与识别。插件在自行读取模板文件（如继承链父模板）后调用，
+使栅栏内示例在自身处理前即受展示上下文保护。
 
 ### setDefaultEscape()
 
