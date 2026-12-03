@@ -22,16 +22,7 @@
 
 ### 正确性修复
 
-- **大写指令形态破损（预存，双审发现）**：内核 11 处 body 前缀正则
-  加 /i——`IF $a`/`ELSEIF`/`FOR`/`FOREACH` 大写 halt「缺少条件表
-  达式」、`SET`/`TEMPLATE`/`INCLUDE` 大写静默穿透产物 HTML
-  （fail-silent）→ 大小写平权（语义级守护 15 例）
-- **validateDetailed 去重分支穿透裸消息（预存，复核发现）**：
-  去重命中时 `return $messages` 把未分类裸字符串穿透 API 契约 →
-  `continue` 跳过重复继续分类
-- **trans count 空表达式编译出非法 PHP（v1.16.0 回归）**：trans 编
-  译分支加 `assertExpressionSyntax`（根因修复）
-- **防双转义**：legacy pipe-only `auto_escape` 在新默认转义激活时
+- **防双转义**：legacy pipe-only `auto_escape` 在默认转义激活时
   让位（否则管道输出 htmlspecialchars 套两层）
 
 ### 工具与文档
@@ -40,8 +31,6 @@
 - `security(.en).md` 默认转义章节；`syntax(.en).md` autoescape 指针
 - `scripts/benchmark.php` 双口径（delta/on + delta/off）；尺寸参数
   映射修正
-- v1.17.0 诊断单遍融合（-21.3% / 交错 A/B -17.3%）：结构校验内联
-  编译循环，词法两遍变一遍；金样/接受集/双审产物逐字节等价
 
 
 ## v1.17.0（诊断单遍融合——编译提速 21%）
