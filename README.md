@@ -26,7 +26,7 @@ Zandy PHP Template Engine 是编译型 PHP 模板引擎（PHP 5.6-8.6 单文件�
 > ```json
 > {
 >   "repositories": [{ "type": "vcs", "url": "https://github.com/Zandy/php-template-engine" }],
->   "require": { "zandy/php-template-engine": "^v1.18" }
+>   "require": { "zandy/php-template-engine": "^v1.17" }
 > }
 > ```
 
