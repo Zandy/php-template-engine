@@ -265,6 +265,87 @@ class Zandy_Template
         return self::$fragmentStoreHooks;
     }
 
+    /**
+     * CLDR 基数类别判定（trans ICU 复数，v1.17.0）
+     *
+     * 按 locale 返回 'zero'|'one'|'two'|'few'|'many'|'other'。
+     * 规则覆盖常用语系（CLDR plurals.xml 的整数/小数主干的工程简化形）：
+     *   无复数系（zh/ja/ko/th/vi/id/ms）恒 other；阿拉伯语六档；
+     *   俄/乌/波兰 slavic 三/四档；法系 one 含 0；英/德/西/意系 n=1 one；
+     *   葡系 0-1 one。未知 locale 回落英文式（n=1 → one）。
+     *
+     * @param string $locale 语言码（zh_CN/ru/EN 大小写与下划线不敏感）
+     * @param mixed  $number count 表达式求值结果（整数或小数）
+     * @return string 类别名
+     * @access public
+     * @static
+     */
+    public static function transPluralCategory($locale, $number)
+    {
+        $n = abs((float)$number);
+        $i = (int)$n;
+        $dec = ('' . $n);
+        $dot = strpos($dec, '.');
+        $v = ($dot === false) ? 0 : (strlen($dec) - $dot - 1);
+        $base = strtolower(substr(trim((string)$locale), 0, 2));
+        switch ($base) {
+            case 'zh': case 'ja': case 'ko': case 'th': case 'vi': case 'id': case 'ms':
+                return 'other';
+            case 'ar':
+                if ($n === 0.0) { return 'zero'; }
+                if ($n === 1.0) { return 'one'; }
+                if ($n === 2.0) { return 'two'; }
+                $r = (int)fmod($n, 100);
+                if ($r >= 3 && $r <= 10) { return 'few'; }
+                if ($r >= 11 && $r <= 99) { return 'many'; }
+                return 'other';
+            case 'ru': case 'uk':
+                if ($v === 0) {
+                    $r = $i % 10;
+                    $c = $i % 100;
+                    if ($r === 1 && $c !== 11) { return 'one'; }
+                    if ($r >= 2 && $r <= 4 && ($c < 12 || $c > 14)) { return 'few'; }
+                    return 'many';
+                }
+                return 'other';
+            case 'pl':
+                if ($v === 0) {
+                    if ($i === 1) { return 'one'; }
+                    $r = $i % 10;
+                    $c = $i % 100;
+                    if ($r >= 2 && $r <= 4 && ($c < 12 || $c > 14)) { return 'few'; }
+                    return 'many';
+                }
+                return 'other';
+            case 'fr':
+                return ($i === 0 || $i === 1) ? 'one' : 'other';
+            case 'pt':
+                return ($n >= 0.0 && $n < 2.0 && $v === 0) ? 'one' : 'other';
+            case 'es': case 'it': case 'de': case 'nl': case 'sv': case 'da': case 'nb': case 'no':
+                return ($n === 1.0) ? 'one' : 'other';
+            default:
+                return ($n === 1.0) ? 'one' : 'other';
+        }
+    }
+
+    /**
+     * 变体挑选（trans ICU 复数）：类别命中且变体非空 → 该变体；
+     * 否则回退 other；other 缺失 → 空串（上层回落语言包字符串）
+     *
+     * @param array  $variants 类别 → 变体文本
+     * @param string $category transPluralCategory 的类别名
+     * @return string
+     * @access public
+     * @static
+     */
+    public static function transPickVariant($variants, $category)
+    {
+        if (isset($variants[$category]) && $variants[$category] !== '') {
+            return $variants[$category];
+        }
+        return isset($variants['other']) ? $variants['other'] : '';
+    }
+
     private static function resolveDefaultEscapeCtx()
     {
         $ctx = self::$defaultEscape;
@@ -5566,22 +5647,36 @@ private static function escapeHaltHtml($value)
                     $gz = preg_match('/zero\s*=\s*"([^"]*)"/', $tBody, $zm) ? $zm[1] : '';
                     $go = preg_match('/one\s*=\s*"([^"]*)"/', $tBody, $om) ? $om[1] : '';
                     $gt = preg_match('/other\s*=\s*"([^"]*)"/', $tBody, $tm) ? $tm[1] : '';
+                    // ICU 完整复数（v1.17.0）：locale 属性存在时启用 CLDR 基数类别
+                    // 选形——变体属性扩容 two/few/many（zero/one/other 照旧）
+                    $tw = preg_match('/two\s*=\s*"([^"]*)"/', $tBody, $twm) ? $twm[1] : '';
+                    $gf = preg_match('/few\s*=\s*"([^"]*)"/', $tBody, $fm) ? $fm[1] : '';
+                    $gm = preg_match('/many\s*=\s*"([^"]*)"/', $tBody, $gmm) ? $gmm[1] : '';
+                    $tLocale = preg_match('/locale\s*=\s*"([^"]*)"/', $tBody, $lm) ? strtolower(trim($lm[1])) : '';
                     // 命名占位符（v1.11.0）：key/count/zero/one/other 之外的属性
                     // 视为占位符绑定——{name} 替换为属性表达式（不透明 PHP 串）
                     // 的运行时求值，如 name="$userName" 替换文本中的 {name}
                     $tPlaceholders = array();
                     if (preg_match_all('/(\w+)\s*=\s*"([^"]*)"/', $tBody, $tAm, PREG_SET_ORDER)) {
                         foreach ($tAm as $tAttr) {
-                            if (!in_array($tAttr[1], array('key', 'count', 'zero', 'one', 'other'), true)) {
+                            if (!in_array($tAttr[1], array('key', 'count', 'zero', 'one', 'other', 'two', 'few', 'many', 'locale'), true)) {
                                 $tPlaceholders[$tAttr[1]] = $tAttr[2];
                             }
                         }
                     }
                     $tv = '__zte_trans_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
                     $tCode = '$' . $tv . ' = isset($_LANG[' . var_export($gk, true) . ']) ? $_LANG[' . var_export($gk, true) . '] : "";'
-                        . '$' . $tv . 'n = (' . $gc . ');'
-                        . '$' . $tv . 's = ($' . $tv . 'n == 0 ? ' . var_export($gz, true) . ' : ($' . $tv . 'n == 1 ? ' . var_export($go, true) . ' : ' . var_export($gt, true) . '));'
-                        . '$' . $tv . 't = ($' . $tv . ' !== "" ? $' . $tv . ' : $' . $tv . 's);';
+                        . '$' . $tv . 'n = (' . $gc . ');';
+                    if ($tLocale !== '') {
+                        // ICU 模式：CLDR 基数类别选形（zero/one/two/few/many/other）
+                        // 类别变体缺失回退 other；lang 串优先关系不变
+                        $tCode .= '$' . $tv . 'cat = Zandy_Template::transPluralCategory(' . var_export($tLocale, true) . ', $' . $tv . 'n);'
+                            . '$' . $tv . 's = Zandy_Template::transPickVariant(' . var_export(array('zero' => $gz, 'one' => $go, 'two' => $tw, 'few' => $gf, 'many' => $gm, 'other' => $gt), true) . ', $' . $tv . 'cat);';
+                    } else {
+                        // 传统三档：zero/one/other（无 locale 属性时产物与历史形态逐字节一致）
+                        $tCode .= '$' . $tv . 's = ($' . $tv . 'n == 0 ? ' . var_export($gz, true) . ' : ($' . $tv . 'n == 1 ? ' . var_export($go, true) . ' : ' . var_export($gt, true) . '));';
+                    }
+                    $tCode .= '$' . $tv . 't = ($' . $tv . ' !== "" ? $' . $tv . ' : $' . $tv . 's);';
                     foreach ($tPlaceholders as $pName => $pExpr) {
                         $tCode .= '$' . $tv . 't = str_replace(' . var_export('{' . $pName . '}', true) . ', (string)(' . $pExpr . '), $' . $tv . 't);';
                     }

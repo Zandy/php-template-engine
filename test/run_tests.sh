@@ -59,6 +59,10 @@ run_test EscapeDefaultTest.php
 echo "0h. 运行片段缓存存储委托测试..."
 run_test FragmentStoreTest.php
 
+# 运行 trans ICU 完整复数测试（locale + CLDR 基数类别选形）
+echo "0i. 运行 trans ICU 完整复数测试..."
+run_test TransIcuTest.php
+
 # 运行 token 编译器测试（词法契约/语料渲染冒烟/性能基线）
 echo "0c. 运行 token 编译器测试..."
 run_test TokenCompileTest.php
