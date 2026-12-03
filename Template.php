@@ -6515,6 +6515,18 @@ private static function escapeHaltHtml($value)
                         $withExpr = null;
                         if (preg_match('/\bwith\s*=\s*(.+)$/s', $rest, $wm)) {
                             $withExpr = trim($wm[1]);
+                            // F-08 对齐：with 表达式编译期语法检查——坏表达式
+                            // 给指令级诊断（历史静默直达产物，parse 路径连
+                            // 产物级检查都不拦，渲染期才 ParseError）。
+                            // 注意补分号：TOKEN_PARSE 对未完结语句抛
+                            // ParseError，合法形态会被误判非法
+                            self::assertExpressionSyntax('(array)(' . $withExpr . ');', $t['line'], "'template' 指令 with 传参表达式");
+                        } elseif (preg_match('/\bwith\b/i', substr($rest, strlen($am[1])))) {
+                            // 缺等号形态（with [...] / with {...}）：历史静默
+                            // 丢失传参 → 渲染期 Undefined 变量（误导诊断）——
+                            // 显式 halt（对齐"错就是错"契约：不发明无等号语法
+                            // 糖）。扫描范围剔除文件名 token（with.htm 不误伤）
+                            self::halt('模板语法错误：\'template\' 指令 with 传参缺少 "="（第 ' . $t['line'] . ' 行）——正确形态 <!--{template sub.htm with=["k" => $v]}-->；注意 {"k" => $v} 花括号数组不是合法 PHP 语法', true);
                         }
                         $md5 = 'zte' . self::$compileSeqPrefix . '_' . (self::$compileSeq++);
                         // M19：only 模式隔离调用方上下文，但 siteConf 是引擎内部配置；
