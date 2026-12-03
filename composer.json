@@ -26,15 +26,7 @@
             "Template.php"
         ],
         "files": [
-            "plugins/builtin.php",
-            "plugins/custom-loop.php",
-            "plugins/date-format.php",
-            "plugins/debug-info.php",
-            "plugins/filters.php",
-            "plugins/fragment-cache.php",
-            "plugins/macros.php",
-            "plugins/template-inheritance.php",
-            "plugins/when-directive.php"
+            "plugins/builtin.php"
         ]
     },
     "autoload-dev": {
