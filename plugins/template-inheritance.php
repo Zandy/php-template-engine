@@ -290,6 +290,7 @@ if (!function_exists('zte_replace_block')) {
  * @param array &$inheritGuards literal 保护区（跨递归累积，最终由调用方还原——C2，v1.15.0）
  * @return void
  */
+if (!function_exists('zte_collect_inheritance_chain')) {
 function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain, &$inheritGuards)
 {
     // F-01：tplDir 统一规范化（补尾部分隔符）——与核心 parse() 同一约定，
@@ -396,6 +397,7 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
         'blocks' => zte_parse_blocks($template, $delimiterLeft, $delimiterRight),
     );
 }
+}
 
 /**
  * 解析模板继承关系
@@ -410,6 +412,7 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
  * @param array $visited 已访问的模板（用于检测循环继承）
  * @return string 处理后的模板内容
  */
+if (!function_exists('zte_parse_inheritance')) {
 function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array())
 {
     $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
@@ -479,6 +482,7 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
     // C2：还原 literal 保护区（占位符 → 原始字面块）
     return Zandy_Template::restoreLiteralBlocks($rootContent, $inheritGuards);
 }
+}
 
 /**
  * 预处理模板继承（在 parse() 方法调用之前处理）
@@ -489,10 +493,12 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
  * @param string $cacheDir 缓存目录
  * @return string 处理后的模板内容
  */
+if (!function_exists('zte_preprocess_inheritance')) {
 function zte_preprocess_inheritance($template, $tplDir, $cacheDir)
 {
     $visited = array();
     return zte_parse_inheritance($template, $tplDir, $cacheDir, $visited);
+}
 }
 
 // 注册一个特殊的处理函数，在 parsePlugins 之前处理继承关系
