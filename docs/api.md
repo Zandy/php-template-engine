@@ -26,6 +26,20 @@
   - [setValidationEnabled()](#setvalidationenabled)
   - [isValidationEnabled()](#isvalidationenabled)
   - [loadBuiltinPlugins()](#loadbuiltinplugins)
+- [站点配置访问器](#siteconfvalue)
+  - [siteConfValue()](#siteconfvalue)
+  - [setSiteConfValue()](#setsiteconfvalue)
+  - [setSiteConf()](#setsiteconf)
+- [输出转义](#setdefaultescape)
+  - [setDefaultEscape()](#setdefaultescape)
+- [片段缓存存储委托](#setfragmentcachestore)
+  - [setFragmentCacheStore()](#setfragmentcachestore)
+  - [fragmentStoreHooks()](#fragmentstorehooks)
+- [trans ICU 复数](#transpluralcategory)
+  - [transPluralCategory()](#transpluralcategory)
+  - [transPickVariant()](#transpickvariant)
+- [片段运行时状态](#fragmentruntimeget)
+  - [fragmentRuntimeGet() / fragmentRuntimeSet() / fragmentRuntimeUnset()](#fragmentruntimeget--fragmentruntimeset--fragmentruntimeunset)
 - [缓存模式常量](#缓存模式常量)
 
 ## outString()
@@ -518,7 +532,188 @@ $result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
 // 能执行到这里即语法正确（$result === true）；语法错误已在内部 halt
 ```
 
-## 缓存模式常量
+### siteConfValue()
+
+读取单个站点配置项（引擎内部读点统一入口；外部直写 $GLOBALS['siteConf'] 的兼容通道实时生效）
+
+#### 语法
+
+```php
+public static function siteConfValue(string $key, mixed $default = null): mixed
+```
+
+#### 参数
+
+- `$key` (string) - 配置键（tplDir / tplCacheBaseDir / tpl_sandbox / default_escape 等）
+- `$default` (mixed) - 未设置时的默认值
+
+#### 返回值
+
+配置值；未设置返回 `$default`。
+
+### setSiteConfValue()
+
+写入单个站点配置项（键级写入，不整表覆盖）
+
+#### 语法
+
+```php
+public static function setSiteConfValue(string $key, mixed $value): void
+```
+
+#### 参数
+
+- `$key` (string) - 配置键
+- `$value` (mixed) - 值
+
+#### 返回值
+
+无返回值。写入对引擎实时生效。
+
+### setSiteConf()
+
+批量写入站点配置（键级合并，不覆盖未列出的键）
+
+#### 语法
+
+```php
+public static function setSiteConf(array $conf): void
+```
+
+#### 参数
+
+- `$conf` (array) - 键值对数组
+
+#### 返回值
+
+无返回值。
+
+#### 使用示例
+
+```php
+// 桥/宿主推荐入口（替代直接写 $GLOBALS['siteConf']）
+Zandy_Template::setSiteConf(array(
+    'tplDir' => '/path/views/',
+    'tplCacheBaseDir' => '/path/cache/',
+    'tpl_sandbox' => true,
+));
+```
+
+### setDefaultEscape()
+
+设置默认输出转义上下文（安全默认值：全部输出形态垫底转义，`|raw` 逐输出豁免）
+
+#### 语法
+
+```php
+public static function setDefaultEscape(string $ctx): void
+```
+
+#### 参数
+
+- `$ctx` (string) - `'html'` / `'js'` / `'url'` / `'css'`；`''` 关闭（默认，向后兼容）
+
+#### 返回值
+
+无返回值。未知上下文 trigger_error 并忽略。
+
+#### 使用示例
+
+```php
+// 生产环境强烈建议开启（XSS 兜底；详见 security.md）
+Zandy_Template::setDefaultEscape('html');
+```
+
+### setFragmentCacheStore()
+
+注册片段缓存外部存储钩子（数据层委托；默认文件原子写语义不变）
+
+#### 语法
+
+```php
+public static function setFragmentCacheStore(array|null $hooks): void
+```
+
+#### 参数
+
+- `$hooks` (array|null) - `array{exists: callable, read: callable, write: callable}`（键 = 片段缓存文件路径；read 未命中返回 false）；null 撤销
+
+#### 返回值
+
+无返回值。缺钩子/不可调用时 trigger_error 并忽略。
+
+#### 使用示例
+
+```php
+// PSR-16 适配器见 zpte-cache-psr16 桥
+Zandy_Template::setFragmentCacheStore($adapter->hooks());
+```
+
+### fragmentStoreHooks()
+
+读取当前片段缓存存储钩子
+
+#### 语法
+
+```php
+public static function fragmentStoreHooks(): array|null
+```
+
+#### 返回值
+
+钩子数组或 null（默认文件存储）。
+
+### transPluralCategory()
+
+CLDR 基数类别判定（trans 指令 ICU 复数选形）
+
+#### 语法
+
+```php
+public static function transPluralCategory(string $locale, mixed $number): string
+```
+
+#### 参数
+
+- `$locale` (string) - 语言码（大小写/下划线不敏感）
+- `$number` (mixed) - count 求值结果（整数或小数）
+
+#### 返回值
+
+`'zero'|'one'|'two'|'few'|'many'|'other'`。规则覆盖常用语系；未知 locale 回落英文式（n=1 → one）。
+
+### transPickVariant()
+
+按类别挑选变体（类别缺失回退 other，other 缺失返回空串）
+
+#### 语法
+
+```php
+public static function transPickVariant(array $variants, string $category): string
+```
+
+#### 参数
+
+- `$variants` (array) - `array('zero'=>…,'one'=>…,'two'=>…,'few'=>…,'many'=>…,'other'=>…)`
+- `$category` (string) - transPluralCategory 的类别名
+
+#### 返回值
+
+选中的变体文本。
+
+### fragmentRuntimeGet() / fragmentRuntimeSet() / fragmentRuntimeUnset()
+
+片段缓存运行时状态访问器（fragment-cache 插件内部消费——勿外部依赖）
+
+#### 语法
+
+```php
+public static function fragmentRuntimeGet(string $key, mixed $default = null): mixed
+public static function fragmentRuntimeSet(string $key, mixed $value): void
+public static function fragmentRuntimeUnset(string $key): void
+```
+
+#### 缓存模式常量
 
 ### ZANDY_TEMPLATE_CACHE_MOD_PHPC (1)
 
