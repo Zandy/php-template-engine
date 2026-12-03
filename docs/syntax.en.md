@@ -1138,6 +1138,19 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 - `<!--{for-else}-->`: for loops have no else semantics — the tag is treated as the **end of the loop**,
   and whatever follows is output after the loop finishes (earlier versions failed to compile; the form is supported now)
 
+### Display Context (Markdown Code Fences)
+
+- Everything inside line-leading ``` or ~~~ fences (markdown code blocks) is treated as **display text**:
+  directive tags are output verbatim — not executed, no structure diagnostics, and invisible to the
+  inheritance/usurpation machinery
+- Use cases: documentation-style templates embedding syntax examples, README-shaped templates
+- An unclosed fence extends to the end of the file (markdown semantics)
+- Relation to explicit protection: fences act as automatic literal; fences inside `<!--{literal}-->` blocks
+  or template comments `<!--{* ... *}-->` are untouched (existing protection wins)
+- Directives outside fences parse and execute as usual
+- **Counter-example (fool-proofing)**: example text outside a fence is still parsed and executed — put
+  display-purpose syntax examples inside a fence, or wrap them in `<!--{literal}-->`
+
 
 
 ## template Parameters (with=)
@@ -1304,6 +1317,8 @@ silent error)**:
   {"name": "插件 slug 中文保留", "plugins": ["text"], "tpl": "{\"你好 世界\"|slug}", "expect": "你好-世界"},
   {"name": "插件 excerpt 截断", "plugins": ["text"], "tpl": "{\"hello world foo\"|excerpt:5}", "expect": "hello…"},
   {"name": "插件 excerpt 不截短", "plugins": ["text"], "tpl": "[{\"hi\"|excerpt:5}]", "expect": "[hi]"},
+  {"name": "展示上下文 栅栏内指令逐字", "tpl": "A\n```\n<!--{if $on}-->YES<!--{/if}-->\n```", "vars": {"on": true}, "expect": "A\n```\n<!--{if $on}-->YES<!--{/if}-->\n```"},
+  {"name": "展示上下文 栅栏外照常执行", "tpl": "```\n<!--{if $on}-->X<!--{/if}-->\n```\n<!--{if $on}-->OUT<!--{/if}-->", "vars": {"on": true}, "expect": "```\n<!--{if $on}-->X<!--{/if}-->\n```\nOUT"},
   {"name": "插件 mask 手机号", "plugins": ["text"], "tpl": "{\"13812341234\"|mask:3,4}", "expect": "138****1234"},
   {"name": "插件 filesize KB", "plugins": ["number"], "tpl": "{1536|filesize}", "expect": "1.5 KB"},
   {"name": "插件 filesize B", "plugins": ["number"], "tpl": "{500|filesize}", "expect": "500 B"},
