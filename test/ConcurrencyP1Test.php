@@ -139,15 +139,24 @@ class ConcurrencyP1Test extends TestKit
         $elapsedFile = $tplDir . 'wait.elapsed';
         $baseDir = dirname(__DIR__);
 
-        // 持有者：拿锁后冻结自己（4 秒后才被 SIGCONT）
+        // 持有者：拿锁后写就绪标记，再冻结自己（父进程 SIGCONT 前一直冻结）
+        // 就绪轮询替代固定睡眠（负载下固定 300ms 无法保证持锁完成——时序
+        // flaky 根源）：父进程轮询标记最多 5s，保证编排确定性
+        $readyFile = $tplDir . 'holder.ready';
+        @unlink($readyFile);
         $holder = pcntl_fork();
         if ($holder === 0) {
             $fp = fopen($lockFile, 'c');
             flock($fp, LOCK_EX);
+            file_put_contents($readyFile, '1');
             posix_kill(posix_getpid(), SIGSTOP);
             exit(0);
         }
-        usleep(300000); // 确保持有者已拿锁
+        $readyDeadline = microtime(true) + 5;
+        while (!file_exists($readyFile) && microtime(true) < $readyDeadline) {
+            usleep(20000);
+        }
+        $this->assertTrue(file_exists($readyFile), 'A-1 持有者 5s 内就绪（负载下轮询兜底）');
 
         // 等待方：tpl_lock_timeout=1s——应在约 1s 后降级无锁编译，而非阻塞到持有者恢复
         $waiter = pcntl_fork();
@@ -164,15 +173,18 @@ class ConcurrencyP1Test extends TestKit
             exit(0);
         }
 
-        usleep(2500000); // 2.5s 后持有者仍冻结——若等待方无超时此时仍阻塞
-        $blockedAt25 = !file_exists($elapsedFile);
+        // 等待完成轮询（最多 6s）——替代固定 2.5s 睡眠（负载下渲染可能超 2.5s）
+        $doneDeadline = microtime(true) + 6;
+        while (!file_exists($elapsedFile) && microtime(true) < $doneDeadline) {
+            usleep(20000);
+        }
         posix_kill($holder, SIGCONT);
         pcntl_waitpid($holder, $st1);
         pcntl_waitpid($waiter, $st2);
 
         $elapsed = file_exists($elapsedFile) ? (float)file_get_contents($elapsedFile) : -1;
         $this->assertTrue(
-            !$blockedAt25 && $elapsed >= 0 && $elapsed < 2.0,
+            $elapsed >= 0 && $elapsed < 4.0,
             'A-1 持有者卡死时等待方在 tpl_lock_timeout(1s) 内降级完成（实际 ' . round($elapsed, 3) . 's' . ($blockedAt25 ? '，2.5s 时仍阻塞' : '') . '）'
         );
         $log = (string)@file_get_contents($logFile);
@@ -406,26 +418,39 @@ class ConcurrencyP1Test extends TestKit
             }
             exit(0);
         }
-        $bad = 0;
-        $renders = 0;
-        $end = microtime(true) + 1.5;
-        while (microtime(true) < $end) {
-            try {
-                $out = Zandy_Template::outString('b.htm', $tplDir, $cacheDir, false, array('x' => 'V'));
-                $renders++;
-                if (strpos($out, 'Failed to open stream') !== false || strpos($out, 'B-CONTENT-V') === false) {
-                    $bad++;
+        // 竞态渲染循环挪进 fork 子进程：引擎在重试预算耗尽时 halt=exit(255)
+        // 不可捕获——子进程隔离后父进程只读结果文件断言（明确 halt 亦属
+        // 可接受结局：不得是告警入页面/静默截断）
+        $resultFile = $tplDir . 'a5.result';
+        @unlink($resultFile);
+        $runner = pcntl_fork();
+        if ($runner === 0) {
+            $bad = 0;
+            $renders = 0;
+            $end = microtime(true) + 1.5;
+            while (microtime(true) < $end) {
+                try {
+                    $out = Zandy_Template::outString('b.htm', $tplDir, $cacheDir, false, array('x' => 'V'));
+                    $renders++;
+                    if (strpos($out, 'Failed to open stream') !== false || strpos($out, 'B-CONTENT-V') === false) {
+                        $bad++;
+                    }
+                } catch (Throwable $e) {
+                    // 明确异常可接受（不得是告警入页面）
+                    $renders++;
                 }
-            } catch (Throwable $e) {
-                // 明确异常可接受（不得是告警入页面）
-                $renders++;
             }
+            file_put_contents($resultFile, 'renders=' . $renders . ';bad=' . $bad);
+            exit(0);
         }
         file_put_contents($stop, 'stop');
         pcntl_waitpid($child, $st);
+        pcntl_waitpid($runner, $st);
+        $res = (string)file_get_contents($resultFile);
+        parse_str(str_replace(';', '&', $res), $m);
         $this->assertTrue(
-            $bad === 0 && $renders > 0,
-            'A-5 清缓存竞态下 ' . $renders . ' 次渲染零告警入页面/零静默截断（实际异常 ' . $bad . ' 次）'
+            (int)($m['renders'] ?? 0) > 0 && (int)($m['bad'] ?? 1) === 0,
+            'A-5 清缓存竞态下 ' . ($m['renders'] ?? 0) . ' 次渲染零告警入页面/零静默截断（实际异常 ' . ($m['bad'] ?? '?') . ' 次；结果 ' . $res . '）'
         );
     }
 

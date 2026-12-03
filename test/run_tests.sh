@@ -63,6 +63,10 @@ run_test FragmentStoreTest.php
 echo "0i. 运行 trans ICU 完整复数测试..."
 run_test TransIcuTest.php
 
+# 运行插件双包含守卫测试（composer files-autoload 路径代理）
+echo "0j. 运行插件双包含守卫测试..."
+run_test DoubleIncludeTest.php
+
 # 运行 token 编译器测试（词法契约/语料渲染冒烟/性能基线）
 echo "0c. 运行 token 编译器测试..."
 run_test TokenCompileTest.php
