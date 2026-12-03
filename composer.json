@@ -6,13 +6,16 @@
         "template",
         "engine",
         "php",
-        "compiled"
+        "compiled",
+        "sandbox",
+        "i18n",
+        "single-file"
     ],
     "license": "MIT",
     "authors": [
         {
             "name": "Zandy",
-            "email": "zandy@example.com"
+            "homepage": "https://zpte.dev"
         }
     ],
     "require": {
@@ -40,5 +43,10 @@
         ]
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "homepage": "https://zpte.dev",
+    "support": {
+        "docs": "https://zpte.dev/docs/",
+        "source": "https://github.com/Zandy/php-template-engine"
+    }
 }
