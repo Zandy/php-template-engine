@@ -1165,6 +1165,10 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 - **override wins**: when a with key collides with a context variable, the with value wins
 - **scope isolation**: variables injected by with are valid only inside the child template and never leak back to the caller (an isolated-scope include)
 - the with expression is passed straight through to PHP, but **must not contain `}`** (it collides with the directive delimiter) — pass complex expressions such as closures in through a variable
+- **counter-example (fool-proofing)**: `with ["k"=>"v"]` (space, no `=`) and `with {"k"=>"v"}` (brace array — invalid
+  PHP syntax) are both compile-time errors (halt noting the missing `=`); the historical behavior of silently dropping
+  parameters when `=` is missing has been removed. Syntax-invalid with expressions are likewise rejected at compile
+  time (directive-level diagnostics, no longer leaking into products)
 - **only modifier** (trailing keyword): `with=[...] only` passes only the with values and does not inherit the caller's context;
   a bare `only` (no with) = an empty-context isolated include — useful for componentization (the child sees only the explicitly passed data)
 
