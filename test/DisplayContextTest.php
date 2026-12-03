@@ -195,18 +195,27 @@ class DisplayContextTest extends TestKit
     /** 父模板内栅栏示例：继承合并后同样受保护（二道栅栏化） */
     public function testParentTemplateFenceProtected()
     {
-        file_put_contents($this->tplDir . 'dc_parent.htm', "P\n```\n<!--{if \$x}--> 父模板示例未闭合\n```\n<!--{block title}-->BASE<!--{/block}-->");
-        file_put_contents($this->tplDir . 'dc_child.htm', "<!--{extends dc_parent.htm}--><!--{block title}-->C<!--{/block}-->");
+        // 规范属性形态 block name="title"（引擎/文档要求形态），
+        // 断言含继承覆盖输出——不仅 PARSE_OK
+        file_put_contents($this->tplDir . 'dc_parent.htm', "P\n```\n<!--{if \$x}--> 父模板示例未闭合\n```\n<!--{block name=\"title\"}-->BASE<!--{/block}-->");
+        file_put_contents($this->tplDir . 'dc_child.htm', "<!--{extends dc_parent.htm}--><!--{block name=\"title\"}-->C<!--{/block}-->");
         $out = self::runPhp(
             "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . "require_once " . var_export(self::baseDir() . '/plugins/template-inheritance.php', true) . ";\n"
             . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
-            . "\$code = Zandy_Template::outCache('dc_child.htm', \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir'], true);"
-            . "if (\$code === false) { echo 'COMPILE_FAIL'; } else { echo 'PARSE_OK'; }"
+            . "\$GLOBALS['x'] = 1;\n"
+            . "\$tpl = Zandy_Template::outCache('dc_child.htm', \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir'], true);"
+            . "if (\$tpl === false) { echo 'COMPILE_FAIL'; exit; }"
+            . "ob_start(); extract(\$GLOBALS, EXTR_SKIP); include \$tpl; echo 'RENDER:' . ob_get_clean();"
         );
-        $this->assertTrue(strpos($out, 'PARSE_OK') !== false,
+        $this->assertTrue(strpos($out, 'COMPILE_FAIL') === false,
             "父模板栅栏示例不阻断子模板编译（实际: " . substr($out, 0, 100) . "）");
+        $this->assertTrue(strpos($out, 'RENDER:') !== false && strpos($out, '父模板示例未闭合') !== false,
+            "父模板栅栏示例逐字进入最终输出（实际: " . substr($out, 0, 120) . "）");
+        $this->assertTrue(strpos($out, '<!--{if $x}-->') !== false, "栅栏内指令逐字保留");
+        $this->assertTrue(strpos($out, 'C') !== false && strpos($out, 'BASE') === false,
+            "子块覆盖生效（父默认 BASE 被替换，实际: " . substr($out, 0, 120) . "）");
     }
 
     /** 内置插件 validator（when/custom-loop）对栅栏内示例零误报 */
@@ -236,6 +245,17 @@ class DisplayContextTest extends TestKit
         $this->assertTrue(strpos($out, 'literal') === false, "不产生孤立 literal 标签泄漏");
     }
 
+    /** 混合栅栏字符：``` 栅栏内的 ~~~ 行是内容（deepseek flash 补核 Important） */
+    public function testMixedFenceChars()
+    {
+        $tpl = "A\n```\nMarkdown 里也可以用\n~~~\n作为围栏\n```\nB";
+        $out = $this->render($tpl);
+        $this->assertTrue(strpos($out, '作为围栏') !== false && substr_count($out, '作为围栏') === 1,
+            "异种栅栏标记行作为内容（不重复不粘连，实际: " . var_export($out, true) . "）");
+        $this->assertTrue(strpos($out, '~~~') !== false, "内容行 ~~~ 逐字保留");
+        $this->assertTrue(strpos($out, '```~~~') === false, "无标记粘连产物");
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -258,6 +278,7 @@ class DisplayContextTest extends TestKit
         $this->testParentTemplateFenceProtected();
         $this->testBuiltinValidatorsFencedExample();
         $this->testFenceContainingLiteralCloseSkipped();
+        $this->testMixedFenceChars();
 
         $ok = $this->summary('展示上下文（markdown 栅栏）');
         self::cleanupRoots();

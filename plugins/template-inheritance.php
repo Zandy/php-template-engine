@@ -389,6 +389,10 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
     if (strncmp($parentContent, "\xEF\xBB\xBF", 3) === 0) {
         $parentContent = substr($parentContent, 3);
     }
+    // 展示上下文：父模板内容先过栅栏 literal 化——继承合并阶段对父内
+    // 指令标签的扫描（块提取/布局切分）不得把栅栏内示例当真指令处理
+    //（未保护时"栅栏内含指令"形态的父布局切分会咬掉栅栏前缀）
+    $parentContent = Zandy_Template::displayFenceLiteralize($parentContent);
 
     // 先递归收集父模板一侧的继承链，再把自己追加到链尾（顶层父模板在前）
     zte_collect_inheritance_chain($parentContent, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);

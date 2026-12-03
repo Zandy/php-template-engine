@@ -545,8 +545,54 @@ class ChainedTestSyntaxTest extends TestKit
     /**
      * 运行所有测试
      */
+    /** 大小写混用 NOT：否定语义不丢失（deepseek flash 补核 Critical） */
+    public function testMixedCaseNotSemantics()
+    {
+        // 全大写指令+全大写 NOT：v='' 时 IS NOT EMPTY 应为假 → F
+        //（else 用小写——大写 ELSE 是词法层预存缺口，另行登记）
+        $tpl = '<!--{IF $v IS NOT EMPTY}-->T<!--{else}-->F<!--{/IF}-->';
+        $GLOBALS['v'] = '';
+        $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        ob_start();
+        extract($GLOBALS);
+        eval($result);
+        $output = ob_get_clean();
+        $this->assertTrue(strpos($output, 'F') !== false, "全大写 IS NOT EMPTY + 空串应走假分支（实际 {$output}）");
+
+        // 混合大小写 Is Not Null：v=null 时应为假（$v !== null 不成立）
+        $tpl2 = '<!--{if $v Is Not Null}-->T<!--{else}-->F<!--{/if}-->';
+        $GLOBALS['v'] = null;
+        $result2 = Zandy_Template::parse($tpl2, $this->tplDir, $this->cacheDir);
+        ob_start();
+        extract($GLOBALS);
+        eval($result2);
+        $output2 = ob_get_clean();
+        $this->assertTrue(strpos($output2, 'F') !== false, "混合大小写 Is Not Null + null 应走假分支（实际 {$output2}）");
+
+        // 省略主语续接的 NOT 大写：is empty AND is NOT null → 空串应走真分支
+        $tpl3 = '<!--{if $v is empty AND is NOT null}-->T<!--{else}-->F<!--{/if}-->';
+        $GLOBALS['v'] = '';
+        $result3 = Zandy_Template::parse($tpl3, $this->tplDir, $this->cacheDir);
+        ob_start();
+        extract($GLOBALS);
+        eval($result3);
+        $output3 = ob_get_clean();
+        $this->assertTrue(strpos($output3, 'T') !== false, "省略主语 NOT 大写：空串 is empty AND is NOT null 应为真（实际 {$output3}）");
+
+        // 大写 NOT 但条件为真形态：v='x' 时 IS NOT EMPTY 应为真 → T
+        $GLOBALS['v'] = 'x';
+        ob_start();
+        extract($GLOBALS);
+        eval($result);
+        $output4 = ob_get_clean();
+        $this->assertTrue(strpos($output4, 'T') !== false, "全大写 IS NOT EMPTY + 非空应走真分支（实际 {$output4}）");
+
+        unset($GLOBALS['v']);
+    }
+
     public function runAll()
     {
+        $this->testMixedCaseNotSemantics();
         echo "========================================\n";
         echo "链式测试语法单元测试\n";
         echo "========================================\n\n";
