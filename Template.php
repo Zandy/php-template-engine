@@ -6275,11 +6275,12 @@ private static function escapeHaltHtml($value)
         if ($source === '' || $tail === '') {
             return null;
         }
-        if (substr($tail, 0, 1) === '&') {
-            // 引用遍历（as &$v）：守卫与 foreach 均用原始表达式——物化副本
-            // 会使引用绑定到 COW 副本、写回调用方数组丢失；循环体首插入
-            // 迭代标志，foreach-else 空态语义与主路径统一（空 Traversable
-            // 也走 else）。守卫+foreach 双求值为静态分支既有属性。
+        if (strpos($tail, '&') !== false) {
+            // 引用遍历（as &$v / as $k => &$v）：守卫与 foreach 均用原始
+            // 表达式——物化副本会使引用绑定到 COW 副本、写回调用方数组
+            // 丢失；循环体首插入迭代标志，foreach-else 空态语义与主路径
+            // 统一（空 Traversable 也走 else）。守卫+foreach 双求值为
+            // 静态分支既有属性。
             self::assertExpressionSyntax('foreach (' . $source . ' as ' . $tail . '){}', $t['line'], "'foreach' 循环表达式");
             $had = '$' . $hadVar;
             return self::wrapCodeBlock($EOB, $had . '=false;'
@@ -6513,7 +6514,7 @@ private static function escapeHaltHtml($value)
                             $rest = preg_replace('/\s+only\s*$/s', '', $rest);
                         }
                         $withExpr = null;
-                        if (preg_match('/\bwith\s*=\s*(.+)$/s', $rest, $wm)) {
+                        if (preg_match('/\bwith\s*=\s*(.+)$/is', $rest, $wm)) {
                             $withExpr = trim($wm[1]);
                             // F-08 对齐：with 表达式编译期语法检查——坏表达式
                             // 给指令级诊断（历史静默直达产物，parse 路径连
@@ -6521,11 +6522,13 @@ private static function escapeHaltHtml($value)
                             // 注意补分号：TOKEN_PARSE 对未完结语句抛
                             // ParseError，合法形态会被误判非法
                             self::assertExpressionSyntax('(array)(' . $withExpr . ');', $t['line'], "'template' 指令 with 传参表达式");
-                        } elseif (preg_match('/\bwith\b/i', substr($rest, strlen($am[1])))) {
+                        } elseif (preg_match('/\bwith(?=\s|[\[\{\(]|$)/i', substr($rest, strlen($am[1])))) {
                             // 缺等号形态（with [...] / with {...}）：历史静默
                             // 丢失传参 → 渲染期 Undefined 变量（误导诊断）——
                             // 显式 halt（对齐"错就是错"契约：不发明无等号语法
-                            // 糖）。扫描范围剔除文件名 token（with.htm 不误伤）
+                            // 糖）。扫描范围剔除文件名 token（with.htm 不误
+                            // 伤）；前瞻限定独立词形（backup/with.txt 的路径
+                            // 词形不误伤——with 后必须跟空白/开括号/行尾）
                             self::halt('模板语法错误：\'template\' 指令 with 传参缺少 "="（第 ' . $t['line'] . ' 行）——正确形态 <!--{template sub.htm with=["k" => $v]}-->；注意 {"k" => $v} 花括号数组不是合法 PHP 语法', true);
                         }
                         $md5 = 'zte' . self::$compileSeqPrefix . '_' . (self::$compileSeq++);
@@ -7024,61 +7027,107 @@ private static function escapeHaltHtml($value)
         $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
         $litOpen = $left . 'literal' . $right;
         $litClose = $left . '/literal' . $right;
+        $leftQ = preg_quote($left, '/');
+        $rightQ = preg_quote($right, '/');
 
-        // 1. 既有 literal 区间（定位正则与继承越位检测同款）
-        $litRanges = self::protectedLiteralRanges($s);
-
-        // 1b. 模板注释区间（<!--{* ... *}-->）——栅栏落在注释内不包裹
-        //     （注释由词法层剥离，包裹会在注释剥离后残留孤立 literal 标签）
-        $skipRanges = $litRanges;
-        if (preg_match_all('/' . preg_quote($left, '/') . '\*.*?\*' . preg_quote($right, '/') . '/s', $s, $cm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+        // 1. 保护区间（literal 块 / 模板注释 / php 代码块）——栅栏整体
+        //    落入其中时不包裹：literal 优先不双包裹；注释由词法剥离，
+        //    包裹会在剥离后残留孤立 literal 标签；php 块体是代码原文，
+        //    行首 ``` 是字符串/heredoc 内容不是 markdown 结构（包裹即
+        //    产物污染——原 BC 回归）。判定用**包含关系**（栅栏 ⊆ 保护区）
+        //    而非相交：栅栏内含注释/literal 示例时包裹才是正确语义
+        //    （保护后注释与示例作为字面文本逐字保留）
+        $skipRanges = self::protectedLiteralRanges($s);
+        if (preg_match_all('/(' . $leftQ . '\*.*?\*' . $rightQ . ')/s', $s, $cm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
             foreach ($cm as $cm1) {
                 $skipRanges[] = array($cm1[0][1], $cm1[0][1] + strlen($cm1[0][0]));
             }
         }
+        if (preg_match_all('/(' . $leftQ . 'php' . $rightQ . ').*?(' . $leftQ . '\/php' . $rightQ . ')/is', $s, $pm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+            foreach ($pm as $pm1) {
+                $skipRanges[] = array($pm1[0][1], $pm1[0][1] + strlen($pm1[0][0]));
+            }
+        }
 
-        // 2. 栅栏配对：行首 ```/~~~（允许缩进；信息串不含反引号），
-        //    同字符标记配对，未闭合延伸到 EOF
-        if (!preg_match_all('/^[ \t]*(`{3,}|~{3,})[^`\r\n]*$/m', $s, $fm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+        // 2. 栅栏配对（markdown 语义）：
+        //    - 开启：行首 ```/~~~（允许缩进——文档模板列表缩进场景），
+        //      信息串不含反引号；CRLF 行尾兼容（\r?$）
+        //    - 闭合：同字符、长度≥开启（```` 包 ``` 示例不提前闭合）、
+        //      行内栅栏标记后仅空白（```text 形式的信息串行不是闭合）
+        //    - 栅栏内容中的 ``` 行不闭合不开启（展示栅栏语法的示例）
+        //    - 未闭合延伸到 EOF
+        if (!preg_match_all('/^[ \t]*(`{3,}|~{3,})[^`\r\n]*\r?$/m', $s, $fm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
             return $s;
         }
-        $opens = array('`' => -1, '~' => -1);
+        $opens = array('`' => null, '~' => null);
         $ranges = array();
         foreach ($fm as $m) {
-            $ch = $m[1][0][0];
-            $start = $m[0][1];
-            if ($opens[$ch] < 0) {
-                $opens[$ch] = $start;
-            } else {
-                $ranges[] = array($opens[$ch], $start + strlen($m[0][0]));
-                $opens[$ch] = -1;
-            }
-        }
-        foreach ($opens as $st) {
-            if ($st >= 0) {
-                $ranges[] = array($st, strlen($s));
-            }
-        }
-
-        // 3. 与 literal/模板注释相交的栅栏跳过；自右向左包裹（偏移不失效）
-        $wrap = array();
-        foreach ($ranges as $rg) {
-            $hit = false;
+            $mStart = $m[0][1];
+            // 标记级过滤：落入保护区（literal/注释/php 块）的 ``` 行是
+            // 代码或被剥离文本，不是 markdown 结构——不开启不闭合
+            //（含"开启点在注释内、跨出注释"的撕裂形态）
+            $inSkip = false;
             foreach ($skipRanges as $sr) {
-                if ($rg[0] < $sr[1] && $sr[0] < $rg[1]) {
-                    $hit = true;
+                if ($mStart >= $sr[0] && $mStart < $sr[1]) {
+                    $inSkip = true;
                     break;
                 }
             }
-            if (!$hit) {
-                $wrap[] = $rg;
+            if ($inSkip) {
+                continue;
+            }
+            $ch = $m[1][0][0];
+            $mlen = strlen($m[1][0]);
+            $after = substr($m[0][0], strspn($m[0][0], " \t") + $mlen);
+            if ($opens[$ch] !== null) {
+                if ($mlen >= $opens[$ch]['len'] && ltrim($after, " \t\r") === '') {
+                    $ranges[] = array($opens[$ch]['start'], $m[0][1] + strlen($m[0][0]));
+                    $opens[$ch] = null;
+                }
+            } else {
+                $opens[$ch] = array('start' => $m[0][1], 'len' => $mlen);
             }
         }
-        for ($i = count($wrap) - 1; $i >= 0; $i--) {
-            $rg = $wrap[$i];
-            $s = substr($s, 0, $rg[0]) . $litOpen . substr($s, $rg[0], $rg[1] - $rg[0]) . $litClose . substr($s, $rg[1]);
+        foreach ($opens as $st) {
+            if ($st !== null) {
+                $ranges[] = array($st['start'], strlen($s));
+            }
         }
-        return $s;
+
+        // 3. 过滤：整体落入保护区 → 跳过；栅栏体内含 /literal 闭合标记
+        //    → 跳过（literal 无法嵌套自身闭合——包裹会提前终结产生孤立
+        //    标签，该形态保持原行为，与 literal-in-literal 同源限制）
+        $wrap = array();
+        foreach ($ranges as $rg) {
+            $contained = false;
+            foreach ($skipRanges as $sr) {
+                if ($sr[0] <= $rg[0] && $rg[1] <= $sr[1]) {
+                    $contained = true;
+                    break;
+                }
+            }
+            if ($contained) {
+                continue;
+            }
+            if (strpos(substr($s, $rg[0], $rg[1] - $rg[0]), $litClose) !== false) {
+                continue;
+            }
+            $wrap[] = $rg;
+        }
+        if (count($wrap) === 0) {
+            return $s;
+        }
+
+        // 4. 单次重建（区间升序——避免逐段 substr 全串重写的 O(n²)）
+        $out = '';
+        $pos = 0;
+        foreach ($wrap as $rg) {
+            $out .= substr($s, $pos, $rg[0] - $pos) . $litOpen
+                . substr($s, $rg[0], $rg[1] - $rg[0]) . $litClose;
+            $pos = $rg[1];
+        }
+        $out .= substr($s, $pos);
+        return $out;
     }
 
     /**
@@ -7176,6 +7225,10 @@ private static function escapeHaltHtml($value)
             // 检测是否有模板继承插件
             if (function_exists('zte_preprocess_inheritance')) {
                 $s = zte_preprocess_inheritance($s, $tplDir, $cacheDir);
+                // I5：父模板合入内容未经阶段 0——父布局内的栅栏示例同样
+                // 是展示文本。二道栅栏化幂等（已包裹栅栏落入 literal 保护区
+                // 被包含判定跳过，不双包裹）
+                $s = self::literalizeDisplayFences($s);
             }
         }
         // }}}
@@ -7478,6 +7531,9 @@ private static function escapeHaltHtml($value)
     public static function validate($template)
     {
         $diagnostics = array();
+        // 展示上下文先行：栅栏内示例文本不产生结构诊断（与 validateDetailed
+        // 同契约——两条 API 路径行为一致）
+        $template = self::literalizeDisplayFences($template);
         self::scanDirectiveStructure($template, $diagnostics);
         return $diagnostics;
     }
@@ -7499,7 +7555,9 @@ private static function escapeHaltHtml($value)
     public static function validateDetailed($template)
     {
         $messages = array();
-        // 展示上下文先行：栅栏内示例文本不产生结构诊断（台账 #5）
+        // 展示上下文先行：栅栏内示例文本不产生结构诊断（台账 #5）；
+        // BOM 剥离与 parse() 入口一致（BOM 紧跟首行栅栏时行为一致）
+        $template = preg_replace('/^\xEF\xBB\xBF/', '', $template);
         $template = self::literalizeDisplayFences($template);
         self::scanDirectiveStructure($template, $messages);
         $lines = explode("\n", $template);

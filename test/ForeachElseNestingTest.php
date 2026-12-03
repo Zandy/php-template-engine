@@ -40,7 +40,7 @@ class ForeachElseNestingTest extends TestKit
     public function __destruct()
     {
         self::cleanupRoots();
-        error_reporting($oldErrorReporting ?? E_ALL);
+        error_reporting(E_ALL); // 套件级恢复（5.6 兼容——不用 ?? 语法）
     }
 
     /** 渲染模板源（parse+eval，返回输出；失败返回 halt 信息前缀标记） */
@@ -140,6 +140,24 @@ class ForeachElseNestingTest extends TestKit
         $this->assertTrue(strpos($out, 'a!,b!') !== false, "引用写回契约：循环体内修改 \$v 写回调用方数组（实际 {$out}）");
     }
 
+    /** 键引用形态（as $k => &$v）空态与写回（评审 Minor#3 升格修复） */
+    public function testKeyedRefForm()
+    {
+        $tpl = '<!--{foreach $t as $k => &$v}-->R<!--{foreach-else}-->E<!--{/foreach}-->';
+        list($ok, $out) = $this->render($tpl, array('t' => new ZteEmptyTrav()));
+        $this->assertTrue($ok && $out === 'E', "键引用遍历：空 Traversable 走 else（期望 E，实际 {$out}）");
+        $out2 = self::runPhp(
+            "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
+            . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
+            . "\$GLOBALS['arr'] = array('a', 'b');"
+            . "\$code = Zandy_Template::parse(" . var_export('<!--{foreach $arr as $k => &$v}--><!--{php}-->$v = $v . "!";<!--{/php}--><!--{/foreach}-->', true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "eval(\$code);"
+            . "echo \$GLOBALS['arr'][0], ',', \$GLOBALS['arr'][1];"
+        );
+        $this->assertTrue(strpos($out2, 'a!,b!') !== false, "键引用写回契约（实际 {$out2}）");
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -151,6 +169,7 @@ class ForeachElseNestingTest extends TestKit
         $this->testCrossFamily();
         $this->testRefFormEmptyTraversable();
         $this->testRefFormWriteback();
+        $this->testKeyedRefForm();
 
         $ok = $this->summary('foreach-else 深嵌套与空态语义');
         self::cleanupRoots();

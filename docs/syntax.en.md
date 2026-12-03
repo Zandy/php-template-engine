@@ -1140,14 +1140,21 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 
 - Everything inside line-leading ``` or ~~~ fences (markdown code blocks) is treated as **display text**:
   directive tags are output verbatim — not executed, no structure diagnostics, and invisible to the
-  inheritance/usurpation machinery
+  inheritance/usurpation machinery; CRLF line endings are recognized; content merged from parent templates
+  receives the same protection
 - Use cases: documentation-style templates embedding syntax examples, README-shaped templates
 - An unclosed fence extends to the end of the file (markdown semantics)
-- Relation to explicit protection: fences act as automatic literal; fences inside `<!--{literal}-->` blocks
-  or template comments `<!--{* ... *}-->` are untouched (existing protection wins)
+- Closing rule: same character, length ≥ opening, whitespace-only after the fence marker on the line —
+  a ```` fence wrapping a ``` example pairs correctly
+- Relation to explicit protection: fences act as automatic literal; fences inside `<!--{literal}-->` blocks,
+  template comments `<!--{* ... *}-->`, or `<!--{php}-->` code blocks are not scanned (literal wins / comments
+  are stripped lexically / php bodies are raw code)
 - Directives outside fences parse and execute as usual
 - **Counter-example (fool-proofing)**: example text outside a fence is still parsed and executed — put
   display-purpose syntax examples inside a fence, or wrap them in `<!--{literal}-->`
+- **Known boundaries**: a fence whose body contains `<!--{/literal}-->` is not wrapped (literal cannot nest
+  its own closing tag — original behavior is kept); custom validators can sense protected ranges via the
+  second `$protectedRanges` parameter (audit static scans do not distinguish display context)
 
 
 

@@ -909,7 +909,9 @@ public static function registerValidator(callable $validator): void
 
 #### Parameters
 
-- `$validator` (callable) - Validation function receiving: `($template)`; if validation fails it should call `Zandy_Template::halt()`
+- `$validator` (callable) - Validation function receiving: `($template, $protectedRanges = null)`; if validation fails it should call `Zandy_Template::halt()`
+  - `$template` (string) - Full template source (same length as the original template)
+  - `$protectedRanges` (array|null) - Protected range table (each item `[start byte offset, end byte offset)`: literal blocks + fence display context) — directive tags inside these ranges are display text (documentation examples) and should be skipped by scanners (the built-in when/custom-loop validators implement this)
 
 #### Return Value
 

@@ -31,7 +31,7 @@ if (!class_exists('Zandy_Template')) {
 }
 
 // 注册验证回调（在插件处理之前执行）
-Zandy_Template::registerValidator(function ($s) {
+Zandy_Template::registerValidator(function ($s, $protectedRanges = null) {
     $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
     $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
 
@@ -43,13 +43,30 @@ Zandy_Template::registerValidator(function ($s) {
         return; // 没有 when 相关指令，无需验证
     }
 
+    // 受保护区间（literal 块 + 栅栏展示上下文）内的指令是展示文本，
+    // 不参与校验（台账 #5：文档类模板示例文本不误报）
+    $inProtected = function ($offset) use ($protectedRanges) {
+        if (!is_array($protectedRanges)) {
+            return false;
+        }
+        foreach ($protectedRanges as $rg) {
+            if ($offset >= $rg[0] && $offset < $rg[1]) {
+                return true;
+            }
+        }
+        return false;
+    };
+
     $stack = []; // 用于跟踪嵌套的 when 块
     $whenCount = 0;
     $endWhenCount = 0;
 
     foreach ($matches[0] as $index => $match) {
-        $directive = trim($matches[1][$index][0]);
         $position = $match[1]; // 指令在模板中的位置
+        if ($inProtected($position)) {
+            continue;
+        }
+        $directive = trim($matches[1][$index][0]);
 
         // 计算行号（用于错误提示）
         $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;

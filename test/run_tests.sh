@@ -59,6 +59,22 @@ run_test EscapeDefaultTest.php
 echo "0h. 运行片段缓存存储委托测试..."
 run_test FragmentStoreTest.php
 
+# 运行 $GLOBALS 读点收敛守护测试（访问器化 + isset 二态锁定）
+echo "0i. 运行 \$GLOBALS 读点收敛守护测试..."
+run_test GlobalsConvergenceTest.php
+
+# 运行 foreach-else 深嵌套与空态语义测试（栈式归属 + 引用遍历守护）
+echo "0j. 运行 foreach-else 深嵌套与空态语义测试..."
+run_test ForeachElseNestingTest.php
+
+# 运行展示上下文测试（markdown 栅栏 literal 化全契约）
+echo "0k. 运行展示上下文测试..."
+run_test DisplayContextTest.php
+
+# 运行 with 传参诊断测试（缺等号 halt + 表达式检查 + 误伤豁免）
+echo "0l. 运行 with 传参诊断测试..."
+run_test WithParamDiagnosticTest.php
+
 # 运行 trans ICU 完整复数测试（locale + CLDR 基数类别选形）
 echo "0i. 运行 trans ICU 完整复数测试..."
 run_test TransIcuTest.php
