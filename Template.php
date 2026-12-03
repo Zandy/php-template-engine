@@ -266,6 +266,60 @@ class Zandy_Template
     }
 
     /**
+     * 片段缓存运行时状态（v1.17.0 $GLOBALS 演变阶段 D）
+     *
+     * 原 $GLOBALS 五键（__fragment_cache_blocks / __zte_fragment_tpl_file /
+     * __zte_fragment_tpl_file_prev / __zte_skip_postprocess_fragment_cache /
+     * __zte_parsing_fragment_cache）迁入静态注册表——快照/重入保护语义不变
+     * （snapshotParseGlobals/restoreParseGlobals 改对本表操作）。产物不直接
+     * 触碰这些键（实证 emit 内零触点），状态协调发生在引擎与插件函数之间。
+     *
+     * @var array
+     */
+    private static $fragmentRuntimeState = array();
+
+    /**
+     * 片段运行时状态读取（fragment-cache 插件内部消费——勿外部依赖）
+     *
+     * @param string $key     状态键
+     * @param mixed  $default 未设置时的默认值
+     * @return mixed
+     * @access public
+     * @static
+     */
+    public static function fragmentRuntimeGet($key, $default = null)
+    {
+        return isset(self::$fragmentRuntimeState[$key]) ? self::$fragmentRuntimeState[$key] : $default;
+    }
+
+    /**
+     * 片段运行时状态写入
+     *
+     * @param string $key   状态键
+     * @param mixed  $value 值
+     * @return void
+     * @access public
+     * @static
+     */
+    public static function fragmentRuntimeSet($key, $value)
+    {
+        self::$fragmentRuntimeState[$key] = $value;
+    }
+
+    /**
+     * 片段运行时状态键移除
+     *
+     * @param string $key 状态键
+     * @return void
+     * @access public
+     * @static
+     */
+    public static function fragmentRuntimeUnset($key)
+    {
+        unset(self::$fragmentRuntimeState[$key]);
+    }
+
+    /**
      * CLDR 基数类别判定（trans ICU 复数，v1.17.0）
      *
      * 按 locale 返回 'zero'|'one'|'two'|'few'|'many'|'other'。
@@ -3477,7 +3531,7 @@ private static function escapeHaltHtml($value)
         );
         $snapshot = array();
         foreach ($keys as $key) {
-            $snapshot[$key] = array(isset($GLOBALS[$key]), isset($GLOBALS[$key]) ? $GLOBALS[$key] : null);
+            $snapshot[$key] = array(isset(self::$fragmentRuntimeState[$key]), isset(self::$fragmentRuntimeState[$key]) ? self::$fragmentRuntimeState[$key] : null);
         }
         return $snapshot;
     }
@@ -3494,9 +3548,9 @@ private static function escapeHaltHtml($value)
     {
         foreach ($snapshot as $key => $entry) {
             if ($entry[0]) {
-                $GLOBALS[$key] = $entry[1];
+                self::$fragmentRuntimeState[$key] = $entry[1];
             } else {
-                unset($GLOBALS[$key]);
+                unset(self::$fragmentRuntimeState[$key]);
             }
         }
     }
@@ -7147,7 +7201,7 @@ private static function escapeHaltHtml($value)
         // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
         // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
         if (function_exists('zte_postprocess_fragment_cache') &&
-            (!isset($GLOBALS['__zte_skip_postprocess_fragment_cache']) || !$GLOBALS['__zte_skip_postprocess_fragment_cache'])) {
+            empty(self::$fragmentRuntimeState['__zte_skip_postprocess_fragment_cache'])) {
             $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
         // }}}
