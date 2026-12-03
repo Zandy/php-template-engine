@@ -167,7 +167,7 @@ class Zandy_Template
     private static $enableValidation = true;
 
     /**
-     * 默认输出转义上下文（v1.18.0 安全默认值开关）
+     * 默认输出转义上下文（v1.17.0 安全默认值开关）
      *
      * '' = 关闭（历史行为，转义为 opt-in：autoescape 块）；'html'/'js'/
      * 'url'/'css' = 全部输出以该上下文垫底转义——{$var} 默认转义，
@@ -179,7 +179,7 @@ class Zandy_Template
     private static $defaultEscape = '';
 
     /**
-     * 设置默认输出转义上下文（v1.18.0）
+     * 设置默认输出转义上下文（v1.17.0）
      *
      * @param string $ctx 'html'|'js'|'url'|'css'，'' 或 null 关闭（历史行为）
      * @return void 未知上下文 trigger_error 并忽略
@@ -197,7 +197,7 @@ class Zandy_Template
     }
 
     /**
-     * 读取默认输出转义上下文（v1.18.0）
+     * 读取默认输出转义上下文（v1.17.0）
      *
      * @return string ''（关闭）或 html/js/url/css
      * @access public
@@ -5592,7 +5592,7 @@ private static function escapeHaltHtml($value)
             }
         }
         // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义。
-        // v1.18.0 默认转义：setDefaultEscape('html')（或 siteConf
+        // v1.17.0 默认转义：setDefaultEscape('html')（或 siteConf
         // tpl_default_escape）开启时以该上下文垫底——{$var} 默认转义，
         // |raw 为逐输出豁免口（过滤器链含 raw 即免转义），autoescape
         // 块照常覆盖上下文；关闭时与历史行为逐字节一致
@@ -6419,7 +6419,7 @@ private static function escapeHaltHtml($value)
                     $rest = substr($body, 9);
                     if (preg_match('/([^\}\s]+)/', $rest, $am)) {
                         $arg = $am[1];
-                    // 引号文件名剥离（v1.18.0，与 compileIncludeToken 同款）：
+                    // 引号文件名剥离（v1.17.0，与 compileIncludeToken 同款）：
                     // 文档规范不引号，带引号书写此前把引号当文件名字面量
                     self::stripTemplateArgQuotes($arg);
                         // V2-13：编译期即拒绝 NUL/超长模板名（运行期 outCache 仍复核）
@@ -6548,7 +6548,7 @@ private static function escapeHaltHtml($value)
      * @static
      */
     /**
-     * 引号文件名剥离（v1.18.0，引用传递就地修改）
+     * 引号文件名剥离（v1.17.0，引用传递就地修改）
      *
      * 文档规范为不引号形态（include helper.php），但带引号书写
      * （include "helper.php"）自然合理——此前引号被当路径字面量拼进
@@ -6925,7 +6925,7 @@ private static function escapeHaltHtml($value)
             }
         }
 
-        // --- 6.0.4 通用兜底通道（v1.18.0）---
+        // --- 6.0.4 通用兜底通道（v1.17.0）---
         // 前三道锚定通道（链式/双测试/单式）只覆盖"测试打头"形态——比较在
         // 前（$o > 1 and $v is empty）、括号包裹（($v is empty)）、交错链式
         // （显式/省略混合，台账#6）此前 halt「条件表达式不合法」。本通道对
@@ -8017,7 +8017,7 @@ private static function escapeHaltHtml($value)
 
         // 检查是否需要自动转义
         // 如果没有 raw 也没有 escape，且 auto_escape=true，自动添加 escape。
-        // v1.18.0 让位规则：setDefaultEscape/tpl_default_escape（escCtx 垫底，
+        // v1.17.0 让位规则：setDefaultEscape/tpl_default_escape（escCtx 垫底，
         // 覆盖 var+pipe 全形态）激活时，legacy pipe-only auto_escape 跳过——
         // 否则管道输出被引擎包裹两次（htmlspecialchars(htmlspecialchars(...))）
         if (!$hasRaw && !$hasEscape) {
