@@ -33,6 +33,17 @@
   运行期拦截回归锚）
 - **watch.php 开发监视 CLI**：mtime+size 快照 diff，新增/修改自动
   重编译、删除清缓存（与 precompile 同族）
+- **片段缓存存储委托**：`setFragmentCacheStore` 外部存储钩子契约
+  （exists/read/write）——默认文件原子写语义逐字保留，PSR-16 适配
+  见 zpte-cache-psr16 桥；进程内 memo 外部存储模式自动旁路
+- **trans ICU 完整复数**：trans 指令新增可选 `locale` 属性 + CLDR
+  基数类别六档选形（ru 四档/ar 六档/pl 三档/法系 0 含 one），变体
+  属性扩容 two/few/many，类别缺失回退 other；无 locale 属性产物
+  逐字节一致（BC 零影响）
+- **$GLOBALS 演变阶段 A/B**：站点配置访问器化——`siteConfValue` /
+  `setSiteConfValue` / `setSiteConf`（键级合并），引擎内部 67 处
+  siteConf 读点收敛；直写 `$GLOBALS` 兼容通道全保留（宿主/测试
+  零迁移成本）；桥三仓已迁移 `setSiteConf`
 
 ### 修复（默认转义联动）
 
