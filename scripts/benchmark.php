@@ -83,5 +83,22 @@ if ($delta > 0) {
     echo "（本次运行为负载噪声：差值为负不代表校验零成本，建议空闲时复测）";
 }
 echo "\n";
+
+// 栅栏展示上下文步骤独立测量（literalizeDisplayFences 单遍）——
+// 与编译全程区分口径：无栅栏输入 strpos 早退；含栅栏输入含配对与包裹
+$rm = new ReflectionMethod('Zandy_Template', 'literalizeDisplayFences');
+if (PHP_VERSION_ID < 80100) {
+    $rm->setAccessible(true);
+}
+$tplFenced = preg_replace('/(\r?\n)/', "$1\n```\n<!--{if \$f}-->示例<!--{/if}-->\n```$1", $tpl, 200);
+$tFenceNone = medianMs(function () use ($rm, $tpl) {
+    $rm->invoke(null, $tpl);
+});
+$tFenceHit = medianMs(function () use ($rm, $tplFenced) {
+    $rm->invoke(null, $tplFenced);
+});
+echo "栅栏步（无栅栏模板·早退路径）: " . round($tFenceNone, 2) . "ms\n";
+echo "栅栏步（含 200 组栅栏）: " . round($tFenceHit, 2) . "ms\n";
+
 echo "编译内存峰值: " . round($peak / 1048576, 1) . "MB（模板的 " . round($peak / $tplSize, 1) . "×）\n";
 echo "\n提示：v1.17.0 起诊断单遍融合，校验成本已大幅下降——\n生产环境建议保持默认开启（结构错误编译期拦截，消息质量完整）。\n";

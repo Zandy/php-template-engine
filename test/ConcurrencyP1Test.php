@@ -448,9 +448,11 @@ class ConcurrencyP1Test extends TestKit
         pcntl_waitpid($runner, $st);
         $res = (string)file_get_contents($resultFile);
         parse_str(str_replace(';', '&', $res), $m);
+            $mRenders = isset($m['renders']) ? $m['renders'] : 0;
+            $mBad = isset($m['bad']) ? $m['bad'] : 1;
         $this->assertTrue(
-            (int)($m['renders'] ?? 0) > 0 && (int)($m['bad'] ?? 1) === 0,
-            'A-5 清缓存竞态下 ' . ($m['renders'] ?? 0) . ' 次渲染零告警入页面/零静默截断（实际异常 ' . ($m['bad'] ?? '?') . ' 次；结果 ' . $res . '）'
+            (int)$mRenders > 0 && (int)$mBad === 0,
+            'A-5 清缓存竞态下 ' . $mRenders . ' 次渲染零告警入页面/零静默截断（实际异常 ' . (isset($m['bad']) ? $m['bad'] : '?') . ' 次；结果 ' . $res . '）'
         );
     }
 
