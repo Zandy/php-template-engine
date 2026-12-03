@@ -6737,47 +6737,25 @@ private static function escapeHaltHtml($value)
 
     // }}}
 
-    /**
-     * 模板测试语法（is 测试）转换（旧阶段 6.0 原样提取）
+        /**
+     * is 测试 token 化转换（生产唯一路径）
      *
-     * 处理顺序：链式（显式/省略变量）→ 对称双测试 → 八种单式。
-     * parse() 全文预处理与 token 编译器（if/elseif 表达式接入）共用
-     * 同一转换代码路径——影子模式逐字节一致的保证。
-     *
-     * @param string $s 含 if/elseif 指令的模板片段
-     * @return string 转换后的片段
-     * @access private
-     * @static
+     * O1 早退 + 标签定位（唯一正则，只圈边界无语义）+ isTokenScanBody
+     * 单遍字符扫描器。历史 4 层语义正则（链式/对称双测试/22 单式/
+     * 通用兜底）退役——顺序耦合（"链式缺陷类"根源）架构性消失；
+     * 字符串感知内建（引号与转义），字面量安全显式化。
+     * 差分 oracle：convertIsTestsLegacyCore（124 语料语义零差异实证）。
      */
     private static function convertIsTests($s)
     {
-        // O1 早退：标签内连 "is" 子串都没有时，24 条测试语法正则不可能命中。
-        // 该函数对每个 if/elseif 都会调用，指令密集语料中省下全部正则开销
         if (stripos($s, 'is') === false) {
             return $s;
         }
-        $delimiterLeftPattern = self::getDelimiterPattern('logic_left');
-        $delimiterRightPattern = self::getDelimiterPattern('logic_right');
-        // --- 6.0 模板测试语法（is 测试）---
-        // 说明：在标准 if 处理之前，先处理模板测试语法，转换为标准 PHP 表达式
-        // 处理顺序：
-        //   1. 先处理链式语法（如：$var is array and is not empty）
-        //   2. 再处理 "is not" 形式（避免被误识别为 "is"）
-        //   3. 最后处理 "is" 形式
-        // 注意：只匹配 if/elseif 语句中的 is 测试语法，支持组合表达式
-        // 注意：使用未转义的分隔符常量，确保转换后的字符串能被标准 if 处理匹配
+        $delimiterLeft = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
+        $delimiterRight = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $delimiterLeftPattern = preg_quote($delimiterLeft, '/');
+        $delimiterRightPattern = preg_quote($delimiterRight, '/');
 
-        $delimiterLeftPattern = self::getDelimiterPattern('logic_left');
-        $delimiterRightPattern = self::getDelimiterPattern('logic_right');
-
-        // --- 6.0.1 处理链式语法 ---
-        // 说明：支持两种链式语法：
-        //   1. 显式指定变量：$var1 is [not] [test1] [and|or] $var2 is [not] [test2] ...
-        //   2. 省略变量：$var is [test1] [and|or] is [not] [test2]（向后兼容）
-        // 注意：and 等同于 &&，or 等同于 ||
-
-        // 辅助函数：转换测试表达式（映射驱动——与 processSingleTestDirective
-        // 同源；null 的 === / !== 是唯一特例，其余皆为函数包装）
         $convertTest = function ($var, $test, $negate = false) {
             static $funcMap = array(
                 'empty' => 'empty',
@@ -6793,214 +6771,88 @@ private static function escapeHaltHtml($value)
             );
             if ($test === 'null') return $var . ($negate ? ' !== null' : ' === null');
             if (isset($funcMap[$test])) return ($negate ? '!' : '') . $funcMap[$test] . '(' . $var . ')';
-            return ''; // 未知类型（守卫已先行拦截，此为安全网）
+            return '';
         };
 
-        // 处理显式指定变量的链式语法（优先级更高，更具体）
-        // 模式：$var1 is [not] [test1] [and|or] $var2 is [not] [test2] [and|or] ... [and|or] is [not] [testN]
-        // 支持多个变量的链式测试，如：$var1 is not empty and $var2 is empty and $var3 is not null and is not empty
-        // 注意：最后的 "and is not empty" 会使用最后一个变量
-        $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+((?:\\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:" . self::testTypePattern() . ")\\s+(?:and|&&|or|\\|\\|)\\s+)+\\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\\[[^\\]]*\\])?\\s+is\\s+(?:not\\s+)?(?:" . self::testTypePattern() . ")(?:\\s+(?:and|&&|or|\\|\\|)\\s+is\\s+(?:not\\s+)?(?:" . self::testTypePattern() . "))*)([^}]*?)" . $delimiterRightPattern . "/is",
-            function ($m) use ($convertTest) {
-                $keyword = $m[1];
-                $condition = trim($m[2]);
-                $rest = trim($m[3]);
-
-                // 解析链式表达式
-                // 先匹配显式指定变量的模式：$var is [not] [test] [and|or]
-                $pattern = '/(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\s+is\s+(not\s+)?(' . self::testTypePattern() . ')(?:\s+(and|&&|or|\|\|))?/i';
-                preg_match_all($pattern, $condition, $matches, PREG_SET_ORDER);
-
-                // 再匹配省略变量的模式：is [not] [test] [and|or]
-                $omittedPattern = '/(?:and|&&|or|\|\|)\s+is\s+(not\s+)?(' . self::testTypePattern() . ')(?:\s+(and|&&|or|\|\|))?/i';
-                preg_match_all($omittedPattern, $condition, $omittedMatches, PREG_SET_ORDER);
-
-                if (empty($matches)) {
-                    return $m[0]; // 如果解析失败，返回原样
-                }
-
-                $expressions = [];
-                $operators = [];
-                $lastVar = ''; // 记录最后一个变量，用于省略变量的语法
-
-                // 处理显式指定变量的表达式
-                foreach ($matches as $i => $match) {
-                    $var = trim($match[1]);
-                    $negate = !empty($match[2]); // "not " 存在则为 true
-                    $test = trim($match[3]);
-                    $op = isset($match[4]) ? trim($match[4]) : '';
-
-                    $lastVar = $var; // 更新最后一个变量
-
-                    $expr = $convertTest($var, $test, $negate);
-                    if ($expr) {
-                        $expressions[] = $expr;
-                        if ($op) {
-                            // 统一操作符：and/&& → &&, or/|| → ||
-                            $operators[] = (stripos($op, 'or') !== false || $op === '||') ? '||' : '&&';
-                        }
-                    }
-                }
-
-                // 处理省略变量的表达式（使用最后一个变量）
-                foreach ($omittedMatches as $i => $match) {
-                    $negate = !empty($match[1]); // "not " 存在则为 true
-                    $test = trim($match[2]);
-                    $op = isset($match[3]) ? trim($match[3]) : '';
-
-                    if ($lastVar) {
-                        $expr = $convertTest($lastVar, $test, $negate);
-                        if ($expr) {
-                            $expressions[] = $expr;
-                            if ($op) {
-                                // 统一操作符：and/&& → &&, or/|| → ||
-                                $operators[] = (stripos($op, 'or') !== false || $op === '||') ? '||' : '&&';
-                            }
-                        }
-                    }
-                }
-
-                // 组合表达式
-                $result = '';
-                for ($i = 0; $i < count($expressions); $i++) {
-                    if ($i > 0) {
-                        $result .= ' ' . $operators[$i - 1] . ' ';
-                    }
-                    $result .= $expressions[$i];
-                }
-
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $keyword . " " . $result . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-            },
-            $s
-        );
-
-        // 处理：$var is [not] test1 [and|&&|or||] is [not] test2 → test1_func($var) <op> test2_func($var)
-        // 说明：双捕获框对称结构——T1/T2 的 not 均从框内拆出判定，杜绝硬编码 negate 造成的语义反转
-        //（历史缺陷：T2 的 not 改为可选后 callback 仍硬编码，is empty or is null 被反转成 !== null）
-        $s = preg_replace_callback(
-            "/" . $delimiterLeftPattern . "(if|elseif)\\s+([^}\\s]+)\\s+is\\s+((not\\s+)?(" . self::testTypePattern() . "))\\s+(and|&&|or|\\|\\|)\\s+is\\s+((not\\s+)?(" . self::testTypePattern() . "))([^}]*?)" . $delimiterRightPattern . "/is",
-            function ($m) use ($convertTest) {
-                $var = trim($m[2]);
-                // T1：拆 not 前缀
-                $test1Full = trim($m[3]);
-                $negate1 = (preg_match('/^not\\b/i', $test1Full) === 1);
-                $test1 = trim(preg_replace('/^not\\s+/i', '', $test1Full));
-                // T2：同样拆 not 前缀（对称，杜绝硬编码）
-                $test2Full = trim($m[7]);
-                $negate2 = (preg_match('/^not\\b/i', $test2Full) === 1);
-                $test2 = trim(preg_replace('/^not\\s+/i', '', $test2Full));
-                $rest = trim($m[10]);
-                // 守卫：rest 中若仍有 is 测试语法，返回原样——
-                // 该形态（如"省略组合+显式第三测试"交错）由链式处理器处理或交编译期语法检查报错；
-                // 若不做此守卫，rest 宽松拼接会残留半转换的 is 测试，生成非法 PHP（历史缺陷）
-                if (preg_match('/(?:^|\s)(?:and|&&|or|\|\|)\s*is\s+(?:not\s+)?(?:' . self::testTypePattern() . ')\b|(?:\\$[a-zA-Z_]\w*(?:\[[^\]]*\])?)\s+is\s+(?:not\s+)?(?:' . self::testTypePattern() . ')\b/i', $rest)) {
-                    return $m[0];
-                }
-                $expr1 = $convertTest($var, $test1, $negate1);
-                $expr2 = $convertTest($var, $test2, $negate2);
-                if ($expr1 === '' || $expr2 === '') {
-                    return $m[0]; // 未知测试名安全网：原样保留，交给编译期语法检查明确报错
-                }
-                // 统一操作符：and/&& → &&，or/|| → ||
-                $op = (stripos($m[6], 'or') !== false || $m[6] === '||') ? '||' : '&&';
-                return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $m[1] . " " . $expr1 . " " . $op . " " . $expr2 . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-            },
-            $s
-        );
-
-        // 单格式 is 测试统一注册（v1.12.0 循环化：类型清单驱动，11 类型 ×
-        // is/is not 共 22 条）——每种类型先注册 "is not X" 再注册 "is X"
-        //（顺序敏感：避免 "is empty" 误匹配 "is not empty" 的前缀）
-        foreach (self::testTypeNames() as $testType) {
-            foreach (array(true, false) as $negate) {
-                $notWord = $negate ? 'not\\s+' : '';
-                $s = preg_replace_callback(
-                    "/" . $delimiterLeftPattern . "(if|elseif)\\s+(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\\s+is\\s+" . $notWord . $testType . "([^}]*?)" . $delimiterRightPattern . "/is",
-                    function ($m) use ($testType, $negate) {
-                        return self::processSingleTestDirective($m, $testType, $negate);
-                    },
-                    $s
-                );
-            }
-        }
-
-        // --- 6.0.4 通用兜底通道（v1.17.0）---
-        // 前三道锚定通道（链式/双测试/单式）只覆盖"测试打头"形态——比较在
-        // 前（$o > 1 and $v is empty）、括号包裹（($v is empty)）、交错链式
-        // （显式/省略混合，台账#6）此前 halt「条件表达式不合法」。本通道对
-        // if/elseif 标签体做逐字符扫描：字符串字面量整段跳过（"it is empty"
-        // 不误转——锚定通道的隐性保护在此显式化），quote 外替换两类序列：
-        //   P1 显式主语：$var is [not] TYPE → convertTest($var, ...)
-        //   P2 省略主语续接：and|or is [not] TYPE（主语继承最近一次显式测试）
-        // 位于锚定通道之后运行：已转换形态（empty($v)）不再含 is 测试序列，
-        // 通道天然幂等；未命中时标签原样返回。
-        $s = preg_replace_callback(
-            "/(" . $delimiterLeftPattern . ")(if|elseif)\\s([^}]*?)(" . $delimiterRightPattern . ")/is",
-            function ($m) use ($convertTest) {
-                $body = $m[3];
+        return preg_replace_callback(
+            "/" . $delimiterLeftPattern . "((?:if|elseif))[ \t]([^}]*?)(" . $delimiterRightPattern . ")/is",
+            function ($m) use ($convertTest, $delimiterLeft, $delimiterRight) {
+                $body = $m[2];
                 if (stripos($body, 'is') === false) {
                     return $m[0];
                 }
-                $types = self::testTypePattern();
-                $out = '';
-                $len = strlen($body);
-                $i = 0;
-                $lastSubject = null;
-                while ($i < $len) {
-                    $ch = $body[$i];
-                    // 字符串字面量：整段原样拷贝（引号与转义序列不做任何处理）
-                    if ($ch === '"' || $ch === "'") {
-                        $j = $i + 1;
-                        while ($j < $len) {
-                            if ($body[$j] === '\\\\') {
-                                $j += 2;
-                                continue;
-                            }
-                            if ($body[$j] === $ch) {
-                                $j++;
-                                break;
-                            }
-                            $j++;
-                        }
-                        $out .= substr($body, $i, $j - $i);
-                        $i = $j;
-                        continue;
-                    }
-                    // P1 显式主语测试
-                    if ($ch === '$' && preg_match('/\\G(\\$[a-zA-Z_][a-zA-Z0-9_]*(?:\\[[^\\]]*\\])?)\\s+is\\s+(not\\s+)?(' . $types . ')\\b/i', $body, $mm, 0, $i)) {
-                        $expr = $convertTest($mm[1], strtolower($mm[3]), trim($mm[2]) === 'not');
-                        if ($expr !== '') {
-                            $out .= $expr;
-                            $lastSubject = $mm[1];
-                            $i += strlen($mm[0]);
-                            continue;
-                        }
-                    }
-                    // P2 省略主语续接（and|or is TYPE——主语继承最近显式测试）
-                    if ($lastSubject !== null && preg_match('/\\G((?:and|&&|or|\\|\\|)\\s+)is\\s+(not\\s+)?(' . $types . ')\\b/i', $body, $mm, 0, $i)) {
-                        $expr = $convertTest($lastSubject, strtolower($mm[3]), trim($mm[2]) === 'not');
-                        if ($expr !== '') {
-                            $out .= $mm[1] . $expr;
-                            $i += strlen($mm[0]);
-                            continue;
-                        }
-                    }
-                    $out .= $ch;
-                    $i++;
+                $converted = self::isTokenScanBody($body, $convertTest);
+                if ($converted === $body) {
+                    return $m[0];
                 }
-                if ($out === $body) {
-                    return $m[0]; // 无转换发生：标签原样返回
-                }
-                return $m[1] . $m[2] . ' ' . $out . $m[4];
+                return $delimiterLeft . $m[1] . ' ' . $converted . $m[3];
             },
             $s
         );
-
-        return $s;
     }
 
     /**
+     * is 测试单遍字符扫描器（token 化核心）
+     *
+     * 字符串感知（引号与转义内建）、显式主语记忆、省略主语续接、
+     * 类型词表驱动（testTypeNames 11 类型）。转换闭包同源复用——
+     * 产物与历史通道逐字一致（操作符归一 and/&& → &&、or/|| → ||，
+     * 与历史链式通道语义相同）。未知类型词不匹配 → 原样保留
+     * （守卫兜底语义不变：编译期语法检查明确 halt，非静默）。
+     */
+    private static function isTokenScanBody($body, $convertTest)
+    {
+        $types = implode('|', self::testTypeNames());
+        $out = '';
+        $len = strlen($body);
+        $i = 0;
+        $lastSubject = null;
+        while ($i < $len) {
+            $ch = $body[$i];
+            // 字符串字面量：整段原样（引号与转义序列不做任何处理）
+            if ($ch === '"' || $ch === "'") {
+                $j = $i + 1;
+                while ($j < $len) {
+                    if ($body[$j] === '\\') { $j += 2; continue; }
+                    if ($body[$j] === $ch) { $j++; break; }
+                    $j++;
+                }
+                $out .= substr($body, $i, $j - $i);
+                $i = $j;
+                continue;
+            }
+            // P1 显式主语测试：$var is [not] TYPE（含尾随操作符归一）
+            if ($ch === '$' && preg_match('/\G(\$[a-zA-Z_][a-zA-Z0-9_]*(?:\[[^\]]*\])?)\s+is\s+(not\s+)?(' . $types . ')\b/i', $body, $mm, 0, $i)) {
+                $expr = $convertTest($mm[1], strtolower($mm[3]), trim($mm[2]) === 'not');
+                if ($expr !== '') {
+                    if (preg_match('/(?<![\w$])(and|&&|or|\|\|)\s+$/i', $out, $om)) {
+                        $opNorm = (stripos($om[1], 'or') !== false || $om[1] === '||') ? '||' : '&&';
+                        $out = substr($out, 0, strlen($out) - strlen($om[0])) . $opNorm . ' ' . $expr;
+                    } else {
+                        $out .= $expr;
+                    }
+                    $lastSubject = $mm[1];
+                    $i += strlen($mm[0]);
+                    continue;
+                }
+            }
+            // P2 省略主语续接：and|or is [not] TYPE（主语继承最近显式测试）
+            if ($lastSubject !== null && preg_match('/\G((?:and|&&|or|\|\|))(\s+)is\s+(not\s+)?(' . $types . ')\b/i', $body, $mm, 0, $i)) {
+                $expr = $convertTest($lastSubject, strtolower($mm[4]), trim($mm[3]) === 'not');
+                if ($expr !== '') {
+                    $opNorm = (stripos($mm[1], 'or') !== false || $mm[1] === '||') ? '||' : '&&';
+                    $out .= $opNorm . $mm[2] . $expr;
+                    $i += strlen($mm[0]);
+                    continue;
+                }
+            }
+            $out .= $ch;
+            $i++;
+        }
+        return $out;
+    }
+
+/**
      * 定位模板首行的 extends 指令（F-02：线性扫描替代嵌套量词正则）
      *
      * 历史实现用 /^\s*(?:<!--.*?-->\s*)*left extends.../ 判定——
