@@ -22,7 +22,7 @@ class GlobalsConvergenceTest extends TestKit
     {
         // 恢复测试全局状态（不污染其他套件）
         unset($GLOBALS['ON_PRODUCT'], $GLOBALS['server_host'], $GLOBALS['user']);
-        error_reporting($oldErrorReporting ?? E_ALL);
+        error_reporting(E_ALL); // 套件级恢复（5.6 兼容——不用 ?? 语法）
     }
 
     /** 三模式注入形态断言（$expectHasSiteConf：是否应含 siteConf 键） */

@@ -36,7 +36,7 @@ class DisplayContextTest extends TestKit
     public function __destruct()
     {
         self::cleanupRoots();
-        error_reporting($oldErrorReporting ?? E_ALL);
+        error_reporting(E_ALL); // 套件级恢复（5.6 兼容——不用 ?? 语法）
     }
 
     /** 渲染模板源（parse+eval，返回输出） */
@@ -146,6 +146,96 @@ class DisplayContextTest extends TestKit
             '验证器收到受保护区间第二参（实际参数数: ' . (is_array($captured) ? count($captured) : 0) . '）');
     }
 
+    /** validate() 断言（数组契约）+ CRLF + php 块/嵌套/父模板/内置插件锁定 */
+    public function testValidateZeroDiagnosticsOnFence()
+    {
+        $tpl = "X\n```\n<!--{if \$x}--> 展示未闭合示例\n```\nY";
+        $messages = Zandy_Template::validate($tpl);
+        $this->assertTrue($messages === array(), "validate() 栅栏内示例零诊断（实际: " . substr(print_r($messages, true), 0, 120) . "）");
+    }
+
+    /** CRLF 行尾栅栏照常识别（Windows/autocrlf 来源文档模板） */
+    public function testCrlfFenceRecognized()
+    {
+        $tpl = "X\r\n```\r\n<!--{if \$x}--> 展示未闭合示例\r\n```\r\nY";
+        $out = $this->render($tpl);
+        $this->assertTrue(strpos($out, '<!--{if $x}-->') !== false,
+            "CRLF 栅栏内示例逐字保留（实际: " . var_export($out, true) . "）");
+    }
+
+    /** php 代码块内的行首 ``` 是代码原文——不包裹不污染（BC 回归锁） */
+    public function testPhpBlockFenceUntouched()
+    {
+        $tpl = "<!--{php}--> echo \"```\nCODE\"; <!--{/php}-->";
+        $out = $this->render($tpl);
+        $this->assertTrue(strpos($out, 'literal') === false, "php 块内栅栏标记不被注入 literal 标签（实际: " . var_export($out, true) . "）");
+        $this->assertTrue(strpos($out, '```') !== false && strpos($out, 'CODE') !== false,
+            "php 块输出原样（实际: " . var_export($out, true) . "）");
+    }
+
+    /** 栅栏内含模板注释示例：注释作为字面文本保留（不被词法剥离） */
+    public function testFenceContainingCommentExample()
+    {
+        $tpl = "A\n```\n<!--{* 注释示例 *}-->\n```\nB";
+        $out = $this->render($tpl);
+        $this->assertTrue(strpos($out, '<!--{* 注释示例 *}-->') !== false,
+            "栅栏内注释示例逐字保留（实际: " . var_export($out, true) . "）");
+    }
+
+    /** ```` 包 ``` 展示栅栏语法本身：长度≥开启才闭合（CommonMark 规则） */
+    public function testNestedBacktickFence()
+    {
+        $tpl = "A\n````\n```\n<!--{if \$x}--> 示例\n```\n````\nB";
+        $out = $this->render($tpl);
+        $this->assertTrue(strpos($out, '<!--{if $x}-->') !== false,
+            "四反引号栅栏内三反引号示例逐字（实际: " . var_export($out, true) . "）");
+        $this->assertTrue(strpos($out, '````') !== false, "外层栅栏标记保留");
+    }
+
+    /** 父模板内栅栏示例：继承合并后同样受保护（二道栅栏化） */
+    public function testParentTemplateFenceProtected()
+    {
+        file_put_contents($this->tplDir . 'dc_parent.htm', "P\n```\n<!--{if \$x}--> 父模板示例未闭合\n```\n<!--{block title}-->BASE<!--{/block}-->");
+        file_put_contents($this->tplDir . 'dc_child.htm', "<!--{extends dc_parent.htm}--><!--{block title}-->C<!--{/block}-->");
+        $out = self::runPhp(
+            "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . "require_once " . var_export(self::baseDir() . '/plugins/template-inheritance.php', true) . ";\n"
+            . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
+            . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
+            . "\$code = Zandy_Template::outCache('dc_child.htm', \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir'], true);"
+            . "if (\$code === false) { echo 'COMPILE_FAIL'; } else { echo 'PARSE_OK'; }"
+        );
+        $this->assertTrue(strpos($out, 'PARSE_OK') !== false,
+            "父模板栅栏示例不阻断子模板编译（实际: " . substr($out, 0, 100) . "）");
+    }
+
+    /** 内置插件 validator（when/custom-loop）对栅栏内示例零误报 */
+    public function testBuiltinValidatorsFencedExample()
+    {
+        $tpl = "X\n```\n<!--{when \$x}-->W<!--{else-when}-->E2<!--{end-when}-->\n```\nY";
+        $out = self::runPhp(
+            "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . "require_once " . var_export(self::baseDir() . '/plugins/when-directive.php', true) . ";\n"
+            . "require_once " . var_export(self::baseDir() . '/plugins/custom-loop.php', true) . ";\n"
+            . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
+            . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
+            . "\$code = Zandy_Template::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "echo 'PARSE_OK';"
+        );
+        $this->assertTrue(strpos($out, 'PARSE_OK') !== false,
+            "内置插件 validator 不误报栅栏内示例（实际: " . substr($out, 0, 100) . "）");
+    }
+
+    /** 栅栏内含 /literal 示例：保持原行为不包裹（literal 自嵌套同源限制） */
+    public function testFenceContainingLiteralCloseSkipped()
+    {
+        $tpl = "A\n```\n<!--{literal}-->LX<!--{/literal}-->\n```\nB";
+        $out = $this->render($tpl);
+        $this->assertTrue(strpos($out, 'LX') !== false,
+            "含 /literal 的栅栏保持原行为（literal 正常工作，实际: " . var_export($out, true) . "）");
+        $this->assertTrue(strpos($out, 'literal') === false, "不产生孤立 literal 标签泄漏");
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -160,6 +250,14 @@ class DisplayContextTest extends TestKit
         $this->testFenceInsideLiteral();
         $this->testValidateDetailedZeroDiagnosticsOnFence();
         $this->testValidatorReceivesProtectedRanges();
+        $this->testValidateZeroDiagnosticsOnFence();
+        $this->testCrlfFenceRecognized();
+        $this->testPhpBlockFenceUntouched();
+        $this->testFenceContainingCommentExample();
+        $this->testNestedBacktickFence();
+        $this->testParentTemplateFenceProtected();
+        $this->testBuiltinValidatorsFencedExample();
+        $this->testFenceContainingLiteralCloseSkipped();
 
         $ok = $this->summary('展示上下文（markdown 栅栏）');
         self::cleanupRoots();

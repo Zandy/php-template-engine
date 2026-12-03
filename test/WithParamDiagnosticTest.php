@@ -32,7 +32,7 @@ class WithParamDiagnosticTest extends TestKit
     public function __destruct()
     {
         self::cleanupRoots();
-        error_reporting($oldErrorReporting ?? E_ALL);
+        error_reporting(E_ALL); // 套件级恢复（5.6 兼容——不用 ?? 语法）
     }
 
     /** 子进程编译模板源，返回 stdout（halt 信息在其中） */

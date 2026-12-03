@@ -920,7 +920,9 @@ public static function registerValidator(callable $validator): void
 
 #### 参数
 
-- `$validator` (callable) - 验证函数，接收参数：`($template)`，如果验证失败应调用 `Zandy_Template::halt()`
+- `$validator` (callable) - 验证函数，接收参数：`($template, $protectedRanges = null)`，如果验证失败应调用 `Zandy_Template::halt()`
+  - `$template` (string) - 源模板全文（文本长度与原模板一致）
+  - `$protectedRanges` (array|null) - 受保护区间表（每项 `[起始字节偏移, 结束字节偏移)`：literal 块 + 栅栏展示上下文）——区间内的指令标签是展示文本（文档示例），扫描时应跳过（内置插件 when/custom-loop 已按此实现）
 
 #### 返回值
 

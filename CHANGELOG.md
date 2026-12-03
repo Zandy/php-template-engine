@@ -40,10 +40,23 @@
   基数类别六档选形（ru 四档/ar 六档/pl 三档/法系 0 含 one），变体
   属性扩容 two/few/many，类别缺失回退 other；无 locale 属性产物
   逐字节一致（BC 零影响）
-- **$GLOBALS 演变阶段 A/B**：站点配置访问器化——`siteConfValue` /
-  `setSiteConfValue` / `setSiteConf`（键级合并），引擎内部 67 处
-  siteConf 读点收敛；直写 `$GLOBALS` 兼容通道全保留（宿主/测试
-  零迁移成本）；桥三仓已迁移 `setSiteConf`
+- **$GLOBALS 演变阶段 A/B/D**：站点配置访问器化——`siteConfValue` /
+  `setSiteConfValue` / `setSiteConf`（键级合并），引擎内部 siteConf
+  读点收敛至访问器单点（`siteConfRaw` 保留未设置/空数组 isset 二态；
+  变量注入五分支、ON_PRODUCT/server_host 错误呈现、withSiteConf 快照
+  全部走访问器）；新增 `onProduct()` / `serverHost()` / `globalValue()`
+  / `getSiteConf()` / `siteConfRaw()` 公共访问器并入 API 文档；直写
+  `$GLOBALS` 兼容通道全保留（宿主/测试零迁移成本）；桥三仓已迁移
+  `setSiteConf`；scripts bootstrap 改走访问器（dogfooding）
+- **markdown 代码栅栏展示上下文**：行首 ``` / ~~~ 栅栏内指令视为
+  展示文本——逐字输出不执行、零结构诊断、继承/越位机制不吞；CRLF
+  行尾识别；父模板经继承合并内容同样保护（二道栅栏化幂等）；闭合
+  规则同字符且长度≥开启（```` 包 ``` 示例正确配对）；php 代码块/
+  literal/模板注释内的栅栏标记不参与识别；输出字节不变（literal
+  nowdoc 逐字保真，标签零输出零换行）；内置插件 validator（when/
+  custom-loop）与自定义验证器均感知受保护区间第二参；已知边界：
+  栅栏体内含 `/literal` 闭合标记的形态保持原行为（literal 自嵌套
+  同源限制）；台账#5 销案
 
 ### 修复（默认转义联动）
 
@@ -63,6 +76,18 @@
 
 ### 正确性修复
 
+- **foreach-else 静态分支空态语义统一（预存语义漂移）**：引用遍历
+  （`as &$v` / `as $k => &$v`）与不可拆分表达式走平面产物——空
+  Traversable 不走 else（else 挂守卫 if，零迭代不触发），与主路径
+  "零次迭代走 else"相反；hadVar 化统一（守卫+foreach 用原始表达式，
+  引用写回契约测试锁定，键引用形态一并覆盖）；深嵌套归属双栈机制
+  实证正确（台账#4 前提过时销案——真缺陷为本项）；compileDirectiveToken
+  foreach-else 死分支删除；深嵌套回归网新套件
+- **template with 缺等号编译期显式 halt（预存静默缺陷）**：`with [...]`
+  / `with {...}`（无等号）历史静默丢失传参 → 渲染期 Undefined 变量
+  （误导诊断）——对齐"错就是错"契约显式 halt（不发明无等号语法糖）；
+  with 表达式补 F-08 编译期语法检查（坏表达式指令级诊断，不再静默
+  直达产物）；文件名含 with 词形不误伤
 - **大写指令形态破损（预存，双审发现）**：lexer 对指令名小写化
   （/si 流水线）但内核 11 处 body 前缀剥离用大小写敏感正则——
   `IF $a`/`ELSEIF`/`FOR`/`FOREACH` 大写 halt「缺少条件表达式」；
