@@ -305,23 +305,33 @@ class Zandy_Template
                 if ($r >= 3 && $r <= 10) {
                     return 'few';
                 }
-                if ($r >= 11 && $r <= 99) { return 'many'; }
+                if ($r >= 11 && $r <= 99) {
+                    return 'many';
+                }
                 return 'other';
             case 'ru': case 'uk':
                 if ($v === 0) {
                     $r = $i % 10;
                     $c = $i % 100;
-                    if ($r === 1 && $c !== 11) { return 'one'; }
-                    if ($r >= 2 && $r <= 4 && ($c < 12 || $c > 14)) { return 'few'; }
+                    if ($r === 1 && $c !== 11) {
+                        return 'one';
+                    }
+                    if ($r >= 2 && $r <= 4 && ($c < 12 || $c > 14)) {
+                        return 'few';
+                    }
                     return 'many';
                 }
                 return 'other';
             case 'pl':
                 if ($v === 0) {
-                    if ($i === 1) { return 'one'; }
+                    if ($i === 1) {
+                        return 'one';
+                    }
                     $r = $i % 10;
                     $c = $i % 100;
-                    if ($r >= 2 && $r <= 4 && ($c < 12 || $c > 14)) { return 'few'; }
+                    if ($r >= 2 && $r <= 4 && ($c < 12 || $c > 14)) {
+                        return 'few';
+                    }
                     return 'many';
                 }
                 return 'other';
