@@ -4696,6 +4696,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 代码折叠 | 块区间 + literal 保护区 |
 | semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现） |
 | documentLink | include/include_once/template/extends 路径可点击（tplDir + 自动补 .htm + 越界防护） |
+| references | block 名（继承链内）/ 宏名（全局）/ include 路径引用查找（tplDir 全量，literal 保护区跳过） |
 | documentHighlight | 块指令同族高亮（开/闭/分支标记名字跨度） |
 | codeAction（quickfix） | 未闭合块 → 末尾补闭合；多余闭合标签 → 删除（独占一行连行删）；literal 保护区跳过 |
 | formatting | 保守块结构缩进：指令行按块深度重排，非指令行 / literal / php / 保护区不动 |

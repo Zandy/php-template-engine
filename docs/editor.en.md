@@ -30,6 +30,7 @@ A PHP stdIO JSON-RPC 2.0 server (zero Composer dependencies, PHP 5.6+).
 | Folding | block ranges + literal regions |
 | semanticTokens | **delimiter-aware semantic highlighting** (shared implementation of the engine v1.14.0 configurable-delimiters feature) |
 | documentLink | include/include_once/template/extends paths clickable (tplDir + auto .htm + boundary guards) |
+| references | block name (inheritance chain) / macro name (global) / include path reference lookup (tplDir-wide, literal regions skipped) |
 | documentHighlight | same-family block highlighting (open / close / branch markers) |
 | codeAction (quickfix) | unclosed block → append close; stray close → delete (whole-line when alone); literal regions skipped |
 | formatting | conservative block indentation: directive lines re-indented by depth; non-directive lines / literal / php / protected regions untouched |
