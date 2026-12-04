@@ -29,6 +29,14 @@ A PHP stdIO JSON-RPC 2.0 server (zero Composer dependencies, PHP 5.6+).
 | Document symbols | block-directive hierarchy |
 | Folding | block ranges + literal regions |
 | semanticTokens | **delimiter-aware semantic highlighting** (shared implementation of the engine v1.14.0 configurable-delimiters feature) |
+| documentLink | include/include_once/template/extends paths clickable (tplDir + auto .htm + boundary guards) |
+| documentHighlight | same-family block highlighting (open / close / branch markers) |
+| codeAction (quickfix) | unclosed block → append close; stray close → delete (whole-line when alone); literal regions skipped |
+| formatting | conservative block indentation: directive lines re-indented by depth; non-directive lines / literal / php / protected regions untouched |
+| rename + prepareRename | block name across the inheritance chain (ancestors + siblings); macro name / call across tplDir |
+| workspace/symbol | tplDir templates / blocks / macros outline (case-insensitive query, cap 500) |
+| signatureHelp | filter signature (`\|name:default`) with prefix matching + directive signature (syntax) |
+| inlayHint | resolved-target hint for include paths with auto-appended .htm |
 
 Delimiters flow through `initializationOptions.zpte.delimiters` (aligned with
 the engine's constant-guard semantics).
