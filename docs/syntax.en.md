@@ -1091,6 +1091,7 @@ require_once 'plugins/builtin.php';
 - `when/else-when/end-when` - conditional directives
 - `date-format` - date formatting filter
 - `debug-info` - debug information filter
+- `debug-bar` - visual debug bar (floating sections: engine/request/template/vars, fail-closed gated)
 - `filters` - common filters (upper, lower, escape, truncate, default, nl2br, date)
 
 ### Block-plugin nesting and capability boundary (v1.15.0)

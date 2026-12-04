@@ -1091,6 +1091,7 @@ require_once 'plugins/builtin.php';
 - `when/else-when/end-when` - 条件指令
 - `date-format` - 日期格式化过滤器
 - `debug-info` - 调试信息过滤器
+- `debug-bar` - 可视化调试栏（悬浮分栏：引擎/请求/模板/变量快照，fail-closed 门禁）
 - `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
 
 ### 块级插件的嵌套与能力边界（v1.15.0）

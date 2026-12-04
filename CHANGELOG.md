@@ -1,5 +1,24 @@
 # 更新日志
 
+## 未发布（开发工作流与调试体验）
+
+### 新增
+
+- `plugins/debug-bar.php`：可视化调试栏指令 `<!--{debug-bar}-->`——页面底部
+  悬浮栏（无 JS，details 原生折叠，严格 CSP 页面可用），分引擎/请求/模板/
+  变量快照四段；与 `debug-info` 同款 fail-closed 门禁（`tpl_debug` 总门禁 +
+  `tpl_debug_full` 变量段门控 + 敏感键掩码 + 全值 HTML 转义）。
+- `scripts/dev-server.php`：本地开发服务器——单文件双形态（CLI 拉起
+  `php -S` + router 复用）：静态文件直出 / 模板渲染（`?tpl=` 临时切换）/
+  热刷新探针（模板树指纹轮询，变更自动 reload）/ 独立错误页（转义）。
+  模板名白名单（realpath 越界拒绝）；默认绑定 127.0.0.1。
+- `scripts/check-versions.php`：版本矩阵核对——docs/versions.md 与本机各仓
+  tag 一致性（报告模式默认 / `--strict` 发版门禁）。
+- 跨平台矩阵收口：`run_tests.sh` 新增 `run_test_posix` 平台守卫（Windows
+  按 SKIP 计 fork 系并发 / symlink 套件），CI 跨平台 job 移除
+  `continue-on-error` 转为 blocking——矩阵红灯 = 真实 Windows 回归。
+- 新增测试：`DebugBarPluginTest`（15 断言）/ `DevServerTest`（18 断言）。
+
 ## v1.17.1（内部卫生——测试基座 / 路径统一 / 告警治理）
 
 ### 测试基座
