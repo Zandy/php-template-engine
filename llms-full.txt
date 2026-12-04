@@ -4693,6 +4693,14 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 文档大纲 | 块指令层级符号 |
 | 代码折叠 | 块区间 + literal 保护区 |
 | semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现） |
+| documentLink | include/include_once/template/extends 路径可点击（tplDir + 自动补 .htm + 越界防护） |
+| documentHighlight | 块指令同族高亮（开/闭/分支标记名字跨度） |
+| codeAction（quickfix） | 未闭合块 → 末尾补闭合；多余闭合标签 → 删除（独占一行连行删）；literal 保护区跳过 |
+| formatting | 保守块结构缩进：指令行按块深度重排，非指令行 / literal / php / 保护区不动 |
+| rename + prepareRename | block 名沿继承链（祖先 + 同链后代）改名；宏名 / call 全 tplDir 改名 |
+| workspace/symbol | tplDir 模板 / block / 宏大纲（query 过滤，上限 500） |
+| signatureHelp | 过滤器签名（`\|name:默认参数`，输入未完成按前缀命中）+ 指令签名（syntax） |
+| inlayHint | include 路径自动补 .htm 的解析结果行内提示 |
 
 定界符等配置经 `initializationOptions.zpte.delimiters` 贯通（对齐引擎常量守卫语义）。
 
