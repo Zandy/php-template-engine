@@ -5,8 +5,8 @@
 | 组件 | 当前版本 | 说明 |
 |---|---|---|
 | PHP 模板引擎 | **v1.17.0**（tag）→ **v1.17.1**（待 tag） | v1.17.1 内部卫生已完成；Packagist 最新 v1.17.0 |
-| 语义后端（LSP） | **0.4.0** | semanticTokens 含 `keyword`；新增 documentLink/documentHighlight/codeAction/formatting/rename/workspaceSymbol/signatureHelp/inlayHint；随 VSCode 扩展打包 |
-| VSCode 扩展 | **0.5.3** | 内置 server 0.4.0 |
+| 语义后端（LSP） | **0.5.0** | semanticTokens 含 `keyword`；新增 references（block/宏/include 引用查找）；随 VSCode 扩展打包 |
+| VSCode 扩展 | **0.6.0** | 内置 server 0.5.0 |
 | JetBrains 插件 | **0.1.0** | sinceBuild 241；依赖外部 server |
 | Zed 扩展 | **0.2.0** | tree-sitter 兜底 + 可选 LSP 语义着色 |
 | Vim 语法 | 源码随 v1.17.x | 无独立版本号（tag v0.1.0 为历史点） |
