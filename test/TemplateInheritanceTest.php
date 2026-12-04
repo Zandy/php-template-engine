@@ -13,108 +13,83 @@
 
 require_once __DIR__ . '/../Template.php';
 require_once __DIR__ . '/../plugins/template-inheritance.php';
+require_once __DIR__ . '/lib/TestKit.php';
 
-class TemplateInheritanceTest
+class TemplateInheritanceTest extends TestKit
 {
-    private static $testCount = 0;
-    private static $passCount = 0;
-    private static $failCount = 0;
-    private static $tplDir;
-    private static $cacheDir;
+    private $root;
+    private $tplDir;
+    private $cacheDir;
 
-    public static function run()
+    public function run()
     {
         echo "========================================\n";
         echo "Zandy_Template 模板继承功能单元测试\n";
         echo "========================================\n\n";
 
-        self::$tplDir = __DIR__ . '/templates/inheritance/';
-        self::$cacheDir = __DIR__ . '/cache/inheritance/';
+        $this->root = self::makeRoot('zte_inh_');
+        $this->tplDir = $this->root . 'tpl/';
+        $this->cacheDir = $this->root . 'cache/';
 
-        // 创建测试目录
-        if (!is_dir(self::$tplDir)) {
-            mkdir(self::$tplDir, 0755, true);
-        }
-        if (!is_dir(self::$cacheDir)) {
-            mkdir(self::$cacheDir, 0755, true);
-        }
-
-        // 路径校验需要站点配置（历史缺失导致首个用例即 halt 且退出码为 0，CI 不可见）
         $GLOBALS['siteConf'] = array(
-            'tplBaseDir' => dirname(self::$tplDir),
-            'tplCacheBaseDir' => self::$cacheDir,
-            'tplDir' => self::$tplDir,
+            'tplBaseDir' => $this->root,
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $this->tplDir,
         );
 
         // 测试 1: 基础继承
-        self::testBasicInheritance();
+        $this->testBasicInheritance();
 
         // 测试 2: block 默认内容
-        self::testBlockDefaultContent();
+        $this->testBlockDefaultContent();
 
         // 测试 3: parent 调用
-        self::testParentCall();
+        $this->testParentCall();
 
         // 测试 5.5: parent 块内容含 $数字/\数字 时不被反向引用机制吞掉
-        self::testParentContentBackreference();
-        self::testConditionalInheritanceExplicitlyRejected();
+        $this->testParentContentBackreference();
+        $this->testConditionalInheritanceExplicitlyRejected();
 
         // 测试 4: append 追加
-        self::testAppend();
+        $this->testAppend();
 
         // 测试 5: prepend 前置
-        self::testPrepend();
+        $this->testPrepend();
 
         // 测试 6: 多层继承
-        self::testMultiLevelInheritance();
+        $this->testMultiLevelInheritance();
 
         // 测试 7: 嵌套 block
-        self::testNestedBlocks();
+        $this->testNestedBlocks();
 
         // 测试 8: 循环继承检测
-        self::testCircularInheritance();
+        $this->testCircularInheritance();
 
         // 测试 9: 条件继承（字符串字面量）
-        self::testConditionalInheritance();
+        $this->testConditionalInheritance();
 
         // 测试 10: 多个 block 覆盖
-        self::testMultipleBlocks();
-        self::testLiteralIsolation();
+        $this->testMultipleBlocks();
+        $this->testLiteralIsolation();
 
-        // 输出测试结果
-        echo "\n========================================\n";
-        echo "测试完成\n";
-        echo "========================================\n";
-        echo "总测试数: " . self::$testCount . "\n";
-        echo "通过: " . self::$passCount . "\n";
-        echo "失败: " . self::$failCount . "\n";
-        echo "========================================\n";
-
-        // 退出码传递失败状态（run_tests.sh 依赖它聚合 CI 结果；历史实现失败也退出 0）
-        exit(self::$failCount > 0 ? 1 : 0);
+        $this->summary('TemplateInheritanceTest（模板继承）');
+        self::cleanupRoots();
     }
 
-    private static function test($name, $callback)
+    private function test($name, $callback)
     {
-        self::$testCount++;
         try {
-            $result = $callback();
-            if ($result) {
-                self::$passCount++;
-                echo "✓ PASS: $name\n";
-            } else {
-                self::$failCount++;
-                echo "✗ FAIL: $name\n";
-            }
+            $this->assertTrue((bool)$callback(), $name);
         } catch (Exception $e) {
-            self::$failCount++;
-            echo "✗ FAIL: $name (异常: " . $e->getMessage() . ")\n";
+            $this->assertTrue(false, $name, '异常: ' . $e->getMessage());
+        } catch (Error $e) {
+            $this->assertTrue(false, $name, '错误: ' . $e->getMessage());
         }
     }
 
-    private static function testBasicInheritance()
+    private function testBasicInheritance()
     {
-        self::test("基础继承", function () {
+        $this->test("基础继承", function () {
             // 创建父模板
             $baseTemplate = <<<'TPL'
 <!DOCTYPE html>
@@ -127,7 +102,7 @@ class TemplateInheritanceTest
 </body>
 </html>
 TPL;
-            file_put_contents(self::$tplDir . 'base_test.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_test.htm', $baseTemplate);
 
             // 创建子模板
             $pageTemplate = <<<'TPL'
@@ -137,10 +112,10 @@ TPL;
 
 <!--{block name="content"}-->页面内容<!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_test.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_test.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_test.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_test.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '页面标题') !== false &&
                 strpos($html, '页面内容') !== false &&
@@ -149,9 +124,9 @@ TPL;
         });
     }
 
-    private static function testBlockDefaultContent()
+    private function testBlockDefaultContent()
     {
-        self::test("block 默认内容", function () {
+        $this->test("block 默认内容", function () {
             // 创建父模板
             $baseTemplate = <<<'TPL'
 <!DOCTYPE html>
@@ -164,7 +139,7 @@ TPL;
 </body>
 </html>
 TPL;
-            file_put_contents(self::$tplDir . 'base_default.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_default.htm', $baseTemplate);
 
             // 创建子模板（不覆盖 title block）
             $pageTemplate = <<<'TPL'
@@ -172,10 +147,10 @@ TPL;
 
 <!--{block name="content"}-->页面内容<!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_default.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_default.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_default.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_default.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '默认标题') !== false &&
                 strpos($html, '页面内容') !== false &&
@@ -183,9 +158,9 @@ TPL;
         });
     }
 
-    private static function testParentCall()
+    private function testParentCall()
     {
-        self::test("parent 调用", function () {
+        $this->test("parent 调用", function () {
             // 创建父模板
             $baseTemplate = <<<'TPL'
 <div class="container">
@@ -194,7 +169,7 @@ TPL;
     <!--{/block}-->
 </div>
 TPL;
-            file_put_contents(self::$tplDir . 'base_parent.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_parent.htm', $baseTemplate);
 
             // 创建子模板
             $pageTemplate = <<<'TPL'
@@ -205,23 +180,23 @@ TPL;
     <!--{parent}-->
 <!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_parent.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_parent.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_parent.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_parent.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '页面内容') !== false &&
                 strpos($html, '基础内容') !== false;
         });
     }
 
-    private static function testParentContentBackreference()
+    private function testParentContentBackreference()
     {
-        self::test("parent 块内容含特殊字符", function () {            // 父模板块内容含 $数字 与 \数字（preg_replace replacement 反向引用语法）
+        $this->test("parent 块内容含特殊字符", function () {            // 父模板块内容含 $数字 与 \数字（preg_replace replacement 反向引用语法）
             $baseTemplate = <<<'TPL'
 <!--{block name="price"}-->默认 $100 价格 \1 反斜杠<!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'base_backref.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_backref.htm', $baseTemplate);
 
             // 子模板覆盖并调用 parent
             $pageTemplate = <<<'TPL'
@@ -229,23 +204,22 @@ TPL;
 
 <!--{block name="price"}--><!--{parent}-->（覆盖）<!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_backref.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_backref.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_backref.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_backref.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '默认 $100 价格') !== false &&
                 strpos($html, '反斜杠（覆盖）') !== false;
         });
     }
 
-    private static function testConditionalInheritanceExplicitlyRejected()
+    private function testConditionalInheritanceExplicitlyRejected()
     {
-        self::test("条件继承显式拒绝（不再静默取第一个字面量）", function () {
+        $this->test("条件继承显式拒绝（不再静默取第一个字面量）", function () {
             // 历史缺陷：extends 表达式（$cond ? 'a.htm' : 'b.htm'）静默取第一个字面量，
             // 条件永远不生效且无告警。现编译期显式 halt 并说明替代方案。
-            $root = sys_get_temp_dir() . '/zte_cond_inh_' . uniqid() . '/';
-            mkdir($root, 0777, true);
+            $root = self::makeRoot('zte_cond_inh_');
             mkdir($root . 'c', 0777, true);
             file_put_contents($root . 'a.htm', '<!--{block name="x"}-->P1<!--{/block}-->');
             file_put_contents($root . 'b.htm', '<!--{block name="x"}-->P2<!--{/block}-->');
@@ -275,45 +249,28 @@ Zandy_Template::outString("child.htm", ' . var_export($root . '/', true) . ', ' 
             $output = implode("\n", $outputLines);
             unlink($script);
 
-            // 恢复套件级 siteConf（本用例覆盖过，且其临时目录随后被清理）
+            // 恢复套件级 siteConf（本用例覆盖过）
             $GLOBALS['siteConf'] = array(
-                'tplBaseDir' => dirname(self::$tplDir),
-                'tplCacheBaseDir' => self::$cacheDir,
-                'tplDir' => self::$tplDir,
+                'tplBaseDir' => $this->root,
+                'tplCacheBaseDir' => $this->cacheDir,
+                'tplDir' => $this->tplDir,
             );
-
-            // 清理（本套件为静态类，用局部递归闭包清理临时目录）
-            $rm = function ($dir) use (&$rm) {
-                if (!is_dir($dir)) {
-                    return;
-                }
-                foreach (glob($dir . '/*') as $f) {
-                    is_dir($f) ? $rm($f) : unlink($f);
-                }
-                rmdir($dir);
-            };
-            foreach (array('a.htm', 'b.htm', 'child.htm') as $f) {
-                if (is_file($root . $f)) {
-                    unlink($root . $f);
-                }
-            }
-            $rm($root);
 
             return strpos($output, '不支持运行时条件继承') !== false
                 && strpos($output, 'P1') === false;
         });
     }
 
-    private static function testAppend()
+    private function testAppend()
     {
-        self::test("append 追加", function () {
+        $this->test("append 追加", function () {
             // 创建父模板
             $baseTemplate = <<<'TPL'
 <header>
     <!--{block name="header"}-->默认头部<!--{/block}-->
 </header>
 TPL;
-            file_put_contents(self::$tplDir . 'base_append.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_append.htm', $baseTemplate);
 
             // 创建子模板
             $pageTemplate = <<<'TPL'
@@ -323,10 +280,10 @@ TPL;
     <nav>导航菜单</nav>
 <!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_append.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_append.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_append.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_append.htm', $this->tplDir, $this->cacheDir);
 
             // append 应该在默认头部之后
             $defaultPos = strpos($html, '默认头部');
@@ -338,16 +295,16 @@ TPL;
         });
     }
 
-    private static function testPrepend()
+    private function testPrepend()
     {
-        self::test("prepend 前置", function () {
+        $this->test("prepend 前置", function () {
             // 创建父模板
             $baseTemplate = <<<'TPL'
 <header>
     <!--{block name="header"}-->默认头部<!--{/block}-->
 </header>
 TPL;
-            file_put_contents(self::$tplDir . 'base_prepend.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_prepend.htm', $baseTemplate);
 
             // 创建子模板
             $pageTemplate = <<<'TPL'
@@ -357,10 +314,10 @@ TPL;
     <nav>导航菜单</nav>
 <!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_prepend.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_prepend.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_prepend.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_prepend.htm', $this->tplDir, $this->cacheDir);
 
             // prepend 应该在默认头部之前
             $defaultPos = strpos($html, '默认头部');
@@ -372,9 +329,9 @@ TPL;
         });
     }
 
-    private static function testMultiLevelInheritance()
+    private function testMultiLevelInheritance()
     {
-        self::test("多层继承", function () {
+        $this->test("多层继承", function () {
             // 创建 layout 模板
             $layoutTemplate = <<<'TPL'
 <!DOCTYPE html>
@@ -383,7 +340,7 @@ TPL;
 <body><!--{block name="body"}--><!--{/block}--></body>
 </html>
 TPL;
-            file_put_contents(self::$tplDir . 'layout_multi.htm', $layoutTemplate);
+            file_put_contents($this->tplDir . 'layout_multi.htm', $layoutTemplate);
 
             // 创建 base 模板
             $baseTemplate = <<<'TPL'
@@ -397,7 +354,7 @@ TPL;
     <main><!--{block name="content"}-->默认内容<!--{/block}--></main>
 <!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'base_multi.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_multi.htm', $baseTemplate);
 
             // 创建 page 模板
             $pageTemplate = <<<'TPL'
@@ -407,10 +364,10 @@ TPL;
 
 <!--{block name="content"}-->页面内容<!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_multi.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_multi.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_multi.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_multi.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '页面标题') !== false &&
                 strpos($html, '页面内容') !== false &&
@@ -419,9 +376,9 @@ TPL;
         });
     }
 
-    private static function testNestedBlocks()
+    private function testNestedBlocks()
     {
-        self::test("嵌套 block", function () {
+        $this->test("嵌套 block", function () {
             // 创建父模板
             $baseTemplate = <<<'TPL'
 <div>
@@ -431,7 +388,7 @@ TPL;
     <!--{/block}-->
 </div>
 TPL;
-            file_put_contents(self::$tplDir . 'base_nested.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_nested.htm', $baseTemplate);
 
             // 创建子模板（只覆盖内层 block）
             $pageTemplate = <<<'TPL'
@@ -439,10 +396,10 @@ TPL;
 
 <!--{block name="inner"}-->新的内层内容<!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_nested.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_nested.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_nested.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_nested.htm', $this->tplDir, $this->cacheDir);
 
             // 检查外层内容存在，内层内容被替换
             $hasOuter = strpos($html, '外层内容') !== false;
@@ -453,19 +410,19 @@ TPL;
         });
     }
 
-    private static function testCircularInheritance()
+    private function testCircularInheritance()
     {
-        self::test("循环继承检测", function () {
+        $this->test("循环继承检测", function () {
             // 创建循环继承的模板
             $template1 = <<<'TPL'
 <!--{extends template2.htm}-->
 TPL;
-            file_put_contents(self::$tplDir . 'template1.htm', $template1);
+            file_put_contents($this->tplDir . 'template1.htm', $template1);
 
             $template2 = <<<'TPL'
 <!--{extends template1.htm}-->
 TPL;
-            file_put_contents(self::$tplDir . 'template2.htm', $template2);
+            file_put_contents($this->tplDir . 'template2.htm', $template2);
 
             // 测试：由于 halt 方法会直接退出程序，我们无法完全测试
             // 但我们可以验证代码中有检测逻辑
@@ -488,36 +445,36 @@ TPL;
         });
     }
 
-    private static function testConditionalInheritance()
+    private function testConditionalInheritance()
     {
-        self::test("条件继承（字符串字面量）", function () {
+        $this->test("条件继承（字符串字面量）", function () {
             // 创建两个父模板
             $base1Template = <<<'TPL'
 <div>模板1</div>
 TPL;
-            file_put_contents(self::$tplDir . 'base_cond1.htm', $base1Template);
+            file_put_contents($this->tplDir . 'base_cond1.htm', $base1Template);
 
             $base2Template = <<<'TPL'
 <div>模板2</div>
 TPL;
-            file_put_contents(self::$tplDir . 'base_cond2.htm', $base2Template);
+            file_put_contents($this->tplDir . 'base_cond2.htm', $base2Template);
 
             // 创建子模板（使用字符串字面量）
             $pageTemplate = <<<'TPL'
 <!--{extends 'base_cond1.htm'}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_cond.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_cond.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_cond.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_cond.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '模板1') !== false;
         });
     }
 
-    private static function testMultipleBlocks()
+    private function testMultipleBlocks()
     {
-        self::test("多个 block 覆盖", function () {
+        $this->test("多个 block 覆盖", function () {
             // 创建父模板
             $baseTemplate = <<<'TPL'
 <!DOCTYPE html>
@@ -532,7 +489,7 @@ TPL;
 </body>
 </html>
 TPL;
-            file_put_contents(self::$tplDir . 'base_multi_blocks.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_multi_blocks.htm', $baseTemplate);
 
             // 创建子模板
             $pageTemplate = <<<'TPL'
@@ -546,10 +503,10 @@ TPL;
 
 <!--{block name="footer"}-->页面底部<!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_multi_blocks.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_multi_blocks.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_multi_blocks.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_multi_blocks.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '页面标题') !== false &&
                 strpos($html, '页面头部') !== false &&
@@ -569,25 +526,25 @@ TPL;
      * 修复前：literal 内的字面 <!--{block ...}--> 会被 zte_parse_blocks
      * 收集为可覆盖 block、字面 <!--{extends}--> 影响继承判定。
      */
-    private static function testLiteralIsolation()
+    private function testLiteralIsolation()
     {
         // 8a: literal 内的 block 标记不参与继承合并（保持字面输出）
-        self::test("literal 内 block 标记不穿透（C2）", function () {
+        $this->test("literal 内 block 标记不穿透（C2）", function () {
             $baseTemplate = <<<'TPL'
 <html><body>
 <!--{block name="content"}-->默认内容<!--{/block}-->
 <!--{literal}-->字面区 <!--{block name="ghost"}-->幽灵<!--{/block}--> 结束<!--{/literal}-->
 </body></html>
 TPL;
-            file_put_contents(self::$tplDir . 'base_lit_iso.htm', $baseTemplate);
+            file_put_contents($this->tplDir . 'base_lit_iso.htm', $baseTemplate);
 
             $pageTemplate = <<<'TPL'
 <!--{extends base_lit_iso.htm}-->
 <!--{block name="content"}-->子内容<!--{/block}-->
 TPL;
-            file_put_contents(self::$tplDir . 'page_lit_iso.htm', $pageTemplate);
+            file_put_contents($this->tplDir . 'page_lit_iso.htm', $pageTemplate);
 
-            $html = Zandy_Template::outString('page_lit_iso.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('page_lit_iso.htm', $this->tplDir, $this->cacheDir);
 
             // 正常 block 被覆盖；literal 内的幽灵 block 保持字面原样（不被
             // 当成可覆盖 block，也不被 block 指令清理移除）——literal 包裹
@@ -598,16 +555,16 @@ TPL;
         });
 
         // 8b: literal 内的 extends 标记不触发继承判定（无 extends 的模板原样渲染）
-        self::test("literal 内 extends 标记不穿透（C2）", function () {
+        $this->test("literal 内 extends 标记不穿透（C2）", function () {
             $template = <<<'TPL'
 <html><body>
 <!--{literal}-->示例文档: <!--{extends not_a_parent.htm}--> 示例结束<!--{/literal}-->
 正文
 </body></html>
 TPL;
-            file_put_contents(self::$tplDir . 'standalone_lit_ext.htm', $template);
+            file_put_contents($this->tplDir . 'standalone_lit_ext.htm', $template);
 
-            $html = Zandy_Template::outString('standalone_lit_ext.htm', self::$tplDir, self::$cacheDir);
+            $html = Zandy_Template::outString('standalone_lit_ext.htm', $this->tplDir, $this->cacheDir);
 
             // 无真实 extends：模板按无继承渲染，literal 内容字面保留
             //（literal 包裹标签本身不输出）
@@ -619,5 +576,7 @@ TPL;
 
 // 如果直接运行此文件，执行测试
 if (php_sapi_name() === 'cli' && basename(__FILE__) === basename($_SERVER['PHP_SELF'])) {
-    TemplateInheritanceTest::run();
+    $test = new TemplateInheritanceTest();
+    $test->run();
+    exit($test->fail > 0 ? 1 : 0);
 }
