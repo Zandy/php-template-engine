@@ -16,8 +16,26 @@ permissions:
   contents: write
 
 jobs:
+  exhaustive:
+    name: 穷举发布门（19,607 模板）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: none
+
+      - name: 运行穷举门（失败则阻止 Release）
+        run: php scripts/exhaustive-gate.php 8
+
   release:
     name: 创建 GitHub Release
+    needs: exhaustive
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

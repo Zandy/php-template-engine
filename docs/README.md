@@ -65,6 +65,9 @@ switch、转义上下文、i18n、继承/包含、CLI、安全 API。
 - 内存优化
 - 性能测试
 
+### 7. [版本矩阵](versions.md)
+生态组件版本对照（引擎 / LSP / 各编辑器 / 缓存适配 / 桥接仓）+ 发版更新纪律。
+
 ### 6. [编辑器支持](editor.md)
 LSP 中心架构的 IDE 生态（业界标准形态）：
 - zpte-language-server 语义后端（七能力：诊断/补全/悬停/定义/大纲/折叠/semanticTokens）

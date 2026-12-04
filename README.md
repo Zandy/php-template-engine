@@ -1,5 +1,10 @@
 # Zandy PHP Template Engine（Zandy_Template）
 
+[![CI](https://github.com/Zandy/php-template-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Zandy/php-template-engine/actions/workflows/ci.yml)
+[![Packagist](https://img.shields.io/packagist/v/zandy/php-template-engine.svg)](https://packagist.org/packages/zandy/php-template-engine)
+[![PHP 5.6 to 8.6](https://img.shields.io/badge/PHP-5.6%20to%208.6-blue.svg)](#)
+
+
 [English](README.en.md) | 中文
 
 Zandy PHP Template Engine 是编译型 PHP 模板引擎（PHP 5.6-8.6 单文件零依赖）：变量直接使用原生 PHP 变量，毫无学习成本；模板是纯 HTML 超集（HTML 注释定界逻辑），浏览器可直接预览未编译模板；运行速度快，开发效率高。
@@ -233,6 +238,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 - [安全指南](docs/security.md) - 安全使用指南
 - [性能优化](docs/performance.md) - 缓存、预编译与编译锁
 - [编辑器支持](docs/editor.md) - LSP 中心架构的 IDE 生态（VSCode/JetBrains/Neovim/Zed）
+- [版本矩阵](docs/versions.md) - 引擎 / LSP / 各编辑器 / 缓存适配版本对照
 - [AI 助手 skill](skills/zpte-templates.md) - 安装到 AI 编码助手（[English](skills/zpte-templates.en.md)）
 - [示例代码](examples/README.md) - 使用示例
 
@@ -271,6 +277,7 @@ bash test/run_tests.sh
 php test/BasicFeaturesTest.php
 
 # 发布前穷举门（7 类可嵌套指令 × 深度 1–5，19,607 模板）
+# tag 推送时 release workflow 自动跑该门禁
 php scripts/exhaustive-gate.php 8
 ```
 
