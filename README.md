@@ -253,6 +253,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 | JetBrains | [zpte-jetbrains](https://github.com/Zandy/zpte-jetbrains) |
 | Zed | [zpte-zed](https://github.com/Zandy/zpte-zed) |
 | Vim / Neovim | [zpte-vim](https://github.com/Zandy/zpte-vim) |
+| OpenIDEA | [zpte-openidea](https://github.com/Zandy/zpte-openidea) |
 
 ## 示例代码
 

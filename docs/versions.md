@@ -10,6 +10,7 @@
 | JetBrains 插件 | **0.1.0** | sinceBuild 241；依赖外部 server |
 | Zed 扩展 | **0.2.0** | tree-sitter 兜底 + 可选 LSP 语义着色 |
 | Vim 语法 | 源码随 v1.17.x | 无独立版本号（tag v0.1.0 为历史点） |
+| OpenIDEA 插件 | **0.1.0** | zpte-openidea；数据型语言插件（HTML 基础 + LSP） |
 | PSR-16 缓存适配 | Packagist 最新 | `FragmentStorePsr16` + 渲染装饰器 |
 | 框架桥（PHP 框架接入） | 见 GitHub 组织仓库 | 版本独立于引擎，要求 `^1.17` |
 | 官网 | 1.0.0（内容 v1.17.0） | docs / llms / playground 由引擎文档同步 |

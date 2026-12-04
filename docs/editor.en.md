@@ -12,6 +12,7 @@ zpte-language-server = the single semantic backend
   ├─ JetBrains zpte-jetbrains plugin (IntelliJ 2023.2+ built-in LSP API)
   ├─ Neovim    nvim-lspconfig, three lines
   ├─ Zed       zpte-zed extension (tree-sitter fallback + LSP config)
+  ├─ OpenIDEA  zpte-openidea language plugin (HTML base + LSP)
   └─ (per-platform highlight fallbacks: TextMate / tree-sitter / vim syntax)
 ```
 
@@ -36,7 +37,7 @@ the engine's constant-guard semantics).
 
 | Layer | Responsibility | Implementation |
 |---|---|---|
-| Syntax layer | Out-of-the-box coloring (no LSP) | TextMate (VSCode / JetBrains), tree-sitter (Zed), Vim syntax |
+| Syntax layer | Out-of-the-box coloring (no LSP) | TextMate (VSCode / JetBrains), tree-sitter (Zed), Vim syntax, OpenIDEA HTML base mode |
 | Semantic layer | Cross-editor consistency (authoritative) | zpte-language-server `semanticTokens`: directive / output / filter / string / keyword |
 
 - `as` / `with`: colored directly by the TextMate and Vim syntax layers; Zed's
@@ -70,6 +71,14 @@ vim.lsp.start({
 IntelliJ IDEA / PhpStorm 2024.1+ (plugin sinceBuild 241; the LSP API is available
 since 2023.2) — the plugin registers zpte-lsp with a TextMate bundle for
 out-of-the-box highlighting; a settings page configures php/server paths and delimiters.
+
+### OpenIDEA (zpte-openidea language plugin)
+
+A data-only language plugin (no WASM): `.zpte` / `.zpte.htm` detection, HTML base
+highlighting and a starter template; zpte-lsp is wired through the language
+definition's `[[language-servers]]` (diagnostics/completion/hover/definition/
+symbols/folding/semantic tokens). Grant the `process:zpte-lsp` capability on
+install and put `bin/zpte-lsp` on PATH (or adjust the language-server settings).
 
 ### Zed (zpte-zed)
 
