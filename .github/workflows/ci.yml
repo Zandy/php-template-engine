@@ -69,6 +69,9 @@ jobs:
   # 先以非阻塞模式探测真盲区，收口后再转 blocking。
   cross-platform:
     name: 跨平台矩阵（macOS / Windows，非阻塞）
+    # 仅 GitHub 跑：无 macOS/Windows runner 标签的环境任务会永远等待
+    # （实测 run #298 卡 11 分钟），故跳过该 job。
+    if: github.server_url == 'https://github.com'
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     timeout-minutes: 20
