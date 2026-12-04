@@ -33,18 +33,26 @@ class DoubleIncludeTest extends TestKit
         $pluginFiles = glob(dirname(__DIR__) . '/plugins/*.php');
         sort($pluginFiles);
         $loaded = 0;
+        // 重复注册的 E_USER_WARNING 是本测试的预期输出（首次注册生效），
+        // 局部静音以免污染全量日志；函数 redeclare 仍是 fatal，守卫缺失照样变红。
+        $prevReporting = error_reporting();
+        error_reporting($prevReporting & ~E_WARNING & ~E_USER_WARNING);
         foreach ($pluginFiles as $pf) {
             // 每个文件包含两次（裸 require 语义——composer files 即如此）
             require $pf;
             require $pf;
             $loaded++;
         }
+        error_reporting($prevReporting);
         $this->assertTrue($loaded >= 5, '全量插件重复包含无 fatal（' . $loaded . ' 文件 ×2）');
         $n++;
 
         /* ── 2. builtin.php 汇总入口重复包含 ── */
+        $prevReporting = error_reporting();
+        error_reporting($prevReporting & ~E_WARNING & ~E_USER_WARNING);
         require dirname(__DIR__) . '/plugins/builtin.php';
         require dirname(__DIR__) . '/plugins/builtin.php';
+        error_reporting($prevReporting);
         $this->assertTrue(true, 'builtin 汇总入口重复包含无 fatal');
         $n++;
 

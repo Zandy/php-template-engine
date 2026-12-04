@@ -19,6 +19,7 @@ $oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
 /** 空 Traversable（零元素迭代器） */
 class ZteEmptyTrav implements IteratorAggregate
 {
+    #[\ReturnTypeWillChange]
     public function getIterator()
     {
         return new ArrayIterator(array());

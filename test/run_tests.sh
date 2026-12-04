@@ -235,6 +235,14 @@ run_test SyntaxDimensionMatrixTest.php
 echo "0l. 运行定界符组合矩阵测试..."
 run_test DelimiterMatrixTest.php
 
+# 运行 is 测试泛化回归（v1.17.0：表达式任意位置/括号包裹/交错链式）
+echo "0m. 运行 is 测试泛化回归..."
+run_test IsTestGeneralizationTest.php
+
+# 运行静态卫生检查（非 ASCII 变量名会被 PHP 并进变量名——插值丢值 + warning）
+echo "0n. 运行静态卫生检查..."
+run_test StaticHygieneTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php

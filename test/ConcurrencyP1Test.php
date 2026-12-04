@@ -185,7 +185,7 @@ class ConcurrencyP1Test extends TestKit
         $elapsed = file_exists($elapsedFile) ? (float)file_get_contents($elapsedFile) : -1;
         $this->assertTrue(
             $elapsed >= 0 && $elapsed < 4.0,
-            'A-1 持有者卡死时等待方在 tpl_lock_timeout(1s) 内降级完成（实际 ' . round($elapsed, 3) . 's' . ($blockedAt25 ? '，2.5s 时仍阻塞' : '') . '）'
+            'A-1 持有者卡死时等待方在 tpl_lock_timeout(1s) 内降级完成（实际 ' . round($elapsed, 3) . 's）'
         );
         $log = (string)@file_get_contents($logFile);
         $this->assertTrue(

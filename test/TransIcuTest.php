@@ -46,7 +46,7 @@ class TransIcuTest extends TestKit
             $tpl = str_replace(array('LOCALE', 'COUNT'), array($loc, $cnt), $matrixBase);
             file_put_contents($dir . 'tpl/c.htm', $tpl);
             $html = Zandy_Template::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array('n' => $cnt), null);
-            $this->assertTrue(strpos($html, $want) !== false, "CLDR $loc count=$cnt → $want（实际 " . trim($html) . '）');
+            $this->assertTrue(strpos($html, $want) !== false, "CLDR $loc count=$cnt → {$want}（实际 " . trim($html) . '）');
             $n++;
         }
 

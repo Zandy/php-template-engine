@@ -23,8 +23,6 @@ class CaseInsensitiveDirectiveTest extends TestKit
         $root = self::makeRoot('zte_ci_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
-        mkdir($tplDir, 0777, true);
-        mkdir($cacheDir, 0777, true);
         $GLOBALS['siteConf'] = array(
             'tplDir' => $tplDir,
             'tplBaseDir' => $root,
