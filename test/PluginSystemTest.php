@@ -10,107 +10,84 @@
  */
 
 require_once __DIR__ . '/../Template.php';
+require_once __DIR__ . '/lib/TestKit.php';
 
-class PluginSystemTest
+class PluginSystemTest extends TestKit
 {
-    private static $testCount = 0;
-    private static $passCount = 0;
-    private static $failCount = 0;
-
-    public static function run()
+    public function run()
     {
         echo "========================================\n";
         echo "Zandy_Template 插件系统单元测试\n";
         echo "========================================\n\n";
 
         // 测试 1: 注册指令插件（after）
-        self::testRegisterDirectiveAfter();
+        $this->testRegisterDirectiveAfter();
 
         // 测试 2: 注册指令插件（before）
-        self::testRegisterDirectiveBefore();
+        $this->testRegisterDirectiveBefore();
 
         // 测试 3: 注册函数插件
-        self::testRegisterFunction();
+        $this->testRegisterFunction();
 
         // 测试 4: 插件解析功能（块级语法）
-        self::testPluginBlockSyntax();
+        $this->testPluginBlockSyntax();
 
         // 测试 5: 插件解析功能（单行语法）
-        self::testPluginInlineSyntax();
+        $this->testPluginInlineSyntax();
 
         // 测试 6: 插件执行顺序
-        self::testPluginExecutionOrder();
+        $this->testPluginExecutionOrder();
 
         // 测试 7: 插件上下文信息
-        self::testPluginContext();
+        $this->testPluginContext();
 
         // 测试 8: 函数插件基础功能
-        self::testFunctionPlugin();
+        $this->testFunctionPlugin();
 
         // 测试 9: 函数插件带参数
-        self::testFunctionPluginWithParams();
+        $this->testFunctionPluginWithParams();
 
         // 测试 10: 函数插件链式调用（多个过滤器）
-        self::testFunctionPluginChain();
+        $this->testFunctionPluginChain();
 
         // 测试 11: 函数插件链式调用（带参数）
-        self::testFunctionPluginChainWithParams();
+        $this->testFunctionPluginChainWithParams();
 
         // 测试 12: 函数插件链式调用（引号参数）
-        self::testFunctionPluginChainWithQuotedParams();
+        $this->testFunctionPluginChainWithQuotedParams();
 
         // 测试 13: when 指令结构验证
-        self::testWhenDirectiveValidation();
+        $this->testWhenDirectiveValidation();
 
         // 测试 14: custom-loop 指令结构验证
-        self::testCustomLoopDirectiveValidation();
+        $this->testCustomLoopDirectiveValidation();
 
         // 测试 15: debug-info 插件功能
-        self::testDebugInfoPlugin();
+        $this->testDebugInfoPlugin();
 
         // 测试 16: 自动 HTML 转义功能
-        self::testAutoEscape();
+        $this->testAutoEscape();
 
         // 测试 17: auto_escape 只处理 {$var} 输出语法，不误伤 CSS/JS 花括号
-        self::testAutoEscapeBraceSafety();
+        $this->testAutoEscapeBraceSafety();
 
-        echo "\n========================================\n";
-        echo "测试结果汇总\n";
-        echo "========================================\n";
-        echo "通过: " . self::$passCount . "\n";
-        echo "失败: " . self::$failCount . "\n";
-        echo "总计: " . self::$testCount . "\n\n";
-
-        if (self::$failCount > 0) {
-            echo "✗ 有测试失败\n";
-            exit(1);
-        } else {
-            echo "✓ 所有测试通过\n";
-            exit(0);
-        }
+        $this->summary('PluginSystemTest（插件系统）');
     }
 
-    private static function test($name, $callback)
+    private function test($name, $callback)
     {
-        self::$testCount++;
         try {
-            $result = $callback();
-            if ($result) {
-                echo "✓ PASS: $name\n";
-                self::$passCount++;
-            } else {
-                echo "✗ FAIL: $name\n";
-                self::$failCount++;
-            }
+            $this->assertTrue((bool)$callback(), $name);
         } catch (Exception $e) {
-            echo "✗ FAIL: $name - " . $e->getMessage() . "\n";
-            self::$failCount++;
+            $this->assertTrue(false, $name, '异常: ' . $e->getMessage());
+        } catch (Error $e) {
+            $this->assertTrue(false, $name, '错误: ' . $e->getMessage());
         }
     }
 
-    private static function testRegisterDirectiveAfter()
+    private function testRegisterDirectiveAfter()
     {
-        self::test("注册指令插件（after）", function () {
+        $this->test("注册指令插件（after）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -136,9 +113,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testRegisterDirectiveBefore()
+    private function testRegisterDirectiveBefore()
     {
-        self::test("注册指令插件（before）", function () {
+        $this->test("注册指令插件（before）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -164,9 +141,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testRegisterFunction()
+    private function testRegisterFunction()
     {
-        self::test("注册函数插件", function () {
+        $this->test("注册函数插件", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -192,9 +169,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testPluginBlockSyntax()
+    private function testPluginBlockSyntax()
     {
-        self::test("插件解析功能（块级语法）", function () {
+        $this->test("插件解析功能（块级语法）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -224,9 +201,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testPluginInlineSyntax()
+    private function testPluginInlineSyntax()
     {
-        self::test("插件解析功能（单行语法）", function () {
+        $this->test("插件解析功能（单行语法）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -255,9 +232,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testPluginExecutionOrder()
+    private function testPluginExecutionOrder()
     {
-        self::test("插件执行顺序", function () {
+        $this->test("插件执行顺序", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -307,9 +284,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testPluginContext()
+    private function testPluginContext()
     {
-        self::test("插件上下文信息", function () {
+        $this->test("插件上下文信息", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -350,9 +327,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testFunctionPlugin()
+    private function testFunctionPlugin()
     {
-        self::test("函数插件基础功能", function () {
+        $this->test("函数插件基础功能", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -381,9 +358,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testFunctionPluginWithParams()
+    private function testFunctionPluginWithParams()
     {
-        self::test("函数插件带参数", function () {
+        $this->test("函数插件带参数", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -413,9 +390,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testFunctionPluginChain()
+    private function testFunctionPluginChain()
     {
-        self::test("函数插件链式调用", function () {
+        $this->test("函数插件链式调用", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -470,9 +447,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testFunctionPluginChainWithParams()
+    private function testFunctionPluginChainWithParams()
     {
-        self::test("函数插件链式调用（带参数）", function () {
+        $this->test("函数插件链式调用（带参数）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -512,9 +489,9 @@ class PluginSystemTest
         });
     }
 
-    private static function testFunctionPluginChainWithQuotedParams()
+    private function testFunctionPluginChainWithQuotedParams()
     {
-        self::test("函数插件链式调用（引号参数）", function () {
+        $this->test("函数插件链式调用（引号参数）", function () {
             // 清空插件注册表
             $reflection = new ReflectionClass('Zandy_Template');
             $property = $reflection->getProperty('plugins');
@@ -568,7 +545,7 @@ class PluginSystemTest
     /**
      * 在子进程中运行测试，避免 halt() 的 die() 导致主测试进程终止
      */
-    private static function runInSubprocess($template, $expectedError = null, $pluginFile = null)
+    private function runInSubprocess($template, $expectedError = null, $pluginFile = null)
     {
         $baseDir = dirname(__DIR__);
         $pluginRequire = $pluginFile ? "require_once '$baseDir/$pluginFile';" : "require_once '$baseDir/plugins/when-directive.php';";
@@ -602,7 +579,7 @@ PHP;
 
         $output = [];
         $returnCode = 0;
-        exec("php " . escapeshellarg($testFile) . " 2>&1", $output, $returnCode);
+        exec(escapeshellarg(PHP_BINARY) . " " . escapeshellarg($testFile) . " 2>&1", $output, $returnCode);
         @unlink($testFile);
 
         $outputStr = implode("\n", $output);
@@ -617,9 +594,9 @@ PHP;
         }
     }
 
-    private static function testWhenDirectiveValidation()
+    private function testWhenDirectiveValidation()
     {
-        self::test("when 指令结构验证", function () {
+        $this->test("when 指令结构验证", function () {
             require_once __DIR__ . '/../plugins/when-directive.php';
 
             // 测试 1: 正常情况应该通过（不抛出异常）
@@ -633,13 +610,13 @@ PHP;
             }
 
             // 测试 2: 缺少 end-when 应该失败（使用子进程测试）
-            $test2 = self::runInSubprocess('<!--{when $a}-->A', '不配对');
+            $test2 = $this->runInSubprocess('<!--{when $a}-->A', '不配对');
 
             // 测试 3: else-when 在 when 之前应该失败（使用子进程测试）
-            $test3 = self::runInSubprocess('<!--{else-when $b}-->B<!--{when $a}-->A<!--{end-when}-->', 'else-when');
+            $test3 = $this->runInSubprocess('<!--{else-when $b}-->B<!--{when $a}-->A<!--{end-when}-->', 'else-when');
 
             // 测试 4: 多余的 end-when 应该失败（使用子进程测试）
-            $test4 = self::runInSubprocess('<!--{when $a}-->A<!--{end-when}--><!--{end-when}-->', '多余的');
+            $test4 = $this->runInSubprocess('<!--{when $a}-->A<!--{end-when}--><!--{end-when}-->', '多余的');
 
             // 测试 5: 嵌套结构应该通过
             $template5 = '<!--{when $a}-->A<!--{when $b}-->B<!--{end-when}--><!--{end-when}-->';
@@ -665,9 +642,9 @@ PHP;
         });
     }
 
-    private static function testCustomLoopDirectiveValidation()
+    private function testCustomLoopDirectiveValidation()
     {
-        self::test("custom-loop 指令结构验证", function () {
+        $this->test("custom-loop 指令结构验证", function () {
             require_once __DIR__ . '/../plugins/custom-loop.php';
 
             // 测试 1: 正常情况应该通过（不抛出异常）
@@ -681,10 +658,10 @@ PHP;
             }
 
             // 测试 2: 缺少 /custom-loop 应该失败（使用子进程测试）
-            $test2 = self::runInSubprocess('<!--{custom-loop $items as $item}--><div>Item: {$item}</div>', '不配对', 'plugins/custom-loop.php');
+            $test2 = $this->runInSubprocess('<!--{custom-loop $items as $item}--><div>Item: {$item}</div>', '不配对', 'plugins/custom-loop.php');
 
             // 测试 3: 多余的 /custom-loop 应该失败（使用子进程测试）
-            $test3 = self::runInSubprocess('<!--{/custom-loop}-->', '多余的', 'plugins/custom-loop.php');
+            $test3 = $this->runInSubprocess('<!--{/custom-loop}-->', '多余的', 'plugins/custom-loop.php');
 
             // 测试 4: 嵌套结构应该通过
             $template4 = '<!--{custom-loop $items as $item}--><div>Item: {$item}<!--{custom-loop $subitems as $subitem}--><span>{$subitem}</span><!--{/custom-loop}--></div><!--{/custom-loop}-->';
@@ -710,9 +687,9 @@ PHP;
         });
     }
 
-    private static function testDebugInfoPlugin()
+    private function testDebugInfoPlugin()
     {
-        self::test("debug-info 插件功能（tpl_debug 运行时门禁 + 运行时求值）", function () {
+        $this->test("debug-info 插件功能（tpl_debug 运行时门禁 + 运行时求值）", function () {
             require_once __DIR__ . '/../plugins/debug-info.php';
 
             $GLOBALS['test_var'] = 'test_value';
@@ -775,9 +752,9 @@ PHP;
         });
     }
 
-    private static function testAutoEscape()
+    private function testAutoEscape()
     {
-        self::test("自动 HTML 转义功能", function () {
+        $this->test("自动 HTML 转义功能", function () {
             require_once __DIR__ . '/../plugins/builtin.php';
 
             // 前序测试（如注册指令插件测试）会用反射清空整个插件注册表，
@@ -860,9 +837,9 @@ PHP;
         });
     }
 
-    private static function testAutoEscapeBraceSafety()
+    private function testAutoEscapeBraceSafety()
     {
-        self::test("auto_escape 花括号安全（CSS/JS 不被误转义）", function () {
+        $this->test("auto_escape 花括号安全（CSS/JS 不被误转义）", function () {
             require_once __DIR__ . '/../plugins/builtin.php';
             $GLOBALS['siteConf']['auto_escape'] = true;
 
@@ -898,4 +875,6 @@ PHP;
 }
 
 // 运行测试
-PluginSystemTest::run();
+$test = new PluginSystemTest();
+$test->run();
+exit($test->fail > 0 ? 1 : 0);

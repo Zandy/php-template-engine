@@ -6,31 +6,26 @@
  */
 
 require_once __DIR__ . '/../Template.php';
+require_once __DIR__ . '/lib/TestKit.php';
 
 // 抑制预期的 PHP Warning（未定义变量是测试的一部分）
 $oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
 
-class LoopTest
+class LoopTest extends TestKit
 {
+    private $root;
     private $tplDir;
     private $cacheDir;
     private $oldErrorReporting;
 
     public function __construct()
     {
-        // 保存 error_reporting 设置
         $this->oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
-        $this->tplDir = __DIR__ . '/../examples/templates/';
-        $this->cacheDir = __DIR__ . '/../examples/cacheztec/';
-        // 缓存目录被 git 忽略：干净检出时不存在，outCache 的路径校验会 halt
-        if (!is_dir($this->cacheDir)) {
-            mkdir($this->cacheDir, 0777, true);
-        }
-
-        // 设置必要的配置
-        $tplBaseDir = dirname($this->tplDir);
+        $this->root = self::makeRoot('zte_loop_');
+        $this->tplDir = $this->root . 'tpl/';
+        $this->cacheDir = $this->root . 'cache/';
         $GLOBALS['siteConf'] = array(
-            'tplBaseDir' => $tplBaseDir,
+            'tplBaseDir' => $this->root,
             'tplCacheBaseDir' => $this->cacheDir,
             'tplDir' => $this->tplDir,
         );
@@ -50,9 +45,9 @@ class LoopTest
         $html = Zandy_Template::outString('test_basic_loop.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, '苹果') !== false, '应该包含"苹果"');
-        assert(strpos($html, '香蕉') !== false, '应该包含"香蕉"');
-        assert(strpos($html, '橙子') !== false, '应该包含"橙子"');
+        $this->assertTrue(strpos($html, '苹果') !== false, '应该包含"苹果"');
+        $this->assertTrue(strpos($html, '香蕉') !== false, '应该包含"香蕉"');
+        $this->assertTrue(strpos($html, '橙子') !== false, '应该包含"橙子"');
 
         unset($GLOBALS['items']);
         echo "✓ 测试1通过：基本循环（不带键值）\n";
@@ -74,8 +69,8 @@ class LoopTest
         $html = Zandy_Template::outString('test_loop_key.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, 'u1:Alice') !== false, '应该包含"u1:Alice"');
-        assert(strpos($html, 'u2:Bob') !== false, '应该包含"u2:Bob"');
+        $this->assertTrue(strpos($html, 'u1:Alice') !== false, '应该包含"u1:Alice"');
+        $this->assertTrue(strpos($html, 'u2:Bob') !== false, '应该包含"u2:Bob"');
 
         unset($GLOBALS['users']);
         echo "✓ 测试2通过：带键值的循环\n";
@@ -94,9 +89,9 @@ class LoopTest
         $html = Zandy_Template::outString('test_loop_index.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, '0:1') !== false, '应该包含"0:1"');
-        assert(strpos($html, '1:2') !== false, '应该包含"1:2"');
-        assert(strpos($html, '2:3') !== false, '应该包含"2:3"');
+        $this->assertTrue(strpos($html, '0:1') !== false, '应该包含"0:1"');
+        $this->assertTrue(strpos($html, '1:2') !== false, '应该包含"1:2"');
+        $this->assertTrue(strpos($html, '2:3') !== false, '应该包含"2:3"');
 
         unset($GLOBALS['items']);
         echo "✓ 测试3通过：\$_zte_loop 对象 - index 和 iteration\n";
@@ -115,8 +110,8 @@ class LoopTest
         $html = Zandy_Template::outString('test_loop_first_last.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, 'FIRST') !== false, '应该包含"FIRST"');
-        assert(strpos($html, 'LAST') !== false, '应该包含"LAST"');
+        $this->assertTrue(strpos($html, 'FIRST') !== false, '应该包含"FIRST"');
+        $this->assertTrue(strpos($html, 'LAST') !== false, '应该包含"LAST"');
 
         unset($GLOBALS['items']);
         echo "✓ 测试4通过：\$_zte_loop 对象 - first 和 last\n";
@@ -135,8 +130,8 @@ class LoopTest
         $html = Zandy_Template::outString('test_loop_even_odd.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, 'EVEN') !== false, '应该包含"EVEN"');
-        assert(strpos($html, 'ODD') !== false, '应该包含"ODD"');
+        $this->assertTrue(strpos($html, 'EVEN') !== false, '应该包含"EVEN"');
+        $this->assertTrue(strpos($html, 'ODD') !== false, '应该包含"ODD"');
 
         unset($GLOBALS['items']);
         echo "✓ 测试5通过：\$_zte_loop 对象 - even 和 odd\n";
@@ -156,9 +151,9 @@ class LoopTest
         unlink($tempFile);
 
         // 第一个元素剩余2个，第二个剩余1个，第三个剩余0个
-        assert(strpos($html, '2') !== false, '应该包含剩余次数"2"');
-        assert(strpos($html, '1') !== false, '应该包含剩余次数"1"');
-        assert(strpos($html, '0') !== false, '应该包含剩余次数"0"');
+        $this->assertTrue(strpos($html, '2') !== false, '应该包含剩余次数"2"');
+        $this->assertTrue(strpos($html, '1') !== false, '应该包含剩余次数"1"');
+        $this->assertTrue(strpos($html, '0') !== false, '应该包含剩余次数"0"');
 
         unset($GLOBALS['items']);
         echo "✓ 测试6通过：\$_zte_loop 对象 - remaining\n";
@@ -177,8 +172,8 @@ class LoopTest
         $html = Zandy_Template::outString('test_loop_else.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, 'EMPTY') !== false, '应该包含"EMPTY"');
-        assert(strpos($html, 'NOT_EMPTY') === false, '不应该包含"NOT_EMPTY"');
+        $this->assertTrue(strpos($html, 'EMPTY') !== false, '应该包含"EMPTY"');
+        $this->assertTrue(strpos($html, 'NOT_EMPTY') === false, '不应该包含"NOT_EMPTY"');
 
         unset($GLOBALS['emptyArray']);
         echo "✓ 测试7通过：loop-else 分支\n";
@@ -201,8 +196,8 @@ class LoopTest
         $html = Zandy_Template::outString('test_loop_else_stack.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
-        assert(strpos($html, '[x][y]') !== false, '应该包含"[x][y]"');
-        assert(preg_match('/N\d/', $html) !== 1, '后续循环的 parent 不应指向幽灵父循环（N 后无索引数字），实际: ' . var_export($html, true));
+        $this->assertTrue(strpos($html, '[x][y]') !== false, '应该包含"[x][y]"');
+        $this->assertTrue(preg_match('/N\d/', $html) !== 1, '后续循环的 parent 不应指向幽灵父循环（N 后无索引数字），实际: ' . var_export($html, true));
 
         unset($GLOBALS['stackItems'], $GLOBALS['moreItems']);
         echo "✓ 测试7.5通过：loop-else 循环栈清理\n";
@@ -225,7 +220,7 @@ class LoopTest
         unlink($tempFile);
 
         // 应该能访问父循环的 index
-        assert(strpos($html, '0') !== false, '应该包含父循环索引"0"');
+        $this->assertTrue(strpos($html, '0') !== false, '应该包含父循环索引"0"');
 
         unset($GLOBALS['categories']);
         echo "✓ 测试8通过：嵌套循环 - parent\n";
@@ -247,8 +242,8 @@ class LoopTest
         $html = Zandy_Template::outString('test_nested_idx.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
-        assert(strpos($html, 'O1:12|') !== false, '第一轮外层应输出 O1:12|，实际: ' . var_export($html, true));
-        assert(strpos($html, 'O2:12|') !== false, '第二轮外层应输出 O2:12|（外层元数据不被内层破坏），实际: ' . var_export($html, true));
+        $this->assertTrue(strpos($html, 'O1:12|') !== false, '第一轮外层应输出 O1:12|，实际: ' . var_export($html, true));
+        $this->assertTrue(strpos($html, 'O2:12|') !== false, '第二轮外层应输出 O2:12|（外层元数据不被内层破坏），实际: ' . var_export($html, true));
 
         unset($GLOBALS['outerItems'], $GLOBALS['innerItems']);
         echo "✓ 测试8.5通过：嵌套循环外层元数据\n";
@@ -269,7 +264,7 @@ class LoopTest
         $html = Zandy_Template::outString('test_trav.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
-        assert(strpos($html, '1:t1;2:t2;') !== false, 'loop 应遍历 Traversable 并输出元数据，实际: ' . var_export($html, true));
+        $this->assertTrue(strpos($html, '1:t1;2:t2;') !== false, 'loop 应遍历 Traversable 并输出元数据，实际: ' . var_export($html, true));
 
         // 空的 Traversable 走 loop-else
         $GLOBALS['emptyTrav'] = new ArrayIterator(array());
@@ -278,7 +273,7 @@ class LoopTest
         $html2 = Zandy_Template::outString('test_trav_empty.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile2);
 
-        assert(strpos($html2, 'NONE') !== false, '空 Traversable 应走 loop-else 分支');
+        $this->assertTrue(strpos($html2, 'NONE') !== false, '空 Traversable 应走 loop-else 分支');
 
         unset($GLOBALS['travItems'], $GLOBALS['emptyTrav']);
         echo "✓ 测试8.6通过：Traversable 支持\n";
@@ -299,7 +294,7 @@ class LoopTest
         $html = Zandy_Template::outString('test_prefix_keys.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
-        assert(strpos($html, 'k1=v1;k2=v2;') !== false, '前缀重合的键/值变量名应正常输出，实际: ' . var_export($html, true));
+        $this->assertTrue(strpos($html, 'k1=v1;k2=v2;') !== false, '前缀重合的键/值变量名应正常输出，实际: ' . var_export($html, true));
 
         unset($GLOBALS['list']);
         echo "✓ 测试8.7通过：键/值变量名前缀重合\n";
@@ -315,9 +310,9 @@ class LoopTest
         $html = Zandy_Template::outString('test_function_call.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, '1') !== false, '应该包含"1"');
-        assert(strpos($html, '2') !== false, '应该包含"2"');
-        assert(strpos($html, '3') !== false, '应该包含"3"');
+        $this->assertTrue(strpos($html, '1') !== false, '应该包含"1"');
+        $this->assertTrue(strpos($html, '2') !== false, '应该包含"2"');
+        $this->assertTrue(strpos($html, '3') !== false, '应该包含"3"');
 
         echo "✓ 测试9通过：函数调用表达式\n";
     }
@@ -335,10 +330,10 @@ class LoopTest
         $html = Zandy_Template::outString('test_break.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, 'A') !== false, '应该包含"A"');
-        assert(strpos($html, 'B') !== false, '应该包含"B"');
-        assert(strpos($html, 'stop') === false, '不应该包含"stop"');
-        assert(strpos($html, 'C') === false, '不应该包含"C"（break后）');
+        $this->assertTrue(strpos($html, 'A') !== false, '应该包含"A"');
+        $this->assertTrue(strpos($html, 'B') !== false, '应该包含"B"');
+        $this->assertTrue(strpos($html, 'stop') === false, '不应该包含"stop"');
+        $this->assertTrue(strpos($html, 'C') === false, '不应该包含"C"（break后）');
 
         unset($GLOBALS['items']);
         echo "✓ 测试10通过：break 控制\n";
@@ -370,7 +365,7 @@ class LoopTest
         $html = Zandy_Template::outString('test_three_level.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, '0') !== false, '应该包含父循环索引"0"');
+        $this->assertTrue(strpos($html, '0') !== false, '应该包含父循环索引"0"');
 
         unset($GLOBALS['regions']);
         echo "✓ 测试11通过：三层嵌套循环\n";
@@ -402,7 +397,7 @@ class LoopTest
             unlink($tempFile);
 
             // 验证能正常输出
-            assert(strlen($html) > 0, "$name 应该能正常输出");
+            $this->assertTrue(strlen($html) > 0, "$name 应该能正常输出");
         }
 
         unset($GLOBALS['users'], $GLOBALS['items']);
@@ -424,8 +419,8 @@ class LoopTest
         $html = Zandy_Template::outString('test_array_access.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, 'A') !== false, '应该包含"A"');
-        assert(strpos($html, 'B') !== false, '应该包含"B"');
+        $this->assertTrue(strpos($html, 'A') !== false, '应该包含"A"');
+        $this->assertTrue(strpos($html, 'B') !== false, '应该包含"B"');
 
         unset($GLOBALS['categories']);
         echo "✓ 测试13通过：数组访问表达式\n";
@@ -446,7 +441,7 @@ class LoopTest
         $html = Zandy_Template::outString('test_nested_function.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
-        assert(strpos($html, 'a1') !== false || strpos($html, '1') !== false, '应该包含合并后的数据');
+        $this->assertTrue(strpos($html, 'a1') !== false || strpos($html, '1') !== false, '应该包含合并后的数据');
 
         unset($GLOBALS['arr1'], $GLOBALS['arr2']);
         echo "✓ 测试14通过：嵌套函数调用\n";
@@ -459,41 +454,32 @@ class LoopTest
     {
         echo "=== Loop 指令单元测试 ===\n\n";
 
-        try {
-            $this->testBasicLoop();
-            $this->testLoopWithKey();
-            $this->testLoopIndex();
-            $this->testLoopFirstLast();
-            $this->testLoopEvenOdd();
-            $this->testLoopRemaining();
-            $this->testLoopElse();
-            $this->testLoopElseStackCleanup();
-            $this->testNestedLoop();
-            $this->testNestedLoopIndexMetadata();
-            $this->testTraversableSupport();
-            $this->testLoopKeyValPrefixNames();
-            $this->testFunctionCall();
-            $this->testBreak();
-            $this->testThreeLevelNested();
-            $this->testAllFormats();
-            $this->testArrayAccess();
-            $this->testNestedFunctionCall();
-
-            echo "\n✓ 所有测试通过！\n";
-        } catch (Exception $e) {
-            echo "\n✗ 测试失败: " . $e->getMessage() . "\n";
-            error_reporting($this->oldErrorReporting);
-            exit(1);
-        } catch (AssertionError $e) {
-            echo "\n✗ 断言失败: " . $e->getMessage() . "\n";
-            error_reporting($this->oldErrorReporting);
-            exit(1);
-        }
+        $this->testBasicLoop();
+        $this->testLoopWithKey();
+        $this->testLoopIndex();
+        $this->testLoopFirstLast();
+        $this->testLoopEvenOdd();
+        $this->testLoopRemaining();
+        $this->testLoopElse();
+        $this->testLoopElseStackCleanup();
+        $this->testNestedLoop();
+        $this->testNestedLoopIndexMetadata();
+        $this->testTraversableSupport();
+        $this->testLoopKeyValPrefixNames();
+        $this->testFunctionCall();
+        $this->testBreak();
+        $this->testThreeLevelNested();
+        $this->testAllFormats();
+        $this->testArrayAccess();
+        $this->testNestedFunctionCall();
 
         error_reporting($this->oldErrorReporting);
+        $this->summary('LoopTest（loop 指令）');
+        self::cleanupRoots();
     }
 }
 
 // 运行测试
 $test = new LoopTest();
 $test->runAll();
+exit($test->fail > 0 ? 1 : 0);

@@ -11,34 +11,15 @@
  */
 
 require_once dirname(__DIR__) . '/Template.php';
+require_once __DIR__ . '/lib/TestKit.php';
 
-class CheckSyntaxTest
+class CheckSyntaxTest extends TestKit
 {
     private $testDir;
-    protected $passed = 0;
-    protected $failed = 0;
-    protected $tests = array();
-
-    /**
-     * 获取失败数量（用于退出码）
-     */
-    public function getFailedCount()
-    {
-        return $this->failed;
-    }
 
     public function __construct()
     {
-        $this->testDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'zandy_template_test_' . uniqid();
-        if (!file_exists($this->testDir)) {
-            mkdir($this->testDir, 0777, true);
-        }
-    }
-
-    public function __destruct()
-    {
-        // 清理测试文件
-        $this->cleanup();
+        $this->testDir = self::makeRoot('zte_cs_');
     }
 
     /**
@@ -70,11 +51,11 @@ class CheckSyntaxTest
         // 测试跨平台路径处理
         $this->testCrossPlatformPath();
 
-        // 输出测试结果
-        $this->printResults();
+        $this->summary('CheckSyntaxTest（check_syntax）');
 
         // 恢复错误报告级别
         error_reporting($oldErrorReporting);
+        self::cleanupRoots();
     }
 
     /**
@@ -422,7 +403,7 @@ class CheckSyntaxTest
      */
     private function createTestFile($filename, $content)
     {
-        $filepath = $this->testDir . DIRECTORY_SEPARATOR . $filename;
+        $filepath = rtrim($this->testDir, '/\\') . DIRECTORY_SEPARATOR . $filename;
         file_put_contents($filepath, $content);
         return $filepath;
     }
@@ -433,24 +414,11 @@ class CheckSyntaxTest
     private function test($name, $callback)
     {
         try {
-            $result = $callback();
-            if ($result) {
-                $this->passed++;
-                $this->tests[] = array('name' => $name, 'status' => 'PASS', 'message' => '');
-                echo "✓ PASS: $name\n";
-            } else {
-                $this->failed++;
-                $this->tests[] = array('name' => $name, 'status' => 'FAIL', 'message' => 'Test returned false');
-                echo "✗ FAIL: $name\n";
-            }
+            $this->assertTrue((bool)$callback(), $name);
         } catch (Exception $e) {
-            $this->failed++;
-            $this->tests[] = array('name' => $name, 'status' => 'ERROR', 'message' => $e->getMessage());
-            echo "✗ ERROR: $name - " . $e->getMessage() . "\n";
+            $this->assertTrue(false, $name, '异常: ' . $e->getMessage());
         } catch (Error $e) {
-            $this->failed++;
-            $this->tests[] = array('name' => $name, 'status' => 'ERROR', 'message' => $e->getMessage());
-            echo "✗ ERROR: $name - " . $e->getMessage() . "\n";
+            $this->assertTrue(false, $name, '错误: ' . $e->getMessage());
         }
     }
 
@@ -462,61 +430,12 @@ class CheckSyntaxTest
         echo "⊘ SKIP: $message\n";
     }
 
-    /**
-     * 输出测试结果
-     */
-    private function printResults()
-    {
-        echo "\n========================================\n";
-        echo "测试结果汇总\n";
-        echo "========================================\n";
-        echo "通过: {$this->passed}\n";
-        echo "失败: {$this->failed}\n";
-        echo "总计: " . ($this->passed + $this->failed) . "\n";
-        echo "\n";
-
-        if ($this->failed > 0) {
-            echo "失败的测试:\n";
-            foreach ($this->tests as $test) {
-                if ($test['status'] !== 'PASS') {
-                    echo "  - {$test['name']}: {$test['status']}";
-                    if (!empty($test['message'])) {
-                        echo " - {$test['message']}";
-                    }
-                    echo "\n";
-                }
-            }
-        }
-
-        echo "\n";
-        if ($this->failed === 0) {
-            echo "✓ 所有测试通过！\n";
-        } else {
-            echo "✗ 有 {$this->failed} 个测试失败\n";
-        }
-    }
-
-    /**
-     * 清理测试文件
-     */
-    private function cleanup()
-    {
-        if (file_exists($this->testDir)) {
-            $files = glob($this->testDir . DIRECTORY_SEPARATOR . '*');
-            foreach ($files as $file) {
-                if (is_file($file)) {
-                    unlink($file);
-                }
-            }
-            rmdir($this->testDir);
-        }
-    }
 }
 
 // 运行测试
 if (php_sapi_name() === 'cli') {
     $test = new CheckSyntaxTest();
     $test->runAll();
-    exit($test->getFailedCount() > 0 ? 1 : 0);
+    exit($test->fail > 0 ? 1 : 0);
 }
 
