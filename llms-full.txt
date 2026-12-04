@@ -4678,6 +4678,7 @@ zpte-language-server = 唯一语义后端
   ├─ JetBrains zpte-jetbrains 插件（IntelliJ 2023.2+ 内置 LSP API 消费）
   ├─ Neovim    nvim-lspconfig 三行接入
   ├─ Zed       zpte-zed 扩展（tree-sitter 高亮兜底 + LSP 配置）
+  ├─ OpenIDEA  zpte-openidea 语言插件（HTML 基础高亮 + LSP）
   └─ （各平台高亮兜底：TextMate / tree-sitter / vim syntax——平台技术要求）
 ```
 
@@ -4701,7 +4702,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 
 | 层 | 负责 | 实现 |
 |---|---|---|
-| 语法层 | 开箱着色（无需 LSP） | TextMate（VSCode / JetBrains）、tree-sitter（Zed）、Vim syntax |
+| 语法层 | 开箱着色（无需 LSP） | TextMate（VSCode / JetBrains）、tree-sitter（Zed）、Vim syntax、OpenIDEA HTML 基础模式 |
 | 语义层 | 跨端一致性（权威） | zpte-language-server `semanticTokens`：directive / output / filter / string / keyword |
 
 - `as` / `with`：TextMate 与 Vim 语法层直接着色；Zed 默认 tree-sitter
@@ -4733,6 +4734,13 @@ IntelliJ IDEA / PhpStorm 等 2024.1+（插件 sinceBuild 241；LSP API 自 2023.
 起可用）——插件注册 zpte-lsp，TextMate 高亮开箱即用。设置页可配置
 php/server 路径与定界符。
 
+### OpenIDEA（zpte-openidea 语言插件）
+
+数据型语言插件（无 WASM）：`.zpte` / `.zpte.htm` 识别 + HTML 基础高亮 +
+新建模板；zpte-lsp 通过语言定义 `[[language-servers]]` 接入（诊断/补全/悬停/
+跳转/大纲/折叠/语义着色）。安装时授予 `process:zpte-lsp` 能力，server 的
+`bin/zpte-lsp` 需在 PATH（或改语言服务设置）。
+
 ### Zed（zpte-zed 扩展）
 
 tree-sitter 语法树高亮兜底（Zed 平台要求：无 grammar 即无着色）+
@@ -4747,3 +4755,4 @@ tree-sitter 语法树高亮兜底（Zed 平台要求：无 grammar 即无着色�
 | [zpte-jetbrains](https://github.com/Zandy/zpte-jetbrains) | JetBrains 插件（LSP 桥 + TextMate） |
 | [zpte-zed](https://github.com/Zandy/zpte-zed) | Zed 扩展（tree-sitter + LSP 配置） |
 | [zpte-vim](https://github.com/Zandy/zpte-vim) | Vim 8 传统生态高亮兜底（Neovim 走 LSP） |
+| [zpte-openidea](https://github.com/Zandy/zpte-openidea) | OpenIDEA 语言插件（HTML 基础 + LSP） |
