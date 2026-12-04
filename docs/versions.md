@@ -4,7 +4,7 @@
 
 | 组件 | 当前版本 | 说明 |
 |---|---|---|
-| PHP 模板引擎 | **v1.17.0**（tag） | main 含未定版内部卫生提交；Packagist 已发布 |
+| PHP 模板引擎 | **v1.17.0**（tag）→ **v1.17.1**（待 tag） | v1.17.1 内部卫生已完成；Packagist 最新 v1.17.0 |
 | 语义后端（LSP） | **0.3.1** | semanticTokens 含 `keyword`；随 VSCode 扩展打包 |
 | VSCode 扩展 | **0.5.2** | 内置 server 0.3.1 |
 | JetBrains 插件 | **0.1.0** | sinceBuild 241；依赖外部 server |

@@ -4,7 +4,7 @@
 
 | Component | Current version | Notes |
 |---|---|---|
-| PHP template engine | **v1.17.0** (tag) | main carries unreleased internal-hygiene commits; published on Packagist |
+| PHP template engine | **v1.17.0** (tag) → **v1.17.1** (pending tag) | v1.17.1 internal hygiene complete; Packagist latest is v1.17.0 |
 | Semantic backend (LSP) | **0.3.1** | semanticTokens includes `keyword`; bundled with the VSCode extension |
 | VSCode extension | **0.5.2** | bundles server 0.3.1 |
 | JetBrains plugin | **0.1.0** | sinceBuild 241; uses an external server |
