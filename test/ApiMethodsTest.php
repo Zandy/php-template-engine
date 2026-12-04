@@ -964,7 +964,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
 
         // 显式塞字节码：模拟 validate_timestamps=0 生产环境的字节码驻留
         if (function_exists('opcache_compile_file')) {
-            opcache_compile_file($cacheFile);
+            @opcache_compile_file($cacheFile); // CLI 未启用 opcache 时会产生 notice，测试语义不变
         }
 
         // 修改模板 + 强制重编译（编译分支触发 opcache_invalidate）

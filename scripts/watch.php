@@ -96,7 +96,7 @@ while (true) {
                     $count++;
                 }
             }
-            echo "[watch] 清缓存 $rel（移除 $count 个产物）\n";
+            echo "[watch] 清缓存 {$rel}（移除 {$count} 个产物）\n";
         }
     }
 

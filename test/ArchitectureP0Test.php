@@ -77,7 +77,7 @@ class ArchitectureP0Test extends TestKit
         self::writeFile($root . 'outside/secret.htm', 'SECRET-OUTSIDE-CONTENT');
         self::writeFile($root . 'tpl/ok.htm', 'OK-IN-BASE');
 
-        $saved = $GLOBALS['siteConf'];
+        $saved = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array();
         // tplBaseDir = root/tpl（模板根），outside 在模板根之外
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $root . 'tpl/',

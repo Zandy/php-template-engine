@@ -22,8 +22,6 @@ class QuotedFilenameTest extends TestKit
         $root = self::makeRoot('zte_qf_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
-        mkdir($tplDir, 0777, true);
-        mkdir($cacheDir, 0777, true);
         $GLOBALS['siteConf'] = array(
             'tplDir' => $tplDir,
             'tplBaseDir' => $root,
