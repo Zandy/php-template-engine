@@ -64,6 +64,33 @@ jobs:
       - name: 运行全套测试套件
         run: bash test/run_tests.sh
 
+  # 跨平台矩阵：路径逻辑（realpath/前缀判定/定界符/临时目录）是跨平台契约，
+  # 但 POSIX 专属用例（并发锁 pcntl/posix）在 Windows 必然不可用——
+  # 先以非阻塞模式探测真盲区，收口后再转 blocking。
+  cross-platform:
+    name: 跨平台矩阵（macOS / Windows，非阻塞）
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        php: ['8.4']
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: none
+          coverage: none
+
+      - name: 运行全套测试
+        run: bash test/run_tests.sh
+
   docker-matrix:
     name: Docker 全版本矩阵（手动）
     runs-on: ubuntu-latest
