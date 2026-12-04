@@ -558,6 +558,33 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 3. 严格验证模板路径
 4. **所有用户输入必须转义**（使用 `|escape`）
 
+## 本地开发工作流
+
+### 开发服务器（scripts/dev-server.php）
+
+零 IDE 依赖的模板开发入口——静态直出 + 模板渲染 + 热刷新：
+
+```bash
+php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry index.htm
+```
+
+- 模板页自动注入热刷新探针：保存模板后浏览器自动 reload（模板树指纹轮询）；
+- `?tpl=<模板名>` 临时切换渲染目标；静态目录文件直接由内置服务器返回；
+- 渲染异常给独立错误页（开发期诊断信息）；默认绑定 `127.0.0.1:8080`。
+
+### 结构诊断 CLI（scripts/validate.php）
+
+```bash
+php scripts/validate.php ./templates --quiet   # 批量结构诊断（exit 非零 = 有缺陷）
+```
+
+### 版本矩阵核对（scripts/check-versions.php）
+
+```bash
+php scripts/check-versions.php            # 报告模式（docs/versions.md vs 本机 tag）
+php scripts/check-versions.php --strict   # 发版门禁（有差异 exit 1）
+```
+
 ## 更多信息
 
 - [API 参考](api.md) - 完整的 API 文档

@@ -68,13 +68,18 @@ jobs:
   # 但 POSIX 专属用例（并发锁 pcntl/posix）在 Windows 必然不可用——
   # 先以非阻塞模式探测真盲区，收口后再转 blocking。
   cross-platform:
-    name: 跨平台矩阵（macOS / Windows，非阻塞）
+    name: 跨平台矩阵（macOS / Windows，blocking）
     # 仅 GitHub 跑：无 macOS/Windows runner 标签的环境任务会永远等待
     # （实测 run #298 卡 11 分钟），故跳过该 job。
+    # 收口说明：continue-on-error 已移除——POSIX 专属语义套件（fork 系并发 /
+    # symlink）经 run_tests.sh 的 run_test_posix 守卫在 Windows 上按 SKIP 计，
+    # 矩阵红灯 = 真实的 Windows 回归，必须修复后才能合并/发版。
     if: github.server_url == 'https://github.com'
     runs-on: ${{ matrix.os }}
-    continue-on-error: true
     timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:

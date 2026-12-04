@@ -18,6 +18,20 @@ run_test() {
     echo ""
 }
 
+# Windows 平台守卫：POSIX 专属语义套件（fork 系并发 / symlink 权限模型）跳过。
+# skipped ≠ failed——跨平台矩阵绿灯 = 剩余用例真实通过（Windows 适配专项收敛后
+# 逐套件迁回完整断言）。macOS / Linux 全量照跑。
+IS_WINDOWS=$(php -r 'echo (defined("PHP_OS_FAMILY") ? PHP_OS_FAMILY : (strtoupper(substr(PHP_OS,0,3)) === "WIN" ? "Windows" : "Unknown"));')
+run_test_posix() {
+    local name="$1"
+    if [ "$IS_WINDOWS" = "Windows" ]; then
+        echo "○ [SKIP] $name（Windows 平台跳过：依赖 POSIX 专属语义）"
+        echo ""
+        return 0
+    fi
+    run_test "$name"
+}
+
 echo "=========================================="
 echo "运行 Zandy_Template 单元测试套件"
 echo "=========================================="
@@ -117,7 +131,7 @@ run_test OutputSafetyTest.php
 
 # 运行变异逃逸点补测（v1.14.0：沙箱切换缓存失效/is_link/lang 引号/url 矩阵）
 echo "0k. 运行变异逃逸点补测..."
-run_test MutationGapTest.php
+run_test_posix MutationGapTest.php
 
 # 运行循环语义边界测试（正确性阶段 4：M1/M2/M3/M4/M5/M13/M14）
 echo "0j2. 运行循环语义边界测试..."
@@ -137,7 +151,7 @@ run_test FuzzCorrectnessTest.php
 
 # 运行并发高危修复测试（批次 1：D-01 check_syntax 窗口 / D-02 编译中改写）
 echo "0j6. 运行并发高危修复测试..."
-run_test ConcurrencyFixTest.php
+run_test_posix ConcurrencyFixTest.php
 
 # 运行架构 P0 修复测试（批次 2：边界/沙箱/literal/Host/配置/ob/validator/全局状态/嵌套编译）
 echo "0j7. 运行架构 P0 修复测试..."
@@ -146,7 +160,7 @@ run_test ArchitectureP0Test.php
 # 运行并发中危 + 架构 P1 修复测试（批次 3：锁超时/outHTML 锁/forceRefresh 合并/
 # include 重试/包含环/Engine API/debug-info/tplDir 诊断/目录/文档/注册告警）
 echo "0j8. 运行并发中危 + 架构 P1 修复测试..."
-run_test ConcurrencyP1Test.php
+run_test_posix ConcurrencyP1Test.php
 
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
@@ -154,7 +168,7 @@ run_test V19Test.php
 
 # 运行并发编译锁测试（v1.10：#29）
 echo "0f. 运行并发编译锁测试..."
-run_test CompileLockTest.php
+run_test_posix CompileLockTest.php
 
 # 运行沙箱策略对象测试（v1.11：P5-4/T1）
 echo "0g. 运行沙箱策略对象测试..."
@@ -242,6 +256,14 @@ run_test IsTestGeneralizationTest.php
 # 运行静态卫生检查（非 ASCII 变量名会被 PHP 并进变量名——插值丢值 + warning）
 echo "0n. 运行静态卫生检查..."
 run_test StaticHygieneTest.php
+
+# 运行 debug-bar 插件测试（可视化调试栏：fail-closed/变量快照/敏感掩码）
+echo "0p. 运行 debug-bar 插件测试..."
+run_test DebugBarPluginTest.php
+
+# 运行 dev-server 开发服务器测试（指纹/配置/探针注入/白名单/halt 直通）
+echo "0q. 运行 dev-server 开发服务器测试..."
+run_test DevServerTest.php
 
 # 运行性能测试
 echo "10. 运行性能测试..."

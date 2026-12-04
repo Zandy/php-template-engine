@@ -549,6 +549,35 @@ If the template source is untrusted, you must:
 3. Strictly validate template paths
 4. **All user input must be escaped** (using `|escape`)
 
+## Local Development Workflow
+
+### Dev server (scripts/dev-server.php)
+
+Template development without an IDE — static files + template rendering + hot reload:
+
+```bash
+php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry index.htm
+```
+
+- Template pages get a hot-reload probe injected automatically: the browser reloads
+  when templates change (template-tree fingerprint polling);
+- `?tpl=<name>` switches the rendered template ad hoc; files in the static dir are
+  served directly by the built-in server;
+- Render errors get a dedicated error page (dev diagnostics); binds `127.0.0.1:8080` by default.
+
+### Structure diagnostics CLI (scripts/validate.php)
+
+```bash
+php scripts/validate.php ./templates --quiet   # batch structure check (non-zero exit = defects)
+```
+
+### Version matrix check (scripts/check-versions.php)
+
+```bash
+php scripts/check-versions.php            # report mode (docs/versions.md vs local tags)
+php scripts/check-versions.php --strict   # release gate (exit 1 on mismatch)
+```
+
 ## More Information
 
 - [API Reference](api.md) - Complete API documentation

@@ -1,0 +1,135 @@
+<?php
+/**
+ * debug-bar 插件
+ *
+ * 可视化调试栏指令：页面底部固定悬浮条（无 JS，details/summary 折叠），
+ * 汇总请求级诊断信息。与 debug-info（文本块）互补。
+ *
+ * 语法：
+ *   <!--{debug-bar}-->       <!-- 基础栏：引擎/请求/模板/缓存 四段 -->
+ *   <!--{debug-bar full}-->  <!-- 额外包含变量快照（需 tpl_debug_full） -->
+ *   <!--{debug-bar vars}-->  <!-- 只展开变量快照段（需 tpl_debug_full） -->
+ *
+ * 使用方式：
+ *   require_once 'plugins/debug-bar.php';
+ *
+ * 配置选项（通过 $GLOBALS['siteConf'] 设置）：
+ *   $GLOBALS['siteConf']['tpl_debug'] = true;       // 启用调试模式（总门禁）
+ *   $GLOBALS['siteConf']['tpl_debug_full'] = true;  // 变量快照段需要完整调试权限
+ *
+ * 安全语义（与 debug-info 同款 fail-closed）：
+ *   - tpl_debug 未开启时零输出（生产环境信息泄露面为零）；
+ *   - 时间/内存/变量均为运行时求值——缓存命中后仍是实时值；
+ *   - 变量显示按敏感键黑名单（子串匹配）过滤；
+ *   - 全部值经 htmlspecialchars 转义后输出（模板变量含 HTML 也不逃逸）；
+ *   - 栏内无任何脚本（details/summary 原生折叠）——严格 CSP 页面可用。
+ *
+ * 注意：生产环境的最佳实践是保持 tpl_debug 关闭。
+ *
+ * @author Zandy
+ * @date 2026-12
+ */
+
+if (!class_exists('Zandy_Template')) {
+    require_once __DIR__ . '/../Template.php';
+}
+
+// 注册插件（registerDirective 方法内部已包含防重复注册机制）
+Zandy_Template::registerDirective('debug-bar', function ($content, $params, $context) {
+    $EOB = $context['EOB'];
+    $tplDir = $context['tplDir'] ?: '(未设置)';
+    $cacheDir = $context['cacheDir'] ?: '(未设置)';
+    $tplFileName = isset($context['tplFileName']) ? $context['tplFileName'] : '(未知)';
+
+    // 参数与路径为编译期常量，var_export 内嵌到生成代码
+    $paramsExp = var_export(trim($params), true);
+    $tplFileExp = var_export($tplFileName, true);
+    $tplDirExp = var_export($tplDir, true);
+    $cacheDirExp = var_export($cacheDir, true);
+
+    // 敏感键黑名单（与 debug-info 同款，子串匹配）
+    $sensitiveExp = var_export(array('password', 'passwd', 'pwd', 'secret', 'token', 'key', 'api_key'), true);
+
+    // 引擎版本信息为编译期常量（协议版本/编译器版本不随请求变化）
+    $engineNameExp = var_export('Zandy_Template（编译器 ' . ZANDY_TEMPLATE_COMPILER_VERSION . '，扩展协议 ' . Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION . '）', true);
+
+    // 生成运行时门禁 + 运行时求值代码（内部变量统一 __zte_db_ 前缀，用后即清）：
+    // ① tpl_debug 未开启时零输出（fail-closed）
+    // ② 请求耗时/内存/变量为运行时求值——缓存命中后仍是实时值
+    // ③ full/vars 变量快照段额外要求 tpl_debug_full（与 debug-info 口径一致）
+    $lines = array();
+    $lines[] = 'if (empty($GLOBALS[\'siteConf\'][\'tpl_debug\'])) {';
+    $lines[] = '    // fail-closed：调试模式未开启，零输出';
+    $lines[] = '} else {';
+    $lines[] = '    $__zte_db_params = ' . $paramsExp . ';';
+    $lines[] = '    $__zte_db_full = !empty($GLOBALS[\'siteConf\'][\'tpl_debug_full\']);';
+    $lines[] = '    $__zte_db_req = isset($_SERVER[\'REQUEST_TIME_FLOAT\']) ? (microtime(true) - $_SERVER[\'REQUEST_TIME_FLOAT\']) : null;';
+    $lines[] = '    $__zte_db_cacheCount = \'-\';';
+    $lines[] = '    $__zte_db_cd = ' . $cacheDirExp . ';';
+    $lines[] = '    if (is_dir($__zte_db_cd)) { $__zte_db_files = (array) glob($__zte_db_cd . \'/*\'); $__zte_db_cacheCount = count($__zte_db_files); unset($__zte_db_files); }';
+    $lines[] = '    $__zte_db_sections = array();';
+    $lines[] = '    $__zte_db_sections[\'引擎\'] = array(';
+    $lines[] = '        \'引擎\' => ' . $engineNameExp . ',';
+    $lines[] = '        \'PHP\' => PHP_VERSION,';
+    $lines[] = '        \'SAPI\' => php_sapi_name(),';
+    $lines[] = '    );';
+    $lines[] = '    $__zte_db_sections[\'请求\'] = array(';
+    $lines[] = '        \'耗时\' => ($__zte_db_req === null) ? \'（CLI：无请求时间基点）\' : (number_format($__zte_db_req * 1000, 2) . \' ms\'),';
+    $lines[] = '        \'内存\' => number_format(memory_get_usage() / 1048576, 2) . \' MB（峰值 \' . number_format(memory_get_peak_usage() / 1048576, 2) . \' MB）\',';
+    $lines[] = '        \'时间\' => date(\'Y-m-d H:i:s\'),';
+    $lines[] = '    );';
+    $lines[] = '    $__zte_db_sections[\'模板\'] = array(';
+    $lines[] = '        \'当前模板\' => ' . $tplFileExp . ',';
+    $lines[] = '        \'tplDir\' => ' . $tplDirExp . ',';
+    $lines[] = '        \'cacheDir\' => $__zte_db_cd . \'（产物 \' . $__zte_db_cacheCount . \' 个）\',';
+    $lines[] = '    );';
+    $lines[] = '    unset($__zte_db_req, $__zte_db_cacheCount, $__zte_db_cd);';
+    $lines[] = '    if ($__zte_db_params === \'vars\' || $__zte_db_params === \'full\') {';
+    // 变量快照先入局部再遍历（对齐 debug-info：避免 foreach 头部反复重拍快照卷入循环残留变量）
+    $lines[] = '        if ($__zte_db_full) {';
+    $lines[] = '            $__zte_db_vars = array();';
+    $lines[] = '            $__zte_db_raw = Zandy_Template::getTemplateVars();';
+    $lines[] = '            foreach ($__zte_db_raw as $__zte_db_k => $__zte_db_v) {';
+    $lines[] = '                $__zte_db_hidden = false;';
+    $lines[] = '                foreach (' . $sensitiveExp . ' as $__zte_db_w) {';
+    $lines[] = '                    if (strpos(strtolower($__zte_db_k), $__zte_db_w) !== false) { $__zte_db_hidden = true; break; }';
+    $lines[] = '                }';
+    $lines[] = '                if ($__zte_db_hidden) { $__zte_db_vars[$__zte_db_k] = \'***隐藏***\'; }';
+    $lines[] = '                elseif (is_scalar($__zte_db_v) || $__zte_db_v === null) { $__zte_db_vars[$__zte_db_k] = var_export($__zte_db_v, true); }';
+    $lines[] = '                else { $__zte_db_vars[$__zte_db_k] = print_r($__zte_db_v, true); }';
+    $lines[] = '            }';
+    $lines[] = '            $__zte_db_sections[\'变量快照\'] = $__zte_db_vars;';
+    $lines[] = '            unset($__zte_db_raw, $__zte_db_k, $__zte_db_v, $__zte_db_hidden, $__zte_db_w);';
+    $lines[] = '        } else {';
+    $lines[] = '            $__zte_db_sections[\'变量快照\'] = \'（tpl_debug_full 未开启：变量快照降级隐藏）\';';
+    $lines[] = '        }';
+    $lines[] = '    }';
+    // 输出：无脚本悬浮栏（details/summary 原生折叠），全部值转义
+    $lines[] = '    echo \'<div id="zpte-debug-bar" style="position:fixed;bottom:0;left:0;right:0;z-index:99999;max-height:38vh;overflow:auto;background:#111527;color:#e2e8f0;border-top:2px solid #38bdf8;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;box-shadow:0 -4px 12px rgba(0,0,0,.35);">\';';
+    $lines[] = '    echo \'<details open>\';';
+    $lines[] = '    echo \'<summary style="padding:6px 14px;cursor:pointer;background:#1a2140;color:#7dd3fc;">🛠 ZPTE Debug Bar（\' . date(\'H:i:s\') . \'）——点击折叠</summary>\';';
+    $lines[] = '    foreach ($__zte_db_sections as $__zte_db_title => $__zte_db_rows) {';
+    $lines[] = '        echo \'<details style="border-top:1px solid #232b4a;">\';';
+    $lines[] = '        echo \'<summary style="padding:4px 14px;cursor:pointer;color:#a3e635;">\' . htmlspecialchars($__zte_db_title, ENT_QUOTES, \'UTF-8\') . \'</summary>\';';
+    $lines[] = '        if (is_array($__zte_db_rows)) {';
+    $lines[] = '            echo \'<table style="width:100%;border-collapse:collapse;">\';';
+    $lines[] = '            foreach ($__zte_db_rows as $__zte_db_rk => $__zte_db_rv) {';
+    $lines[] = '                echo \'<tr><th style="text-align:left;padding:2px 14px;color:#94a3b8;white-space:nowrap;vertical-align:top;width:1%;">\' . htmlspecialchars($__zte_db_rk, ENT_QUOTES, \'UTF-8\') . \'</th><td style="padding:2px 14px;white-space:pre-wrap;word-break:break-all;">\' . htmlspecialchars($__zte_db_rv, ENT_QUOTES, \'UTF-8\') . \'</td></tr>\';';
+    $lines[] = '            }';
+    $lines[] = '            echo \'</table>\';';
+    $lines[] = '        } else {';
+    $lines[] = '            echo \'<div style="padding:4px 14px;color:#94a3b8;">\' . htmlspecialchars($__zte_db_rows, ENT_QUOTES, \'UTF-8\') . \'</div>\';';
+    $lines[] = '        }';
+    $lines[] = '        echo \'</details>\';';
+    $lines[] = '    }';
+    $lines[] = '    echo \'</details></div>\';';
+    $lines[] = '    unset($__zte_db_params, $__zte_db_full, $__zte_db_sections, $__zte_db_title, $__zte_db_rows, $__zte_db_rk, $__zte_db_rv, $__zte_db_vars);';
+    $lines[] = '}';
+
+    // 生成代码嵌入 heredoc 结构（与 debug-info 一致的包装方式）
+    $output = "\r\n$EOB;\r\n";
+    $output .= implode("\n", $lines);
+    $output .= "\r\necho <<<$EOB\r\n";
+
+    return $output;
+}, 'after');
