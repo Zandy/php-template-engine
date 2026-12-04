@@ -84,12 +84,9 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // 值采用 Unix 时间戳（秒）：bump 时取当前秒（date +%s）写入，同一天多次
 // 变更也不会撞值，且严格递增。首个时间戳世代涵盖本轮评审批次全部编译修复
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796213988');
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796385984');
 
 
-#define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT_QUOTE',  preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT)); // 20061226
-#define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT_QUOTE', preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT)); // 20061226
-#defined('ZANDY_TEMPLATE_INONEFILE') || define('ZANDY_TEMPLATE_INONEFILE', FALSE); // 20060408
 // 设置默认时区（仅 PHP 5.6 及以下版本需要，PHP 7.0+ 会自动使用 UTC）
 if (version_compare(PHP_VERSION, '7.0.0', '<') && empty(ini_get('date.timezone'))) {
     // 在 PHP 5.6 中，如果未设置时区，使用 date() 函数会触发警告
@@ -208,13 +205,6 @@ class Zandy_Template
         return self::$defaultEscape;
     }
 
-    /**
-     * 解析生效的默认转义上下文（static 设置优先，siteConf 键兜底）
-     *
-     * @return string ''（关闭）或 html/js/url/css
-     * @access private
-     * @static
-     */
     /**
      * 片段缓存外部存储钩子（v1.17.0 存储委托）
      *
@@ -418,6 +408,13 @@ class Zandy_Template
         return isset($variants['other']) ? $variants['other'] : '';
     }
 
+    /**
+     * 解析生效的默认转义上下文（static 设置优先，siteConf 键兜底）
+     *
+     * @return string ''（关闭）或 html/js/url/css
+     * @access private
+     * @static
+     */
     private static function resolveDefaultEscapeCtx()
     {
         $ctx = self::$defaultEscape;
@@ -1346,6 +1343,24 @@ private static function escapeHaltHtml($value)
             return true; // base 即根：一切路径都在根内
         }
         return $path === $base || 0 === strpos($path, $base . DIRECTORY_SEPARATOR);
+    }
+
+    /**
+     * 运行期路径边界判定（编译产物专用）
+     *
+     * 入参 $path / $base 均须已由 realpath 消解；目标不存在时调用方保持
+     * 历史 include 语义（PHP warning，不 halt），不进入本方法。判定语义
+     * 与 isResolvedPathWithinBase 完全一致，避免产物内联复制同一段逻辑。
+     *
+     * @param string $path 已解析的目标路径
+     * @param string $base 已解析的边界目录
+     * @return bool true = 不越界
+     * @access public
+     * @static
+     */
+    public static function isRuntimePathWithinBase($path, $base)
+    {
+        return self::isResolvedPathWithinBase($path, $base);
     }
 
     /**
@@ -4489,7 +4504,7 @@ private static function escapeHaltHtml($value)
             return false;
         }
         $realBase = rtrim($realBase, '/\\');
-        return $realDir === $realBase || 0 === strpos($realDir, $realBase . DIRECTORY_SEPARATOR);
+        return self::isResolvedPathWithinBase($realDir, $realBase);
     }
 
     /**
@@ -6692,8 +6707,7 @@ private static function escapeHaltHtml($value)
         $code = '$' . $var . ' = ' . $pathExpr . ';'
             . '$' . $var . 'real = realpath($' . $var . ');'
             . 'if ($' . $var . 'real !== false) {'
-            . 'if ($' . $var . 'real !== ' . var_export($base, true)
-            . ' && strpos($' . $var . 'real, ' . var_export($base . DIRECTORY_SEPARATOR, true) . ') !== 0) {'
+            . 'if (!Zandy_Template::isRuntimePathWithinBase($' . $var . 'real, ' . var_export($base, true) . ')) {'
             . 'Zandy_Template::halt(' . var_export('include 路径越界（模板目录之外，第 ' . $t['line'] . ' 行）：', true) . ' . $' . $var . ', true);}'
             . '$' . $var . ' = $' . $var . 'real;}'
             . $keyword . ' $' . $var . ';';
