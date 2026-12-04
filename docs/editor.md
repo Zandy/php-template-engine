@@ -30,6 +30,18 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 
 定界符等配置经 `initializationOptions.zpte.delimiters` 贯通（对齐引擎常量守卫语义）。
 
+## 高亮职责契约
+
+| 层 | 负责 | 实现 |
+|---|---|---|
+| 语法层 | 开箱着色（无需 LSP） | TextMate（VSCode / JetBrains）、tree-sitter（Zed）、Vim syntax |
+| 语义层 | 跨端一致性（权威） | zpte-language-server `semanticTokens`：directive / output / filter / string / keyword |
+
+- `as` / `with`：TextMate 与 Vim 语法层直接着色；Zed 默认 tree-sitter
+  不单独着色，开启 `"semantic_tokens": "combined"` 后由 LSP `keyword` token 补齐。
+- 新增关键字：先补语法层（保证离线开箱），再补 semanticTokens（保证跨端一致）；
+  语法层允许存在不影响语义的细节差异，但不得与语义层冲突。
+
 ## 编辑器接入
 
 ### VSCode（zpte-vscode 扩展）
@@ -50,8 +62,9 @@ vim.lsp.start({
 
 ### JetBrains（zpte-jetbrains 插件）
 
-IntelliJ IDEA / PhpStorm 等 2023.2+ 内置 LSP API——插件注册 zpte-lsp，
-TextMate 高亮开箱即用。设置页可配置 php/server 路径与定界符。
+IntelliJ IDEA / PhpStorm 等 2024.1+（插件 sinceBuild 241；LSP API 自 2023.2
+起可用）——插件注册 zpte-lsp，TextMate 高亮开箱即用。设置页可配置
+php/server 路径与定界符。
 
 ### Zed（zpte-zed 扩展）
 

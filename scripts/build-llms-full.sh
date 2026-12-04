@@ -12,7 +12,7 @@ OUT="${1:-$ROOT/llms-full.txt}"
   echo "> 源文档变更后重新生成：bash scripts/build-llms-full.sh"
   echo ""
   cat "$ROOT/llms.txt"
-  for doc in syntax extensions api usage security performance loop; do
+  for doc in syntax extensions api usage security performance loop cheatsheet editor; do
     f="$ROOT/docs/$doc.md"
     [ -f "$f" ] || continue
     echo ""

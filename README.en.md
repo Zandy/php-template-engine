@@ -22,6 +22,8 @@ Zandy PHP Template Engine is a compiled PHP template engine (single file, zero d
 
 #### Option 1: Composer (recommended)
 
+> **Packagist**: published — `composer require zandy/php-template-engine`.
+
 ```bash
 composer require zandy/php-template-engine
 ```
@@ -219,12 +221,28 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 - [Usage Guide](docs/usage.md) — detailed usage and best practices
 - [API Reference](docs/api.md) — complete API documentation
 - [Syntax Reference](docs/syntax.md) — complete template syntax
-- [Security Guide](docs/security.md) — secure usage
-- [Editor Support](docs/editor.md) — LSP-hub IDE ecosystem (VSCode/JetBrains/Neovim/Zed)
+- [Cheatsheet](docs/cheatsheet.en.md) — one-page syntax reference
+- [Loop Directive](docs/loop.md) — six formats, metadata and edge cases
 - [Extension Protocol](docs/extensions.md) — plugin development contract
+- [Security Guide](docs/security.md) — secure usage
+- [Performance Guide](docs/performance.md) — caching, precompile and compile lock
+- [Editor Support](docs/editor.md) — LSP-hub IDE ecosystem (VSCode/JetBrains/Neovim/Zed)
+- [AI assistant skill](skills/zpte-templates.en.md) — install into your AI coding assistant
 - [Examples](examples/README.md) — usage examples
 
-> 📖 Documentation is currently primarily in Chinese; the extension protocol has an [English version](docs/extensions.en.md), and more translations are on the way.
+> 📖 User documentation ships in paired English files (`*.en.md`); the Chinese originals live next to them.
+
+## Ecosystem
+
+| Integration | Repository |
+|---|---|
+| Framework bridges (PHP framework view/render integration) | See [GitHub organization](https://github.com/Zandy) (`zpte-*` bridge repos) |
+| PSR-16 render/fragment cache | [zpte-cache-psr16](https://github.com/Zandy/zpte-cache-psr16) |
+| Semantic backend (LSP) | [zpte-language-server](https://github.com/Zandy/zpte-language-server) |
+| VSCode | [zpte-vscode](https://github.com/Zandy/zpte-vscode) |
+| JetBrains | [zpte-jetbrains](https://github.com/Zandy/zpte-jetbrains) |
+| Zed | [zpte-zed](https://github.com/Zandy/zpte-zed) |
+| Vim / Neovim | [zpte-vim](https://github.com/Zandy/zpte-vim) |
 
 ## Examples
 
@@ -240,16 +258,24 @@ See the `examples/` directory:
 - `examples/template_with_demo.php` — template with=/only parameter passing
 - `examples/is_tests_demo.php` — is-test syntax (11 types)
 - `examples/ondemand_plugins_demo.php` — six on-demand plugins
+- `examples/set_default_escape_demo.php` — global default escaping (`setDefaultEscape`)
+- `examples/display_fence_demo.php` — display-context code fences
+- `examples/trans_icu_demo.php` — ICU six-category pluralization
+- `examples/fragment_store_demo.php` — fragment cache storage delegation
 
 **Full example list**: see [examples/README.md](examples/README.md)
 
 ## Testing
 
-Run the test suite:
-
 ```bash
-# Full suite (Unix/Linux/macOS)
-./test/run_tests.sh
+# Full suite (57 suites / 1,500+ assertions; aggregates exit codes)
+bash test/run_tests.sh
+
+# Single suite
+php test/BasicFeaturesTest.php
+
+# Pre-release exhaustive gate (7 nestable directives × depth 1–5, 19,607 templates)
+php scripts/exhaustive-gate.php 8
 ```
 
 See [test/README.md](test/README.md) for details.

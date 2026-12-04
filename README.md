@@ -20,8 +20,8 @@ Zandy PHP Template Engine 是编译型 PHP 模板引擎（PHP 5.6-8.6 单文件�
 
 ### 安装
 
-> **Packagist**：包尚未在 Packagist 发布（待仓库所有者在
-> packagist.org 提交）。此期间可用 VCS 仓库直装：
+> **Packagist**：已发布——`composer require zandy/php-template-engine` 即可。
+> 需要未发布的最新提交时，可临时用 VCS 仓库直装：
 >
 > ```json
 > {
@@ -227,9 +227,26 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 - [使用指南](docs/usage.md) - 详细的使用说明和最佳实践
 - [API 参考](docs/api.md) - 完整的 API 文档
 - [语法参考](docs/syntax.md) - 完整的模板语法
+- [语法速查表](docs/cheatsheet.md) - 一页速查（[English](docs/cheatsheet.en.md)）
+- [Loop 指令](docs/loop.md) - 六种格式、元数据与边界
+- [扩展协议](docs/extensions.md) - 插件开发契约 v1.0
 - [安全指南](docs/security.md) - 安全使用指南
+- [性能优化](docs/performance.md) - 缓存、预编译与编译锁
 - [编辑器支持](docs/editor.md) - LSP 中心架构的 IDE 生态（VSCode/JetBrains/Neovim/Zed）
+- [AI 助手 skill](skills/zpte-templates.md) - 安装到 AI 编码助手（[English](skills/zpte-templates.en.md)）
 - [示例代码](examples/README.md) - 使用示例
+
+## 生态集成
+
+| 集成 | 仓库 |
+|---|---|
+| 框架桥（PHP 框架的视图/渲染接入） | 见 [GitHub 组织仓库](https://github.com/Zandy)（`zpte-*` 桥接仓） |
+| PSR-16 渲染/片段缓存 | [zpte-cache-psr16](https://github.com/Zandy/zpte-cache-psr16) |
+| 语义后端（LSP） | [zpte-language-server](https://github.com/Zandy/zpte-language-server) |
+| VSCode | [zpte-vscode](https://github.com/Zandy/zpte-vscode) |
+| JetBrains | [zpte-jetbrains](https://github.com/Zandy/zpte-jetbrains) |
+| Zed | [zpte-zed](https://github.com/Zandy/zpte-zed) |
+| Vim / Neovim | [zpte-vim](https://github.com/Zandy/zpte-vim) |
 
 ## 示例代码
 
@@ -246,20 +263,15 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 
 ## 测试
 
-运行单元测试：
-
 ```bash
-# 基本功能测试（变量输出、循环、条件、Switch、时间函数、常量等）
+# 全量套件（57 个套件 / 1,500+ 断言；逐套件聚合退出码）
+bash test/run_tests.sh
+
+# 单个套件
 php test/BasicFeaturesTest.php
 
-# Loop 功能测试
-php test/LoopTest.php
-
-# 语法检查测试
-php test/CheckSyntaxTest.php
-
-# 运行所有测试（Unix/Linux/macOS）
-./test/run_tests.sh
+# 发布前穷举门（7 类可嵌套指令 × 深度 1–5，19,607 模板）
+php scripts/exhaustive-gate.php 8
 ```
 
 详细说明请参考 [test/README.md](test/README.md)

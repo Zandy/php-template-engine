@@ -10,10 +10,13 @@
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
 - Compiles to heredoc-wrapped PHP, cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
+- Current release: **v1.17.0** — published on Packagist as `zandy/php-template-engine`
 
 ## Documentation
 
 - [Syntax reference](docs/syntax.md) — includes an executable syntax table (100+ entries, byte-exact DocAsTest verification)
+- [Cheatsheet](docs/cheatsheet.en.md) — one-page syntax lookup
+- [Editor support](docs/editor.md) — LSP-hub architecture for VSCode / JetBrains / Neovim / Zed
 - [Extension protocol](docs/extensions.md) — plugin contract v1.0 (directives/filters/validators); [English](docs/extensions.en.md)
 - [API reference](docs/api.md) — includes the static API retirement timeline
 - [Usage guide](docs/usage.md) / [Security guide](docs/security.md) / [Performance guide](docs/performance.md)
@@ -38,6 +41,7 @@ Zandy_Template::audit($tplSource);                    // unescaped-output audit
 `if/elseif/else`, `loop` (6 formats + `$_zte_loop` metadata + `loop-else`),
 `foreach/for` (+ else forms), `switch/case/default/break-case`,
 `literal` (verbatim output), `autoescape js|url|css|html` (context escaping blocks),
+display context (line-leading ``` / ~~~ code fences: directives inside are output verbatim, skipped by diagnostics),
 `trans` (i18n pluralization + named placeholders), `set`, `php`,
 is-tests (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar),
 `template (with= passing / only isolation)/include/include_once`,
@@ -66,6 +70,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | Switch | Description |
 |---|---|
 | `auto_escape` | auto HTML-escape output (off by default) |
+| `tpl_default_escape` | global default escaping context ('' off; html/js/url/css); `|raw` exempts per output (v1.17.0) |
 | `tpl_sandbox` | compile-time sandbox (no php/include/superglobals) |
 | `tpl_sandbox_policy` | sandbox policy object (four-level whitelists) |
 | `tpl_strict_variables` | runtime warnings for undefined variables |
@@ -79,4 +84,5 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 
 - `scripts/precompile.php <tplDir> <cacheDir>` — deploy-time precompilation of all templates
 - `scripts/validate.php <tplDir> [--json] [--quiet]` — batch structural diagnostics (exit code 1 = CI gate)
-- `test/run_tests.sh` — full test suite (670+ assertions)
+- `test/run_tests.sh` — full test suite (57 suites, 1,500+ assertions)
+- `scripts/exhaustive-gate.php 8` — pre-release exhaustive gate (7 nestable directives × depth 1–5, 19,607 templates)

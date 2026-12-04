@@ -12,7 +12,7 @@ ZPTE（Zandy PHP Template Engine，类 Zandy_Template）是 PHP 5.6-8.6 单文�
 
 ### 输出
 ```
-{$var}                    变量（auto_escape 开启时自动转义）
+{$var}                    变量（auto_escape 或 setDefaultEscape('html') 开启时自动转义；|raw 豁免）
 {$arr['key']}             数组访问
 {$a+1} {strtoupper($s)}   任意 PHP 表达式（直通 PHP）
 {$v|upper|escape}         过滤器链（从左到右）
@@ -71,9 +71,11 @@ length number_format json slice first last reverse merge round abs url_encode
 7. 模板应保持纯渲染——php 块写副作用操作在 eval 语法兜底下会双执行
 
 ## 编译开关（siteConf）
-`auto_escape`（自动转义）/ `tpl_sandbox`（沙箱）/ `tpl_sandbox_policy`（策略对象）/
+`auto_escape`（自动转义）/ `tpl_default_escape`（全局默认转义上下文 html/js/url/css，v1.17）/
+`tpl_sandbox`（沙箱）/ `tpl_sandbox_policy`（策略对象）/
 `tpl_strict_variables`（严格变量）/ `template_vars_mode`（open/explicit/whitelist）/
-`tpl_error_map`（PHP 7+ 运行时错误映射模板行）/ `tpl_lock_timeout`（编译锁超时）/ `tpl_include_max_depth`（包含深度上限）
+`tpl_eval_fallback`（eval 语法兜底，默认开）/ `tpl_error_map`（PHP 7+ 运行时错误映射模板行）/
+`tpl_lock_timeout`（编译锁超时）/ `tpl_include_max_depth`（包含深度上限）
 
 ## 调试工具
 - `Zandy_Template::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZTE101-107/行号/修复建议/源码片段）

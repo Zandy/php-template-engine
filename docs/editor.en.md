@@ -32,6 +32,20 @@ A PHP stdIO JSON-RPC 2.0 server (zero Composer dependencies, PHP 5.6+).
 Delimiters flow through `initializationOptions.zpte.delimiters` (aligned with
 the engine's constant-guard semantics).
 
+## Highlighting Responsibility Contract
+
+| Layer | Responsibility | Implementation |
+|---|---|---|
+| Syntax layer | Out-of-the-box coloring (no LSP) | TextMate (VSCode / JetBrains), tree-sitter (Zed), Vim syntax |
+| Semantic layer | Cross-editor consistency (authoritative) | zpte-language-server `semanticTokens`: directive / output / filter / string / keyword |
+
+- `as` / `with`: colored directly by the TextMate and Vim syntax layers; Zed's
+  tree-sitter does not color them separately by default — enable
+  `"semantic_tokens": "combined"` to overlay the LSP `keyword` token.
+- New keywords: add them to the syntax layer first (offline out-of-the-box),
+  then to semanticTokens (cross-editor consistency). Syntax layers may differ in
+  details as long as they do not conflict with the semantic layer.
+
 ## Editor integration
 
 ### VSCode (zpte-vscode)
@@ -53,9 +67,9 @@ vim.lsp.start({
 
 ### JetBrains (zpte-jetbrains)
 
-IntelliJ IDEA / PhpStorm etc. 2023.2+ built-in LSP API — the plugin registers
-zpte-lsp with a TextMate bundle for out-of-the-box highlighting; a settings
-page configures php/server paths and delimiters.
+IntelliJ IDEA / PhpStorm 2024.1+ (plugin sinceBuild 241; the LSP API is available
+since 2023.2) — the plugin registers zpte-lsp with a TextMate bundle for
+out-of-the-box highlighting; a settings page configures php/server paths and delimiters.
 
 ### Zed (zpte-zed)
 

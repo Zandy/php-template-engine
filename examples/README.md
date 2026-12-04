@@ -49,6 +49,22 @@ examples/
 └── cache/                      # 缓存目录（自动生成）
 ```
 
+## 关键示例索引（v1.16–v1.17 新增）
+
+> 实时清单以 `ls examples/*.php` 为准；以下为新增能力对应示例。
+
+| 示例 | 展示 |
+|---|---|
+| `set_default_escape_demo.php` | 全局默认转义 `setDefaultEscape('html')` / `|raw` 豁免 |
+| `display_fence_demo.php` | 行首 ``` / ~~~ 展示上下文（栅栏内指令逐字输出） |
+| `trans_icu_demo.php` | `trans` 的 ICU 六档复数（locale 属性） |
+| `fragment_store_demo.php` | 片段缓存存储委托 `setFragmentCacheStore` |
+| `template_with_demo.php` | `template ... with=[...] only` 传参与隔离 |
+| `is_tests_demo.php` | is 测试 11 类型与链式组合 |
+| `chained_test_syntax_demo.php` | 链式/双测试/单式语法矩阵 |
+| `whitespace_control_demo.php` | `<!--{- -}-->` 空白控制 |
+| `ondemand_plugins_demo.php` | 按需插件六件（pagination/asset/text/number/nav/seo） |
+
 ## 快速开始
 
 ### 1. 基础使用示例
