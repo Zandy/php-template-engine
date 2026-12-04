@@ -290,4 +290,4 @@ See [test/README.md](test/README.md) for details.
 
 ## License
 
-See the [Licence](Licence) file.
+Released under the [MIT License](LICENSE).

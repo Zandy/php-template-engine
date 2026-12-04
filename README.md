@@ -286,4 +286,4 @@ php scripts/exhaustive-gate.php 8
 
 ## 许可证
 
-查看 [Licence](Licence) 文件了解许可证信息。
+本引擎采用 [MIT License](LICENSE) 发布。
