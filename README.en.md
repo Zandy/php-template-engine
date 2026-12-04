@@ -1,5 +1,10 @@
 # Zandy PHP Template Engine (Zandy_Template)
 
+[![CI](https://github.com/Zandy/php-template-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Zandy/php-template-engine/actions/workflows/ci.yml)
+[![Packagist](https://img.shields.io/packagist/v/zandy/php-template-engine.svg)](https://packagist.org/packages/zandy/php-template-engine)
+[![PHP 5.6 to 8.6](https://img.shields.io/badge/PHP-5.6%20to%208.6-blue.svg)](#)
+
+
 English | [中文](README.md)
 
 Zandy PHP Template Engine is a compiled PHP template engine (single file, zero dependencies, PHP 5.6-8.6): variables are native PHP variables with zero learning cost; templates are a pure HTML superset (logic delimited by HTML comments), so uncompiled templates preview directly in the browser; fast at runtime, efficient to develop with.
@@ -227,6 +232,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 - [Security Guide](docs/security.md) — secure usage
 - [Performance Guide](docs/performance.md) — caching, precompile and compile lock
 - [Editor Support](docs/editor.md) — LSP-hub IDE ecosystem (VSCode/JetBrains/Neovim/Zed)
+- [Version Matrix](docs/versions.en.md) — engine / LSP / editor / cache adapter versions
 - [AI assistant skill](skills/zpte-templates.en.md) — install into your AI coding assistant
 - [Examples](examples/README.md) — usage examples
 
@@ -275,6 +281,7 @@ bash test/run_tests.sh
 php test/BasicFeaturesTest.php
 
 # Pre-release exhaustive gate (7 nestable directives × depth 1–5, 19,607 templates)
+# The release workflow runs this gate automatically on tag pushes
 php scripts/exhaustive-gate.php 8
 ```
 
