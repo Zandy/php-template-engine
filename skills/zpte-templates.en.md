@@ -12,7 +12,7 @@ logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`)
 
 ### Output
 ```
-{$var}                    variable (auto-escaped when auto_escape is on)
+{$var}                    variable (auto-escaped when auto_escape or setDefaultEscape('html') is on; |raw exempts)
 {$arr['key']}             array access
 {$a+1} {strtoupper($s)}   any PHP expression (pass-through PHP)
 {$v|upper|escape}         filter chain (left to right)
@@ -72,9 +72,11 @@ length number_format json slice first last reverse merge round abs url_encode
 7. Keep templates pure rendering — side effects in php blocks run twice under the eval fallback
 
 ## Compile Switches (siteConf)
-`auto_escape` (auto escaping) / `tpl_sandbox` (sandbox) / `tpl_sandbox_policy` (policy object) /
+`auto_escape` (auto escaping) / `tpl_default_escape` (global default escaping context: html/js/url/css, v1.17) /
+`tpl_sandbox` (sandbox) / `tpl_sandbox_policy` (policy object) /
 `tpl_strict_variables` (strict variables) / `template_vars_mode` (open/explicit/whitelist) /
-`tpl_error_map` (PHP 7+ runtime error → template line) / `tpl_lock_timeout` (compile lock timeout) / `tpl_include_max_depth` (include depth limit)
+`tpl_eval_fallback` (eval syntax fallback, on by default) / `tpl_error_map` (PHP 7+ runtime error → template line) /
+`tpl_lock_timeout` (compile lock timeout) / `tpl_include_max_depth` (include depth limit)
 
 ## Debugging Tools
 - `Zandy_Template::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZTE101-107 / line / fix suggestion / snippet)

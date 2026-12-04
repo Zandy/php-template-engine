@@ -15,10 +15,13 @@
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
 - Compiles to heredoc-wrapped PHP, cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
+- Current release: **v1.17.0** — published on Packagist as `zandy/php-template-engine`
 
 ## Documentation
 
 - [Syntax reference](docs/syntax.md) — includes an executable syntax table (100+ entries, byte-exact DocAsTest verification)
+- [Cheatsheet](docs/cheatsheet.en.md) — one-page syntax lookup
+- [Editor support](docs/editor.md) — LSP-hub architecture for VSCode / JetBrains / Neovim / Zed
 - [Extension protocol](docs/extensions.md) — plugin contract v1.0 (directives/filters/validators); [English](docs/extensions.en.md)
 - [API reference](docs/api.md) — includes the static API retirement timeline
 - [Usage guide](docs/usage.md) / [Security guide](docs/security.md) / [Performance guide](docs/performance.md)
@@ -43,6 +46,7 @@ Zandy_Template::audit($tplSource);                    // unescaped-output audit
 `if/elseif/else`, `loop` (6 formats + `$_zte_loop` metadata + `loop-else`),
 `foreach/for` (+ else forms), `switch/case/default/break-case`,
 `literal` (verbatim output), `autoescape js|url|css|html` (context escaping blocks),
+display context (line-leading ``` / ~~~ code fences: directives inside are output verbatim, skipped by diagnostics),
 `trans` (i18n pluralization + named placeholders), `set`, `php`,
 is-tests (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar),
 `template (with= passing / only isolation)/include/include_once`,
@@ -71,6 +75,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | Switch | Description |
 |---|---|
 | `auto_escape` | auto HTML-escape output (off by default) |
+| `tpl_default_escape` | global default escaping context ('' off; html/js/url/css); `|raw` exempts per output (v1.17.0) |
 | `tpl_sandbox` | compile-time sandbox (no php/include/superglobals) |
 | `tpl_sandbox_policy` | sandbox policy object (four-level whitelists) |
 | `tpl_strict_variables` | runtime warnings for undefined variables |
@@ -84,7 +89,8 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 
 - `scripts/precompile.php <tplDir> <cacheDir>` — deploy-time precompilation of all templates
 - `scripts/validate.php <tplDir> [--json] [--quiet]` — batch structural diagnostics (exit code 1 = CI gate)
-- `test/run_tests.sh` — full test suite (670+ assertions)
+- `test/run_tests.sh` — full test suite (57 suites, 1,500+ assertions)
+- `scripts/exhaustive-gate.php 8` — pre-release exhaustive gate (7 nestable directives × depth 1–5, 19,607 templates)
 
 ---
 
@@ -4563,3 +4569,181 @@ $_zte_loop = (object) array(
 - 表达式必须是有效的 PHP 语法
 - 表达式必须返回可遍历的数组或实现了 Iterator 接口的对象
 - 如果表达式语法错误，会在 PHP 运行时抛出错误（这是 PHP 的正常行为）
+
+---
+
+# 语法速查表（Cheatsheet）
+
+一页速查全部模板语法。完整语义与边界见 syntax.md / api.md。
+
+## 定界符与输出
+
+| 语法 | 说明 |
+|---|---|
+| `{$var}` | 变量输出（原生 PHP 表达式；开启默认转义时自动转义） |
+| `{$var\|escape}` / `{$var\|raw}` | 手动转义 / 逐输出豁免转义 |
+| `{$var\|upper\|truncate:10}` | 过滤器链（22 内置 + registerFunction 扩展） |
+| `[%* 注释 *%]` | 模板注释（不出现在产物；跟随定界符适配） |
+| `<!--{set $v = 表达式}-->` | 变量赋值 |
+
+## 条件与循环
+
+```html
+<!--{if 条件}-->…<!--{elseif 条件}-->…<!--{else}-->…<!--{/if}-->
+<!--{loop $arr AS $v}-->…<!--{loop-else}-->…<!--{/loop}-->
+<!--{foreach $arr AS $k => $v}-->…<!--{foreach-else}-->…<!--{/foreach}-->
+<!--{for $i = 0; $i < 10; $i++}-->…<!--{/for}-->
+```
+
+- 循环元数据：`$_zte_loop->index/iteration/first/last/even/odd/remaining/length`
+- 嵌套访问父循环：`$_zte_loop->parent->index`
+- 循环体内 `break` / `continue`
+
+## is 测试语法（可组合进任意表达式位置）
+
+```
+$v is empty / is not empty / is null / is array / is int / is string
+is bool / is float / is numeric / is object / is callable / is scalar
+$o > 1 and $v is empty      （比较在前 ✓ v1.17）
+($v is empty)               （括号包裹 ✓ v1.17）
+$a is array and is not empty （链式省略主语）
+```
+
+## switch
+
+```html
+<!--{switch $x}-->
+<!--{case 1}-->…<!--{break-case 1}-->
+<!--{default}-->…<!--{/switch}-->
+```
+
+## 转义上下文
+
+```html
+<!--{autoescape js}-->…<!--{/autoescape}-->   <!-- js/url/css/html -->
+```
+
+- 全局默认转义：`setDefaultEscape('html')`（v1.17，详见 security.md）
+
+## i18n
+
+```html
+<!--{trans key="greet" name="$name" count="$n"}-->…<!--{/trans}-->
+<!--{trans key="apples" locale="ru" count="$n" one="…" few="…" many="…" other="…"}-->…<!--{/trans}-->
+```
+
+## 组织结构
+
+| 语法 | 说明 |
+|---|---|
+| `<!--{extends expr}-->` + `<!--{block name}-->` | 模板继承（parent/append/prepend，多层） |
+| `<!--{include page.htm}-->` / `<!--{include_once …}-->` | 包含（引号可选，v1.17） |
+| `<!--{template "t.htm" with=["k"=>v] only}-->` | 带参包含/隔离模式 |
+| `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
+| `<!--{fragment cache="key" …}-->…<!--{/fragment}-->` | 片段缓存 |
+
+## 原生能力
+
+- `<!--{php …}-->` / `<!--{echo 表达式}-->`：PHP 代码块/echo
+- `<!--{literal}-->…<!--{/literal}-->`：字面块（引擎语法不解析）
+- 行首 ``` / ~~~ 代码栅栏：展示上下文——栅栏内指令逐字输出（不执行、不诊断）
+- 表达式 = 原生 PHP（三元/函数调用/位运算/`??` 全可用）
+
+## CLI
+
+```bash
+php scripts/precompile.php <tplDir> <cacheDir>   # 部署期预热
+php scripts/validate.php <tplDir>                # 语法校验
+php scripts/watch.php <tplDir> <cacheDir>        # 开发监视（v1.17）
+php scripts/benchmark.php [sizeKB]               # 性能基准
+```
+
+## 安全
+
+- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZTE100-107 结构诊断）
+- 开发期校验默认开启；`setValidationEnabled(false)` 关闭
+
+---
+
+# 编辑器支持
+
+Zandy PHP Template Engine 的 IDE 支持采用 **LSP（Language Server Protocol）中心架构**——业界标准形态：
+语义能力（诊断/补全/悬停/定义跳转/大纲/折叠/语义着色）由独立后端
+**zpte-language-server** 统一供给，VSCode / JetBrains / Neovim / Zed 全部原生
+支持 LSP——一处实现，全 IDE 共享，零漂移。
+
+```
+zpte-language-server = 唯一语义后端
+  ├─ VSCode    zpte-vscode 扩展（vscode-languageclient 消费）
+  ├─ JetBrains zpte-jetbrains 插件（IntelliJ 2023.2+ 内置 LSP API 消费）
+  ├─ Neovim    nvim-lspconfig 三行接入
+  ├─ Zed       zpte-zed 扩展（tree-sitter 高亮兜底 + LSP 配置）
+  └─ （各平台高亮兜底：TextMate / tree-sitter / vim syntax——平台技术要求）
+```
+
+## 语义后端：zpte-language-server
+
+PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容）。
+
+| LSP 能力 | 说明 |
+|---|---|
+| 诊断（push） | 引擎 `validateDetailed()` 直传——错误码/行号/建议结构化输出 |
+| 补全 | 指令（含闭合）/过滤器/is 测试三上下文，触发字符 `{ \| 空格 / -` |
+| 悬停 | 指令/过滤器/is 类型 Markdown 文档（中英） |
+| 定义跳转 | include/extends/template → tplDir 相对路径解析（自动补 .htm） |
+| 文档大纲 | 块指令层级符号 |
+| 代码折叠 | 块区间 + literal 保护区 |
+| semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现） |
+
+定界符等配置经 `initializationOptions.zpte.delimiters` 贯通（对齐引擎常量守卫语义）。
+
+## 高亮职责契约
+
+| 层 | 负责 | 实现 |
+|---|---|---|
+| 语法层 | 开箱着色（无需 LSP） | TextMate（VSCode / JetBrains）、tree-sitter（Zed）、Vim syntax |
+| 语义层 | 跨端一致性（权威） | zpte-language-server `semanticTokens`：directive / output / filter / string / keyword |
+
+- `as` / `with`：TextMate 与 Vim 语法层直接着色；Zed 默认 tree-sitter
+  不单独着色，开启 `"semantic_tokens": "combined"` 后由 LSP `keyword` token 补齐。
+- 新增关键字：先补语法层（保证离线开箱），再补 semanticTokens（保证跨端一致）；
+  语法层允许存在不影响语义的细节差异，但不得与语义层冲突。
+
+## 编辑器接入
+
+### VSCode（zpte-vscode 扩展）
+
+语义能力全走 LSP；扩展自带渲染预览（spawn PHP 真实引擎出 Webview）、片段、
+TextMate 高亮。配置键：`zpte.phpPath` / `zpte.enginePath` / `zpte.tplDir` /
+`zpte.delimiters.*` / `zpte.serverPath`（server 随扩展打包，也可外部指定）。
+
+### Neovim（nvim-lspconfig）
+
+```lua
+vim.lsp.start({
+  name = "zpte",
+  cmd = { "/path/to/zpte-language-server/bin/zpte-lsp" },
+  filetypes = { "zpte", "html" },
+})
+```
+
+### JetBrains（zpte-jetbrains 插件）
+
+IntelliJ IDEA / PhpStorm 等 2024.1+（插件 sinceBuild 241；LSP API 自 2023.2
+起可用）——插件注册 zpte-lsp，TextMate 高亮开箱即用。设置页可配置
+php/server 路径与定界符。
+
+### Zed（zpte-zed 扩展）
+
+tree-sitter 语法树高亮兜底（Zed 平台要求：无 grammar 即无着色）+
+`[language_servers.zpte-lsp]` 配置消费语义后端。
+
+## 仓库清单
+
+| 仓库 | 角色 |
+|---|---|
+| [zpte-language-server](https://github.com/Zandy/zpte-language-server) | 语义后端（LSP server） |
+| [zpte-vscode](https://github.com/Zandy/zpte-vscode) | VSCode 扩展（LSP client + 预览） |
+| [zpte-jetbrains](https://github.com/Zandy/zpte-jetbrains) | JetBrains 插件（LSP 桥 + TextMate） |
+| [zpte-zed](https://github.com/Zandy/zpte-zed) | Zed 扩展（tree-sitter + LSP 配置） |
+| [zpte-vim](https://github.com/Zandy/zpte-vim) | Vim 8 传统生态高亮兜底（Neovim 走 LSP） |

@@ -2,7 +2,7 @@
 
 本目录包含 Zandy_Template 模板引擎的详细文档。
 
-> 🌐 全部文档提供英文版（`*.en.md`）：usage / api / syntax / security / performance / loop / extensions。
+> 🌐 用户文档提供英文版（`*.en.md`）：usage / api / syntax / security / performance / loop / extensions / editor / cheatsheet。
 
 ## 用户文档
 
@@ -37,6 +37,10 @@ Loop 指令的详细功能文档：
 - 25个使用示例（包括边界测试用例）
 - 技术实现细节
 - 与其他模板引擎对比
+
+### 3.1.1 [语法速查表](cheatsheet.md)
+一页速查全部模板语法（[English](cheatsheet.en.md)）：输出、条件/循环、is 测试、
+switch、转义上下文、i18n、继承/包含、CLI、安全 API。
 
 ### 3.2 [扩展协议](extensions.md)
 
@@ -82,8 +86,26 @@ LSP 中心架构的 IDE 生态（业界标准形态）：
 ## 快速参考
 
 - **快速开始**: 查看根目录的 [README.md](../README.md)
-- **使用指南**: 查看 [usage.md](usage.md)
-- **API 文档**: 查看 [api.md](api.md)
-- **语法参考**: 查看 [syntax.md](syntax.md)
-- **安全指南**: 查看 [security.md](security.md)
-- **性能优化**: 查看 [performance.md](performance.md)
+- **语法速查**: [cheatsheet.md](cheatsheet.md) / [English](cheatsheet.en.md)
+- **使用指南**: [usage.md](usage.md)
+- **API 文档**: [api.md](api.md)
+- **语法参考**: [syntax.md](syntax.md)
+- **安全指南**: [security.md](security.md)
+- **性能优化**: [performance.md](performance.md)
+- **编辑器支持**: [editor.md](editor.md)（VSCode / JetBrains / Neovim / Zed）
+
+## AI / 机器可读
+
+- [llms.txt](../llms.txt) — 一次性入口（Key Facts / API / 指令 / 过滤器 / 开关）
+- [llms-full.txt](../llms-full.txt) — 全量文档拼接（`scripts/build-llms-full.sh` 生成）
+- [AI 助手 skill](../skills/zpte-templates.md) / [English](../skills/zpte-templates.en.md)
+
+## 生态仓库
+
+框架桥（见 [GitHub 组织仓库](https://github.com/Zandy)） ·
+PSR-16 [zpte-cache-psr16](https://github.com/Zandy/zpte-cache-psr16) ·
+LSP [zpte-language-server](https://github.com/Zandy/zpte-language-server) ·
+VSCode [zpte-vscode](https://github.com/Zandy/zpte-vscode) ·
+JetBrains [zpte-jetbrains](https://github.com/Zandy/zpte-jetbrains) ·
+Zed [zpte-zed](https://github.com/Zandy/zpte-zed) ·
+Vim [zpte-vim](https://github.com/Zandy/zpte-vim)
