@@ -2764,7 +2764,9 @@ private static function escapeHaltHtml($value)
         if ($tmp === false || !is_string($tmp)) {
             return false;
         }
-        // tempnam 在目标目录不可写时会回退系统临时目录：必须在目标目录内才继续
+        // tempnam 在目标目录不可写时会回退系统临时目录：必须在目标目录内才继续。
+        // 语义差异说明：这里比较的是「临时文件父目录 == 目标目录」（回退检测），
+        // 不是「路径是否位于 base 内」——故刻意不复用 isResolvedPathWithinBase。
         $realDir = realpath($dir);
         $realTmpDir = realpath(dirname($tmp));
         if ($realDir === false || $realTmpDir === false || $realDir !== $realTmpDir) {

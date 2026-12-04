@@ -1,5 +1,36 @@
 # 更新日志
 
+## v1.17.1（内部卫生——测试基座 / 路径统一 / 告警治理）
+
+### 测试基座
+
+- 4 个旧套件迁移 TestKit：`CheckSyntaxTest` / `LoopTest` / `PluginSystemTest` /
+  `TemplateInheritanceTest`（共 2545 行）——统一断言、`makeRoot` 隔离、
+  `summary` / `cleanupRoots`；`LoopTest` 37 处 PHP `assert()`（`zend.assertions=-1`
+  时静默失效）改为 `$this->assertTrue`；子进程统一 `PHP_BINARY`。
+- 补登记 `IsTestGeneralizationTest`（v1.17.0 is 泛化守护此前未入总跑）。
+- 新增 `StaticHygieneTest`：token 级扫描非 ASCII 变量名——修复
+  `TransIcuTest` `$want（实际` 与 `watch.php` `$rel（移除` 两处插值吞中文
+  （25+ 条 Undefined variable 消失），并防复发。
+- 告警治理：全量 PHP 告警 116 → 7 条（剩余为预期：重复注册 3、性能告警 1、
+  故意未定义/数组输出 3）。
+- 继承套件改临时根，不再写仓库目录；删除 27 个历史测试生成的已跟踪夹具。
+- `test/README.md` 按实际 57 套件重写。
+
+### 路径统一与遗留清理
+
+- `isTemplatePathInTplDir` 手写前缀比较 → 复用 `isResolvedPathWithinBase`。
+- 新增 public `isRuntimePathWithinBase`，编译产物的动态 include 边界复核改调
+  helper（不再内联复制 realpath+strpos）；编译器版本 bump。
+- 删除 2006 年注释残留 `#define` ×3；悬空 docblock 归位到
+  `resolveDefaultEscapeCtx`；`git-info-mod.sh` 归档到 `scripts/legacy/`。
+
+### 验证
+
+- `test/run_tests.sh`：57 套件全通过；`exhaustive-gate.php 8`：19,607/19,607；
+  `CodeStyleTest` 0 违规；安全三套件通过。
+- tag 发布时 release workflow 自动重跑穷举门（新增）。
+
 
 ## v1.17.0（诊断单遍融合——编译提速 21% + is 测试泛化 / 默认转义开关）
 
