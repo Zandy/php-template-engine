@@ -556,6 +556,20 @@ class Zandy_Template
     public static $lastSourceMap = array();
 
     /**
+     * 目录存在性 memo（mkdir 热路径优化）
+     *
+     * 记录已确认存在的目录路径，渲染热路径跳过 file_exists/递归 mkdir
+     * 的 4-5 次 stat/调用。失效自愈：目录被外部删除（清缓存/部署窗口）
+     * 时，buildCacheArtifactPath 的 is_dir 复检会重置本 memo 并重建
+     * 目录树（15173d2 曾因 memo 跨外部删除失效导致 halt，本机制为其回归锁）。
+     *
+     * @var array
+     * @access private
+     * @static
+     */
+    private static $dirExistMemo = array();
+
+    /**
      * 编译产物 → source map 注册表（M11 嵌套错误定位）
      *
      * 子模板在渲染父模板期间编译会覆盖 $lastSourceMap；以产物路径为键
@@ -2323,6 +2337,17 @@ private static function escapeHaltHtml($value)
             self::halt('"' . $cacheDir2 . '" is not a valid cache path', true);
         }
         self::mkdir($cacheDir2, 0755, true);
+        if (!is_dir($cacheDir2)) {
+            // 目录被外部删除（清缓存/部署窗口）而存在性 memo 仍标记存在——
+            // 失效自愈：清空 memo 强制重建目录树，再复核一次。以单次
+            // is_dir stat 换回 memo 失效自愈能力（热路径仍省 3-4 次 stat）。
+            // 15173d2 回归锁：memo 跨外部删除失效曾在此 halt。
+            self::$dirExistMemo = array();
+            self::mkdir($cacheDir2, 0755, true);
+        }
+        if (!is_dir($cacheDir2)) {
+            self::halt('"' . $cacheDir2 . '" is not a valid cache path', true);
+        }
         self::validatePathInBase($cacheDir2, $tplCacheBaseDir, '"' . $cacheDir2 . '" is not a valid cache path');
         // {{{ 为了安全和能正确的创建目录
         $cacheDir2 = str_replace(array(
@@ -5212,15 +5237,16 @@ private static function escapeHaltHtml($value)
     public static function mkdir($pathname, $mode = 0755, $recursive = null, $context = null)
     {
         // 进程内目录存在性 memo（热路径首次确认后跳过 file_exists/递归
-        // 检查的 4-5 次 stat/调用——渲染热路径实测 36µs 中此链占大头；
-        // 目录被外部删除属部署操作，进程重启即恢复，与 cachePathMemo
-        // 同款语义）
-        static $verified = array();
-        if (isset($verified[$pathname])) {
+        // 检查的 4-5 次 stat/调用——渲染热路径实测 36µs 中此链占大头）。
+        // 失效自愈：目录被外部删除（清缓存/部署窗口）时，
+        // buildCacheArtifactPath 的 is_dir 复检会重置 self::$dirExistMemo
+        // 并重建目录树（15173d2 曾因 memo 跨外部删除失效导致
+        // "is not a valid cache path" halt——本机制为其回归锁）。
+        if (isset(self::$dirExistMemo[$pathname])) {
             return true;
         }
         if (file_exists($pathname)) {
-            $verified[$pathname] = true;
+            self::$dirExistMemo[$pathname] = true;
             return true;
         }
         $pathname = Zandy_Template::adjustDir($pathname);
@@ -5231,7 +5257,7 @@ private static function escapeHaltHtml($value)
             if (!$m && !is_dir($pathname)) {
                 return false;
             }
-            $verified[$pathname] = true;
+            self::$dirExistMemo[$pathname] = true;
             @chmod($pathname, $mode);
         } else {
             if ($recursive) {
