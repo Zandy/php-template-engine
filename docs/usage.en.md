@@ -61,6 +61,7 @@ $GLOBALS['siteConf'] = array(
 - `tpl_lock_timeout` - Optional, total wait timeout for the compile lock (seconds), 30 by default.
   When the lock holder is stuck (debugger freeze, `php -l` hang, NFS stall), waiters degrade to
   lock-free compilation after the timeout and emit an `error_log` warning instead of queueing forever
+- `tpl_product_syntax` - optional, product static-block syntax: `'heredoc'` (default, `echo <<<EOB` form, byte-identical to historical versions) or `'nowdoc'` (`echo <<<'EOB'` literal form, zero escaping of static text, more readable for text containing `$`). **Runtime performance is identical** (nowdoc is syntactic sugar for multi-line single-quoted strings; with production opcache hits both are microsecond-level); differences are only compile-time escaping and product shape. Interpolation was retired in v1.14.0 (`{$var}` all compiled to standalone echo statements), so nowdoc loses no interpolation. The switch is isolated in the cache key via the compile config signature — old-shape products are never reused.
 - `tpl_include_max_depth` - Optional, maximum nesting depth of `template` directive includes, 32 by default.
   Exceeding the limit or detecting an include cycle (the same template reappearing in the include stack)
   halts with a clear diagnostic instead of recursing until memory is exhausted

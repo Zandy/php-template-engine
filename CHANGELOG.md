@@ -2,6 +2,28 @@
 
 ## v1.19.0（2026-12-05）——ICU 复数块 / 组件与槽 / 转义审计 / 集合管道过滤器
 
+### 产物语法开关（tpl_product_syntax：heredoc 默认 / nowdoc 可选）
+
+- 新增配置键 `tpl_product_syntax`：`'heredoc'`（默认——产物形态与历史
+  版本逐字节一致，零迁移）或 `'nowdoc'`（`echo <<<'EOB'` 字面形态——
+  静态文本零转义、含 `$` 的文本产物更可读）；
+- **运行时性能两形态完全一致**（nowdoc 是单引号串的多行语法糖；测量
+  实证：opcache 命中后 heredoc/nowdoc/单引号串均 ≈0.004ms/291KB）——
+  曾基于无 opcache 口径误判「heredoc 慢 70%」险些驱动破坏性重构，
+  该测量缺陷与修正记录见 benchmarks/RESULT.md 口径审计节；
+- 转义集差异：heredoc 需防插值转义（`\`→`\\` + `$`→`\$`），nowdoc
+  零转义（逐字）；插值语义自 v1.14.0 起已退役（`{$var}` 全部经词法
+  编译为 echo 语句），nowdoc 无插值损失；
+- 缓存键隔离：开关值纳入 compileConfigSignature（H2 机制）——产物
+  文件名签名段随值变化，切换后不复用旧形态产物；
+- 插件发射收口：component/when/custom-loop/date-format/debug-bar/
+  debug-info/seo/fragment-cache 全部改经 `Zandy_Template::
+  getHeredocStart/End`（两形态自动跟随；literal 段改用独立
+  `_LIT` 后缀标识符——literal 保护与静态块形态不再混淆）；
+- 新增 ProductSyntaxTest（7 断言，0y 注册）：双模式输出逐字节一致/
+  形态断言/缓存键隔离/组件与片段缓存跨模式/插值退役保真；
+- 文档：usage 双语配置键说明（默认/差异/选型/插值注记）。
+
 ### ICU MessageFormat 复数块 / 选择块 + plural 词形过滤器
 
 - 新增 ICU 复数块：`{$count, plural, =0 {暂无} one {1 条} other {# 条}}`

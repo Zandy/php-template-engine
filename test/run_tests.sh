@@ -287,6 +287,10 @@ run_test ComponentPluginTest.php
 echo "0x. 运行 ICU 复数块 + plural 过滤器测试..."
 run_test IcuPluralTest.php
 
+# 运行产物语法开关测试（heredoc 默认/nowdoc 可选：双模式输出一致/缓存隔离/形态断言）
+echo "0y. 运行产物语法开关测试..."
+run_test ProductSyntaxTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php

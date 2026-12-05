@@ -1288,7 +1288,7 @@ private static function escapeHaltHtml($value)
     {
         $siteConf = self::getSiteConf();
         $parts = array();
-        $keys = array('auto_escape', 'tpl_strict_variables', 'tpl_sandbox', 'template_vars_mode', 'tpl_eval_fallback');
+        $keys = array('auto_escape', 'tpl_strict_variables', 'tpl_sandbox', 'template_vars_mode', 'tpl_eval_fallback', 'tpl_product_syntax');
         foreach ($keys as $k) {
             $parts[$k] = isset($siteConf[$k]) ? $siteConf[$k] : null;
         }
@@ -4601,8 +4601,31 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function getHeredocStart($EOB)
+    /**
+     * 产物静态块形态：是否使用 nowdoc（tpl_product_syntax='nowdoc'）
+     *
+     * v1.19.0 开关化（用户裁定）：运行时性能两种形态完全一致（nowdoc 是
+     * 单引号串的多行语法糖）；差异仅在编译期转义集——heredoc 需防插值
+     * 转义（\ 与 $），nowdoc 零转义（逐字）；插值语义自 v1.14.0 起
+     * 已全面退役（{$var} 全部经词法编译为 echo 语句，静态块内无插值）。
+     * 默认 heredoc 保持历史产物逐字节一致（零迁移）；缓存键经
+     * compileConfigSignature 隔离（切换后不复用旧形态产物）。
+     *
+     * @return bool true=nowdoc 形态
+     * @access private
+     * @static
+     */
+    private static function productSyntaxNowdoc()
     {
+        $v = self::siteConfValue('tpl_product_syntax');
+        return is_string($v) && strtolower($v) === 'nowdoc';
+    }
+
+    public static function getHeredocStart($EOB)
+    {
+        if (self::productSyntaxNowdoc()) {
+            return "echo <<<'" . $EOB . "'\r\n";
+        }
         return "echo <<<$EOB\r\n";
     }
 
@@ -4616,7 +4639,7 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function getHeredocEnd($EOB)
+    public static function getHeredocEnd($EOB)
     {
         return "\r\n$EOB;";
     }
@@ -6322,7 +6345,7 @@ private static function escapeHaltHtml($value)
                     $rest = self::directiveArg($t, 7);
                     // F-08：switch 表达式编译期语法校验
                     self::assertExpressionSyntax('switch (' . $rest . '){}', $t['line'], "'switch' 表达式");
-                    $emit("\r\n" . $EOB . ";\r\nswitch(" . $rest . "){\r\n", $t['line']);
+                    $emit(self::getHeredocEnd($EOB) . "\r\nswitch(" . $rest . "){\r\n", $t['line']);
                     $switchStack[] = $switchAwaiting;
                     $switchAwaiting = true;
                     continue;
@@ -6405,7 +6428,11 @@ private static function escapeHaltHtml($value)
                 if ($t['name'] === 'literal') {
                     // nowdoc 隔离：字面内容零转义损耗、不插值、不参与阶段 13
                     //（nowdoc 闭合标识符不带引号——引号仅在开头 <<<<'ID' 形态）
-                    $chunk = "\r\n" . $EOB . ";\r\necho <<<'" . $EOB . "'\r\n" . $t['body'] . "\r\n" . $EOB . ";\r\necho <<<" . $EOB . "\r\n";
+                    // literal 段用独立标识符（$EOB_LIT）——parsePlugins 的 literal 保护按
+                    // _LIT 后缀识别，nowdoc 产物模式下主静态块（同 nowdoc 形态）
+                    // 不被误保护（正名批排障：形态混淆曾致插件在 nowdoc 模式失效）
+                    $litId = $EOB . '_LIT';
+                    $chunk = self::getHeredocEnd($EOB) . "\r\necho <<<'" . $litId . "'\r\n" . $t['body'] . "\r\n" . $litId . ";\r\n" . self::getHeredocStart($EOB);
                     $emit($chunk, $t['line']);
                     $bl = self::countLineBreaks($t['body'], 0, strlen($t['body']));
                     for ($k = 1; $k <= $bl; $k++) {
@@ -6441,7 +6468,7 @@ private static function escapeHaltHtml($value)
                     $top = array_pop($loopStack);
                     if ($top !== null && $top['elseSeen']) {
                         // 旧 1629 尾形态：else 分支闭合后直接重开 heredoc
-                        $emit(self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n", $t['line']);
+                        $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB), $t['line']);
                     } else {
                         // 旧 1645：闭 foreach{，弹栈恢复父循环，闭 if(sizeof>0){
                         $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::loopStackPopCode($loopStackVar, $loopSavedVar) . "}" . self::getHeredocStart($EOB), $t['line']);
@@ -6477,7 +6504,7 @@ private static function escapeHaltHtml($value)
                 if ($t['name'] === '/foreach') {
                     $top = array_pop($loopStack);
                     if ($top !== null && $top['elseSeen']) {
-                        $emit(self::getHeredocEnd($EOB) . "\r\n}echo <<<" . $EOB . "\r\n", $t['line']);
+                        $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB), $t['line']);
                     } else {
                         $emit(self::wrapCodeBlock($EOB, '}}'), $t['line']);
                     }
@@ -6574,13 +6601,18 @@ private static function escapeHaltHtml($value)
                             }
                         }
                     }
-                    // 逐字保真转义：先转义反斜杠再转义 $。
-                    // 例外：引擎的变量输出语法 {$var} 依赖 heredoc 插值，
-                    // 紧跟 { 之后的 $ 不转义（lookbehind 判定），其余 $ 一律转义。
-                    $escapedPart = str_replace('\\', '\\\\', $part);
-                    // v1.14.0：heredoc 内全部 $ 转义——此前放行紧跟 { 的 $
-                    // （静态文本里的未闭合 {$x 会致 ParseError）
-                    $heredocParts[$pi] = preg_replace('/\$/', '\\\\$', $escapedPart);
+                    if (self::productSyntaxNowdoc()) {
+                        // nowdoc 逐字：零转义（$ 与 \ 均字面；EOB 为内容
+                        // 哈希标识，静态文本含 EOB 序列的概率可忽略且由
+                        // 唯一性兜底——与 heredoc 同款防护）
+                        $heredocParts[$pi] = $part;
+                    } else {
+                        // heredoc 逐字保真转义：先转义反斜杠再转义 $（防
+                        // 插值与转义序列解释）。插值语义自 v1.14.0 起已
+                        // 退役——此转义纯为形态保真
+                        $escapedPart = str_replace('\\', '\\\\', $part);
+                        $heredocParts[$pi] = preg_replace('/\$/', '\\\\$', $escapedPart);
+                    }
                 }
             }
             $out = implode('', $heredocParts);
@@ -7319,7 +7351,7 @@ private static function escapeHaltHtml($value)
         $last = count($parts) - 1;
         foreach ($parts as $i => $part) {
             if ($part !== '') {
-                $out .= 'echo <<<' . $EOB . "\r\n" . $part . "\r\n" . $EOB . ";\r\n";
+                $out .= self::getHeredocStart($EOB) . $part . self::getHeredocEnd($EOB);
             }
             if ($i !== $last) {
                 $out .= 'echo ' . $countExpr . ";\r\n";
@@ -9229,6 +9261,12 @@ private static function escapeHaltHtml($value)
                 continue;
             }
             $id = $m[1];
+            // 只保护 literal 段（_LIT 后缀）——nowdoc 产物模式下主静态块
+            // 与 literal 同形态，不得被误保护（否则插件产物级处理失效）
+            if (substr($id, -4) !== '_LIT') {
+                $pos = $start + strlen($search);
+                continue;
+            }
             $bodyStart = $start + strlen($m[0]);
             // nowdoc 闭合标识符顶格（\r\nID; 或 \nID;）
             $close = strpos($s, "\r\n" . $id . ';', $bodyStart);

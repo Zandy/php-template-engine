@@ -109,22 +109,22 @@ Zandy_Template::registerDirective('when', function ($content, $params, $context)
     }
     // F-08：参数直接拼进 if(...)，编译期语法校验（引号/括号不配对曾致产物 php -l 致命）
     Zandy_Template::assertExpressionSyntax('if (' . $params . '){}', 0, "'when' 条件表达式");
-    return "\r\n$EOB;\r\nif ($params){echo <<<$EOB\r\n";
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params){ " . Zandy_Template::getHeredocStart($EOB);
 }, 'after');
 
 Zandy_Template::registerDirective('else-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     if (empty(trim($params))) {
-        return "\r\n$EOB;\r\n}else{echo <<<$EOB\r\n";
+        return Zandy_Template::getHeredocEnd($EOB) . "\r\n}else{ " . Zandy_Template::getHeredocStart($EOB);
     }
     // C1：同 when，elseif 参数必须过沙箱/策略检查
     Zandy_Template::checkExpressionAllowed($params);
     // F-08：同 when，编译期语法校验
     Zandy_Template::assertExpressionSyntax('if (' . $params . '){}', 0, "'else-when' 条件表达式");
-    return "\r\n$EOB;\r\n}elseif ($params){echo <<<$EOB\r\n";
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\n}elseif ($params){ " . Zandy_Template::getHeredocStart($EOB);
 }, 'after');
 
 Zandy_Template::registerDirective('end-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    return "\r\n$EOB;\r\n}echo <<<$EOB\r\n";
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\n}" . Zandy_Template::getHeredocStart($EOB);
 }, 'after');

@@ -116,7 +116,7 @@ Zandy_Template::registerDirective('custom-loop', function ($content, $params, $c
         if (!preg_match($safeArrayExpr, $arr)) {
             Zandy_Template::halt('custom-loop 语法错误：数组表达式必须是变量/下标/属性访问形态（实际：' . $arr . '）', true);
         }
-        return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } echo <<<$EOB\r\n";
+        return Zandy_Template::getHeredocEnd($EOB) . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { " . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB) . " } } " . Zandy_Template::getHeredocStart($EOB);
     } else {
         // 简单格式：$arr
         $arr = $params;
@@ -124,6 +124,6 @@ Zandy_Template::registerDirective('custom-loop', function ($content, $params, $c
         if (!preg_match($safeArrayExpr, $arr)) {
             Zandy_Template::halt('custom-loop 语法错误：数组表达式必须是变量/下标/属性访问形态（实际：' . $arr . '）', true);
         }
-        return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } echo <<<$EOB\r\n";
+        return Zandy_Template::getHeredocEnd($EOB) . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { " . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB) . " } } " . Zandy_Template::getHeredocStart($EOB);
     }
 }, 'after');

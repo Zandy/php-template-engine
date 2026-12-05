@@ -425,7 +425,11 @@ if (!function_exists('zte_fragment_locate_heredocs')) {
         $pos = 0;
         $len = strlen($content);
         while ($pos < $len && ($pos = strpos($content, 'echo <<<', $pos)) !== false) {
-            if (preg_match('/\Gecho <<<([A-Za-z_][A-Za-z0-9_]*)[ \t]*\r?\n/', $content, $m, 0, $pos)) {
+            // 两形态共享后续定位逻辑：heredoc（echo <<<ID）与 nowdoc
+            // （echo <<<'ID'，tpl_product_syntax='nowdoc'）——结束标识符
+            // 同形（\r\nID;）。短路 || 保证单一匹配语义
+            if (preg_match('/\Gecho <<<([A-Za-z_][A-Za-z0-9_]*)[ \t]*\r?\n/', $content, $m, 0, $pos)
+                || preg_match('/\Gecho <<<\'([A-Za-z_][A-Za-z0-9_]*)\'[ \t]*\r?\n/', $content, $m, 0, $pos)) {
                 $id = $m[1];
                 $body = $pos + strlen($m[0]);
                 $close = strpos($content, "\r\n" . $id . ';', $body);

@@ -26,5 +26,5 @@ Zandy_Template::registerDirective('date-format', function ($content, $params, $c
     $format = !empty($params) ? $params : 'Y-m-d H:i:s';
     // 格式串拼入单引号字符串前转义（含引号的格式会破坏生成代码）
     $formatSafe = addslashes($format);
-    return "\r\n$EOB;\r\necho date('$formatSafe'); echo <<<$EOB\r\n";
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\necho date('$formatSafe'); " . Zandy_Template::getHeredocStart($EOB);
 }, 'after');

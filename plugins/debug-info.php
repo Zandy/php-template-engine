@@ -111,7 +111,7 @@ Zandy_Template::registerDirective('debug-info', function ($content, $params, $co
     // 生成代码嵌入 heredoc 结构（与原实现一致的包装方式）
     $output = "\r\n$EOB;\r\n";
     $output .= implode("\n", $lines);
-    $output .= "\r\necho <<<$EOB\r\n";
+    $output .= "\r\n" . Zandy_Template::getHeredocStart($EOB);
 
     return $output;
 }, 'after');
