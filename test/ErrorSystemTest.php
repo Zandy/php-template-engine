@@ -45,7 +45,7 @@ class ErrorSystemTest extends TestKit
     /** 契约 1a：默认 zh（金样字节一致在此不再重复，此处锁语义：中文前缀） */
     public function testDefaultLangIsChinese()
     {
-        Zandy_Template::setSiteConfValue('tpl_error_lang', null); // null = 恢复默认
+        Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
         $d = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d[0]['message'], '模板语法错误') === 0, '默认语言 zh（中文前缀）');
     }
@@ -66,7 +66,7 @@ class ErrorSystemTest extends TestKit
             && strpos($d2[0]['message'], "'/if' (line 1)") !== false
             && strpos($d2[0]['message'], "'loop' (line 1)") !== false,
             "en 交错嵌套参数填充（实际: " . $d2[0]['message'] . "）");
-        Zandy_Template::setSiteConfValue('tpl_error_lang', null); // null = 恢复默认
+        Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
     }
 
     /** 契约 1c：非法语言值回退 zh */
@@ -75,7 +75,7 @@ class ErrorSystemTest extends TestKit
         Zandy_Template::setSiteConfValue('tpl_error_lang', 'fr');
         $d = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d[0]['message'], '模板语法错误') === 0, '非法值 fr 回退 zh');
-        Zandy_Template::setSiteConfValue('tpl_error_lang', null); // null = 恢复默认
+        Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
     }
 
     /** 契约 2：规范码 ZPTE1xx + legacy_code 历史码（变体后缀归一为族码） */
@@ -108,7 +108,7 @@ class ErrorSystemTest extends TestKit
         $this->assertEquals(0, $thrown->getCode(), 'PHP code 位不占用（0）');
 
         // mode=halt（默认）同模板 → 子进程验证 exit 255（既有口径不回归）
-        Zandy_Template::setSiteConfValue('tpl_error_mode', null);
+        Zandy_Template::clearSiteConfValue('tpl_error_mode');
         $out = self::runPhp(
             "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir), true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true)
@@ -177,7 +177,7 @@ class ErrorSystemTest extends TestKit
         $this->assertTrue(Zandy_Template::registerErrorMessages('', array()) === false, '空语言键拒绝');
 
         // 语言键清理（不污染后续用例）
-        Zandy_Template::setSiteConfValue('tpl_error_lang', null); // null = 恢复默认
+        Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
     }
 
     public function runAll()
