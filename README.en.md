@@ -78,7 +78,7 @@ $engine->setConfig('tpl_error_lang', 'en');
 
 The instance API just needs `tplDir` / `tplCacheBaseDir` in the constructor options (as
 above) — zero `$GLOBALS`. The static API (`Zandy_Template::outString` +
-`$GLOBALS['siteConf']`) remains dual-tracked until v2.0; migration-period usage is
+`$GLOBALS['siteConf']`) remains dual-tracked (removal timing TBA); migration-period usage is
 documented in [docs/usage.md](docs/usage.md).
 
 ```php

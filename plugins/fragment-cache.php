@@ -1428,7 +1428,7 @@ if (!function_exists('zte_fragment_cache')) {
 
 /**
  * 兼容包装（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
- * 一个 minor 周期后随 v2.0 移除（@deprecated 语义）
+ * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_fragment_cache_stats')) {
     function zte_fragment_cache_stats($type, $key)

@@ -84,7 +84,7 @@ $engine->setConfig('tpl_error_lang', 'en');
 
 实例 API 在构造参数里给全 `tplDir` / `tplCacheBaseDir` 即可（如上）——
 零 `$GLOBALS`。静态 API（`Zandy_Template::outString` + `$GLOBALS['siteConf']`）
-保留双轨至 v2.0，迁移期写法见 [docs/usage.md](docs/usage.md)「变量传递方式」。
+保留双轨（移除时机另行公告），迁移期写法见 [docs/usage.md](docs/usage.md)「变量传递方式」。
 
 ## 主要特性
 

@@ -7,7 +7,7 @@
 > **API 形态**：三条等价入口——① 实例 API `Zpte::engine(array('tplDir' => ...))`
 > （返回 `Zandy_Template_Engine`，状态隔离，新代码首选）；② 静态门面
 > `Zpte::validate(...)` / `Zpte::registerErrorMessages(...)` 等（转发引擎静态层）；
-> ③ `Zandy_Template::` 历史静态调用（@deprecated 至 v2.0 移除）。实例短别名
+> ③ `Zandy_Template::` 历史静态调用（@deprecated，双轨保留；移除时机另行公告）。实例短别名
 > `ZpteEngine` / `Engine`（class_alias）。
 
 > **签名约定**：文中 PHP 签名为**类型化示意形态**（标注参数/返回契约）——
@@ -1102,7 +1102,7 @@ Zandy_Template::loadBuiltinPlugins();
 |---|---|---|
 | 共存期开始 | v1.9.0 | 实例化 API 上线（`Zandy_Template_Engine`），静态 API 全保留 |
 | 退役标记 | v1.9.0 提前入库，v1.10 起生效 | 静态编译/渲染入口 docblock 标记 `@deprecated`（IDE/静态分析可见，不删除、无运行时变化） |
-| 移除 | v2.0.0 | 删除静态入口（触发判据制：实例化 API 稳定运行足够久 + 移除必要性成立） |
+| 移除 | 未排期 | 静态入口退役时机另行公告（双轨保留中，迁移期写法见 usage.md） |
 
 ### Engine 委托方法清单
 
