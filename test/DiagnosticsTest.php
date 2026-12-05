@@ -26,12 +26,12 @@ class DiagnosticsTest extends TestKit
     {
         // ── 错误码分类 ──
         $cases = array(
-            'A<!--{if $x}-->B' => 'ZTE101',                                  // 未闭合
-            'A<!--{/loop}-->B' => 'ZTE102',                                  // 多余闭合
-            '<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->' => 'ZTE103', // 交错嵌套
-            '<!--{loop $a as $b}--><!--{else}--><!--{/loop}-->' => 'ZTE105',  // 循环空态挂靠
-            '<!--{if $x}--><!--{case 1}--><!--{/if}-->' => 'ZTE106',          // switch 子块位置
-            '<!--{switch $x}--><!--{default}--><!--{default}--><!--{/switch}-->' => 'ZTE107', // 重复 default
+            'A<!--{if $x}-->B' => 'ZPTE101',                                  // 未闭合
+            'A<!--{/loop}-->B' => 'ZPTE102',                                  // 多余闭合
+            '<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->' => 'ZPTE103', // 交错嵌套
+            '<!--{loop $a as $b}--><!--{else}--><!--{/loop}-->' => 'ZPTE105',  // 循环空态挂靠
+            '<!--{if $x}--><!--{case 1}--><!--{/if}-->' => 'ZPTE106',          // switch 子块位置
+            '<!--{switch $x}--><!--{default}--><!--{default}--><!--{/switch}-->' => 'ZPTE107', // 重复 default
         );
         foreach ($cases as $tpl => $expectCode) {
             $d = Zandy_Template::validateDetailed($tpl);
@@ -55,7 +55,8 @@ class DiagnosticsTest extends TestKit
         // ── 交错嵌套：两个不匹配对各自报告（消息不同，非重复） ──
         $d = Zandy_Template::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
         $this->assertTrue(count($d) === 2, '交错嵌套报告两个不匹配对');
-        $this->assertTrue($d[0]['code'] === 'ZTE103' && $d[1]['code'] === 'ZTE103', '两条均为 ZTE103');
+        $this->assertTrue($d[0]['code'] === 'ZPTE103' && $d[1]['code'] === 'ZPTE103', '两条均为 ZPTE103');
+        $this->assertTrue($d[0]['legacy_code'] === 'ZTE103' && $d[1]['legacy_code'] === 'ZTE103', 'legacy_code 保留历史码 ZTE103');
 
         // ── 同消息去重 ──
         $d = Zandy_Template::validateDetailed('<!--{if $x}-->');
@@ -81,7 +82,7 @@ class DiagnosticsTest extends TestKit
             'cacheDir' => $GLOBALS['siteConf']['tplCacheBaseDir'],
         ));
         $d2 = $engine->validateDetailed('A<!--{/if}-->B');
-        $this->assertTrue(count($d2) === 1 && $d2[0]['code'] === 'ZTE102', '实例化 API validateDetailed 转发');
+        $this->assertTrue(count($d2) === 1 && $d2[0]['code'] === 'ZPTE102', '实例化 API validateDetailed 转发');
 
         // ── 去重分支返回结构守护（既有缺陷修复：去重命中曾 return $messages
         // 逃逸分类——裸字符串穿透公开 API 契约；修复后应跳过重复并继续分类） ──

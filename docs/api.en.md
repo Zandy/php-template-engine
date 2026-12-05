@@ -277,13 +277,13 @@ Error codes:
 
 | Code | Meaning |
 |---|---|
-| ZTE101 | Unclosed block |
-| ZTE102 | Unexpected close |
-| ZTE103 | Interleaved nesting |
-| ZTE104 | Branch placement (elseif/else/duplicate else) |
-| ZTE105 | Loop empty-state attachment |
-| ZTE106 | switch child placement |
-| ZTE107 | Duplicate default |
+| ZPTE101 | Unclosed block (legacy code ZTE101, kept in the `legacy_code` field during the transition) |
+| ZPTE102 | Unexpected close |
+| ZPTE103 | Interleaved nesting |
+| ZPTE104 | Branch placement (elseif/else/duplicate else) |
+| ZPTE105 | Loop empty-state attachment |
+| ZPTE106 | switch child placement |
+| ZPTE107 | Duplicate default |
 | ZTE100 | Other structural error |
 
 ### Example

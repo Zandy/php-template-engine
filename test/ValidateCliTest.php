@@ -62,7 +62,8 @@ class ValidateCliTest extends TestKit
         list($code, $out) = $this->execCli(escapeshellarg($badDir));
         $this->assertTrue($code === 1, '有结构错误退出码 1');
         $this->assertTrue(strpos($out, '✗ broken.htm') !== false, '列出出错文件');
-        $this->assertTrue(strpos($out, 'ZTE101') !== false, '输出错误码 ZTE101');
+        $this->assertTrue(strpos($out, 'ZPTE101') !== false, '输出错误码 ZPTE101');
+
         $this->assertTrue(strpos($out, '第 2 行') !== false, '输出模板行号');
         $this->assertTrue(strpos($out, '建议：') !== false, '输出修复建议');
 
@@ -71,7 +72,8 @@ class ValidateCliTest extends TestKit
         $decoded = json_decode($out, true);
         $this->assertTrue($code === 1 && is_array($decoded), '--json 输出可解析数组');
         $this->assertTrue(isset($decoded[0]['file']) && isset($decoded[0]['diagnostics'][0]['code']), '--json 含 file/diagnostics/code 字段');
-        $this->assertTrue($decoded[0]['diagnostics'][0]['code'] === 'ZTE101', '--json 错误码正确');
+        $this->assertTrue($decoded[0]['diagnostics'][0]['code'] === 'ZPTE101', '--json 错误码正确');
+        $this->assertTrue($decoded[0]['diagnostics'][0]['legacy_code'] === 'ZTE101', '--json legacy_code 正确');
 
         // 4. --quiet → 只输出问题文件
         list($code, $out) = $this->execCli(escapeshellarg($badDir) . ' --quiet');

@@ -279,13 +279,13 @@ array - 诊断列表，每项字段：
 
 | 错误码 | 含义 |
 |---|---|
-| ZTE101 | 未闭合块 |
-| ZTE102 | 多余闭合 |
-| ZTE103 | 交错嵌套 |
-| ZTE104 | 分支位置（elseif/else/重复 else） |
-| ZTE105 | 循环空态挂靠 |
-| ZTE106 | switch 子块位置 |
-| ZTE107 | 重复 default |
+| ZPTE101 | 未闭合块（历史码 ZTE101，`legacy_code` 字段过渡保留） |
+| ZPTE102 | 多余闭合 |
+| ZPTE103 | 交错嵌套 |
+| ZPTE104 | 分支位置（elseif/else/重复 else） |
+| ZPTE105 | 循环空态挂靠 |
+| ZPTE106 | switch 子块位置 |
+| ZPTE107 | 重复 default |
 | ZTE100 | 其他结构错误 |
 
 ### 使用示例
