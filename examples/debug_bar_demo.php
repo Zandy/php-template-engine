@@ -27,7 +27,7 @@ $out = Zandy_Template::outString('debug_bar.htm', $tplDir, $cacheDir, false, arr
 echo "① tpl_debug 关闭（fail-closed）：输出长度 ", strlen($out), "（应为正文长度，无调试栏）\n\n";
 
 // ② 开启调试：悬浮栏输出（无 JS，details 折叠，严格 CSP 页面可用）
-$GLOBALS['siteConf']['tpl_debug'] = true;
+Zandy_Template::setSiteConfValue('tpl_debug', true); // 收敛写入口（替代直写 $GLOBALS['siteConf']）
 $out = Zandy_Template::outString('debug_bar.htm', $tplDir, $cacheDir, false, array('name' => 'ZPTE'));
 echo "② tpl_debug 开启：输出含调试栏（", (strpos($out, 'zpte-debug-bar') !== false ? '是' : '否'), "）\n";
 echo "   模板形态：A + debug-bar + B —— 正文与调试栏共存\n\n";
@@ -37,12 +37,13 @@ echo "   变量快照段需 tpl_debug_full=true；敏感键（password 等）自
 echo "   片段缓存段在加载 plugins/fragment-cache.php 且产生命中后展示命中率。\n\n";
 
 // ③ full 形态（tpl_debug_full 门控；变量快照口径 = getTemplateVars，open 模式 = 全局变量顶层键）
-$GLOBALS['siteConf']['tpl_debug_full'] = true;
+Zandy_Template::setSiteConfValue('tpl_debug_full', true);
 $GLOBALS['app'] = 'demo';
 $GLOBALS['password'] = 'S3cret';
 $out = Zandy_Template::outString('debug_bar_full.htm', $tplDir, $cacheDir);
 echo "③ full 形态（tpl_debug_full）：变量快照段输出（", (strpos($out, '变量快照') !== false ? '是' : '否'), "），password 值被掩码（", (strpos($out, 'S3cret') === false ? '是' : '否'), "）\n";
 unset($GLOBALS['app'], $GLOBALS['password']);
 
-unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full']);
+Zandy_Template::setSiteConfValue('tpl_debug', null);
+Zandy_Template::setSiteConfValue('tpl_debug_full', null);
 echo "\n注意：生产环境保持 tpl_debug 关闭（调试栏 fail-closed 设计为零泄露面）。\n";

@@ -1936,7 +1936,8 @@ Zandy_Template::registerErrorMessages('ja', array(
     'ZPTE101' => '対応する閉じタグを追加してください（例：<!--{/if}-->）',
 ));
 
-$GLOBALS['siteConf']['tpl_error_lang'] = 'ja'; // 激活
+Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // 激活（收敛写入口）
+// 实例 API 用户：new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', ...)) 构造参数等价
 ```
 
 语义：

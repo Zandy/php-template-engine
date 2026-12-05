@@ -306,7 +306,8 @@ Zandy_Template::registerErrorMessages('ja', array(
     'ZPTE101' => '対応する閉じタグを追加してください（例：<!--{/if}-->）',
 ));
 
-$GLOBALS['siteConf']['tpl_error_lang'] = 'ja'; // activate
+Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // activate (converged setter)
+// Instance API: new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', ...)) is equivalent
 ```
 
 Semantics:
