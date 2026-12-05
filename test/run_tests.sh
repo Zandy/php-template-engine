@@ -276,6 +276,8 @@ run_test MapCliTest.php
 # 运行错误体系测试（目录/语言/异常模式/ZPTE 正名别名）
 echo "0t. 运行错误体系测试..."
 run_test ErrorSystemTest.php
+echo "0v. 运行弃用通知系统测试..."
+run_test DeprecationSystemTest.php
 
 # 运行性能测试
 echo "10. 运行性能测试..."

@@ -85,6 +85,15 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $lines[] = '    );';
     $lines[] = '    unset($__zte_db_req, $__zte_db_cacheCount, $__zte_db_cd);';
     // 片段缓存统计段：zte_get_fragment_cache_stats（fragment-cache 插件）就绪时展示
+    $lines[] = '    if (method_exists(\'Zandy_Template\', \'getDeprecations\')) {';
+    $lines[] = '        $__zte_db_deps = Zandy_Template::getDeprecations();';
+    $lines[] = '        $__zte_db_depsText = \'\';';
+    $lines[] = '        foreach ($__zte_db_deps as $__zte_db_dk => $__zte_db_dv) {';
+    $lines[] = '            $__zte_db_depsText .= ($__zte_db_depsText === \'\' ? \'\' : \'\\n\') . \'[\' . ($__zte_db_dk + 1) . \'/] \' . $__zte_db_dv[\'message\'];';
+    $lines[] = '        }';
+    $lines[] = '        $__zte_db_sections[\'弃用通知\'] = $__zte_db_depsText !== \'\' ? $__zte_db_depsText : \'（无）\';';
+    $lines[] = '        unset($__zte_db_deps, $__zte_db_depsText, $__zte_db_dk, $__zte_db_dv);';
+    $lines[] = '    }';
     $lines[] = '    if (function_exists(\'zpte_get_fragment_cache_stats\')) {';
     $lines[] = '        $__zte_db_frag = zpte_get_fragment_cache_stats();';
     $lines[] = '        $__zte_db_keys = \'\';';

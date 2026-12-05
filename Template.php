@@ -184,7 +184,93 @@ class Zandy_Template
         'functions_before' => [],   // 在核心功能之前执行的函数插件
         'functions_after' => [],     // 在核心功能之后执行的函数插件
         'validators' => [],          // 插件验证回调（在插件处理之前执行）
+        'directives_meta' => [],     // 指令注册元数据（弃用标记等）
+        'functions_meta' => [],      // 函数注册元数据（弃用标记等）
     ];
+
+    /** @var array 本进程已收集的弃用通知（业界通行 deprecation 通道） */
+    private static $deprecations = array();
+    /** @var array 已触发去重集（同键只触发一次 E_USER_DEPRECATED） */
+    private static $deprecationsNotified = array();
+
+    /**
+     * 记录弃用通知（业界通行 deprecation 通道）
+     *
+     * 双通道：① trigger_error(E_USER_DEPRECATED)——尊重应用的
+     * error_reporting/自设 handler；② 内部收集器
+     * getDeprecations() 供 debug-bar/CI 程序化消费。同键去重（每进程一次）。
+     *
+     * @param string $key 去重键（如 'directive:for-else'）
+     * @param string $message 弃用文案（含 since/替代写法）
+     * @return void
+     * @access public
+     * @static
+     */
+    public static function addDeprecation($key, $message)
+    {
+        $key = (string)$key;
+        if (isset(self::$deprecationsNotified[$key])) {
+            return;
+        }
+        self::$deprecationsNotified[$key] = true;
+        self::$deprecations[] = array('key' => $key, 'message' => $message);
+        @trigger_error('ZPTE deprecated: ' . $message, E_USER_DEPRECATED);
+    }
+
+    /**
+     * 获取本进程收集的弃用通知（debug-bar / CI 消费）
+     * @return array array(0 => array('key','message'), ...)
+     * @access public
+     * @static
+     */
+    public static function getDeprecations()
+    {
+        return self::$deprecations;
+    }
+
+    /**
+     * 清空弃用通知收集器（测试/长驻进程分段消费用）
+     * @return void
+     * @access public
+     * @static
+     */
+    public static function clearDeprecations()
+    {
+        self::$deprecations = array();
+        self::$deprecationsNotified = array();
+    }
+
+    /**
+     * 核心指令弃用映射（引擎内置指令的弃用标记）
+     *
+     * for-else：历史语义为「循环结束标记」而非空态分支——空态请用
+     * loop-else / foreach-else（for 循环无空态语义）。
+     *
+     * @var array 指令名 → array('since','use','message')
+     */
+    private static $coreDeprecations = array(
+        'for-else' => array(
+            'since' => '1.18.0',
+            'use' => 'loop-else / foreach-else',
+            'message' => 'for-else 的历史语义是「循环结束标记」而非空态分支；循环空态请使用 loop-else / foreach-else（for 循环无空态语义）。',
+        ),
+    );
+
+    /**
+     * 核心指令弃用检查（编译期使用到弃用指令时触发）
+     * @param string $name 指令名（已小写）
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function noticeCoreDeprecation($name)
+    {
+        if (isset(self::$coreDeprecations[$name])) {
+            $meta = self::$coreDeprecations[$name];
+            $msg = '指令 ' . $name . '（自 ' . $meta['since'] . ' 弃用，改用 ' . $meta['use'] . '）：' . $meta['message'];
+            self::addDeprecation('directive:' . $name, $msg);
+        }
+    }
 
     /**
      * 是否启用指令结构验证
@@ -5278,6 +5364,13 @@ private static function escapeHaltHtml($value)
             trigger_error("Plugin option 'contract' was removed in v1.16.0 (contract v2 experimental mechanism retired); the handler now receives string content (contract v1)", E_USER_WARNING);
         }
 
+        // 弃用标记（ZPTE 错误体系批）：options['deprecated'] = array('since' => 'x.y',
+        // 'use' => '替代指令/写法', 'message' => '补充说明')——指令在编译被使用时
+        // 触发 E_USER_DEPRECATED 并计入 getDeprecations()（业界通行弃用通知）。
+        if (isset($options['deprecated']) && is_array($options['deprecated'])) {
+            self::$plugins['directives_meta'][strtolower($name)] = $options['deprecated'];
+        }
+
         // 内置名冲突防护：插件指令若与内置指令同名，会在核心阶段被结构扫描/编译
         // 接管（插件处理器永不执行）——拒绝注册并告警，防潜伏期误配
         $reserved = array(
@@ -5328,7 +5421,7 @@ private static function escapeHaltHtml($value)
      *
      * @note 此功能尚未完全实现，当前版本建议使用 {echo} 语法
      */
-    public static function registerFunction($name, callable $handler, $position = 'after')
+    public static function registerFunction($name, callable $handler, $position = 'after', $options = array())
     {
         if (!is_string($name) || empty($name)) {
             trigger_error('Plugin function name must be a non-empty string', E_USER_WARNING);
@@ -5350,6 +5443,11 @@ private static function escapeHaltHtml($value)
         }
 
         self::$plugins[$key][$name] = $handler;
+
+        // 弃用标记（同 registerDirective）
+        if (isset($options['deprecated']) && is_array($options['deprecated'])) {
+            self::$plugins['functions_meta'][strtolower($name)] = $options['deprecated'];
+        }
     }
 
     /**
@@ -6295,6 +6393,8 @@ private static function escapeHaltHtml($value)
                     continue;
                 }
                 if ($t['name'] === 'for-else') {
+                    // 弃用通知（业界通行弃用通道）：for-else 历史语义为循环结束标记
+                    self::noticeCoreDeprecation('for-else');
                     // 旧 1636：for-else 视为循环结束（历史语义），立即闭合，其后内容循环后输出
                     $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB), $t['line']);
                     $loopStack[count($loopStack) - 1]['closed'] = true;
@@ -8571,6 +8671,15 @@ private static function escapeHaltHtml($value)
         // 处理自定义指令
         if (!empty($plugins['directives'])) {
             foreach ($plugins['directives'] as $name => $handler) {
+                // 弃用通知（业界通行 deprecation 通道）：使用了标记弃用的指令
+                $lname = strtolower($name);
+                if (isset(self::$plugins['directives_meta'][$lname])) {
+                    $meta = self::$plugins['directives_meta'][$lname];
+                    $msg = '指令 ' . $lname . '（自 ' . (isset($meta['since']) ? $meta['since'] : '?') . ' 弃用'
+                        . (isset($meta['use']) ? '，改用 ' . $meta['use'] : '') . '）：'
+                        . (isset($meta['message']) ? $meta['message'] : '');
+                    self::addDeprecation('directive:' . $lname, $msg);
+                }
                 // 块级语法：<!--{name params}-->content<!--{/name}-->
                 // v1.15.0 C1：栈式配对 + 迭代分层替代非贪婪 (.*?)——嵌套同名块
                 // 曾错位截断（外层在第一个闭合标签提前消费）+ 孤立闭合标签残留。
@@ -8602,6 +8711,17 @@ private static function escapeHaltHtml($value)
         // 功能：将 {$var|upper} 或 {$var|upper|escape} 直接转换为最终的 PHP 代码
         // 说明：函数插件在变量输出阶段之前处理，直接生成 echo 语句，无需经过 {echo} 中间步骤
         if (!empty($plugins['functions'])) {
+            // 弃用通知：使用了标记弃用的过滤器
+            foreach ($plugins['functions'] as $fname => $fhandler) {
+                $lf = strtolower($fname);
+                if (isset(self::$plugins['functions_meta'][$lf])) {
+                    $meta = self::$plugins['functions_meta'][$lf];
+                    $msg = '过滤器 ' . $lf . '（自 ' . (isset($meta['since']) ? $meta['since'] : '?') . ' 弃用'
+                        . (isset($meta['use']) ? '，改用 ' . $meta['use'] : '') . '）：'
+                        . (isset($meta['message']) ? $meta['message'] : '');
+                    self::addDeprecation('function:' . $lf, $msg);
+                }
+            }
             // 获取所有已注册的函数插件名称（用于匹配过滤器链）
             $functionNames = array_keys($plugins['functions']);
             $functionNamesPattern = implode('|', array_map('preg_quote', $functionNames));

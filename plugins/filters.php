@@ -27,7 +27,7 @@ if (!class_exists('Zandy_Template')) {
 
 // 注册 upper 过滤器：转换为大写
 /* ============================================================
-   集合管道过滤器（ZPTE 正名批，业界通行数据管道形态对齐）
+   集合管道过滤器（ZPTE 正名批，业界通行数据管道对齐）
    · map / filter / reduce / sort / column
    · 架构口径：本插件 handler 为「编译期代码生成器」——入参 $value
      是当前链值的 PHP 表达式串，返回值是拼入产物的 PHP 表达式串
@@ -303,7 +303,7 @@ Zandy_Template::registerFunction('url_encode', function ($value, $params = '') {
     return "rawurlencode((string)$value)";
 }, 'after');
 
-// ── 集合管道过滤器（业界通行数据管道形态，ZPTE 正名批）──
+// ── 集合管道过滤器（业界通行数据管道，ZPTE 正名批）──
 Zandy_Template::registerFunction('map', function ($value, $params = '') {
     // {$items|map:fn($r) => $r["score"] * 2} / {$items|map:'strtoupper'}
     if ($value === '' || trim($params) === '') { return $value; } // 空表达式透传

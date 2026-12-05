@@ -1,6 +1,6 @@
 <?php
 /**
- * 集合管道过滤器测试（map / filter / reduce / sort / column，业界通行数据管道形态）
+ * 集合管道过滤器测试（map / filter / reduce / sort / column，业界通行数据管道）
  *
  * 锁定契约：
  * 1. map：闭包表达式（7.4+）与函数名字符串（5.6 兼容）双形态；关联键保留；
