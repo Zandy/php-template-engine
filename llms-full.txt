@@ -1923,6 +1923,31 @@ foreach (Zandy_Template::validateDetailed($tpl) as $d) {
 }
 ```
 
+## registerErrorMessages()
+
+注册第三方错误消息语言包（插件式语言包：语言包文件 require 后调用即生效，
+引擎核心零 I/O——不扫描任何目录）。
+
+```php
+// 语言包文件（如 lang/ja.php）：require 后调用注册
+Zandy_Template::registerErrorMessages('ja', array(
+    // 键 = 诊断目录码（含变体后缀），占位符与内置目录一致
+    'ZTE101' => 'テンプレート構文エラー：閉じられていないブロック指令があります：{parts}',
+), array(
+    // 键 = 规范族码（ZPTE1xx）
+    'ZPTE101' => '対応する閉じタグを追加してください（例：<!--{/if}-->）',
+));
+
+$GLOBALS['siteConf']['tpl_error_lang'] = 'ja'; // 激活
+```
+
+语义：
+
+- 缺键回退内置 zh（语言包不必全量翻译）；
+- 同键覆盖——也可对内置 `zh` / `en` 文案做品牌化改写；
+- 与 `tpl_error_lang` / `ZPTE_ERROR_LANG` 配置联动，非法语言键回退 zh。
+
+
 ## getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()
 
 扩展协议内省 API（v1.11.0）：读取当前进程已注册的插件表——插件清单

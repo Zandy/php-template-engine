@@ -149,6 +149,37 @@ class ErrorSystemTest extends TestKit
         $this->assertTrue(defined('ZPTE_FRAGMENT_CACHE_DEBUG'), '规范门禁常量可定义');
     }
 
+    /** 契约 6：插件式语言包（registerErrorMessages）——第三方语言文件形态 */
+    public function testLangPackRegistration()
+    {
+        // 注册日语包：一条消息 + 一条建议（键 = 目录码 / 规范族码）
+        $ok = Zandy_Template::registerErrorMessages('ja', array(
+            'ZTE101' => 'テンプレート構文エラー：閉じられていないブロック指令があります：{parts}',
+        ), array(
+            'ZPTE101' => '対応する閉じタグを追加してください（例：<!--{/if}-->）',
+        ));
+        $this->assertTrue($ok === true, '注册返回 true');
+        $GLOBALS['siteConf']['tpl_error_lang'] = 'ja';
+        $d = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        $this->assertTrue(strpos($d[0]['message'], 'テンプレート構文エラー') !== false,
+            "语言包消息渲染（实际: " . $d[0]['message'] . "）");
+        $this->assertTrue(strpos($d[0]['suggestion'], '閉じタグ') !== false, '语言包建议渲染');
+        $this->assertEquals('ZPTE101', $d[0]['code'], '码不受语言包影响');
+
+        // 缺键回退：ZTE103 未注册 → 内置 zh
+        $d2 = Zandy_Template::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
+        $this->assertTrue(strpos($d2[0]['message'], '模板语法错误') !== false, '语言包缺键回退内置 zh');
+
+        // 占位符填充：parts 带行号
+        $this->assertTrue(strpos($d[0]['message'], "'if'") !== false, '占位符 {parts} 已填充');
+
+        // 非法键：空串拒绝
+        $this->assertTrue(Zandy_Template::registerErrorMessages('', array()) === false, '空语言键拒绝');
+
+        // 语言键清理（不污染后续用例）
+        unset($GLOBALS['siteConf']['tpl_error_lang']);
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -162,6 +193,7 @@ class ErrorSystemTest extends TestKit
         $this->testExceptionModePayload();
         $this->testProtocolVersionAlias();
         $this->testFragmentCacheAliasFunctions();
+        $this->testLangPackRegistration();
 
         $ok = $this->summary('错误体系现代化');
         self::cleanupRoots();
