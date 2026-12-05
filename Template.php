@@ -604,7 +604,7 @@ private static function escapeHaltHtml($value)
      * 等价于历史内联形态 isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array()。
      * 语义边界：本方法无法表达"键是否存在"（不存在返回空数组）——存在性判断
      * （isset($GLOBALS['siteConf'])）与键级 isset 各处保留原样（语义需要），
-     * 随 v2.0 静态 API 退役整体治理。
+     * 静态 API 退役整体治理另行公告。
      *
      * @return array 站点配置数组（未设置时返回空数组）
      * @access public（插件生态复用：fragment-cache 等）
@@ -4760,7 +4760,7 @@ private static function escapeHaltHtml($value)
             // 边界校验被跳过（outCache 路径仍强制 tplBaseDir，行为差异见
             // security 文档）。保留兼容放行，但做一次性 error_log 提示缺口；
             // siteConf.tplRequireBaseDir=true 可在部署侧主动收紧为强制
-            //（配置缺失直接拒绝渲染，与 outCache 契约对齐；v2.0 评估默认强制）
+            //（配置缺失直接拒绝渲染，与 outCache 契约对齐；默认强制与否后续版本另行评估）
             if (isset($siteConf['tplRequireBaseDir']) && $siteConf['tplRequireBaseDir'] === true) {
                 return false;
             }

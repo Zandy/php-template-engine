@@ -74,7 +74,7 @@ demo_check('条件缓存功能正常（登录/未登录两次渲染均非空）'
 echo "3. 缓存依赖（depends=\"\$userVersion\"）\n";
 $GLOBALS['userVersion'] = 'v1.0';
 $html5 = Zandy_Template::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
-$GLOBALS['userVersion'] = 'v2.0';
+$GLOBALS['userVersion'] = 'legacy';
 $html6 = Zandy_Template::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
 demo_check('缓存依赖功能正常（版本变化时两次渲染均非空）', $html5 !== '' && $html6 !== '');
 

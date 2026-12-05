@@ -290,7 +290,7 @@ $diags = $engine->validate($tpl);                            // structural diagn
 - the remaining config keys match siteConf (auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode, etc.)
 - when the host has not taken the `Engine` class name it is aliased automatically, so `new Engine([...])` works directly
 - **the whole static API stays available and compatible (both tracks coexist)**; instance config is layered over siteConf at runtime and restored automatically on exit
-- **since v1.10 the static compile/render entry points (parse/out/outCache/outString, etc.) are marked @deprecated**: annotation only (visible to IDEs and static analyzers), nothing removed and no runtime behavior change; they are removed in v2.0
+- **since v1.10 the static compile/render entry points (parse/out/outCache/outString, etc.) are marked @deprecated**: annotation only (visible to IDEs and static analyzers), nothing removed and no runtime behavior change; removal timing TBA
 
 ## autoescape Context Escaping Block
 

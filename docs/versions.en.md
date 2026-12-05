@@ -4,7 +4,7 @@
 
 | Component | Current version | Notes |
 |---|---|---|
-| PHP template engine | **v1.17.0** (tag) → **v1.17.1** (pending tag) | v1.17.1 internal hygiene complete; Packagist latest is v1.17.0 |
+| PHP template engine | **v1.17.1** (tagged) → **v1.18.0** (pending tag) | v1.18.0 theme: error-system modernization (ZPTE rename / zh-en catalog / exception mode) + Zpte facade + dev workflow (dev-server / debug-bar / map / coverage); Packagist latest is v1.17.1 |
 | Semantic backend (LSP) | **0.5.0** | references (block/macro/include lookup); completion `name=` value completion; semanticTokens `declaration` modifier + `range`; pull diagnostics opt-in; codes renamed ZPTE1xx (legacy_code transition); formatting CLI; bundled with the VSCode extension |
 | VSCode extension | **0.6.0** | bundles server 0.5.0 |
 | JetBrains plugin | **0.1.0** | sinceBuild 241; uses an external server |

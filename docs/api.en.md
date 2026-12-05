@@ -5,7 +5,7 @@ This document provides the complete API reference for the Zandy_Template templat
 > **API shape**: three equivalent entries — ① instance API `Zpte::engine(array('tplDir' => ...))`
 > (returns `Zandy_Template_Engine`, state-isolated; preferred for new code); ② static facade
 > `Zpte::validate(...)` / `Zpte::registerErrorMessages(...)` (forwards to the engine static layer);
-> ③ `Zandy_Template::` legacy static calls (@deprecated, removed at v2.0). Instance short
+> ③ `Zandy_Template::` legacy static calls (@deprecated; dual-tracked, removal timing TBA). Instance short
 > aliases: `ZpteEngine` / `Engine` (class_alias).
 
 > **Signature convention**: PHP signatures in this document are **typed illustrative
@@ -1092,7 +1092,7 @@ Zandy_Template::loadBuiltinPlugins();
 |---|---|---|
 | Coexistence begins | v1.9.0 | Instantiated API goes live (`Zandy_Template_Engine`), all static APIs retained |
 | Deprecation marking | Landed early in v1.9.0, effective from v1.10 | Docblocks of static compile/render entry points marked `@deprecated` (visible to IDEs/static analysis, not removed, no runtime change) |
-| Removal | v2.0.0 | Static entry points deleted (gated by criteria: instantiated API has run stably long enough + removal is deemed necessary) |
+| Removal | unscheduled | Static entry points retirement TBA (dual-tracked; see usage.md for migration-period usage) |
 
 Marked entry points: parse / out / outCache / outString / outHTML / outEval / includeTemplate / getTemplateVars / loadBuiltinPlugins / check_syntax.
 See [the instantiated API section of syntax.md](syntax.md) for migration.

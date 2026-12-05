@@ -1,13 +1,15 @@
 # 更新日志
 
-## 未发布（错误体系现代化：ZPTE 正名 / 中英目录 / 异常模式）
+## v1.18.0（2026-12-05）——错误体系现代化 / ZPTE 正名 / 开发工作流
+
+### 错误体系现代化：ZPTE 正名 / 中英目录 / 异常模式
 
 ### 错误体系（本批主题）
 
 - **诊断码正名：ZTE1xx → ZPTE1xx**。validateDetailed `code` 字段输出
   规范码 `ZPTE101-107`（变体后缀归一为 3 位族码），新增 `legacy_code`
   字段保留 `ZTE101-107`（一个 minor 周期的兼容字段，消费方按码匹配的
-  逻辑迁移后可在 v2.0 移除）。金样守护：zh 文案逐字节不变。
+  逻辑迁移后兼容字段保留，移除时机另行公告）。金样守护：zh 文案逐字节不变。
 - **错误文案目录化 + 双语**：新增 `tpl_error_lang` 配置（'zh' 默认 |
   'en'；常量 `ZPTE_ERROR_LANG` 同名覆盖；非法值回退 zh）。配置写入走
   `Zandy_Template::setSiteConfValue()` 收敛入口（v1.17.0 访问器，
@@ -25,7 +27,7 @@
   `Zandy_Template_Error`（携带 zpteCode/legacyCode/templateLine/
   suggestion/snippet），进程内可捕获——halt/exit 时代的编译错误测试必须
   走子进程，异常模式让错误处理回归 PHP 异常体系（对齐主流模板引擎；
-  默认行为逐字不变，默认翻转列入 v2.0 翻转清单）。
+  默认行为逐字不变；默认值调整另行评估公告）。
 - **品牌短别名**：`Zpte`（= `Zandy_Template_Engine`）/ `ZpteError`
   （= `Zandy_Template_Error`）——`new Zpte(array(...))` 即实例 API，
   class_alias 双向成立；用户自定义同名类时引擎让位。
@@ -34,6 +36,12 @@
   `zpte_fragment_cache_stats` / `zpte_get_fragment_cache_stats` 规范函数
   （旧 `zte_*` 包装转发，@deprecated 一个 minor 周期）；
   `ZPTE_FRAGMENT_CACHE_DEBUG` 规范门禁（旧常量任一开启即生效）。
+- **品牌静态门面**：`Zpte` 类（`Zpte::validate / validateDetailed / audit /
+  mapCompiledLine / getLastSourceMap / registerDirective / registerFunction /
+  registerValidator / registerErrorMessages` 静态入口 + `Zpte::engine($config)`
+  实例工厂）；实例短别名 `ZpteEngine` / `Engine`；`ZpteError` 异常别名。
+  门面独立成类（PHP 单类不能同名共存实例/静态方法）。`Engine::` 亦获得
+  未定义静态调用转发。
 - 结构化诊断内部重构：块栈状态机返回结构化条目 {code,line,params}，
   文案经目录渲染——validateDetailed 的子串启发式分类器随之移除
   （码直读，脆弱性清零）；参数级诊断（ZPTE100 族）暂为 raw 透传
@@ -41,9 +49,9 @@
 - 新增 `ErrorSystemTest`（23 断言：目录/语言/异常/别名）；金样
   32 例全过（zh 字节保真）；DiagnosticsTest/ValidateCliTest 码迁移。
 
-## 未发布（开发工作流与调试体验）
+### 开发工作流与调试体验
 
-### 新增
+#### 新增
 
 - `plugins/debug-bar.php`：可视化调试栏指令 `<!--{debug-bar}-->`——页面底部
   悬浮栏（无 JS，details 原生折叠，严格 CSP 页面可用），分引擎/请求/模板/
