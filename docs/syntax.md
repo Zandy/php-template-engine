@@ -203,8 +203,14 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
    
    **说明**：
    - 当过滤器参数中包含 `|` 字符时，必须使用引号包裹参数
+   - 支持单引号和双引号
+   - 引号会自动移除，参数值传递给过滤器处理器
+   - 支持转义的引号：`{$var|filter:"param\"value"|escape}`
+   - 多参数按**顶层逗号**分隔——引号 / 括号内的逗号不拆分：`{$n|number_format:2,".",","}`
+     的千分位实参 `","` 正确传递（输出 `1,234.57`）；`{$n|number_format:0}` 的
+     `0` 是有效实参（零小数位，输出 `1,235`）
 
-4. **集合管道过滤器**（数据变换管道，返回新集合）：
+4. **集合管道过滤器**（数据变换管道，返回新集合，v1.19.0）：
    ```html
    {$rows|column:'name'}                                <!-- 列抽取（array_column） -->
    {$rows|filter:fn($r) => $r['score'] > 60}            <!-- 过滤（闭包，PHP 7.4+） -->
@@ -215,14 +221,18 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
    ```
    
    **注意事项**：
-   - 闭包参数是 PHP 表达式，经编译期沙箱复检（V2-06 同门）后直嵌产物——零 eval；
-   - `map`/`filter` 保留关联键；`sort` 无比较器时值升序且保留键，带比较器时重建索引；
-   - `reduce` 顶层逗号分割「闭包, 初值」（闭包含逗号由括号感知分割器正确处理）；
-   - 闭包体内避免使用 `|` 字符（管道是过滤器链的分割符）；
-   - `column` 键省略引号时按字符串键处理（裸词惯例）。
-   - 支持单引号和双引号
-   - 引号会自动移除，参数值传递给过滤器处理器
-   - 支持转义的引号：`{$var|filter:"param\"value"|escape}`
+   - 参数即 PHP 表达式，经编译期沙箱复检（V2-06 同门）后直嵌产物——零 eval；
+   - 回调两种写法：**箭头函数** `fn($x) => …`（PHP 7.4+）或**函数名字符串**
+     `'strtoupper'` / 裸函数名 `map:strtoupper`（PHP 5.6 兼容）。带花括号函数体的
+     `function ($x) { return …; }` 形态与右定界符 `}` 冲突——编译期报
+     「过滤器链表达式不是合法的 PHP 表达式」；
+   - `map`/`filter` 保留关联键；`filter` 无参 = 真值过滤；`sort` 无比较器时值升序
+     且保留键，带比较器时重建索引；
+   - `reduce` 顶层逗号分割「回调, 初值」（省略初值默认 `0`；回调内含逗号由括号
+     感知分割器正确处理）；
+   - 回调表达式内避免使用 `|` 字符（管道是过滤器链的分割符）；
+   - `column` 键省略引号时按字符串键处理（裸词惯例）；
+   - 沙箱口径（含字符串回调的白名单边界）见 [安全指南](security.md#沙箱模式与策略对象)。
 
 5. **json 过滤器**（数据转 JSON，JS 上下文安全）：
    ```html
@@ -300,10 +310,14 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
-| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE101-107，历史码 ZTE1xx 由 `legacy_code` 字段过渡保留）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
+| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110，历史码 ZTE1xx 由 `legacy_code` 字段过渡保留）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
 | 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
 | 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
+| 产物语法 | `tpl_product_syntax => 'heredoc'`（默认）/ `'nowdoc'` | v1.19.0：编译产物静态块形态——heredoc 与历史产物逐字节一致；nowdoc 为字面形态（静态文本零转义、含 `$` 的文本更可读）。**运行时性能两形态完全一致**；开关值纳入缓存键签名，切换后不复用旧形态产物 |
+| 错误语言 / 错误模式 | `tpl_error_lang => 'zh'`（默认）/ `'en'`；`tpl_error_mode => 'halt'`（默认）/ `'exception'` | v1.18.0：结构诊断文案语言（第三方语言包经 `registerErrorMessages()` 注册）；exception 模式下结构诊断改抛 `Zandy_Template_Error`（进程内可捕获），halt 默认行为不变 |
+| ICU 复数 locale | `tpl_default_locale => 'ru'` | v1.19.0：ICU 复数块（`{$n, plural, …}`）的 CLDR 类别判定语言，渲染时读取；未配置按英文式规则（n=1 → one） |
+| 转义审计 | `php scripts/validate.php <目录> --audit [--json]` | v1.19.0：`{$…}` 输出点三分类（escaped / raw / unannotated）的信息性报告，退出码不受审计点影响；API `Zandy_Template::audit()` 另覆盖 `{echo}` / `{\|…}` 直出面——详见 security.md |
 | eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
 
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
@@ -985,10 +999,10 @@ define('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD', 10240); // 只压缩大于 10KB 
 define('ZTE_FRAGMENT_CACHE_USE_HELPER', true);
 ```
 
-**启用调试模式**（可选，默认关闭）：
+**启用调试模式**（可选，默认关闭；v1.18.0 起规范门禁名为 `ZPTE_FRAGMENT_CACHE_DEBUG`，旧名 `ZTE_FRAGMENT_CACHE_DEBUG` 任一开启即生效）：
 ```php
 // 在 PHP 代码中定义
-define('ZTE_FRAGMENT_CACHE_DEBUG', true);
+define('ZPTE_FRAGMENT_CACHE_DEBUG', true);
 ```
 
 ### 缓存管理 API
@@ -1004,9 +1018,9 @@ zte_clear_cache_by_tag('product'); // 清除所有带 'product' 标签的缓存
 zte_clear_all_fragment_cache();
 ```
 
-**获取缓存统计**（需要启用调试模式）：
+**获取缓存统计**（需要启用调试模式；`zpte_get_fragment_cache_stats()` 为 v1.18.0 规范名，旧名 `zte_get_fragment_cache_stats()` 为 @deprecated 兼容包装）：
 ```php
-$stats = zte_get_fragment_cache_stats();
+$stats = zpte_get_fragment_cache_stats();
 // 返回：['hit' => 10, 'miss' => 5, 'skip' => 2, 'keys' => [...], 'hit_rate' => 58.82]
 ```
 
@@ -1025,7 +1039,6 @@ zte_reset_fragment_cache_stats();
 6. **性能优化**：缓存键计算已优化，固定部分在编译时计算
 
 **更多信息**：
-- 详细设计文档：[片段缓存设计分析](https:///zandy/php-template-engine-research/blob/main/fragment_cache_design_analysis.md)
 
 ## 模板包含
 
@@ -1150,6 +1163,10 @@ index/
 {echo $a ? 'a' : 'b'}
 {echo xxx($aaa, $bbb)}
 ```
+
+> 纯函数调用形态可用 [函数输出（{|…}）](#函数输出) 改写（v1.19.0）：
+> `{echo date('Y-m-d H:i:s')}` ≡ `{|date:'Y-m-d H:i:s'}`——`{|…}` 可直接接过滤器链，
+> 且在沙箱下 fail-closed；`{echo}` 保留不弃用。
 
 ### PHP 代码块
 
@@ -1373,13 +1390,15 @@ Zandy_Template 支持插件系统，允许用户扩展模板功能。
 require_once 'plugins/builtin.php';
 ```
 
-**内置插件包括**：
+**内置插件包括**（`plugins/builtin.php` 自动加载；Composer 安装经 `autoload.files` 同样加载此链）：
 - `custom-loop` - 自定义循环指令
 - `when/else-when/end-when` - 条件指令
 - `date-format` - 日期格式化过滤器
 - `debug-info` - 调试信息过滤器
-- `debug-bar` - 可视化调试栏（悬浮分栏：引擎/请求/模板/变量快照，fail-closed 门禁）
-- `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
+- `filters` - 内置过滤器集合（**29 个**：upper / lower / escape / truncate / default / nl2br / date / raw / capitalize / title / trim / length / number_format / json / slice / first / last / reverse / merge / round / abs / url_encode + v1.19.0 新增 map / filter / reduce / sort / column / plural / constant）
+- `template-inheritance`（extends/block/parent）/ `macros`（macro/call）/ `fragment-cache`（cache）/ `component`（component/slot/embed，v1.19.0）
+
+**按需引入**（不进 builtin 自动加载链）：`debug-bar`（可视化调试栏，`require_once 'plugins/debug-bar.php'`——悬浮分栏：引擎/请求/模板/变量快照，fail-closed 门禁）与下文「按需插件」表的 pagination / asset / text / number / nav / seo。
 
 ### 块级插件的嵌套与能力边界（v1.15.0）
 
@@ -1433,8 +1452,8 @@ v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `cus
   CRLF 行尾同样识别；父模板经继承合并的内容同样受保护
 - 适用场景：文档类模板内嵌语法示例、README 形态模板
 - 栅栏未闭合时按 markdown 语义延伸到文件末尾
-- 闭合规则：同字符、长度≥开启、闭合行内栅栏标记后仅空白——```` 包
-  ``` 展示栅栏语法本身的形态正确配对
+- 闭合规则：同字符、长度≥开启、闭合行内栅栏标记后仅空白——四反引号栅栏
+  包裹三反引号示例的形态正确配对
 - 与显式保护机制的关系：栅栏 = 自动 literal；`<!--{literal}-->` 包裹、
   模板注释 `<!--{* ... *}-->`、`<!--{php}-->` 代码块内的栅栏不参与
   识别（literal 优先/注释由词法剥离/php 块体是代码原文）
@@ -1541,6 +1560,8 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "foreach + else", "tpl": "<!--{foreach $rows as $r}-->{$r}<!--{foreach-else}-->空<!--{/foreach}-->", "vars": {"rows": ["p"]}, "expect": "p"},
   {"name": "for-else 空态分支（零次迭代）", "tpl": "<!--{for $i = 0; $i < 0; $i++}-->B{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "E"},
   {"name": "for-else 非空不输出 else 体", "tpl": "<!--{for $i = 0; $i < 2; $i++}-->{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "01"},
+  {"name": "for-else 首迭代 break 不属空态", "tpl": "<!--{for $i = 0; $i < 3; $i++}-->B<!--{break}-->X<!--{for-else}-->E<!--{/for}-->", "expect": "B"},
+  {"name": "循环空态 标量数据源走 else", "tpl": "<!--{loop $x as $v}-->V<!--{loop-else}-->E<!--{/loop}-->", "vars": {"x": "s"}, "expect": "E"},
   {"name": "循环空态三兄弟一致", "tpl": "<!--{loop $rows AS $v}-->L<!--{loop-else}-->LE<!--{/loop}-->|<!--{foreach $rows as $v}-->F<!--{foreach-else}-->FE<!--{/foreach}-->|<!--{for $i = 0; $i < count($rows); $i++}-->O<!--{for-else}-->OE<!--{/for}-->", "vars": {"rows": []}, "expect": "LE|FE|OE"},
   {"name": "for 循环", "tpl": "<!--{for $i = 0; $i < 3; $i++}-->{$i}<!--{/for}-->", "expect": "012"},
   {"name": "嵌套循环", "tpl": "<!--{loop $grid AS $row}--><!--{loop $row AS $c}-->{$c}<!--{/loop}-->;<!--{/loop}-->", "vars": {"grid": [["a", "b"], ["c"]]}, "expect": "ab;c;"},
@@ -1573,6 +1594,7 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "is 测试（链式）", "tpl": "<!--{if $a is not empty and $b is empty}-->CH<!--{/if}-->", "vars": {"a": 1, "b": 0}, "expect": "CH"},
   {"name": "LANG 语言包", "tpl": "{LANG greet}", "vars": {"_LANG": {"greet": "你好"}}, "expect": "你好"},
   {"name": "PHP 常量输出", "tpl": "{ZTE_DOC_CONST}", "expect": "DOCV"},
+  {"name": "未定义常量旧形态输出空（弃用形态）", "tpl": "[{ZTE_DOC_UNDEF_CONST_X}]", "expect": "[]"},
   {"name": "过滤器 capitalize", "tpl": "{$s|capitalize}", "vars": {"s": "hELLO"}, "expect": "Hello"},
   {"name": "过滤器 title", "tpl": "{$s|title}", "vars": {"s": "hello world"}, "expect": "Hello World"},
   {"name": "过滤器 trim", "tpl": "[{$s|trim}]", "vars": {"s": "  x  "}, "expect": "[x]"},
@@ -1591,6 +1613,8 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "函数输出 常量两通道一致", "tpl": "{|constant:'PHP_VERSION'}|{'PHP_VERSION'|constant}", "expect_pattern": "^(\\d+(?:\\.\\d+)+)\\|\\1$"},
   {"name": "函数输出 字面量含 | 不切分", "tpl": "{|str_replace('|', '-', 'a|b')}", "expect": "a-b"},
   {"name": "函数输出 替代 {date}", "tpl": "{|date:'Y'}", "expect_pattern": "^\\d{4}$"},
+  {"name": "弃用形态 {time} 功能保留", "tpl": "{time}", "expect_pattern": "^\\d{10}$"},
+  {"name": "弃用形态 {date} 功能保留", "tpl": "{date \"Y\"}", "expect_pattern": "^\\d{4}$"},
   {"name": "过滤器 json", "tpl": "{$a|json}", "vars": {"a": {"k": "v"}}, "expect": "{\"k\":\"v\"}"},
   {"name": "过滤器 slice 字符串", "tpl": "{$s|slice:1,2}", "vars": {"s": "abcdef"}, "expect": "bc"},
   {"name": "过滤器 first 数组", "tpl": "{$a|first}", "vars": {"a": ["f", "s"]}, "expect": "f"},
@@ -1600,6 +1624,14 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "过滤器 round", "tpl": "{$n|round:1}", "vars": {"n": 3.14159}, "expect": "3.1"},
   {"name": "过滤器 abs", "tpl": "{$n|abs}", "vars": {"n": -5}, "expect": "5"},
   {"name": "过滤器 url_encode", "tpl": "{$s|url_encode}", "vars": {"s": "a b"}, "expect": "a%20b"},
+  {"name": "过滤器 map 函数名回调", "tpl": "{$a|map:'strtoupper'|json}", "vars": {"a": ["x", "y"]}, "expect": "[\"X\",\"Y\"]"},
+  {"name": "过滤器 map 裸函数名", "tpl": "{$a|map:strtoupper|json}", "vars": {"a": ["x", "y"]}, "expect": "[\"X\",\"Y\"]"},
+  {"name": "过滤器 filter 真值过滤", "tpl": "{$a|filter|json}", "vars": {"a": [0, 1, 2]}, "expect": "{\"1\":1,\"2\":2}"},
+  {"name": "过滤器 reduce 归约", "tpl": "{$a|reduce:'max'}", "vars": {"a": [3, 1, 2]}, "expect": "3"},
+  {"name": "过滤器 reduce 初值", "tpl": "{$a|reduce:'max', 9}", "vars": {"a": [3, 1, 2]}, "expect": "9"},
+  {"name": "过滤器 sort 值升序保留键", "tpl": "{$a|sort|json}", "vars": {"a": {"z": 3, "a": 1}}, "expect": "{\"a\":1,\"z\":3}"},
+  {"name": "过滤器 column 列抽取", "tpl": "{$a|column:'name'|json}", "vars": {"a": [{"name": "x"}, {"name": "y"}]}, "expect": "[\"x\",\"y\"]"},
+  {"name": "过滤器 column 裸键", "tpl": "{$a|column:name|json}", "vars": {"a": [{"name": "x"}, {"name": "y"}]}, "expect": "[\"x\",\"y\"]"},
   {"name": "trans 命名占位符", "tpl": "<!--{trans key=\"welcome\" name=\"$userName\"}-->", "vars": {"_LANG": {"welcome": "欢迎 {name}！"}, "userName": "Zandy"}, "expect": "欢迎 Zandy！"},
   {"name": "空白控制·左修剪", "tpl": "A   <!--{-if $a}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
   {"name": "空白控制·右修剪", "tpl": "<!--{if $a-}-->   X<!--{/if}-->", "vars": {"a": true}, "expect": "X"},

@@ -73,6 +73,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 - `<!--{php}-->...<!--{/php}-->` - executes arbitrary PHP code
 - `<!--{set ...}-->` - sets variables, and can execute code
 - `<!--{include ...}-->` - includes PHP files
+- `{echo expression}` / `{|func:args}` (v1.19.0) - call any PHP function / static method and echo its return value
+- `{CONST_NAME}` (deprecated) / `{'NAME'|constant}` / `{echo constant('NAME')}` - read PHP constants
 
 ### Security Risks
 
@@ -136,6 +138,21 @@ The runtime forms of constant output — `{|constant:'NAME'}`, and the filter ch
 dynamic name or a literal undefined at compile time — also introduce a `constant()` call surface and need
 `allowFunction('constant')` under a policy (a defined literal in `{'NAME'|constant}` is inlined at compile time and
 has no call surface).
+**The boolean sandbox is not a function sandbox**: with only `tpl_sandbox` on and no `tpl_sandbox_policy`
+configured, the engine rejects just the `php` / `include` directives, superglobal access and dangerous language
+constructs (backticks / include / require / eval) — **function calls such as** `{echo any_function()}` or
+`{$rows|map:'func_name'}` **still pass** (historical behavior; `{|…}` is the fail-closed exception).
+Untrusted templates always require a `tpl_sandbox_policy` whitelist.
+
+**String / variable callbacks of the collection pipeline filters (v1.19.0 known limitation)**: the callback
+argument of `map` / `filter` / `reduce` / `sort` may be a **function-name string** (`{$rows|map:'strtoupper'}`)
+or a **variable** (`{$rows|map:$cb}`). Neither is a call surface the compiler can decide statically — the policy
+whitelist only checks **expression-form** calls (functions inside an `fn(...) => …` callback body, `func(...)`
+arguments), not the function a string / variable resolves to at runtime. In other words, under a policy sandbox
+these two callback forms bypass the function whitelist: **for untrusted templates allow only arrow-function
+callbacks** — a `registerValidator()` callback can intercept non-`fn(…)` callback arguments at compile time
+(validators receive the source template; call `halt()` on a match).
+
 
 ### Sandbox and Plugin Boundary (v1.14.x)
 
@@ -256,7 +273,7 @@ since v1.17.0:
 ### Default Escape Switch (v1.17.0)
 
 **Strongly recommended in production** — an XSS backstop when template
-authors forget `|escape` (mainstream engines' escape-by-default equivalent):
+authors forget `|escape` (the escape-by-default equivalent):
 
 ```php
 Zandy_Template::setDefaultEscape('html');
@@ -266,13 +283,20 @@ Zandy_Template::setDefaultEscape('html');
 | Item | Notes |
 |---|---|
 | Contexts | `html` / `js` / `url` / `css`; `''` off (default) |
-| Coverage | All output forms (`{$var}` / echo / filter chains / trans placeholders) |
+| Coverage | All output forms (`{$var}` / `{echo}` / `{|func}` / filter chains / `{LANG}` / trans placeholders / the ICU plural `#`). Exceptions: `{CONST_NAME}` (deprecated form) and the compile-time-inlined form of `{'NAME'|constant}` are not escaped (the constant value is emitted as-is) — append `\|escape` explicitly when needed |
 | Per-output opt-out | `{$var|raw}` (requires plugins/filters.php) |
 | Block override | `<!--{autoescape js}-->` etc. override the base context |
 | Raw regions | `<!--{php}-->` / `<!--{literal}-->` blocks untouched |
 | Robustness | Array/null outputs render as warnings, not fatal errors |
 
 With the switch off, products are byte-identical to historical behavior.
+
+> ⚠️ **When to enable it**: set it **before the first template is compiled**. `tpl_default_escape` is not part of the
+> compile cache-key signature — enabling it after products already exist (including the
+> "deploy-time precompile → production with default escaping on" combination: `scripts/precompile.php`
+> does not know the application's siteConf) reuses the old **unescaped products** until the template changes /
+> the compiled cache is cleared / `forceRefreshCache=true`. The `auto_escape` key is part of the signature and
+> is not affected.
 
 ### Unescaped-Output Audit (validate CLI `--audit`)
 
@@ -293,7 +317,7 @@ Each variable output point is classified three ways:
 | `unannotated` | No escaping annotation — output is verbatim when `auto_escape` is off |
 
 - Exclusion zones mirror engine semantics: `<!--{literal}-->` blocks,
-  `<!--{* template comments *-->`, and markdown code fences (display
+  `<!--{* template comments *}-->`, and markdown code fences (display
   contexts are not executed) are not scanned;
 - The audit is a **source-level static heuristic** — it reports escaping
   intent, not data safety (trusted content without escape is a legitimate
@@ -305,6 +329,13 @@ Each variable output point is classified three ways:
 **Recommended posture**: enable `tpl_default_escape` for new projects
 (escape-by-default) and inventory existing projects with `--audit`, adding
 `|escape` or marking `|raw` point by point according to data trust.
+
+**Coverage**: the CLI audit classifies only `{$…}` variable / pipe output points (same rule as the engine's F-10:
+starting with `$` / a quote / a digit); the `{echo …}` and `{|…}` direct-output forms are not part of the
+three-way classification — to inventory those two direct-output forms use the API
+`Zandy_Template::audit()` (classes `echo直出` / `函数直出` / `raw管道`, see api.en.md).
+With `tpl_default_escape` enabled, `unannotated` points are in fact escaped at runtime — the audit classes
+reflect **source intent**, not the effective configuration.
 
 
 ### Escaping Strategy
@@ -458,6 +489,8 @@ Title: {$systemTitle}
 - [ ] Are URL parameters and cookie data escaped?
 - [ ] Is user data stored in the database escaped when output?
 - [ ] Is HTML content handled according to its source (user input escaped, system generated may be left unescaped)?
+- [ ] Is default escaping enabled (`tpl_default_escape` / `setDefaultEscape('html')`), or has `--audit` inventoried the unescaped output points of existing templates?
+- [ ] If default escaping was enabled later, was the compiled cache regenerated under the enabled configuration (the key is not part of the cache-key signature)?
 
 ## Best Practices
 
@@ -524,7 +557,7 @@ If the template source is untrusted, you must:
 When `$GLOBALS['siteConf']['auto_escape'] = true`:
 
 - **Automatically escaped**: variable output syntax such as `{$var}` and `{$var|upper}` (only braces starting with `{$`)
-- **Not escaped**: `{echo ...}`, `{LANG key}`, `{CONSTANT}`, `<!--{php}-->` blocks, and sub-template output from include
+- **Not escaped**: `{echo ...}`, chain-less `{|func}` (v1.19.0, same tier as `{echo}`), `{LANG key}`, `{CONSTANT}` (deprecated form), `<!--{php}-->` blocks, and sub-template output from include
   (the `autoescape` context block is the exception: `{LANG}` and `trans` output inside it are context-escaped,
   and an explicit `|escape` is not escaped a second time)
 - **Unaffected**: ordinary curly braces in CSS/JS (`.a{color:red}`, `{a:1}`)—auto_escape only recognizes the `{$` prefix

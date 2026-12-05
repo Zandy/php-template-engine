@@ -22,6 +22,12 @@
 - [includeCompiledWithVars()](#includecompiledwithvars)
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
+- [audit()](#audit)
+- [getLastSourceMap()](#getlastsourcemap)
+- [弃用通知通道（getDeprecations）](#弃用通知通道getdeprecations)
+- [Zandy_Template_Error（异常模式）](#zandy_template_error异常模式)
+- [checkExpressionAllowed()](#checkexpressionallowed)
+- [getHeredocStart() / getHeredocEnd()](#getheredocstart--getheredocend)
 - [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
 - [mapCompiledLine()](#mapcompiledline)
 - [getTemplateVars()](#gettemplatevars)
@@ -41,6 +47,7 @@
   - [siteConfRaw()](#siteconfraw)
   - [siteConfValue()](#siteconfvalue)
   - [setSiteConfValue()](#setsiteconfvalue)
+  - [clearSiteConfValue()](#clearsiteconfvalue)
   - [setSiteConf()](#setsiteconf)
   - [onProduct()](#onproduct)
   - [serverHost()](#serverhost)
@@ -48,6 +55,7 @@
   - [displayFenceLiteralize()](#displayfenceliteralize)
 - [输出转义](#setdefaultescape)
   - [setDefaultEscape()](#setdefaultescape)
+  - [getDefaultEscape()](#getdefaultescape)
 - [片段缓存存储委托](#setfragmentcachestore)
   - [setFragmentCacheStore()](#setfragmentcachestore)
   - [fragmentStoreHooks()](#fragmentstorehooks)
@@ -274,10 +282,11 @@ array - 诊断列表，每项字段：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `code` | string | 错误码（见下表） |
+| `code` | string | 错误码（见下表，规范码 ZPTE1xx） |
+| `legacy_code` | string | 历史码 ZTE1xx（v1.18.0 起过渡保留一个 minor 周期；按码匹配的消费方请迁移到 `code`） |
 | `level` | string | `error` |
 | `line` | int | 模板行号（无法提取时为 0） |
-| `message` | string | 原始诊断消息（与 validate() 一致） |
+| `message` | string | 原始诊断消息（与 validate() 一致；语言随 `tpl_error_lang`，默认 zh） |
 | `suggestion` | string | 修复建议 |
 | `snippet` | string | 出错行源码片段（超 160 字符截断加 …） |
 
@@ -289,9 +298,10 @@ array - 诊断列表，每项字段：
 | ZPTE102 | 多余闭合 |
 | ZPTE103 | 交错嵌套 |
 | ZPTE104 | 分支位置（elseif/else/重复 else） |
-| ZPTE105 | 循环空态挂靠 |
+| ZPTE105 | 循环空态挂靠（loop-else / foreach-else / for-else 未直接位于对应循环内，或同块重复） |
 | ZPTE106 | switch 子块位置 |
 | ZPTE107 | 重复 default |
+| ZPTE110 | ICU 复数/选择块分支体未闭合（v1.19.0；validate 与编译期 fail-fast 同源） |
 | ZPTE100 | 其他结构错误（历史码 ZTE100，`legacy_code` 过渡保留） |
 
 ### 使用示例
@@ -301,6 +311,190 @@ foreach (Zandy_Template::validateDetailed($tpl) as $d) {
     printf("[%s] 第 %d 行：%s\n  建议：%s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
 }
 ```
+
+## audit()
+
+未转义输出点审计（开发期工具）：词法走查模板，列出「数据未经转义直出」的
+输出点，用于定位 XSS 风险面。与 CLI `validate --audit` 的三分类互为补充
+（CLI 按源码静态分类、面向模板目录；本 API 面向单模板，且覆盖 `{echo}` /
+`{|…}` 直出形态）。
+
+### 语法
+
+```php
+public static function audit(string $template): array
+```
+
+### 参数
+
+- `$template` (string) - 模板内容
+
+### 返回值
+
+审计列表，每项 `array('line' => int, 'type' => string, 'snippet' => string)`：
+
+| type | 含义 |
+|---|---|
+| `off态未转义` | `{$var}` 在 `auto_escape` 关闭且不在 autoescape 块内——原样输出 |
+| `echo直出` | `{echo 表达式}` |
+| `函数直出` | `{\|函数}` 无链，或链上无 `escape` / `raw`（v1.19.0 新增类别） |
+| `raw管道` | 链上显式 `\|raw`（含 `{\|函数\|raw}`） |
+| `守卫原样` | 标签体含 `=` / `;` / `$_zte` 的输出（前两者引擎确实原样保留不编译；`{$_zte_loop->index}` 等循环元数据输出实为正常编译输出——审计口径的历史残留，非风险点） |
+
+不计入：autoescape 块内、`auto_escape` 开启、链含 `|escape` 的输出点；
+展示上下文（markdown 代码栅栏）先行 literal 化，与 validate 同契约。
+
+**已知边界**（按当前实现如实记录）：
+
+- 转义来源只识别 `auto_escape` 与 autoescape 块——`tpl_default_escape` 开启时
+  报告偏保守（实际已转义的 `{$var}` / `{echo}` 仍会列出）；
+- 管道形态只标记含 `|raw` 的链——`{$var|upper}` 这类无转义声明的管道输出不在
+  报告内（CLI `--audit` 的 `unannotated` 类覆盖此类）。
+
+### 使用示例
+
+```php
+foreach (Zandy_Template::audit($tpl) as $p) {
+    printf("第 %d 行 [%s] %s\n", $p['line'], $p['type'], $p['snippet']);
+}
+```
+
+## getLastSourceMap()
+
+读取最近一次编译的 source map（产物行号 → 模板行号；`mapCompiledLine()`
+省略第二参时的默认数据源）。
+
+### 语法
+
+```php
+public static function getLastSourceMap(): array
+```
+
+### 返回值
+
+`array(产物行号 => 模板行号)`；进程内尚未编译过时为空数组。
+
+## 弃用通知通道（getDeprecations）
+
+引擎内置的 deprecation 通道（v1.19.0）：编译期用到弃用语法——当前为
+`{time}` / `{now}` / `{date "格式"}` / `{CONST_NAME}` 四个输出形态，或经
+`$options['deprecated']` 标记的插件指令 / 过滤器——时触发。双通道并行：
+① `E_USER_DEPRECATED`（`@` 触发，默认静默；应用自设的 error handler 仍可
+收集）；② 进程内收集器（本节 API），供 debug-bar / CI 程序化消费。同一键
+每进程只触发一次。
+
+### 语法
+
+```php
+public static function getDeprecations(): array
+public static function addDeprecation(string $key, string $message): void
+public static function clearDeprecations(): void
+```
+
+- `getDeprecations()` - 已收集的弃用通知：`array(0 => array('key' => string, 'message' => string), ...)`
+- `addDeprecation($key, $message)` - 记录一条弃用通知（插件作者可复用同一通道；`$key` 为去重键）
+- `clearDeprecations()` - 清空收集器与去重集（测试 / 长驻进程分段消费）
+
+### 弃用键
+
+| 键 | 弃用形态 | 替代写法 |
+|---|---|---|
+| `output:time` | `{time}` | `{\|time}` |
+| `output:now` | `{now}` | `{\|date:'Y-m-d H:i:s'}` |
+| `output:date` | `{date "格式"}` | `{\|date:'格式'}` |
+| `output:const` | `{CONST_NAME}` | `{\|constant:'NAME'}` / `{'NAME'\|constant}` / `{echo constant('NAME')}` |
+| `directive:<名>` | 插件指令（`registerDirective()` 的 `options['deprecated']`） | 标记中的 `use` 字段 |
+| `function:<名>` | 插件过滤器（`registerFunction()` 的 `options['deprecated']`） | 标记中的 `use` 字段 |
+
+当前版本弃用形态**功能保留**，下个 MINOR 移除；`{echo}` / `{LANG key}` 不在弃用范围。
+
+### 使用示例
+
+```php
+Zandy_Template::clearDeprecations();
+$html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+foreach (Zandy_Template::getDeprecations() as $d) {
+    error_log('[弃用] ' . $d['key'] . '：' . $d['message']);   // CI 中非空即告警
+}
+```
+
+## Zandy_Template_Error（异常模式）
+
+结构诊断默认走 `halt()`（输出错误页并 `exit(255)`）。开启异常模式（v1.18.0）
+后，编译期**结构诊断族**（ZPTE1xx）改抛 `Zandy_Template_Error`（`Exception`
+子类；短别名 `ZpteError`），进程内可捕获：
+
+```php
+Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');   // 或 define('ZPTE_ERROR_MODE', 'exception')
+try {
+    Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+} catch (Zandy_Template_Error $e) {
+    // $e->zpteCode      规范诊断码（ZPTE1xx）
+    // $e->legacyCode    历史码（ZTE1xx，过渡期兼容字段）
+    // $e->templateLine  模板行号（0 = 未知）
+    // $e->suggestion    修复建议（当前语言）
+    // $e->snippet       出错行源码片段
+}
+```
+
+- 默认 `'halt'` 行为逐字不变；实例 API 等价配置：
+  `Zpte::engine(array('tpl_error_mode' => 'exception'))` 或构造后
+  `$engine->setConfig('tpl_error_mode', 'exception')`
+- 仅结构诊断族走异常；参数级诊断（ZPTE100 族）与其余 halt 文案维持 halt
+- 文案语言随 `tpl_error_lang`（`'zh'` 默认 / `'en'`；常量 `ZPTE_ERROR_LANG`），
+  第三方语言包见 [registerErrorMessages()](#registererrormessages)
+
+## checkExpressionAllowed()
+
+表达式安全检查统一入口（沙箱 / 策略；插件作者复用——详见 security.md
+「沙箱与插件边界」与 extensions.md 第九节）。
+
+### 语法
+
+```php
+public static function checkExpressionAllowed(string $expr, int $line = 0): bool
+```
+
+### 判定顺序
+
+1. 超全局变量（`$GLOBALS` 与 `$_*` 家族）——沙箱开启即拒绝
+2. 危险语言构造（反引号 / include / require / eval）——沙箱开启即拒绝
+3. 策略白名单（仅配置 `tpl_sandbox_policy` 时）：函数 / 方法 / 属性 / 静态调用
+   逐项校验，不可静态判定的动态调用面一律拒绝
+
+未开启沙箱时直接放行（非沙箱模式行为不变）。检查失败调用 `halt()`（诊断含
+模板行号，`$line` 为 0 时省略行号）；通过返回 `true`。
+
+### 使用示例
+
+```php
+// 插件把模板属性当表达式拼接前的复检
+Zandy_Template::checkExpressionAllowed($expr, $line);
+$code = 'my_func(' . $expr . ')';   // 能执行到这里即通过
+```
+
+## getHeredocStart() / getHeredocEnd()
+
+产物静态块发射辅助（v1.19.0，随 `tpl_product_syntax` 开关引入；指令插件作者使用）。
+
+### 语法
+
+```php
+public static function getHeredocStart(string $EOB): string
+public static function getHeredocEnd(string $EOB): string
+```
+
+- `getHeredocStart()` - 静态文本块开标记：`echo <<<EOB\r\n`（默认）或
+  `echo <<<'EOB'\r\n`（`tpl_product_syntax = 'nowdoc'`）
+- `getHeredocEnd()` - 静态文本块闭标记：`\r\nEOB;`
+
+### 说明
+
+- `$EOB` 取 `$context['EOB']`（本次编译的 heredoc 标识符）；
+- handler 需要在产物中开启 / 关闭静态文本块时经这两个方法取标记，**不要硬编码**
+  `echo <<<$EOB`——nowdoc 形态下开标记随开关切换，硬编码会产出两种形态混用、
+  语法损坏的产物（内置插件已全部改经此 API 发射）；
+- 发射形态示例见 [registerDirective()](#registerdirective)。
 
 ## setConfig() / getConfig()
 
@@ -360,7 +554,8 @@ public static function getRegisteredValidators(): array   // array(callable, ...
 ### 协议版本常量
 
 ```php
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名，v1.18.0）
+Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（兼容别名，等值保留）
 ```
 
 ### 使用示例
@@ -651,6 +846,31 @@ public static function setSiteConfValue(string $key, mixed $value): void
 
 无返回值。写入对引擎实时生效。
 
+### clearSiteConfValue()
+
+清除单个站点配置项（恢复默认语义——键移除，比"写 null"清晰；v1.18.0）
+
+#### 语法
+
+```php
+public static function clearSiteConfValue(string $key): void
+```
+
+#### 参数
+
+- `$key` (string) - 配置键
+
+#### 返回值
+
+无返回值。键不存在时静默忽略；配置读取回到引擎默认值。
+
+#### 使用示例
+
+```php
+Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
+Zandy_Template::clearSiteConfValue('tpl_error_lang');   // 恢复默认（zh）
+```
+
 ### setSiteConf()
 
 批量写入站点配置（键级合并，不覆盖未列出的键）
@@ -772,6 +992,30 @@ public static function setDefaultEscape(string $ctx): void
 ```php
 // 生产环境强烈建议开启（XSS 兜底；详见 security.md）
 Zandy_Template::setDefaultEscape('html');
+```
+
+### getDefaultEscape()
+
+读取默认输出转义上下文（v1.17.0）
+
+#### 语法
+
+```php
+public static function getDefaultEscape(): string
+```
+
+#### 返回值
+
+`''`（关闭）或 `html` / `js` / `url` / `css`。只反映 `setDefaultEscape()` 的设置值；
+**生效上下文**的优先级：`setDefaultEscape()` 设置了非空上下文时以其为准，否则取
+siteConf 键 `tpl_default_escape`，两者皆无即关闭（详见 security.md「默认转义开关」）。
+
+#### 使用示例
+
+```php
+if (Zandy_Template::getDefaultEscape() === '') {
+    error_log('提示：生产环境建议 setDefaultEscape(\'html\')');
+}
 ```
 
 ### setFragmentCacheStore()
@@ -910,35 +1154,55 @@ echo $html;
 
 ```php
 public static function registerDirective(
-    string $name, 
-    callable $handler, 
-    string $position = 'after'
+    string $name,
+    callable $handler,
+    string $position = 'after',
+    array $options = array()
 ): void
 ```
 
 #### 参数
 
 - `$name` (string) - 指令名称（如 `when`, `custom-loop`），不能与内置指令同名（同名注册会被拒绝并触发告警）
-- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串；`$context` 为上下文数组，包含 `tplDir`（模板目录）、`cacheDir`（缓存目录）、`EOB`（heredoc 结束标识符）、`tplFileName`（模板文件名）
+- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串；`$context` 为上下文数组，包含 `tplDir`（模板目录）、`cacheDir`（缓存目录）、`EOB`（本次编译的 heredoc 标识符）、`tplFileName`（模板文件名）
 - `$position` (string) - 执行位置：`'before'`（核心功能之前，作用于模板源）或 `'after'`（核心功能之后，作用于编译产物，默认）
+- `$options` (array) - 可选（弃用标记 v1.19.0）：`array('deprecated' => array('since' => '1.9.0',
+  'use' => '替代写法', 'message' => '补充说明'))`——模板用到该指令时编译期触发
+  `E_USER_DEPRECATED` 并计入 `getDeprecations()`（键 `directive:<名>`）。
+  `contract` 选项已于 v1.16.0 移除，传入触发告警
 
 #### 返回值
 
-无返回值。
+无返回值。名称非法 / 与内置指令同名 / 重复注册时触发 `E_USER_WARNING`
+并忽略本次注册（同名先到先得）。
 
 #### 使用示例
 
 ```php
-// 注册自定义指令（单行语法，参考 examples/plugin_demo.php 的 when 实现）
-Zandy_Template::registerDirective('when', function($content, $params, $context) {
+// 单行形态（when 指令的参考实现）：关闭当前静态文本块 → PHP 代码 → 重开静态文本块
+// 标记经 getHeredocStart/End 取得（随 tpl_product_syntax 开关切换），不要硬编码 echo <<<EOB
+Zandy_Template::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params 是开始标签中的参数部分（如 "$user->isAdmin()"）
-    // 参考内置 if：先关闭当前 heredoc，再开始 if 块
-    return "\r\n$EOB;\r\nif ($params) {echo <<<$EOB\r\n";
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
 }, 'after');
 
-// 使用自定义指令
-// 模板：<!--{when $user->isAdmin()}-->
+// 块级形态（custom-loop 同构）：$content 是配对好的整个块体，由本 handler 一次包裹
+Zandy_Template::registerDirective('my-list', function ($content, $params, $context) {
+    $EOB = $context['EOB'];
+    if ($content === '') {
+        return '<!-- my-list: 需要块级写法 -->';   // 单行形态没有块体
+    }
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
+         . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB)
+         . "\r\n} " . Zandy_Template::getHeredocStart($EOB);
+});
+// 模板：<!--{my-list $items}--><li>{$item}</li><!--{/my-list}-->
+
+// 弃用标记（v1.19.0）：模板用到 my-old-tag 时编译期通知，功能保留
+Zandy_Template::registerDirective('my-old-tag', $handler, 'after', array(
+    'deprecated' => array('since' => '1.9.0', 'use' => 'my-tag', 'message' => '将在下个 MINOR 移除'),
+));
 ```
 
 ### registerFunction()
@@ -949,9 +1213,10 @@ Zandy_Template::registerDirective('when', function($content, $params, $context) 
 
 ```php
 public static function registerFunction(
-    string $name, 
-    callable $handler, 
-    string $position = 'after'
+    string $name,
+    callable $handler,
+    string $position = 'after',
+    array $options = array()
 ): void
 ```
 
@@ -960,21 +1225,37 @@ public static function registerFunction(
 - `$name` (string) - 函数名称（如 `upper`, `escape`, `truncate`）
 - `$handler` (callable) - 处理函数，接收参数：`($value, $params = '')`，返回 PHP 代码字符串
 - `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
+- `$options` (array) - 可选（弃用标记 v1.19.0）：`array('deprecated' => array('since' => …,
+  'use' => …, 'message' => …))`——模板用到该过滤器时编译期触发 `E_USER_DEPRECATED`
+  并计入 `getDeprecations()`（键 `function:<名>`）
 
 #### 返回值
 
-无返回值。
+无返回值。名称非法 / 重复注册时触发 `E_USER_WARNING` 并忽略本次注册（同名先到先得）。
+
+#### 说明
+
+- 过滤器 handler 是**编译期 codegen**：返回的是 PHP 表达式串（引擎包成 `echo <返回值>;`），
+  不是运行时取值回调；完整契约见 [扩展协议](extensions.md)
+- 过滤器参数（`$params`）在编译期经沙箱 / 策略复检后直嵌产物——参数当表达式
+  使用的插件须遵守 extensions.md「沙箱与插件边界」
+- `{|函数|过滤器}` 函数输出语法可接任何已注册过滤器（v1.19.0）
 
 #### 使用示例
 
 ```php
 // 注册自定义过滤器
-Zandy_Template::registerFunction('upper', function($value, $params = '') {
+Zandy_Template::registerFunction('upper', function ($value, $params = '') {
     return "strtoupper($value)";
 }, 'after');
 
+// 弃用标记（v1.19.0）
+Zandy_Template::registerFunction('shout', $handler, 'after', array(
+    'deprecated' => array('since' => '1.9.0', 'use' => 'upper', 'message' => '将在下个 MINOR 移除'),
+));
+
 // 使用自定义过滤器
-// 模板：{$var|upper}
+// 模板：{$var|upper}    函数输出链接：{|getcwd|upper}
 ```
 
 ### registerValidator()
@@ -1089,12 +1370,17 @@ require_once 'plugins/builtin.php';
 Zandy_Template::loadBuiltinPlugins();
 ```
 
-**内置插件包括**：
+**内置插件包括**（`plugins/builtin.php` 加载链；Composer 安装经 `autoload.files` 自动加载）：
 - `custom-loop` - 自定义循环指令
 - `when/else-when/end-when` - 条件指令
 - `date-format` - 日期格式化过滤器
 - `debug-info` - 调试信息过滤器
-- `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
+- `filters` - 内置过滤器集合（29 个，清单见 syntax.md「插件系统」）
+- `template-inheritance`（extends/block/parent）/ `macros`（macro/call）/ `fragment-cache`（cache）/
+  `component`（component/slot/embed，v1.19.0）
+
+按需引入（不在 builtin 链）：`debug-bar`（`require_once 'plugins/debug-bar.php'`）与
+pagination / asset / text / number / nav / seo。
 
 ## 静态 API 退役时间线（v1.9 起）
 

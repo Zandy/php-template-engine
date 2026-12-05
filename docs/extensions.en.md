@@ -4,7 +4,8 @@
 > points: signatures, parameters, return values, lifecycle, hook timing, and
 > stability guarantees for all three extension points. Third-party plugins
 > should follow this protocol rather than reverse-engineering existing plugins.
-> Protocol version constant: `Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION`.
+> Protocol version constant: `Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
+> (canonical name, v1.18.0; the legacy `ZTE_EXTENSION_PROTOCOL_VERSION` keeps the same value).
 
 ## 1. The Three Extension Points
 
@@ -16,13 +17,19 @@
 
 | Extension point | Registration | Purpose | Hook |
 |---|---|---|---|
-| Directive plugin | `registerDirective($name, $handler, $position)` | Custom `<!--{name ...}-->` syntax | before = before core compilation / after = on the compiled output |
-| Filter plugin | `registerFunction($name, $handler, $position)` | Custom `{$var\|name:param}` filters | same as above |
+| Directive plugin | `registerDirective($name, $handler, $position, $options)` | Custom `<!--{name ...}-->` syntax | before = before core compilation / after = on the compiled output |
+| Filter plugin | `registerFunction($name, $handler, $position, $options)` | Custom `{$var\|name:param}` filters (also chainable after `{\|func}`) | same as above |
 | Validator plugin | `registerValidator($validator)` | Compile-time template validation (may halt) | pre stage (source template, runs exactly once per compile) |
+
+`$options` (v1.19.0): `array('deprecated' => array('since' => 'x.y', 'use' => 'replacement',
+'message' => 'extra note'))` marks the plugin as deprecated — when a template uses it, `E_USER_DEPRECATED`
+is raised at compile time and the notice is collected by `Zandy_Template::getDeprecations()` (key
+`directive:<name>` / `function:<name>`, once per key per process); the feature keeps working.
+The `contract` option was removed in v1.16.0; passing it triggers a warning.
 
 > **Composer installation note**: when installed via Composer, `autoload.files` in
 > `composer.json` loads all bundled plugins (template inheritance, macros, fragment
-> cache, filters, debug-info, etc.) — they are **always enabled**; a manual install
+> cache, components and slots, filters, debug-info, etc.) — they are **always enabled**; a manual install
 > requires you to `require_once` the plugin files you need. When writing custom
 > plugins, assume the bundled ones are already present (duplicate registrations
 > under the same name are ignored with an `E_USER_WARNING` notice).
@@ -61,6 +68,26 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 | `cacheDir` | string | Cache directory (normalized) |
 | `EOB` | string | Heredoc identifier for this compilation (use when generated code needs heredoc isolation) |
 | `tplFileName` | string | Template file name (passed by the parse layer, may be empty) |
+
+**Emission shape (heredoc takeover contract; markers come from the API since v1.19.0)**: the handler's
+return value enters the product verbatim, and the product is at that point inside a static text block
+(heredoc) — inserting PHP code requires "close the current static block → code → reopen the static
+block", and the open / close markers must come from
+`Zandy_Template::getHeredocStart($EOB)` / `getHeredocEnd($EOB)` — never hard-code `echo <<<$EOB` /
+`$EOB;` (the marker shape follows the `tpl_product_syntax` switch; hard-coding yields a product mixing
+both forms with broken syntax; all built-in plugins emit through these APIs):
+
+```php
+Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
+    $EOB = $context['EOB'];
+    // single-line form: if (...) {   —— the closing brace is emitted by a paired /my-end style directive
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+});
+```
+
+In the block form `$content` is the whole paired block body and the opening-tag handler wraps it in one go:
+`getHeredocEnd` + code + `getHeredocStart` + `$content` + `getHeredocEnd` + code + `getHeredocStart`
+(same shape as custom-loop / component; the closing-tag handler is not invoked for the block form).
 
 **Built-in reference implementation** (components and slots,
 plugins/component.php):
@@ -102,6 +129,10 @@ Zandy_Template::registerFunction('my-filter', function ($value, $params) {
 **Reserved names**: `raw` (removes auto-escaping) and `escape` (explicit escaping)
 are protocol-reserved; custom filters must not use them.
 
+**Chaining after `{|function output}` (v1.19.0)**: `{|callee:args|f1|f2}` shares the chain core
+with `{$var|f1|f2}` — the handler's `$value` is the function-call expression string; an unregistered
+filter name in the chain halts at compile time (filters are never dropped silently).
+
 **Argument wrapping convention** (clarified in v1.12.0; used by all built-in on-demand plugins):
 
 The engine splits name from params at the first `:`, and strips surrounding
@@ -129,15 +160,19 @@ $wrap = function($p) {
 ## 4. Validator Contract
 
 ```php
-Zandy_Template::registerValidator(function ($templateSource) {
+Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = null) {
     if (strpos($templateSource, 'FORBIDDEN') !== false) {
         Zandy_Template::halt('template contains forbidden content', true);
     }
 });
 ```
 
-**Signature**: `function (string $templateSource): void`
+**Signature**: `function (string $templateSource, array|null $protectedRanges = null): void`
 - Receives the **source template** (before compilation); call `Zandy_Template::halt($msg, true)` on problems
+- `$protectedRanges` (v1.17.0): the protected-range table — each item `array(startByteOffset, endByteOffset)`,
+  covering literal blocks and markdown code fences (display context); directive tags inside a range are
+  display text (documentation examples) and regex scans should skip them (the built-in when / custom-loop
+  validators are implemented this way)
 - Controlled by the `setValidationEnabled(false)` master switch
 - Runs standalone even when only validators are registered (no before plugins) — v1.11.0 protocol fix
 
@@ -157,7 +192,7 @@ Registration (process start / plugin file load)
 - Handler signatures, context field names, and hook timing are **not changed incompatibly** within 1.x
 - New context fields are compatible changes (plugins must defensively `isset`)
 - The reserved-name list (built-in directive/filter names) only grows — plugins must not register names colliding with built-ins
-- Duplicate-registration guard: first registration wins (subsequent handlers silently ignored)
+- Duplicate-registration guard: first registration wins (subsequent handlers are ignored with an `E_USER_WARNING` — the semantics decided by load order must be visible)
 - Protocol versioning: incompatible changes bump the major version (2.0), compatible additions bump the minor
 
 ## 7. Introspection API
@@ -166,7 +201,7 @@ Registration (process start / plugin file load)
 Zandy_Template::getRegisteredDirectives();  // array('before'=>[name=>handler], 'after'=>[...])
 Zandy_Template::getRegisteredFunctions();   // same shape
 Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name; the legacy ZTE_ constant keeps the same value)
 ```
 
 ## 8. Plugin Skeleton and Best Practices
@@ -184,7 +219,7 @@ A minimal runnable skeleton lives at `plugins/skeleton.php` (copy and rename to 
 
 **The sandbox audits template source text only, never code generated by plugins.** `tpl_sandbox` and
 `tpl_sandbox_policy` check expressions and call surfaces in the host template at compile time; PHP code that a
-plugin emits during the compile pipeline is not audited again. Two hard constraints follow:
+plugin emits during the compile pipeline is not audited again. The following hard constraints follow:
 
 1. **Plugins must be trusted**: enabling a plugin means trusting its code. Only require plugin files from
    trusted sources — never load plugin files uploaded by users, delivered from a database, or writable by
@@ -202,6 +237,13 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 
 If a plugin produces dynamic file paths, it must perform its own boundary checks (`isTemplatePathInTplDir()`,
 `isCachePathSafe()`); the sandbox does not replace filesystem boundary checks.
+
+3. **Arguments used as callbacks / callables are call surfaces too**: when a template argument is passed as a
+   callback to functions such as `array_map` / `call_user_func`, string- or variable-form callbacks are not
+   checked against the policy whitelist (`checkExpressionAllowed()` only recognizes expression-form calls) —
+   the built-in collection pipeline filters (map / filter / reduce / sort) are exactly this case, a v1.19.0
+   known limitation; see "Sandbox Mode and Policy Object" in security.en.md. Plugins should accept only
+   statically checkable callback forms, or reject them under a policy sandbox.
 
 Variable injection in the sandbox is tightened as well: with `tpl_sandbox` enabled,
 `extractTemplateVars()` injects only the caller's explicit `$vars`, never `siteConf` or globals (V2-09).

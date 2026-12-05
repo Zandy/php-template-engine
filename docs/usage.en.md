@@ -98,6 +98,27 @@ $GLOBALS['siteConf'] = array(
   equivalently. Typical use: CI warm-up verification, full recompilation during
   release windows; merged under the concurrent compile lock when actually waited
   (v1.14.0)
+- `tpl_default_escape` - optional, default output-escape context (introduced in v1.17.0).
+  With `'html'` (recommended) every output form (`{$var}` / echo / `{|func}` / filter chains / trans
+  placeholders / the ICU `#`) escapes by default (XSS backstop) and `|raw` exempts per output;
+  unset keeps the historical non-escaping behavior. Equivalent API: `Zandy_Template::setDefaultEscape('html')`
+  (the static setting takes precedence over this key). See security.en.md. ⚠️ **Set it before the first
+  template is compiled**: this key is not part of the compile cache-key signature — enabling it after
+  products already exist (including the "deploy-time precompile → production with default escaping on"
+  combination) reuses the old unescaped products; clear the compiled cache or pass `forceRefreshCache=true`
+- `tpl_default_locale` - optional, locale used for the CLDR category decision of ICU plural blocks (introduced in
+  v1.19.0, e.g. `'ru'` / `'zh'` / `'en'`): `{$n, plural, …}` picks its zero/one/two/few/many/other category by
+  this locale; unset falls back to English-style rules (n=1 → one). Read at render time — switching needs no recompile
+- `tpl_error_lang` / `tpl_error_mode` - optional, language of structural diagnostic messages (`'zh'` default /
+  `'en'`; third-party packs register via `registerErrorMessages()`) and failure mode (`'halt'` default /
+  `'exception'`, v1.18.0) — see "Error message language & exception mode" below
+- `tpl_sandbox_policy` - optional, sandbox policy config array (takes effect with `tpl_sandbox` on).
+  The array form is converted automatically into a `Zandy_Template_SandboxPolicy` object
+- `setFragmentCacheStore` - optional, external storage hooks for the fragment cache (introduced in v1.17.0;
+  an API call, not a config key). After registering the exists/read/write hooks the fragment data layer is
+  delegated to external storage (for a PSR-16 adapter see the zpte-cache-psr16 bridge); without registration
+  file storage is kept. Note: it does not apply to the compiled-product cache (outCache) — products must be
+  real files (include + opcache constraint)
 
 ## Quick Start
 
@@ -390,6 +411,91 @@ require_once 'plugins/macros.php';
 - Macros are processed at compile time, with zero runtime overhead
 - Suited to repeated UI components (such as user cards, date formatting and so on)
 
+### Scenario 7: Function output and constants ({|…}, v1.19.0)
+
+```html
+{|date:'Y-m-d H:i:s'}                    <!-- function output: echo date('Y-m-d H:i:s'); -->
+{|strtoupper:$title|escape}              <!-- colon arguments + filter chain (isomorphic to {$var|filter}) -->
+{|round($price, 2)}                      <!-- parenthesis arguments: native parentheses kept as-is -->
+{|App\Support\Str::upper:'hi'}           <!-- static method (class name may contain a namespace) -->
+{'PHP_VERSION'|constant}                 <!-- constant filter: defined literals are inlined at compile time -->
+{$name|constant}                         <!-- dynamic constant name: resolved by constant() at runtime -->
+```
+
+**Explanation**:
+- `{|` is a zero-ambiguity marker (mutually exclusive with the existing output-form prefixes); the tag body
+  is scanned "quote-aware + bracket-balanced" — a `}` or `|` inside an argument literal never truncates the tag
+- Escaping and security match `{echo}`: no chain = direct output (context-escaped inside autoescape blocks / the
+  default escape context); with a chain = pipe semantics. The whole call expression goes through the sandbox /
+  policy whitelist — **fail-closed under the sandbox**
+- Replaces the deprecated `{time}` / `{now}` / `{date "format"}` / `{CONST_NAME}` (compile-time deprecation
+  notice collected by `getDeprecations()`; the current version keeps them working, removal in the next MINOR)
+- To print `{|` literally, put it inside a `<!--{literal}-->` block
+- See "Function Output" and "PHP Constants" in syntax.en.md
+
+### Scenario 8: Components and slots (component / slot / embed, v1.19.0)
+
+```html
+<!-- page (caller) -->
+<!--{component name="alert.htm" type="danger"}-->
+    Disk space is running low!
+    <!--{slot name="footer"}-->Please clean the temp directory<!--{/slot}-->
+<!--{/component}-->
+```
+
+The component template `alert.htm`:
+
+```html
+<div class="alert-{$type}">
+    <!--{slot}-->(no content)<!--{/slot}-->
+    <footer><!--{slot name="footer"}-->(no footer)<!--{/slot}--></footer>
+</div>
+```
+
+**The plugin must be loaded before use** (a Composer install loads it automatically via `autoload.files`):
+```php
+require_once 'plugins/component.php';
+```
+
+**Explanation**:
+- `name` is the component template path (tplDir-relative, same rule as the `template` directive); every other
+  `k="v"` attribute becomes a component variable (**string scalars only**, never evaluated)
+- A `<!--{slot}-->` inside the component template is the slot outlet: it emits the content injected by the caller,
+  or the slot tag's own content when nothing was injected (the default); body content outside slot tags = default slot
+- Slot content is rendered first **in the caller's scope** and then injected; the component template reads attribute
+  variables such as `$type`
+- `embed` is a synonym directive for `component`; components nest arbitrarily
+- After an exception during the capture phase, a long-running process may call `zpte_component_stack_reset()` to reset the stack explicitly
+- See "Components and Slots" in syntax.en.md
+
+### Scenario 9: Collection pipeline, plural blocks and loop empty states (v1.19.0)
+
+```html
+<!-- collection pipeline filters: column / filter / map / reduce / sort -->
+{$rows|column:'name'|json}
+{$rows|filter:fn($r) => $r['score'] >= 60|map:fn($r) => $r['name']|json}
+{$nums|reduce:fn($c, $x) => $c + $x, 0}
+{$rows|sort:fn($a, $b) => $b['score'] <=> $a['score']}
+{$names|map:'strtoupper'}                <!-- function-name string callback (PHP 5.6 compatible) -->
+
+<!-- ICU plural / select blocks: data-driven inline message formatting (complements the trans directive) -->
+{$n, plural, =0 {no comments} one {1 comment} other {# comments}}
+{$gender, select, male {Mr} female {Ms} other {Mx}}
+{$count} {$noun|plural}                  <!-- plural filter (English rules only) -->
+
+<!-- the three loop empty-state siblings: loop-else / foreach-else / for-else (run on zero iterations) -->
+<!--{loop $rows AS $r}-->…<!--{loop-else}-->no data<!--{/loop}-->
+<!--{for $i = 0; $i < count($rows); $i++}-->…<!--{for-else}-->no data<!--{/for}-->
+```
+
+**Explanation**:
+- Callbacks are arrow functions (PHP 7.4+) or function-name strings; a brace-bodied closure collides with the
+  `}` delimiter and fails at compile time
+- The CLDR category of ICU plural blocks follows the siteConf `tpl_default_locale` (read at render time);
+  `#` is the count placeholder; branch text compiles as plain text
+- The else semantics of all three loops are unified — breaking out early is not an empty state and skips the else body
+- See "Collection pipeline filters", "ICU MessageFormat Plural Block / Select Block" and "Loop else Semantics" in syntax.en.md
+
 ## Best Practices
 
 ### 1. Variable Passing
@@ -416,8 +522,12 @@ require_once 'plugins/macros.php';
 ### 1.2 Debugging and PHP Capability Syntax
 
 - The `<!--{debug-info}-->` family of directives is gated at runtime by `tpl_debug`: no output when disabled (production safe)
-- `{echo ...}`, `<!--{php}-->` and `{CONSTANT}` are PHP capability syntax: the template source must be trusted
-- `{CONSTANT}` referencing an undefined constant degrades safely to empty output (PHP 8 compatible)
+- `{echo ...}`, `{|func}` (v1.19.0), `<!--{php}-->` and `{CONSTANT}` are PHP capability syntax: the template source must be trusted;
+  with the sandbox on (`tpl_sandbox` + `tpl_sandbox_policy`) every call surface in `{|…}` goes through the whitelist (fail-closed)
+- `{CONSTANT}` referencing an undefined constant degrades safely to empty output (PHP 8 compatible) — this form is
+  **deprecated since v1.19.0** (compile-time deprecation notice, removed in the next MINOR); use `{|constant:'NAME'}` /
+  `{'NAME'|constant}` / `{echo constant('NAME')}` instead (an undefined constant then follows PHP semantics instead of printing an empty string);
+  `{time}` / `{now}` / `{date "format"}` are deprecated at the same time — use `{|time}` / `{|date:'Y-m-d H:i:s'}` / `{|date:'format'}`
 - `$`, `\n` and `${...}` in static text are output verbatim, without PHP interpolation
 
 ### 2. outCache Scenarios
@@ -512,6 +622,9 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 - **Default behavior**: no escaping (keeps backward compatibility)
 - **Escaping method 1**: enable `$GLOBALS['siteConf']['auto_escape'] = true` globally—`{$var}` output is escaped automatically (only affects the `{$...}` output syntax; `{...}` in CSS/JS is unaffected)
 - **Escaping method 2**: add the `|escape` modifier manually when escaping is needed (⚠️ filters are provided by `plugins/filters.php`, which must be loaded before use, otherwise `{$var|escape}` fails to compile)
+- **Escaping method 3** (recommended): the default-escape switch `tpl_default_escape = 'html'` (v1.17.0) —
+  every output form escapes unless exempted, `|raw` exempts per output; for existing templates run
+  `php scripts/validate.php <dir> --audit` to inventory unescaped output points (v1.19.0)
 
 **Usage scenarios**:
 
@@ -570,6 +683,8 @@ php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry ind
 
 ```bash
 php scripts/validate.php ./templates --quiet   # batch structure check (non-zero exit = defects)
+php scripts/validate.php ./templates --audit            # unescaped-output audit (v1.19.0)
+php scripts/validate.php ./templates --audit --json     # JSON: per-point files[].audit + audit_totals
 ```
 
 ### Test coverage (scripts/coverage.php, zero-dependency PCOV)

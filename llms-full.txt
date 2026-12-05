@@ -299,8 +299,14 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
    
    **说明**：
    - 当过滤器参数中包含 `|` 字符时，必须使用引号包裹参数
+   - 支持单引号和双引号
+   - 引号会自动移除，参数值传递给过滤器处理器
+   - 支持转义的引号：`{$var|filter:"param\"value"|escape}`
+   - 多参数按**顶层逗号**分隔——引号 / 括号内的逗号不拆分：`{$n|number_format:2,".",","}`
+     的千分位实参 `","` 正确传递（输出 `1,234.57`）；`{$n|number_format:0}` 的
+     `0` 是有效实参（零小数位，输出 `1,235`）
 
-4. **集合管道过滤器**（数据变换管道，返回新集合）：
+4. **集合管道过滤器**（数据变换管道，返回新集合，v1.19.0）：
    ```html
    {$rows|column:'name'}                                <!-- 列抽取（array_column） -->
    {$rows|filter:fn($r) => $r['score'] > 60}            <!-- 过滤（闭包，PHP 7.4+） -->
@@ -311,14 +317,18 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
    ```
    
    **注意事项**：
-   - 闭包参数是 PHP 表达式，经编译期沙箱复检（V2-06 同门）后直嵌产物——零 eval；
-   - `map`/`filter` 保留关联键；`sort` 无比较器时值升序且保留键，带比较器时重建索引；
-   - `reduce` 顶层逗号分割「闭包, 初值」（闭包含逗号由括号感知分割器正确处理）；
-   - 闭包体内避免使用 `|` 字符（管道是过滤器链的分割符）；
-   - `column` 键省略引号时按字符串键处理（裸词惯例）。
-   - 支持单引号和双引号
-   - 引号会自动移除，参数值传递给过滤器处理器
-   - 支持转义的引号：`{$var|filter:"param\"value"|escape}`
+   - 参数即 PHP 表达式，经编译期沙箱复检（V2-06 同门）后直嵌产物——零 eval；
+   - 回调两种写法：**箭头函数** `fn($x) => …`（PHP 7.4+）或**函数名字符串**
+     `'strtoupper'` / 裸函数名 `map:strtoupper`（PHP 5.6 兼容）。带花括号函数体的
+     `function ($x) { return …; }` 形态与右定界符 `}` 冲突——编译期报
+     「过滤器链表达式不是合法的 PHP 表达式」；
+   - `map`/`filter` 保留关联键；`filter` 无参 = 真值过滤；`sort` 无比较器时值升序
+     且保留键，带比较器时重建索引；
+   - `reduce` 顶层逗号分割「回调, 初值」（省略初值默认 `0`；回调内含逗号由括号
+     感知分割器正确处理）；
+   - 回调表达式内避免使用 `|` 字符（管道是过滤器链的分割符）；
+   - `column` 键省略引号时按字符串键处理（裸词惯例）；
+   - 沙箱口径（含字符串回调的白名单边界）见 [安全指南](security.md#沙箱模式与策略对象)。
 
 5. **json 过滤器**（数据转 JSON，JS 上下文安全）：
    ```html
@@ -396,10 +406,14 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
-| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE101-107，历史码 ZTE1xx 由 `legacy_code` 字段过渡保留）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
+| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110，历史码 ZTE1xx 由 `legacy_code` 字段过渡保留）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
 | 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
 | 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
+| 产物语法 | `tpl_product_syntax => 'heredoc'`（默认）/ `'nowdoc'` | v1.19.0：编译产物静态块形态——heredoc 与历史产物逐字节一致；nowdoc 为字面形态（静态文本零转义、含 `$` 的文本更可读）。**运行时性能两形态完全一致**；开关值纳入缓存键签名，切换后不复用旧形态产物 |
+| 错误语言 / 错误模式 | `tpl_error_lang => 'zh'`（默认）/ `'en'`；`tpl_error_mode => 'halt'`（默认）/ `'exception'` | v1.18.0：结构诊断文案语言（第三方语言包经 `registerErrorMessages()` 注册）；exception 模式下结构诊断改抛 `Zandy_Template_Error`（进程内可捕获），halt 默认行为不变 |
+| ICU 复数 locale | `tpl_default_locale => 'ru'` | v1.19.0：ICU 复数块（`{$n, plural, …}`）的 CLDR 类别判定语言，渲染时读取；未配置按英文式规则（n=1 → one） |
+| 转义审计 | `php scripts/validate.php <目录> --audit [--json]` | v1.19.0：`{$…}` 输出点三分类（escaped / raw / unannotated）的信息性报告，退出码不受审计点影响；API `Zandy_Template::audit()` 另覆盖 `{echo}` / `{\|…}` 直出面——详见 security.md |
 | eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
 
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
@@ -1081,10 +1095,10 @@ define('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD', 10240); // 只压缩大于 10KB 
 define('ZTE_FRAGMENT_CACHE_USE_HELPER', true);
 ```
 
-**启用调试模式**（可选，默认关闭）：
+**启用调试模式**（可选，默认关闭；v1.18.0 起规范门禁名为 `ZPTE_FRAGMENT_CACHE_DEBUG`，旧名 `ZTE_FRAGMENT_CACHE_DEBUG` 任一开启即生效）：
 ```php
 // 在 PHP 代码中定义
-define('ZTE_FRAGMENT_CACHE_DEBUG', true);
+define('ZPTE_FRAGMENT_CACHE_DEBUG', true);
 ```
 
 ### 缓存管理 API
@@ -1100,9 +1114,9 @@ zte_clear_cache_by_tag('product'); // 清除所有带 'product' 标签的缓存
 zte_clear_all_fragment_cache();
 ```
 
-**获取缓存统计**（需要启用调试模式）：
+**获取缓存统计**（需要启用调试模式；`zpte_get_fragment_cache_stats()` 为 v1.18.0 规范名，旧名 `zte_get_fragment_cache_stats()` 为 @deprecated 兼容包装）：
 ```php
-$stats = zte_get_fragment_cache_stats();
+$stats = zpte_get_fragment_cache_stats();
 // 返回：['hit' => 10, 'miss' => 5, 'skip' => 2, 'keys' => [...], 'hit_rate' => 58.82]
 ```
 
@@ -1121,7 +1135,6 @@ zte_reset_fragment_cache_stats();
 6. **性能优化**：缓存键计算已优化，固定部分在编译时计算
 
 **更多信息**：
-- 详细设计文档：[片段缓存设计分析](https:///zandy/php-template-engine-research/blob/main/fragment_cache_design_analysis.md)
 
 ## 模板包含
 
@@ -1246,6 +1259,10 @@ index/
 {echo $a ? 'a' : 'b'}
 {echo xxx($aaa, $bbb)}
 ```
+
+> 纯函数调用形态可用 [函数输出（{|…}）](#函数输出) 改写（v1.19.0）：
+> `{echo date('Y-m-d H:i:s')}` ≡ `{|date:'Y-m-d H:i:s'}`——`{|…}` 可直接接过滤器链，
+> 且在沙箱下 fail-closed；`{echo}` 保留不弃用。
 
 ### PHP 代码块
 
@@ -1469,13 +1486,15 @@ Zandy_Template 支持插件系统，允许用户扩展模板功能。
 require_once 'plugins/builtin.php';
 ```
 
-**内置插件包括**：
+**内置插件包括**（`plugins/builtin.php` 自动加载；Composer 安装经 `autoload.files` 同样加载此链）：
 - `custom-loop` - 自定义循环指令
 - `when/else-when/end-when` - 条件指令
 - `date-format` - 日期格式化过滤器
 - `debug-info` - 调试信息过滤器
-- `debug-bar` - 可视化调试栏（悬浮分栏：引擎/请求/模板/变量快照，fail-closed 门禁）
-- `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
+- `filters` - 内置过滤器集合（**29 个**：upper / lower / escape / truncate / default / nl2br / date / raw / capitalize / title / trim / length / number_format / json / slice / first / last / reverse / merge / round / abs / url_encode + v1.19.0 新增 map / filter / reduce / sort / column / plural / constant）
+- `template-inheritance`（extends/block/parent）/ `macros`（macro/call）/ `fragment-cache`（cache）/ `component`（component/slot/embed，v1.19.0）
+
+**按需引入**（不进 builtin 自动加载链）：`debug-bar`（可视化调试栏，`require_once 'plugins/debug-bar.php'`——悬浮分栏：引擎/请求/模板/变量快照，fail-closed 门禁）与下文「按需插件」表的 pagination / asset / text / number / nav / seo。
 
 ### 块级插件的嵌套与能力边界（v1.15.0）
 
@@ -1529,8 +1548,8 @@ v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `cus
   CRLF 行尾同样识别；父模板经继承合并的内容同样受保护
 - 适用场景：文档类模板内嵌语法示例、README 形态模板
 - 栅栏未闭合时按 markdown 语义延伸到文件末尾
-- 闭合规则：同字符、长度≥开启、闭合行内栅栏标记后仅空白——```` 包
-  ``` 展示栅栏语法本身的形态正确配对
+- 闭合规则：同字符、长度≥开启、闭合行内栅栏标记后仅空白——四反引号栅栏
+  包裹三反引号示例的形态正确配对
 - 与显式保护机制的关系：栅栏 = 自动 literal；`<!--{literal}-->` 包裹、
   模板注释 `<!--{* ... *}-->`、`<!--{php}-->` 代码块内的栅栏不参与
   识别（literal 优先/注释由词法剥离/php 块体是代码原文）
@@ -1637,6 +1656,8 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "foreach + else", "tpl": "<!--{foreach $rows as $r}-->{$r}<!--{foreach-else}-->空<!--{/foreach}-->", "vars": {"rows": ["p"]}, "expect": "p"},
   {"name": "for-else 空态分支（零次迭代）", "tpl": "<!--{for $i = 0; $i < 0; $i++}-->B{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "E"},
   {"name": "for-else 非空不输出 else 体", "tpl": "<!--{for $i = 0; $i < 2; $i++}-->{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "01"},
+  {"name": "for-else 首迭代 break 不属空态", "tpl": "<!--{for $i = 0; $i < 3; $i++}-->B<!--{break}-->X<!--{for-else}-->E<!--{/for}-->", "expect": "B"},
+  {"name": "循环空态 标量数据源走 else", "tpl": "<!--{loop $x as $v}-->V<!--{loop-else}-->E<!--{/loop}-->", "vars": {"x": "s"}, "expect": "E"},
   {"name": "循环空态三兄弟一致", "tpl": "<!--{loop $rows AS $v}-->L<!--{loop-else}-->LE<!--{/loop}-->|<!--{foreach $rows as $v}-->F<!--{foreach-else}-->FE<!--{/foreach}-->|<!--{for $i = 0; $i < count($rows); $i++}-->O<!--{for-else}-->OE<!--{/for}-->", "vars": {"rows": []}, "expect": "LE|FE|OE"},
   {"name": "for 循环", "tpl": "<!--{for $i = 0; $i < 3; $i++}-->{$i}<!--{/for}-->", "expect": "012"},
   {"name": "嵌套循环", "tpl": "<!--{loop $grid AS $row}--><!--{loop $row AS $c}-->{$c}<!--{/loop}-->;<!--{/loop}-->", "vars": {"grid": [["a", "b"], ["c"]]}, "expect": "ab;c;"},
@@ -1669,6 +1690,7 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "is 测试（链式）", "tpl": "<!--{if $a is not empty and $b is empty}-->CH<!--{/if}-->", "vars": {"a": 1, "b": 0}, "expect": "CH"},
   {"name": "LANG 语言包", "tpl": "{LANG greet}", "vars": {"_LANG": {"greet": "你好"}}, "expect": "你好"},
   {"name": "PHP 常量输出", "tpl": "{ZTE_DOC_CONST}", "expect": "DOCV"},
+  {"name": "未定义常量旧形态输出空（弃用形态）", "tpl": "[{ZTE_DOC_UNDEF_CONST_X}]", "expect": "[]"},
   {"name": "过滤器 capitalize", "tpl": "{$s|capitalize}", "vars": {"s": "hELLO"}, "expect": "Hello"},
   {"name": "过滤器 title", "tpl": "{$s|title}", "vars": {"s": "hello world"}, "expect": "Hello World"},
   {"name": "过滤器 trim", "tpl": "[{$s|trim}]", "vars": {"s": "  x  "}, "expect": "[x]"},
@@ -1687,6 +1709,8 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "函数输出 常量两通道一致", "tpl": "{|constant:'PHP_VERSION'}|{'PHP_VERSION'|constant}", "expect_pattern": "^(\\d+(?:\\.\\d+)+)\\|\\1$"},
   {"name": "函数输出 字面量含 | 不切分", "tpl": "{|str_replace('|', '-', 'a|b')}", "expect": "a-b"},
   {"name": "函数输出 替代 {date}", "tpl": "{|date:'Y'}", "expect_pattern": "^\\d{4}$"},
+  {"name": "弃用形态 {time} 功能保留", "tpl": "{time}", "expect_pattern": "^\\d{10}$"},
+  {"name": "弃用形态 {date} 功能保留", "tpl": "{date \"Y\"}", "expect_pattern": "^\\d{4}$"},
   {"name": "过滤器 json", "tpl": "{$a|json}", "vars": {"a": {"k": "v"}}, "expect": "{\"k\":\"v\"}"},
   {"name": "过滤器 slice 字符串", "tpl": "{$s|slice:1,2}", "vars": {"s": "abcdef"}, "expect": "bc"},
   {"name": "过滤器 first 数组", "tpl": "{$a|first}", "vars": {"a": ["f", "s"]}, "expect": "f"},
@@ -1696,6 +1720,14 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "过滤器 round", "tpl": "{$n|round:1}", "vars": {"n": 3.14159}, "expect": "3.1"},
   {"name": "过滤器 abs", "tpl": "{$n|abs}", "vars": {"n": -5}, "expect": "5"},
   {"name": "过滤器 url_encode", "tpl": "{$s|url_encode}", "vars": {"s": "a b"}, "expect": "a%20b"},
+  {"name": "过滤器 map 函数名回调", "tpl": "{$a|map:'strtoupper'|json}", "vars": {"a": ["x", "y"]}, "expect": "[\"X\",\"Y\"]"},
+  {"name": "过滤器 map 裸函数名", "tpl": "{$a|map:strtoupper|json}", "vars": {"a": ["x", "y"]}, "expect": "[\"X\",\"Y\"]"},
+  {"name": "过滤器 filter 真值过滤", "tpl": "{$a|filter|json}", "vars": {"a": [0, 1, 2]}, "expect": "{\"1\":1,\"2\":2}"},
+  {"name": "过滤器 reduce 归约", "tpl": "{$a|reduce:'max'}", "vars": {"a": [3, 1, 2]}, "expect": "3"},
+  {"name": "过滤器 reduce 初值", "tpl": "{$a|reduce:'max', 9}", "vars": {"a": [3, 1, 2]}, "expect": "9"},
+  {"name": "过滤器 sort 值升序保留键", "tpl": "{$a|sort|json}", "vars": {"a": {"z": 3, "a": 1}}, "expect": "{\"a\":1,\"z\":3}"},
+  {"name": "过滤器 column 列抽取", "tpl": "{$a|column:'name'|json}", "vars": {"a": [{"name": "x"}, {"name": "y"}]}, "expect": "[\"x\",\"y\"]"},
+  {"name": "过滤器 column 裸键", "tpl": "{$a|column:name|json}", "vars": {"a": [{"name": "x"}, {"name": "y"}]}, "expect": "[\"x\",\"y\"]"},
   {"name": "trans 命名占位符", "tpl": "<!--{trans key=\"welcome\" name=\"$userName\"}-->", "vars": {"_LANG": {"welcome": "欢迎 {name}！"}, "userName": "Zandy"}, "expect": "欢迎 Zandy！"},
   {"name": "空白控制·左修剪", "tpl": "A   <!--{-if $a}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
   {"name": "空白控制·右修剪", "tpl": "<!--{if $a-}-->   X<!--{/if}-->", "vars": {"a": true}, "expect": "X"},
@@ -1767,7 +1799,8 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 
 > 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
 > 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
-> 插件为逆向样本。协议版本常量：`Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION`。
+> 插件为逆向样本。协议版本常量：`Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
+> （规范名，v1.18.0；旧名 `ZTE_EXTENSION_PROTOCOL_VERSION` 等值保留）。
 
 ## 一、三个扩展点总览
 
@@ -1778,12 +1811,17 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 
 | 扩展点 | 注册方法 | 用途 | 挂点 |
 |---|---|---|---|
-| 指令插件 | `registerDirective($name, $handler, $position)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |
-| 过滤器插件 | `registerFunction($name, $handler, $position)` | 自定义 `{$var\|name:param}` 过滤器 | 同上 |
+| 指令插件 | `registerDirective($name, $handler, $position, $options)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |
+| 过滤器插件 | `registerFunction($name, $handler, $position, $options)` | 自定义 `{$var\|name:param}` 过滤器（亦可接在 `{\|函数}` 之后） | 同上 |
 | 校验器插件 | `registerValidator($validator)` | 编译期模板校验（可 halt） | 前置阶段（源模板，每次编译仅执行一次） |
 
+`$options`（v1.19.0）：`array('deprecated' => array('since' => 'x.y', 'use' => '替代写法',
+'message' => '补充说明'))` 标记弃用——模板用到时编译期触发 `E_USER_DEPRECATED` 并计入
+`Zandy_Template::getDeprecations()`（键 `directive:<名>` / `function:<名>`，同键每进程一次）；
+功能保留。`contract` 选项已于 v1.16.0 移除，传入触发告警。
+
 > **Composer 安装说明**：通过 Composer 安装时，`composer.json` 的 `autoload.files`
-> 会自动加载全部内置插件（模板继承、宏、片段缓存、filters、debug-info 等）——
+> 会自动加载全部内置插件（模板继承、宏、片段缓存、组件与槽、filters、debug-info 等）——
 > 它们**总是启用**，无需（也不能重复）手动注册；手动安装则需自行
 > `require_once` 所需插件文件。编写自定义插件时请假设内置插件已存在
 > （同名重复注册会被忽略并触发 `E_USER_WARNING` 提示）。
@@ -1822,6 +1860,24 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 | `EOB` | string | 本次编译的 heredoc 标识符（生成代码需要 heredoc 隔离时使用） |
 | `tplFileName` | string | 模板文件名（parse 层传入，可能为空串） |
 
+**发射形态（heredoc 接管契约，v1.19.0 起标记经 API 取得）**：handler 返回值原样进入产物，
+产物此时正处于静态文本块（heredoc）中——需要插入 PHP 代码时必须「关闭当前静态块 → 代码 →
+重开静态块」，开 / 关标记**经 `Zandy_Template::getHeredocStart($EOB)` / `getHeredocEnd($EOB)`
+取得**，不要硬编码 `echo <<<$EOB` / `$EOB;`（标记形态随 `tpl_product_syntax` 开关切换，
+硬编码会产出两种形态混用、语法损坏的产物；内置插件已全部改经此 API）：
+
+```php
+Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
+    $EOB = $context['EOB'];
+    // 单行形态：if (...) {   —— 闭合由配对的 /my-end 类指令发射
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+});
+```
+
+块级形态下 `$content` 是配对好的整个块体，由开标签 handler 一次包裹：
+`getHeredocEnd` + 代码 + `getHeredocStart` + `$content` + `getHeredocEnd` + 代码 + `getHeredocStart`
+（custom-loop / component 同构；闭合标签 handler 在块级形态下不会被调用）。
+
 **内置参照实现**（组件与槽，plugins/component.php）：
 
 - `component`/`embed`/`slot` 三个块级指令插件，示范「运行时单栈类型
@@ -1856,6 +1912,10 @@ Zandy_Template::registerFunction('my-filter', function ($value, $params) {
 **特殊过滤器**：`raw`（移除自动转义）与 `escape`（显式转义）为协议保留名，
 自定义过滤器不得使用。
 
+**`{|函数输出}` 链接（v1.19.0）**：`{|callee:args|f1|f2}` 与 `{$var|f1|f2}` 共用同一
+链式内核——handler 收到的 `$value` 是函数调用表达式串；链上未注册的过滤器名
+在编译期 halt（不静默丢过滤器）。
+
 **参数包装约定**（v1.12.0 明确，内置按需插件同款）：
 
 引擎对过滤器参数的处理是——首个 `:` 分隔过滤器名与参数，参数**整体**
@@ -1883,15 +1943,18 @@ $wrap = function($p) {
 ## 四、校验器契约
 
 ```php
-Zandy_Template::registerValidator(function ($templateSource) {
+Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = null) {
     if (strpos($templateSource, 'FORBIDDEN') !== false) {
         Zandy_Template::halt('模板含禁用内容', true);
     }
 });
 ```
 
-**签名**：`function (string $templateSource): void`
+**签名**：`function (string $templateSource, array|null $protectedRanges = null): void`
 - 入参为**源模板**（编译前）；发现问题调用 `Zandy_Template::halt($msg, true)`
+- `$protectedRanges`（v1.17.0）：受保护区间表——每项 `array(起始字节偏移, 结束字节偏移)`，
+  覆盖 literal 块与 markdown 代码栅栏（展示上下文）；区间内的指令标签是展示文本
+  （文档示例），正则扫描应跳过（内置 when / custom-loop 校验器已按此实现）
 - 受 `setValidationEnabled(false)` 总开关控制
 - 仅注册校验器（无 before 插件）时也会独立执行（v1.11.0 协议修正）
 
@@ -1911,7 +1974,8 @@ Zandy_Template::registerValidator(function ($templateSource) {
 - handler 签名、context 字段名、挂点时机在 1.x 内**不破坏变更**
 - 新增 context 字段视为兼容变更（插件须用 `isset` 防御）
 - 保留名清单（内置指令/过滤器名）只增不减——插件不得依赖注册与内置同名的指令
-- 重复注册防护：同名先到先得（第二个 handler 静默忽略）
+- 重复注册防护：同名先到先得（第二个 handler 被忽略并触发 `E_USER_WARNING`——
+  加载顺序决定的语义必须可见）
 - 协议版本号变更规则：破坏变更升主版本（2.0），兼容新增升次版本
 
 ## 七、内省 API
@@ -1924,7 +1988,7 @@ Zandy_Template::registerValidator(function ($templateSource) {
 Zandy_Template::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
 Zandy_Template::getRegisteredFunctions();   // 同上
 Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名等值保留）
 ```
 
 ## 八、插件骨架与最佳实践
@@ -1942,7 +2006,7 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 
 **沙箱只审计模板原文，不审计插件生成的代码。** `tpl_sandbox` 与
 `tpl_sandbox_policy` 在编译期检查的是宿主模板里的表达式与调用面；插件在
-编译流水线中直接生成的 PHP 代码不会再送检。由此产生两条硬性约束：
+编译流水线中直接生成的 PHP 代码不会再送检。由此产生以下硬性约束：
 
 1. **插件必须可信**：启用插件即信任其代码。只 require 来自可信来源的
    插件文件，不要加载用户上传、数据库下发或低权限角色可改写的插件。
@@ -1959,6 +2023,12 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 
 插件内若生成动态文件路径，还需自行做边界校验（`isTemplatePathInTplDir()`、
 `isCachePathSafe()`）；沙箱不会替代这些文件系统边界检查。
+
+3. **参数作为回调 / 可调用值同样是调用面**：把模板参数当回调传给 `array_map` /
+   `call_user_func` 一类函数时，字符串 / 变量形态的回调不经策略白名单校验
+   （`checkExpressionAllowed()` 只识别表达式形态的调用）——内置集合管道过滤器
+   （map / filter / reduce / sort）即属此例，为 v1.19.0 已知限制，见 security.md
+   「沙箱模式与策略对象」；插件应只接受可静态校验的回调形态，或在策略沙箱下拒绝
 
 沙箱模式下的变量注入也已收紧：`tpl_sandbox` 开启时 `extractTemplateVars()`
 只注入调用方显式传入的 `$vars`，不注入 `siteConf` 与全局变量（V2-09）。
@@ -1989,6 +2059,12 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 - [includeCompiledWithVars()](#includecompiledwithvars)
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
+- [audit()](#audit)
+- [getLastSourceMap()](#getlastsourcemap)
+- [弃用通知通道（getDeprecations）](#弃用通知通道getdeprecations)
+- [Zandy_Template_Error（异常模式）](#zandy_template_error异常模式)
+- [checkExpressionAllowed()](#checkexpressionallowed)
+- [getHeredocStart() / getHeredocEnd()](#getheredocstart--getheredocend)
 - [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
 - [mapCompiledLine()](#mapcompiledline)
 - [getTemplateVars()](#gettemplatevars)
@@ -2008,6 +2084,7 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
   - [siteConfRaw()](#siteconfraw)
   - [siteConfValue()](#siteconfvalue)
   - [setSiteConfValue()](#setsiteconfvalue)
+  - [clearSiteConfValue()](#clearsiteconfvalue)
   - [setSiteConf()](#setsiteconf)
   - [onProduct()](#onproduct)
   - [serverHost()](#serverhost)
@@ -2015,6 +2092,7 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
   - [displayFenceLiteralize()](#displayfenceliteralize)
 - [输出转义](#setdefaultescape)
   - [setDefaultEscape()](#setdefaultescape)
+  - [getDefaultEscape()](#getdefaultescape)
 - [片段缓存存储委托](#setfragmentcachestore)
   - [setFragmentCacheStore()](#setfragmentcachestore)
   - [fragmentStoreHooks()](#fragmentstorehooks)
@@ -2241,10 +2319,11 @@ array - 诊断列表，每项字段：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `code` | string | 错误码（见下表） |
+| `code` | string | 错误码（见下表，规范码 ZPTE1xx） |
+| `legacy_code` | string | 历史码 ZTE1xx（v1.18.0 起过渡保留一个 minor 周期；按码匹配的消费方请迁移到 `code`） |
 | `level` | string | `error` |
 | `line` | int | 模板行号（无法提取时为 0） |
-| `message` | string | 原始诊断消息（与 validate() 一致） |
+| `message` | string | 原始诊断消息（与 validate() 一致；语言随 `tpl_error_lang`，默认 zh） |
 | `suggestion` | string | 修复建议 |
 | `snippet` | string | 出错行源码片段（超 160 字符截断加 …） |
 
@@ -2256,9 +2335,10 @@ array - 诊断列表，每项字段：
 | ZPTE102 | 多余闭合 |
 | ZPTE103 | 交错嵌套 |
 | ZPTE104 | 分支位置（elseif/else/重复 else） |
-| ZPTE105 | 循环空态挂靠 |
+| ZPTE105 | 循环空态挂靠（loop-else / foreach-else / for-else 未直接位于对应循环内，或同块重复） |
 | ZPTE106 | switch 子块位置 |
 | ZPTE107 | 重复 default |
+| ZPTE110 | ICU 复数/选择块分支体未闭合（v1.19.0；validate 与编译期 fail-fast 同源） |
 | ZPTE100 | 其他结构错误（历史码 ZTE100，`legacy_code` 过渡保留） |
 
 ### 使用示例
@@ -2268,6 +2348,190 @@ foreach (Zandy_Template::validateDetailed($tpl) as $d) {
     printf("[%s] 第 %d 行：%s\n  建议：%s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
 }
 ```
+
+## audit()
+
+未转义输出点审计（开发期工具）：词法走查模板，列出「数据未经转义直出」的
+输出点，用于定位 XSS 风险面。与 CLI `validate --audit` 的三分类互为补充
+（CLI 按源码静态分类、面向模板目录；本 API 面向单模板，且覆盖 `{echo}` /
+`{|…}` 直出形态）。
+
+### 语法
+
+```php
+public static function audit(string $template): array
+```
+
+### 参数
+
+- `$template` (string) - 模板内容
+
+### 返回值
+
+审计列表，每项 `array('line' => int, 'type' => string, 'snippet' => string)`：
+
+| type | 含义 |
+|---|---|
+| `off态未转义` | `{$var}` 在 `auto_escape` 关闭且不在 autoescape 块内——原样输出 |
+| `echo直出` | `{echo 表达式}` |
+| `函数直出` | `{\|函数}` 无链，或链上无 `escape` / `raw`（v1.19.0 新增类别） |
+| `raw管道` | 链上显式 `\|raw`（含 `{\|函数\|raw}`） |
+| `守卫原样` | 标签体含 `=` / `;` / `$_zte` 的输出（前两者引擎确实原样保留不编译；`{$_zte_loop->index}` 等循环元数据输出实为正常编译输出——审计口径的历史残留，非风险点） |
+
+不计入：autoescape 块内、`auto_escape` 开启、链含 `|escape` 的输出点；
+展示上下文（markdown 代码栅栏）先行 literal 化，与 validate 同契约。
+
+**已知边界**（按当前实现如实记录）：
+
+- 转义来源只识别 `auto_escape` 与 autoescape 块——`tpl_default_escape` 开启时
+  报告偏保守（实际已转义的 `{$var}` / `{echo}` 仍会列出）；
+- 管道形态只标记含 `|raw` 的链——`{$var|upper}` 这类无转义声明的管道输出不在
+  报告内（CLI `--audit` 的 `unannotated` 类覆盖此类）。
+
+### 使用示例
+
+```php
+foreach (Zandy_Template::audit($tpl) as $p) {
+    printf("第 %d 行 [%s] %s\n", $p['line'], $p['type'], $p['snippet']);
+}
+```
+
+## getLastSourceMap()
+
+读取最近一次编译的 source map（产物行号 → 模板行号；`mapCompiledLine()`
+省略第二参时的默认数据源）。
+
+### 语法
+
+```php
+public static function getLastSourceMap(): array
+```
+
+### 返回值
+
+`array(产物行号 => 模板行号)`；进程内尚未编译过时为空数组。
+
+## 弃用通知通道（getDeprecations）
+
+引擎内置的 deprecation 通道（v1.19.0）：编译期用到弃用语法——当前为
+`{time}` / `{now}` / `{date "格式"}` / `{CONST_NAME}` 四个输出形态，或经
+`$options['deprecated']` 标记的插件指令 / 过滤器——时触发。双通道并行：
+① `E_USER_DEPRECATED`（`@` 触发，默认静默；应用自设的 error handler 仍可
+收集）；② 进程内收集器（本节 API），供 debug-bar / CI 程序化消费。同一键
+每进程只触发一次。
+
+### 语法
+
+```php
+public static function getDeprecations(): array
+public static function addDeprecation(string $key, string $message): void
+public static function clearDeprecations(): void
+```
+
+- `getDeprecations()` - 已收集的弃用通知：`array(0 => array('key' => string, 'message' => string), ...)`
+- `addDeprecation($key, $message)` - 记录一条弃用通知（插件作者可复用同一通道；`$key` 为去重键）
+- `clearDeprecations()` - 清空收集器与去重集（测试 / 长驻进程分段消费）
+
+### 弃用键
+
+| 键 | 弃用形态 | 替代写法 |
+|---|---|---|
+| `output:time` | `{time}` | `{\|time}` |
+| `output:now` | `{now}` | `{\|date:'Y-m-d H:i:s'}` |
+| `output:date` | `{date "格式"}` | `{\|date:'格式'}` |
+| `output:const` | `{CONST_NAME}` | `{\|constant:'NAME'}` / `{'NAME'\|constant}` / `{echo constant('NAME')}` |
+| `directive:<名>` | 插件指令（`registerDirective()` 的 `options['deprecated']`） | 标记中的 `use` 字段 |
+| `function:<名>` | 插件过滤器（`registerFunction()` 的 `options['deprecated']`） | 标记中的 `use` 字段 |
+
+当前版本弃用形态**功能保留**，下个 MINOR 移除；`{echo}` / `{LANG key}` 不在弃用范围。
+
+### 使用示例
+
+```php
+Zandy_Template::clearDeprecations();
+$html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+foreach (Zandy_Template::getDeprecations() as $d) {
+    error_log('[弃用] ' . $d['key'] . '：' . $d['message']);   // CI 中非空即告警
+}
+```
+
+## Zandy_Template_Error（异常模式）
+
+结构诊断默认走 `halt()`（输出错误页并 `exit(255)`）。开启异常模式（v1.18.0）
+后，编译期**结构诊断族**（ZPTE1xx）改抛 `Zandy_Template_Error`（`Exception`
+子类；短别名 `ZpteError`），进程内可捕获：
+
+```php
+Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');   // 或 define('ZPTE_ERROR_MODE', 'exception')
+try {
+    Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+} catch (Zandy_Template_Error $e) {
+    // $e->zpteCode      规范诊断码（ZPTE1xx）
+    // $e->legacyCode    历史码（ZTE1xx，过渡期兼容字段）
+    // $e->templateLine  模板行号（0 = 未知）
+    // $e->suggestion    修复建议（当前语言）
+    // $e->snippet       出错行源码片段
+}
+```
+
+- 默认 `'halt'` 行为逐字不变；实例 API 等价配置：
+  `Zpte::engine(array('tpl_error_mode' => 'exception'))` 或构造后
+  `$engine->setConfig('tpl_error_mode', 'exception')`
+- 仅结构诊断族走异常；参数级诊断（ZPTE100 族）与其余 halt 文案维持 halt
+- 文案语言随 `tpl_error_lang`（`'zh'` 默认 / `'en'`；常量 `ZPTE_ERROR_LANG`），
+  第三方语言包见 [registerErrorMessages()](#registererrormessages)
+
+## checkExpressionAllowed()
+
+表达式安全检查统一入口（沙箱 / 策略；插件作者复用——详见 security.md
+「沙箱与插件边界」与 extensions.md 第九节）。
+
+### 语法
+
+```php
+public static function checkExpressionAllowed(string $expr, int $line = 0): bool
+```
+
+### 判定顺序
+
+1. 超全局变量（`$GLOBALS` 与 `$_*` 家族）——沙箱开启即拒绝
+2. 危险语言构造（反引号 / include / require / eval）——沙箱开启即拒绝
+3. 策略白名单（仅配置 `tpl_sandbox_policy` 时）：函数 / 方法 / 属性 / 静态调用
+   逐项校验，不可静态判定的动态调用面一律拒绝
+
+未开启沙箱时直接放行（非沙箱模式行为不变）。检查失败调用 `halt()`（诊断含
+模板行号，`$line` 为 0 时省略行号）；通过返回 `true`。
+
+### 使用示例
+
+```php
+// 插件把模板属性当表达式拼接前的复检
+Zandy_Template::checkExpressionAllowed($expr, $line);
+$code = 'my_func(' . $expr . ')';   // 能执行到这里即通过
+```
+
+## getHeredocStart() / getHeredocEnd()
+
+产物静态块发射辅助（v1.19.0，随 `tpl_product_syntax` 开关引入；指令插件作者使用）。
+
+### 语法
+
+```php
+public static function getHeredocStart(string $EOB): string
+public static function getHeredocEnd(string $EOB): string
+```
+
+- `getHeredocStart()` - 静态文本块开标记：`echo <<<EOB\r\n`（默认）或
+  `echo <<<'EOB'\r\n`（`tpl_product_syntax = 'nowdoc'`）
+- `getHeredocEnd()` - 静态文本块闭标记：`\r\nEOB;`
+
+### 说明
+
+- `$EOB` 取 `$context['EOB']`（本次编译的 heredoc 标识符）；
+- handler 需要在产物中开启 / 关闭静态文本块时经这两个方法取标记，**不要硬编码**
+  `echo <<<$EOB`——nowdoc 形态下开标记随开关切换，硬编码会产出两种形态混用、
+  语法损坏的产物（内置插件已全部改经此 API 发射）；
+- 发射形态示例见 [registerDirective()](#registerdirective)。
 
 ## setConfig() / getConfig()
 
@@ -2327,7 +2591,8 @@ public static function getRegisteredValidators(): array   // array(callable, ...
 ### 协议版本常量
 
 ```php
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名，v1.18.0）
+Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（兼容别名，等值保留）
 ```
 
 ### 使用示例
@@ -2618,6 +2883,31 @@ public static function setSiteConfValue(string $key, mixed $value): void
 
 无返回值。写入对引擎实时生效。
 
+### clearSiteConfValue()
+
+清除单个站点配置项（恢复默认语义——键移除，比"写 null"清晰；v1.18.0）
+
+#### 语法
+
+```php
+public static function clearSiteConfValue(string $key): void
+```
+
+#### 参数
+
+- `$key` (string) - 配置键
+
+#### 返回值
+
+无返回值。键不存在时静默忽略；配置读取回到引擎默认值。
+
+#### 使用示例
+
+```php
+Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
+Zandy_Template::clearSiteConfValue('tpl_error_lang');   // 恢复默认（zh）
+```
+
 ### setSiteConf()
 
 批量写入站点配置（键级合并，不覆盖未列出的键）
@@ -2739,6 +3029,30 @@ public static function setDefaultEscape(string $ctx): void
 ```php
 // 生产环境强烈建议开启（XSS 兜底；详见 security.md）
 Zandy_Template::setDefaultEscape('html');
+```
+
+### getDefaultEscape()
+
+读取默认输出转义上下文（v1.17.0）
+
+#### 语法
+
+```php
+public static function getDefaultEscape(): string
+```
+
+#### 返回值
+
+`''`（关闭）或 `html` / `js` / `url` / `css`。只反映 `setDefaultEscape()` 的设置值；
+**生效上下文**的优先级：`setDefaultEscape()` 设置了非空上下文时以其为准，否则取
+siteConf 键 `tpl_default_escape`，两者皆无即关闭（详见 security.md「默认转义开关」）。
+
+#### 使用示例
+
+```php
+if (Zandy_Template::getDefaultEscape() === '') {
+    error_log('提示：生产环境建议 setDefaultEscape(\'html\')');
+}
 ```
 
 ### setFragmentCacheStore()
@@ -2877,35 +3191,55 @@ echo $html;
 
 ```php
 public static function registerDirective(
-    string $name, 
-    callable $handler, 
-    string $position = 'after'
+    string $name,
+    callable $handler,
+    string $position = 'after',
+    array $options = array()
 ): void
 ```
 
 #### 参数
 
 - `$name` (string) - 指令名称（如 `when`, `custom-loop`），不能与内置指令同名（同名注册会被拒绝并触发告警）
-- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串；`$context` 为上下文数组，包含 `tplDir`（模板目录）、`cacheDir`（缓存目录）、`EOB`（heredoc 结束标识符）、`tplFileName`（模板文件名）
+- `$handler` (callable) - 处理函数，接收参数：`($content, $params, $context)`——块级语法时 `$content` 为块内容，单行语法时为空字符串；`$context` 为上下文数组，包含 `tplDir`（模板目录）、`cacheDir`（缓存目录）、`EOB`（本次编译的 heredoc 标识符）、`tplFileName`（模板文件名）
 - `$position` (string) - 执行位置：`'before'`（核心功能之前，作用于模板源）或 `'after'`（核心功能之后，作用于编译产物，默认）
+- `$options` (array) - 可选（弃用标记 v1.19.0）：`array('deprecated' => array('since' => '1.9.0',
+  'use' => '替代写法', 'message' => '补充说明'))`——模板用到该指令时编译期触发
+  `E_USER_DEPRECATED` 并计入 `getDeprecations()`（键 `directive:<名>`）。
+  `contract` 选项已于 v1.16.0 移除，传入触发告警
 
 #### 返回值
 
-无返回值。
+无返回值。名称非法 / 与内置指令同名 / 重复注册时触发 `E_USER_WARNING`
+并忽略本次注册（同名先到先得）。
 
 #### 使用示例
 
 ```php
-// 注册自定义指令（单行语法，参考 examples/plugin_demo.php 的 when 实现）
-Zandy_Template::registerDirective('when', function($content, $params, $context) {
+// 单行形态（when 指令的参考实现）：关闭当前静态文本块 → PHP 代码 → 重开静态文本块
+// 标记经 getHeredocStart/End 取得（随 tpl_product_syntax 开关切换），不要硬编码 echo <<<EOB
+Zandy_Template::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params 是开始标签中的参数部分（如 "$user->isAdmin()"）
-    // 参考内置 if：先关闭当前 heredoc，再开始 if 块
-    return "\r\n$EOB;\r\nif ($params) {echo <<<$EOB\r\n";
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
 }, 'after');
 
-// 使用自定义指令
-// 模板：<!--{when $user->isAdmin()}-->
+// 块级形态（custom-loop 同构）：$content 是配对好的整个块体，由本 handler 一次包裹
+Zandy_Template::registerDirective('my-list', function ($content, $params, $context) {
+    $EOB = $context['EOB'];
+    if ($content === '') {
+        return '<!-- my-list: 需要块级写法 -->';   // 单行形态没有块体
+    }
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
+         . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB)
+         . "\r\n} " . Zandy_Template::getHeredocStart($EOB);
+});
+// 模板：<!--{my-list $items}--><li>{$item}</li><!--{/my-list}-->
+
+// 弃用标记（v1.19.0）：模板用到 my-old-tag 时编译期通知，功能保留
+Zandy_Template::registerDirective('my-old-tag', $handler, 'after', array(
+    'deprecated' => array('since' => '1.9.0', 'use' => 'my-tag', 'message' => '将在下个 MINOR 移除'),
+));
 ```
 
 ### registerFunction()
@@ -2916,9 +3250,10 @@ Zandy_Template::registerDirective('when', function($content, $params, $context) 
 
 ```php
 public static function registerFunction(
-    string $name, 
-    callable $handler, 
-    string $position = 'after'
+    string $name,
+    callable $handler,
+    string $position = 'after',
+    array $options = array()
 ): void
 ```
 
@@ -2927,21 +3262,37 @@ public static function registerFunction(
 - `$name` (string) - 函数名称（如 `upper`, `escape`, `truncate`）
 - `$handler` (callable) - 处理函数，接收参数：`($value, $params = '')`，返回 PHP 代码字符串
 - `$position` (string) - 执行位置：`'before'`（核心功能之前）或 `'after'`（核心功能之后，默认）
+- `$options` (array) - 可选（弃用标记 v1.19.0）：`array('deprecated' => array('since' => …,
+  'use' => …, 'message' => …))`——模板用到该过滤器时编译期触发 `E_USER_DEPRECATED`
+  并计入 `getDeprecations()`（键 `function:<名>`）
 
 #### 返回值
 
-无返回值。
+无返回值。名称非法 / 重复注册时触发 `E_USER_WARNING` 并忽略本次注册（同名先到先得）。
+
+#### 说明
+
+- 过滤器 handler 是**编译期 codegen**：返回的是 PHP 表达式串（引擎包成 `echo <返回值>;`），
+  不是运行时取值回调；完整契约见 [扩展协议](extensions.md)
+- 过滤器参数（`$params`）在编译期经沙箱 / 策略复检后直嵌产物——参数当表达式
+  使用的插件须遵守 extensions.md「沙箱与插件边界」
+- `{|函数|过滤器}` 函数输出语法可接任何已注册过滤器（v1.19.0）
 
 #### 使用示例
 
 ```php
 // 注册自定义过滤器
-Zandy_Template::registerFunction('upper', function($value, $params = '') {
+Zandy_Template::registerFunction('upper', function ($value, $params = '') {
     return "strtoupper($value)";
 }, 'after');
 
+// 弃用标记（v1.19.0）
+Zandy_Template::registerFunction('shout', $handler, 'after', array(
+    'deprecated' => array('since' => '1.9.0', 'use' => 'upper', 'message' => '将在下个 MINOR 移除'),
+));
+
 // 使用自定义过滤器
-// 模板：{$var|upper}
+// 模板：{$var|upper}    函数输出链接：{|getcwd|upper}
 ```
 
 ### registerValidator()
@@ -3056,12 +3407,17 @@ require_once 'plugins/builtin.php';
 Zandy_Template::loadBuiltinPlugins();
 ```
 
-**内置插件包括**：
+**内置插件包括**（`plugins/builtin.php` 加载链；Composer 安装经 `autoload.files` 自动加载）：
 - `custom-loop` - 自定义循环指令
 - `when/else-when/end-when` - 条件指令
 - `date-format` - 日期格式化过滤器
 - `debug-info` - 调试信息过滤器
-- `filters` - 常用过滤器（upper, lower, escape, truncate, default, nl2br, date）
+- `filters` - 内置过滤器集合（29 个，清单见 syntax.md「插件系统」）
+- `template-inheritance`（extends/block/parent）/ `macros`（macro/call）/ `fragment-cache`（cache）/
+  `component`（component/slot/embed，v1.19.0）
+
+按需引入（不在 builtin 链）：`debug-bar`（`require_once 'plugins/debug-bar.php'`）与
+pagination / asset / text / number / nav / seo。
 
 ## 静态 API 退役时间线（v1.9 起）
 
@@ -3128,7 +3484,6 @@ composer require zandy/php-template-engine
 2. 在代码中 `require_once 'Template.php'`
 3. 如需使用插件，手动 `require_once` 相应的插件文件
 
-### 基本配置
 ### 基本配置
 
 > **定界符可配置**：4 个定界符常量支持在 require 引擎之前预定义覆盖
@@ -3200,9 +3555,18 @@ $GLOBALS['siteConf'] = array(
   也可用常量 `TPL_FORCE_CACHE` 等效开启。典型场景：CI 预热校验、
   发布窗口全量重编译；并发编译锁下真正等待过锁时自动合并（v1.14.0）
 - `tpl_default_escape` - 可选，默认输出转义上下文（v1.17.0 引入）。
-  设为 `'html'`（推荐）后所有输出形态默认转义（XSS 兜底），`|raw`
-  逐输出豁免；未配置保持历史不转义行为。等价 API：
-  `Zandy_Template::setDefaultEscape('html')`。详见 security.md
+  设为 `'html'`（推荐）后所有输出形态（`{$var}` / echo / `{|函数}` / 过滤器链 / trans
+  占位符 / ICU `#`）默认转义（XSS 兜底），`|raw` 逐输出豁免；未配置保持历史不转义
+  行为。等价 API：`Zandy_Template::setDefaultEscape('html')`（静态设置优先于本键）。
+  详见 security.md。⚠️ **在首个模板编译前设置**：本键不在编译缓存键签名内——
+  产物已存在后再开启（含「部署期预编译 → 生产开启默认转义」的组合）会复用旧的
+  未转义产物，需清空编译缓存或 `forceRefreshCache=true` 重编译
+- `tpl_default_locale` - 可选，ICU 复数块的 CLDR 类别判定语言（v1.19.0 引入，如
+  `'ru'` / `'zh'` / `'en'`）：`{$n, plural, …}` 按该 locale 选择 zero/one/two/
+  few/many/other 类别；未配置按英文式规则（n=1 → one）。渲染时读取，切换无需重编译
+- `tpl_error_lang` / `tpl_error_mode` - 可选，结构诊断文案语言（`'zh'` 默认 /
+  `'en'`，第三方语言包经 `registerErrorMessages()` 注册）与失败模式（`'halt'`
+  默认 / `'exception'`，v1.18.0）——见下文「错误文案语言与异常模式」
 - `tpl_sandbox_policy` - 可选，沙箱策略配置数组（开启 `tpl_sandbox`
   时生效）。数组形态自动转 `Zandy_Template_SandboxPolicy` 对象
 - `setFragmentCacheStore` - 可选，片段缓存外部存储钩子（v1.17.0 引入，
@@ -3502,6 +3866,89 @@ require_once 'plugins/macros.php';
 - 宏定义在编译时处理，运行时零开销
 - 适合用于重复的 UI 组件（如用户卡片、日期格式化等）
 
+### 场景7：函数输出与常量（{|…}，v1.19.0）
+
+```html
+{|date:'Y-m-d H:i:s'}                    <!-- 函数输出：echo date('Y-m-d H:i:s'); -->
+{|strtoupper:$title|escape}              <!-- 冒号参数 + 过滤器链（与 {$var|过滤器} 同构） -->
+{|round($price, 2)}                      <!-- 括号参数：原生括号原样保留 -->
+{|App\Support\Str::upper:'hi'}          <!-- 静态方法（类名可含命名空间） -->
+{'PHP_VERSION'|constant}                 <!-- constant 过滤器：已定义字面量编译期内联 -->
+{$name|constant}                         <!-- 动态常量名：运行时 constant() 解析 -->
+```
+
+**说明**：
+- `{|` 是零歧义标记（与既有输出形态前缀互斥），标签体按「引号感知 + 括号成对」
+  扫描——参数字面量里的 `}` 与 `|` 不会截断标签
+- 转义与安全口径同 `{echo}`：无链直出（autoescape 块 / 默认转义上下文内按上下文转义），
+  带链同管道形态；调用表达式整体经沙箱 / 策略白名单校验，**沙箱下 fail-closed**
+- 取代已弃用的 `{time}` / `{now}` / `{date "格式"}` / `{CONST_NAME}`（编译期触发
+  弃用通知并计入 `getDeprecations()`；当前版本功能保留，下个 MINOR 移除）
+- 需要字面输出 `{|` 时放入 `<!--{literal}-->` 块
+- 详见 syntax.md「函数输出」「PHP 常量」
+
+### 场景8：组件与槽（component / slot / embed，v1.19.0）
+
+```html
+<!-- 页面（消费方）-->
+<!--{component name="alert.htm" type="danger"}-->
+    磁盘空间不足！
+    <!--{slot name="footer"}-->请清理临时目录<!--{/slot}-->
+<!--{/component}-->
+```
+
+组件模板 `alert.htm`：
+
+```html
+<div class="alert-{$type}">
+    <!--{slot}-->（无内容）<!--{/slot}-->
+    <footer><!--{slot name="footer"}-->（无页脚）<!--{/slot}--></footer>
+</div>
+```
+
+**使用前需要加载插件**（Composer 安装随 `autoload.files` 自动加载）：
+```php
+require_once 'plugins/component.php';
+```
+
+**说明**：
+- `name` 为组件模板路径（tplDir 相对，与 `template` 指令同口径）；其余 `k="v"` 属性
+  为组件变量（**仅字符串标量**，不求值）
+- 组件模板内的 `<!--{slot}-->` 为落点：输出调用方注入的槽内容，未注入则输出槽标签
+  自身内容（默认值）；槽标签之外的体内容 = 默认槽
+- 槽内容在**消费方作用域**先渲染后注入；组件模板可读 `$type` 等属性变量
+- `embed` 为 `component` 同义指令；组件可任意嵌套
+- 捕获期异常后，长驻进程可调用 `zpte_component_stack_reset()` 显式清栈
+- 详见 syntax.md「组件与槽」
+
+### 场景9：集合管道、复数块与循环空态（v1.19.0）
+
+```html
+<!-- 集合管道过滤器：column / filter / map / reduce / sort -->
+{$rows|column:'name'|json}
+{$rows|filter:fn($r) => $r['score'] >= 60|map:fn($r) => $r['name']|json}
+{$nums|reduce:fn($c, $x) => $c + $x, 0}
+{$rows|sort:fn($a, $b) => $b['score'] <=> $a['score']}
+{$names|map:'strtoupper'}                <!-- 函数名字符串回调（PHP 5.6 兼容） -->
+
+<!-- ICU 复数块 / 选择块：数据驱动的内联消息格式化（与 trans 指令互补） -->
+{$n, plural, =0 {暂无评论} one {1 条评论} other {# 条评论}}
+{$gender, select, male {先生} female {女士} other {保密}}
+{$count} {$noun|plural}                  <!-- plural 词形过滤器（仅英文规则） -->
+
+<!-- 循环空态三兄弟：loop-else / foreach-else / for-else（零次迭代时执行） -->
+<!--{loop $rows AS $r}-->…<!--{loop-else}-->暂无数据<!--{/loop}-->
+<!--{for $i = 0; $i < count($rows); $i++}-->…<!--{for-else}-->暂无数据<!--{/for}-->
+```
+
+**说明**：
+- 回调用箭头函数（PHP 7.4+）或函数名字符串；带花括号函数体的闭包与 `}` 定界符
+  冲突，编译期报错
+- ICU 复数块的 CLDR 类别按 siteConf `tpl_default_locale` 判定（运行时读取）；
+  `#` 为 count 占位符；分支文本按普通文本编译
+- 三种循环的 else 语义统一——提前 `break` 不属于空态，不走 else 体
+- 详见 syntax.md「集合管道过滤器」「ICU MessageFormat 复数块 / 选择块」「循环 else 语义说明」
+
 ## 最佳实践
 
 ### 1. 变量传递
@@ -3528,8 +3975,12 @@ require_once 'plugins/macros.php';
 ### 1.2 调试与 PHP 能力语法
 
 - `<!--{debug-info}-->` 系列指令受 `tpl_debug` 运行时门控：未开启时零输出（生产安全）
-- `{echo ...}`、`<!--{php}-->`、`{CONSTANT}` 属于 PHP 能力语法：模板来源必须可信
-- `{CONSTANT}` 引用未定义常量时安全降级为空输出（PHP 8 兼容）
+- `{echo ...}`、`{|函数}`（v1.19.0）、`<!--{php}-->`、`{CONSTANT}` 属于 PHP 能力语法：模板来源必须可信；
+  沙箱（`tpl_sandbox` + `tpl_sandbox_policy`）开启后 `{|…}` 的调用面整体经白名单校验（fail-closed）
+- `{CONSTANT}` 引用未定义常量时安全降级为空输出（PHP 8 兼容）——该形态自 v1.19.0 起
+  **弃用**（编译期触发弃用通知，下个 MINOR 移除），改用 `{|constant:'NAME'}` /
+  `{'NAME'|constant}` / `{echo constant('NAME')}`（未定义常量遵循 PHP 语义，不再输出空串）；
+  `{time}` / `{now}` / `{date "格式"}` 同步弃用，改用 `{|time}` / `{|date:'Y-m-d H:i:s'}` / `{|date:'格式'}`
 - 静态文本中的 `$`、`\n`、`${...}` 逐字输出，不做 PHP 插值
 
 ### 2. outCache 场景
@@ -3624,6 +4075,9 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 - **默认行为**：不转义（保持向后兼容）
 - **转义方式 1**：全局开启 `$GLOBALS['siteConf']['auto_escape'] = true`——`{$var}` 输出自动转义（只对 `{$...}` 输出语法生效，CSS/JS 的 `{...}` 不受影响）
 - **转义方式 2**：需要转义时手动添加 `|escape` 修饰符（⚠️ 过滤器由 `plugins/filters.php` 提供，使用前必须加载该插件，否则 `{$var|escape}` 会编译失败）
+- **转义方式 3**（推荐）：默认转义开关 `tpl_default_escape = 'html'`（v1.17.0）——
+  全部输出形态垫底转义，`|raw` 逐输出豁免；存量模板可用
+  `php scripts/validate.php <目录> --audit` 盘点未转义输出点（v1.19.0）
 
 **使用场景**：
 
@@ -3680,6 +4134,8 @@ php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry ind
 
 ```bash
 php scripts/validate.php ./templates --quiet   # 批量结构诊断（exit 非零 = 有缺陷）
+php scripts/validate.php ./templates --audit            # 未转义输出点审计（v1.19.0）
+php scripts/validate.php ./templates --audit --json     # JSON：files[].audit 逐点 + audit_totals
 ```
 
 ### 测试覆盖率（scripts/coverage.php，PCOV 零依赖）
@@ -3812,6 +4268,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 - `<!--{php}-->...<!--{/php}-->` - 执行任意 PHP 代码
 - `<!--{set ...}-->` - 设置变量，可执行代码
 - `<!--{include ...}-->` - 包含 PHP 文件
+- `{echo 表达式}` / `{|函数:参数}`（v1.19.0）- 调用任意 PHP 函数 / 静态方法并输出返回值
+- `{CONST_NAME}`（弃用）/ `{'NAME'|constant}` / `{echo constant('NAME')}` - 读取 PHP 常量
 
 ### 安全风险
 
@@ -3873,6 +4331,19 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
 常量输出的运行时形态——`{|constant:'NAME'}` 与过滤器通道 `{'NAME'|constant}` 的动态
 常量名 / 编译期未定义字面量——同样产生 `constant()` 调用面，策略模式下需
 `allowFunction('constant')`（`{'NAME'|constant}` 的已定义字面量在编译期内联，无调用面）。
+**布尔沙箱不是函数沙箱**：只开 `tpl_sandbox` 而未配置 `tpl_sandbox_policy` 时，引擎只拒绝
+`php` / `include` 系指令、超全局访问与危险语言构造（反引号 / include / require / eval）——
+`{echo 任意函数()}`、`{$rows|map:'函数名'}` 这类**函数调用照常放行**（历史行为，`{|…}`
+因 fail-closed 例外）。不可信模板必须同时配置 `tpl_sandbox_policy` 白名单。
+
+**集合管道过滤器的字符串 / 变量回调（v1.19.0 已知限制）**：`map` / `filter` / `reduce` / `sort`
+的回调参数可以是**函数名字符串**（`{$rows|map:'strtoupper'}`）或**变量**
+（`{$rows|map:$cb}`）。两者都不是编译期可静态识别的调用面——策略白名单只校验**表达式
+形态**的调用（`fn(...) => …` 回调体内的函数、`func(...)` 实参），不校验字符串 / 变量在
+运行时实际指向的函数。换言之，策略沙箱下这两种回调形态可绕过函数白名单：**不可信模板
+的沙箱环境请只放行箭头函数回调**——可用 `registerValidator()` 在编译期拦截非 `fn(…)`
+形态的回调参数（校验器接收源模板，命中即 `halt()`）。
+
 
 ### 沙箱与插件边界（v1.14.x）
 
@@ -3988,7 +4459,7 @@ Zandy_Template 采用**手动转义**策略，并自 v1.17.0 起提供**默认�
 ### 默认转义开关（v1.17.0）
 
 生产环境**强烈建议开启默认转义**——模板作者忘写 `|escape` 时的
-XSS 兜底（主流模板引擎的 escape-by-default 等价能力）：
+XSS 兜底（escape-by-default 等价能力）：
 
 ```php
 // 方式一：静态设置（引擎加载后执行一次）
@@ -4001,7 +4472,7 @@ $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 | 项 | 说明 |
 |---|---|
 | 上下文 | `'html'` / `'js'` / `'url'` / `'css'`；`''` 关闭（默认） |
-| 覆盖面 | 全部输出形态（`{$var}` / echo / 过滤器链 / trans 占位符） |
+| 覆盖面 | 全部输出形态（`{$var}` / `{echo}` / `{|函数}` / 过滤器链 / `{LANG}` / trans 占位符 / ICU 复数块 `#`）。例外：`{CONST_NAME}`（弃用形态）与 `{'NAME'|constant}` 的编译期内联形态不经转义（常量值直出），需要转义请显式接 `\|escape` |
 | 逐输出豁免 | `{$var|raw}`——过滤器链含 `raw` 即免转义（需加载 plugins/filters.php） |
 | 块级覆盖 | `<!--{autoescape js}-->` 等块照常覆盖默认上下文 |
 | 不转义区 | `<!--{php}-->` / `<!--{literal}-->` 块天然原样 |
@@ -4009,6 +4480,11 @@ $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 
 关闭开关时与历史行为**逐字节一致**（零迁移成本）；开启即获得
 escape-by-default 安全姿态。
+
+> ⚠️ **开启时机**：请在**首个模板编译前**设置。`tpl_default_escape` 不在编译缓存键签名内——
+> 产物已存在后再开启（含「部署期预编译 → 生产开启默认转义」的组合：`scripts/precompile.php`
+> 不知道应用的 siteConf）会复用旧的**未转义产物**，直到模板变更 / 清空编译缓存 /
+> `forceRefreshCache=true`。`auto_escape` 键在签名内，切换不受此限。
 
 ### 未转义输出点审计（validate CLI `--audit`）
 
@@ -4027,7 +4503,7 @@ php scripts/validate.php ./templates --audit --json   # CI/工具消费
 | `raw` | 显式 `|raw` 豁免（信任内容的有意声明） |
 | `unannotated` | 无转义声明——`auto_escape` 关闭的环境下将原样输出 |
 
-- 排除区与引擎语义一致：`<!--{literal}-->` 块、`<!--{* 模板注释 *-->`、
+- 排除区与引擎语义一致：`<!--{literal}-->` 块、`<!--{* 模板注释 *}-->`、
   markdown 代码栅栏（展示上下文不执行）内不扫描；
 - 审计是**源码级静态启发**——报告转义意图分类，不判定数据安全性
   （trusted 内容不 escape 属正常工程决策）；
@@ -4037,6 +4513,12 @@ php scripts/validate.php ./templates --audit --json   # CI/工具消费
 **推荐姿态**：新项目直接开启 `tpl_default_escape`（escape-by-default）+
 存量项目以 `--audit` 盘点 unannotated 点，按数据可信度逐个补 `|escape`
 或标记 `|raw`。
+
+**覆盖面**：CLI 审计只分类 `{$…}` 变量 / 管道输出点（与引擎 F-10 同口径：`$` / 引号 / 数字
+开头）；`{echo …}` 与 `{|…}` 直出形态不在三分类内——需要盘点这两类直出面时用 API
+`Zandy_Template::audit()`（类别 `echo直出` / `函数直出` / `raw管道`，见 api.md）。
+启用 `tpl_default_escape` 后，`unannotated` 点在运行时实际已被转义——审计分类反映的是
+**源码意图**而非生效配置。
 
 ### 使用场景
 
@@ -4179,6 +4661,8 @@ htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
 - [ ] URL 参数、Cookie 数据是否都转义了？
 - [ ] 数据库存储的用户数据输出时是否转义了？
 - [ ] HTML 内容是否根据来源正确处理了（用户输入转义，系统生成可不转义）？
+- [ ] 是否已开启默认转义（`tpl_default_escape` / `setDefaultEscape('html')`），或已用 `--audit` 盘点存量模板的未转义输出点？
+- [ ] 开启默认转义前，编译缓存是否已在开启后的配置下重新生成（该键不在缓存键签名内）？
 
 ## 最佳实践
 
@@ -4245,7 +4729,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 `$GLOBALS['siteConf']['auto_escape'] = true` 时：
 
 - **自动转义**：`{$var}`、`{$var|upper}` 等变量输出语法（仅 `{$` 开头的花括号）
-- **不转义**：`{echo ...}`、`{LANG key}`、`{CONSTANT}`、`<!--{php}-->` 块、include 的子模板输出
+- **不转义**：`{echo ...}`、无链的 `{|函数}`（v1.19.0，与 `{echo}` 同级）、`{LANG key}`、`{CONSTANT}`（弃用形态）、`<!--{php}-->` 块、include 的子模板输出
   （`autoescape` 上下文块是例外：块内 `{LANG}` 与 `trans` 输出按上下文转义，
   显式 `|escape` 也不会被二次转义）
 - **不受影响**：CSS/JS 里的普通花括号（`.a{color:red}`、`{a:1}`）——auto_escape 只认 `{$` 开头
@@ -4314,7 +4798,7 @@ Zandy_Template 是一个**编译型模板引擎**，具有以下性能特性：
 - ✅ **编译时解析**：模板在首次使用时编译为 PHP 代码，后续直接执行 PHP
 - ✅ **零运行时开销**：编译后的代码是纯 PHP，性能接近原生 PHP
 - ✅ **智能缓存**：自动检测模板文件修改，只在必要时重新编译
-- ✅ **高效字符串处理**：使用 heredoc 语法，字符串处理性能优异
+- ✅ **高效字符串处理**：使用 heredoc 语法，字符串处理性能优异（`tpl_product_syntax` 可切换为 nowdoc 产物，v1.19.0——运行时性能两形态完全一致，差异仅在编译期转义集与产物可读性）
 
 **性能对比**：
 - 编译型模板引擎（Zandy_Template）：接近原生 PHP 性能
@@ -4400,6 +4884,38 @@ Zandy_Template::setValidationEnabled(false);
 
 关闭后跳过结构校验（时间再省 15%~21%），代价是结构错误不再编译期
 拦截（非法产物运行期才暴露）——仅建议模板已充分验证的部署使用。
+
+### 0.0c 渲染热路径优化（v1.19.0）
+
+编译产物缓存命中后的每次渲染（`outString` / `outCache` → include）只剩一条
+**守护链**：路径解析 → 新鲜度判定 → 目录树确认 → 产物 include。v1.19.0 对
+这条链做了两项进程内优化，**语义不变、零配置**：
+
+- **目录存在性 memo**：`mkdir()` 对已确认存在的目录在进程内直接返回，热路径
+  每次渲染省去 3-4 次 `stat`（原 4-5 次）；目录被外部删除（清缓存 / 部署
+  窗口）时经 `is_dir` 复检自动失效并重建目录树——**失效自愈**，无需重启进程
+- **同秒平局复核 memo**：模板编译后**同一秒内**的后续渲染，模板与产物 mtime
+  相等，会落入新鲜度「平局」分支做读产物头 + `md5_file` 复核（~19µs/次）。
+  现在复核通过后按「产物路径 + 产物/模板 mtime + 模板大小」在进程内记忆——
+  mtime 变化、大小变化、进程重启均重新验证（保守方向不变）；另有 3 处
+  `is_file` + `filemtime` 双 stat 合并为单次 `@filemtime`
+
+开发机实测（1KB 模板，进程内 3000 次均值）：
+
+| 环节 | 优化前 | 优化后 |
+|---|---|---|
+| 新鲜度判定（守护链内段） | 21.88µs | 2.46µs（-89%） |
+| 守护链全段 `outCache` | 36µs | 15.7µs |
+| `outString` 全流（守护链 + 产物执行） | 50.78µs | 31.75µs（**-37.5%**） |
+
+> 节省量约 19~23µs/次，是守护链上的**常量**——模板越轻、产物执行越快，
+> 相对占比越高；重模板（大循环 / 多层 include）的相对收益相应下降（文档
+> 对齐复核：520B 循环模板 ×3000 次同机实测 78.5 → 55.6µs，-29%）。
+>
+> 两项 memo 都是**进程内**状态，不写盘、不跨进程：长驻进程（PHP-FPM /
+> Swoole / RoadRunner）稳定获得收益；每请求全新进程的 CGI 形态 memo 随
+> 进程重建，收益限于单请求内的多次渲染。`forceRefreshCache` 仍是无条件
+> 重编译，不受 memo 影响。
 
 ### 0.1 并发编译锁（内建）
 
@@ -4577,6 +5093,7 @@ echo "运行时间: {$runtime_time}ms/次\n";
 
 - **编译时间**：< 50ms（中等模板，< 1000 行）
 - **运行时间**：< 2ms/次（使用缓存）
+- **缓存命中渲染（进程内微基准）**：约 32µs/次（1KB 模板，v1.19.0 开发机实测——含守护链与产物 include，见「渲染热路径优化」）
 - **内存使用**：< 10MB（中等模板）
 
 ---
@@ -4588,6 +5105,7 @@ echo "运行时间: {$runtime_time}ms/次\n";
 3. **优化变量传递**：只传递需要的变量，减少内存使用
 4. **循环优化**：避免在循环中进行复杂计算
 5. **定期清理缓存**：保持缓存目录整洁，提升 I/O 性能
+6. **渲染热路径**：缓存命中后的守护链已做进程内 memo（v1.19.0）——长驻进程（PHP-FPM / Swoole）稳定受益，无需配置
 
 更多详细信息，请参考：
 - [使用指南](usage.md)
@@ -4650,9 +5168,9 @@ echo "运行时间: {$runtime_time}ms/次\n";
 ## 二、核心特性
 
 ### 1. 自动数组检查
-- 自动检查变量是否为数组
-- 自动检查数组是否为空
-- 空数组时不执行循环体
+- 数据源表达式只求值一次，随后物化为「键值对列表」：数组原样使用；Traversable 转为对列表（重复键的 Generator 不丢元素）
+- 非数组且非 Traversable 的值（标量 / null）物化为空数组——不报错、不执行循环体，走 loop-else 分支
+- 空集合时不执行循环体
 
 ### 2. 自动循环信息对象（$_zte_loop）
 - **自动提供**：无需手动指定 name 参数
@@ -4684,19 +5202,32 @@ echo "运行时间: {$runtime_time}ms/次\n";
 - 深嵌套时 else 归属最近未闭合的同家族循环（错误挂靠编译期 ZPTE105 拦截）；
   引用遍历形态（`as &$v` / `as $k => &$v`）空态语义与常规一致——详见
   docs/syntax.md「循环 else 语义说明」
+- **循环空态三兄弟**（v1.19.0 起三者语义统一）：`<!--{loop-else}-->` /
+  `<!--{foreach-else}-->` / `<!--{for-else}-->` 都是「循环空态分支」——
+  `for` 的空态即循环条件初始不满足（循环体一次都没执行）。`for-else` 的
+  历史实现曾把它当「循环结束标记」在循环后无条件输出，属实现偏差，已修正
+
+  ```html
+  <!--{loop $rows AS $r}-->L<!--{loop-else}-->空<!--{/loop}-->
+  <!--{foreach $rows as $r}-->F<!--{foreach-else}-->空<!--{/foreach}-->
+  <!--{for $i = 0; $i < count($rows); $i++}-->O<!--{for-else}-->空<!--{/for}-->
+  <!-- $rows 为空时三者均输出「空」；非空时不输出 else 体 -->
+  ```
+- **提前跳出不属于空态**：循环体执行过（含首迭代即 `<!--{break}-->`）不走
+  else 体——提前跳出用 `<!--{break}-->` / `<!--{continue}-->` 指令或 php 块 `break;`
 
 ### 6. continue 控制
 - 跳过当前迭代，继续下一次循环
 - 语法：`<!--{continue}-->`
-- 只能在循环内使用
+- 只能在循环内使用（跳过迭代不改变空态判定——循环体已执行即非空态）
 
 ### 7. break 控制
 - 跳出当前循环
 - 语法：`<!--{break}-->`
-- 只能在循环内使用
+- 只能在循环内使用（提前跳出不属于空态，不走 loop-else 分支）
 
 ### 8. 表达式支持
-- **支持所有有效的 PHP 表达式**：只要表达式返回可遍历的数组或实现了 Iterator 接口的对象，都可以使用
+- **支持所有有效的 PHP 表达式**：只要表达式返回可遍历的数组或实现了 Traversable 接口的对象（Iterator / IteratorAggregate / Generator），都可以使用
 - **函数调用**：`<!--{loop range(1, 10) AS $i}-->`
 - **对象方法调用**：`<!--{loop $obj->getItems() AS $item}-->`
 - **链式对象方法调用**：`<!--{loop $obj->$category->getItems() AS $item}-->`
@@ -4705,7 +5236,7 @@ echo "运行时间: {$runtime_time}ms/次\n";
 - **嵌套函数调用**：`<!--{loop array_merge($arr1, $arr2, range(1, 10)) AS $item}-->`
 - **复杂表达式组合**：支持任意组合的 PHP 表达式
 
-**重要说明**：模板引擎使用 `extractLoopExpression()` 方法提取表达式部分，然后原样传递给 PHP 的 `foreach` 语句。因此，**任何有效的 PHP 表达式都可以使用**，只要它返回可遍历的数组或实现了 Iterator 接口的对象。
+**重要说明**：模板引擎使用 `extractLoopExpression()` 方法提取表达式部分，然后原样传递给 PHP 的 `foreach` 语句。因此，**任何有效的 PHP 表达式都可以使用**，只要它返回可遍历的数组或实现了 Traversable 接口的对象。
 
 ## 三、使用示例
 
@@ -4993,17 +5524,26 @@ echo "运行时间: {$runtime_time}ms/次\n";
 
 ### 2. 代码生成结构
 ```php
-if (is_array($arr) && sizeof($arr) > 0) {
-    // 栈初始化
+// 数据源只求值一次并物化：数组原样；Traversable 转为键值对列表（对列表保序、重复键不丢）；
+// 标量 / null 物化为空数组
+$src = (<表达式>);
+if (sizeof($pairs) > 0) {
+    // 栈初始化（栈空时快照进入本编译单元时的 $_zte_loop）
     // 创建循环对象并入栈
-    foreach($arr as $key => $value) {
+    foreach ($pairs as $k => $v) {
+        // 还原真实键 / 值（数组直接取键值；Traversable 取对列表元素）
         // 更新循环信息
         // 设置全局 $_zte_loop 变量
         // 循环体内容
     }
     // 出栈并恢复父循环
+} else {
+    // loop-else 分支体（未写 loop-else 时此分支为空）
 }
 ```
+
+> 实际产物的变量名带编译序列前缀（`$__zteL_src_<seq>__` 等），每个循环
+> 实例独立——嵌套循环互不覆盖；上图为结构示意。
 
 ### 3. 循环对象结构
 ```php
@@ -5044,9 +5584,9 @@ $_zte_loop = (object) array(
 ## 六、已知问题和限制
 
 ### 1. 限制
-- 循环变量必须是数组或实现了 Iterator 接口的对象
+- 循环数据源须为数组或实现了 Traversable 接口的对象；非数组且非 Traversable 的值（标量 / null）按空集合处理——不执行循环体，走 loop-else 分支
 - `continue` 和 `break` 只能在循环内使用
-- 表达式必须返回可遍历的数组或实现了 Iterator 接口的对象
+- 表达式必须返回可遍历的数组或实现了 Traversable 接口的对象
 - 表达式必须是有效的 PHP 语法，模板引擎会原样传递给 PHP 的 `foreach` 语句
 
 ### 2. 注意事项
@@ -5066,8 +5606,8 @@ $_zte_loop = (object) array(
 
 **已知限制**：
 - 表达式必须是有效的 PHP 语法
-- 表达式必须返回可遍历的数组或实现了 Iterator 接口的对象
-- 如果表达式语法错误，会在 PHP 运行时抛出错误（这是 PHP 的正常行为）
+- 表达式必须返回可遍历的数组或实现了 Traversable 接口的对象
+- 表达式语法错误（括号未闭合、非法记号等）在编译期即报「'loop' 指令参数无法解析」（六种格式均不匹配，含模板行号），不会等到运行时
 
 ---
 
@@ -5083,6 +5623,7 @@ $_zte_loop = (object) array(
 | `{$var\|escape}` / `{$var\|raw}` | 手动转义 / 逐输出豁免转义 |
 | `{$var\|upper\|truncate:10}` | 过滤器链（29 内置 + registerFunction 扩展） |
 | `{$var\|json}` | 数据转 JSON（HEX 全套，防 `</script>` 逃逸，可入 JS 上下文） |
+| `{$rows\|column:'name'}` / `{$rows\|map:fn($r) => $r['n']}` / `{$rows\|filter:fn($r) => $r['s'] > 60}` / `{$nums\|reduce:fn($c, $x) => $c + $x, 0}` / `{$rows\|sort:fn($a, $b) => $a['id'] <=> $b['id']}` | 集合管道过滤器（v1.19）：列抽取 / 映射 / 过滤 / 归约 / 排序——参数即 PHP 表达式（箭头函数 PHP 7.4+、函数名字符串 5.6 兼容），可接过滤器链 |
 | `{\|func}` / `{\|func:参数}` / `{\|func(参数)}` | 函数输出（v1.19）：PHP 函数/静态方法返回值直出；`{\|Class::method:'x'}` 支持命名空间 |
 | `{\|func\|upper\|truncate:10}` | 函数输出 + 过滤器链（与 `{$var\|过滤器}` 同构）；安全与 `{echo}` 同级，沙箱下须白名单 |
 | `{'PHP_VERSION'\|constant}` | 常量输出过滤器（v1.19）：已定义字面量编译期内联，否则运行时 constant() |
@@ -5144,16 +5685,16 @@ $a is array and is not empty （链式省略主语）
 | 语法 | 说明 |
 |---|---|
 | `<!--{extends expr}-->` + `<!--{block name}-->` | 模板继承（parent/append/prepend，多层） |
-| `<!--{include page.htm}-->` / `<!--{include_once …}-->` | 包含（引号可选，v1.17） |
-| `<!--{template "t.htm" with=["k"=>v] only}-->` | 带参包含/隔离模式 |
+| `<!--{template page.htm}-->` / `<!--{template "t.htm" with=["k"=>v] only}-->` | 模板包含 / 带参包含 / 隔离模式 |
+| `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP 文件包含（引号可选，v1.17；按 PHP 语义执行，非模板） |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
-| `<!--{fragment cache="key" …}-->…<!--{/fragment}-->` | 片段缓存 |
+| `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | 片段缓存（plugins/fragment-cache.php，随 builtin 加载） |
 | `<!--{component name="c.htm" k="v"}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义） |
 
 ## 原生能力
 
-- `<!--{php …}-->` / `<!--{echo 表达式}-->`：PHP 代码块/echo
-- `<!--{literal}-->…<!--{/literal}-->`：字面块（引擎语法不解析）
+- `<!--{php}-->…<!--{/php}-->` / `{echo 表达式}`：PHP 代码块 / 表达式直出（PHP 能力语法——模板来源须可信；沙箱开启即拒绝 `php` 块）
+- `<!--{literal}-->…<!--{/literal}-->`：字面块（引擎语法不解析；需要字面输出 `{|` 时用它包裹）
 - 行首 ``` / ~~~ 代码栅栏：展示上下文——栅栏内指令逐字输出（不执行、不诊断）
 - 表达式 = 原生 PHP（三元/函数调用/位运算/`??` 全可用）
 
@@ -5162,13 +5703,20 @@ $a is array and is not empty （链式省略主语）
 ```bash
 php scripts/precompile.php <tplDir> <cacheDir>   # 部署期预热
 php scripts/validate.php <tplDir>                # 语法校验
+php scripts/validate.php <tplDir> --audit [--json]   # 未转义输出点审计（v1.19，信息性，退出码不受其影响）
 php scripts/watch.php <tplDir> <cacheDir>        # 开发监视（v1.17）
+php scripts/dev-server.php --tpl-dir <dir> --doc-root <dir>   # 开发服务器 + 热刷新（v1.18）
+php scripts/map.php --tpl-dir <dir> [--orphans]  # 模板使用图谱（v1.18）
+php scripts/check-versions.php [--strict]        # 版本矩阵核对（发版门禁，v1.18）
 php scripts/benchmark.php [sizeKB]               # 性能基准
 ```
 
 ## 安全
 
-- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 规范码，历史码 ZTE1xx 由 legacy_code 过渡）
+- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 / ZPTE110 规范码，历史码 ZTE1xx 由 legacy_code 过渡）
+- 转义审计：`--audit` 对 `{$…}` 输出点三分类（escaped / raw / unannotated）；API `audit()` 另覆盖 `{echo}` / `{|…}` 直出面（详见 security.md）
+- 沙箱：`tpl_sandbox` + `tpl_sandbox_policy` 白名单——`{|…}` 在沙箱下 fail-closed；布尔沙箱不限制函数调用，不可信模板必须配策略
+- 弃用通道：`{time}` / `{now}` / `{date …}` / `{CONST}` 编译期触发 `E_USER_DEPRECATED` 并计入 `getDeprecations()`（同键每进程一次）
 - 开发期校验默认开启；`setValidationEnabled(false)` 关闭
 
 ---
@@ -5217,6 +5765,18 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | inlayHint | include 路径自动补 .htm 的解析结果行内提示 |
 
 定界符等配置经 `initializationOptions.zpte.delimiters` 贯通（对齐引擎常量守卫语义）。
+
+### v1.19.0 新语法的支持状态
+
+引擎 v1.19.0 新增的语法面——`{|函数输出}`、`component` / `slot` / `embed`、ICU 复数块 /
+选择块、新过滤器（map / filter / reduce / sort / column / plural / constant）与 `debug-bar`
+指令——**尚未收录进 zpte-language-server 0.5.0 的语言数据**（指令表 / 过滤器表 / 悬停文案）：
+
+| 能力 | 状态（LSP 0.5.0） |
+|---|---|
+| 诊断（push / pull） | ✅ 随引擎——`EngineBridge` 调用引擎 `validateDetailed()` 直传，`initializationOptions.zpte.enginePath` 指向 v1.19.0 引擎即覆盖新语法的结构诊断（含 ZPTE100 / ZPTE110 族） |
+| 补全 / 悬停 / 签名帮助 | ⏳ 新指令、新过滤器与 `{\|…}`、ICU 块暂无条目，待 LSP 后续版本收录语言数据 |
+| semanticTokens / 折叠 / 大纲 / 引用 | ⏳ 新块指令（component / slot / embed）的配对识别与着色以 LSP 后续版本为准；其前由各平台语法层高亮兜底 |
 
 ## 高亮职责契约
 

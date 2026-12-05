@@ -20,7 +20,7 @@ Zandy_Template is a **compiled template engine** with the following performance 
 - ✅ **Compile-time parsing**: templates are compiled into PHP code on first use and executed directly as PHP afterwards
 - ✅ **Zero runtime overhead**: the compiled code is pure PHP, with performance close to native PHP
 - ✅ **Smart caching**: template file changes are detected automatically, and recompilation happens only when necessary
-- ✅ **Efficient string handling**: heredoc syntax is used, giving excellent string processing performance
+- ✅ **Efficient string handling**: heredoc syntax is used, giving excellent string processing performance (`tpl_product_syntax` can switch the product to nowdoc, v1.19.0 — runtime performance is identical in both forms; only compile-time escaping and product readability differ)
 
 **Performance comparison**:
 - Compiled template engines (Zandy_Template): performance close to native PHP
@@ -112,6 +112,47 @@ With validation off, structural checks are skipped (another 15%~21%
 faster) at the cost of compile-time interception — structural errors
 surface at runtime instead. Only recommended for deployments whose
 templates are already fully verified.
+
+### 0.0c Render Hot-Path Optimization (v1.19.0)
+
+Once the compiled artifact is cached, every render (`outString` / `outCache` → include)
+runs a short **guard chain**: path resolution → freshness check → directory-tree
+confirmation → artifact include. v1.19.0 optimized this chain with two in-process
+changes — **no semantic change, no configuration**:
+
+- **Directory-existence memo**: `mkdir()` returns immediately for directories already
+  confirmed to exist in this process, saving 3-4 `stat` calls per render on the hot
+  path (previously 4-5); when the directory is deleted externally (cache flush /
+  deployment window), an `is_dir` re-check invalidates the memo and rebuilds the
+  directory tree — **self-healing**, no process restart needed
+- **Same-second tie re-verification memo**: for renders that follow a compile within
+  the **same second**, template and artifact mtimes are equal, so the freshness check
+  falls into its "tie" branch and re-verifies by reading the artifact header +
+  `md5_file` (~19µs per call). Once verification passes, the result is remembered
+  in-process keyed by "artifact path + artifact/template mtime + template size" —
+  an mtime change, a size change or a process restart all force re-verification
+  (the conservative direction is unchanged); in addition, 3 places doing an
+  `is_file` + `filemtime` double stat were merged into a single `@filemtime`
+
+Measured on the development machine (1 KB template, in-process mean of 3000 runs):
+
+| Stage | Before | After |
+|---|---|---|
+| Freshness check (inner guard-chain stage) | 21.88µs | 2.46µs (-89%) |
+| Guard chain `outCache` | 36µs | 15.7µs |
+| `outString` full flow (guard chain + artifact execution) | 50.78µs | 31.75µs (**-37.5%**) |
+
+> The saving, roughly 19-23µs per call, is a **constant** on the guard chain — the
+> lighter the template and the faster the artifact executes, the higher its relative
+> share; heavy templates (big loops / deep includes) gain proportionally less
+> (documentation-alignment re-check: 520 B loop template × 3000 runs on the same
+> machine, 78.5 → 55.6µs, -29%).
+>
+> Both memos are **in-process** state — nothing is written to disk or shared across
+> processes: long-running workers (PHP-FPM / Swoole / RoadRunner) benefit steadily;
+> under per-request CGI processes the memo is rebuilt with each process, so the gain
+> is limited to multiple renders within one request. `forceRefreshCache` is still an
+> unconditional recompile and is unaffected by the memos.
 
 ### 0.1 Concurrent Compile Lock (built in)
 
@@ -289,6 +330,7 @@ echo "Runtime: {$runtime_time}ms per run\n";
 
 - **Compile time**: < 50ms (medium template, < 1000 lines)
 - **Runtime**: < 2ms per run (with cache)
+- **Cache-hit render (in-process micro-benchmark)**: about 32µs per run (1 KB template, v1.19.0 dev-machine measurement — guard chain plus artifact include, see "Render Hot-Path Optimization")
 - **Memory usage**: < 10MB (medium template)
 
 ---
@@ -300,6 +342,7 @@ echo "Runtime: {$runtime_time}ms per run\n";
 3. **Optimize variable passing**: pass only the variables that are needed to reduce memory usage
 4. **Loop optimization**: avoid complex computation inside loops
 5. **Clean the cache periodically**: keep the cache directory tidy and improve I/O performance
+6. **Render hot path**: the cache-hit guard chain now uses in-process memos (v1.19.0) — long-running workers (PHP-FPM / Swoole) benefit steadily with no configuration
 
 For more details, please refer to:
 - [Usage Guide](usage.md)

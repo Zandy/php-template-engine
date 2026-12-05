@@ -186,29 +186,10 @@ Template comments, whitespace control modifiers and literal blocks all follow th
    {$username|upper|escape}              <!-- uppercase first, then escape -->
    {$description|truncate:50|escape}    <!-- truncate first, then escape -->
    {$text|lower|truncate:15|escape}     <!-- lowercase, then truncate, then escape -->
-
-4. **Collection pipeline filters** (data-transformation pipeline, returns new collections):
-   ```html
-   {$rows|column:'name'}                                <!-- column extraction (array_column) -->
-   {$rows|filter:fn($r) => $r['score'] > 60}            <!-- filter (closure, PHP 7.4+) -->
-   {$rows|map:fn($r) => $r['name']}                     <!-- map (transform each item) -->
-   {$nums|reduce:fn($a, $b) => $a + $b, 0}              <!-- aggregate reduce (closure, initial) -->
-   {$items|sort:fn($a, $b) => $a['id'] <=> $b['id']}    <!-- sort (comparator closure) -->
-   {$names|map:'strtoupper'}                            <!-- function-name string callback (PHP 5.6 compatible) -->
    ```
    
-   **Notes**:
-   - Closure arguments are PHP expressions, compile-time sandbox-checked (same gate as
-     the expression passthrough) and embedded into the product — zero eval;
-   - `map`/`filter` preserve association keys; `sort` without a comparator sorts values
-     ascending keeping keys, with a comparator it rebuilds the index;
-   - `reduce` splits "closure, initial" at the top-level comma (bracket-aware splitter
-     handles commas inside the closure);
-   - Avoid `|` inside closure bodies (the pipe is the filter-chain separator);
-   - `column` treats bare-word keys as string keys (identifier convention).   ```
-   
    **Filter chain execution order**:
-   - filters run from left to right
+   - filters run left to right
    - each filter's output becomes the input of the next filter
    - for example, `{$var|upper|escape}` produces `htmlspecialchars(strtoupper($var), ENT_QUOTES, 'UTF-8')`
    
@@ -224,6 +205,33 @@ Template comments, whitespace control modifiers and literal blocks all follow th
    - both single and double quotes are supported
    - the quotes are stripped automatically and the value is handed to the filter handler
    - escaped quotes are supported: `{$var|filter:"param\"value"|escape}`
+   - multiple parameters are split at **top-level commas** — commas inside quotes / brackets are kept: in `{$n|number_format:2,".",","}` the thousands-separator argument `","` is passed intact (`1,234.57`); in `{$n|number_format:0}` the `0` is a valid argument (zero decimals, `1,235`)
+
+4. **Collection pipeline filters** (data-transformation pipeline, returns new collections, v1.19.0):
+   ```html
+   {$rows|column:'name'}                                <!-- column extraction (array_column) -->
+   {$rows|filter:fn($r) => $r['score'] > 60}            <!-- filter (closure, PHP 7.4+) -->
+   {$rows|map:fn($r) => $r['name']}                     <!-- map (transform each item) -->
+   {$nums|reduce:fn($a, $b) => $a + $b, 0}              <!-- aggregate reduce (closure, initial) -->
+   {$items|sort:fn($a, $b) => $a['id'] <=> $b['id']}    <!-- sort (comparator closure) -->
+   {$names|map:'strtoupper'}                            <!-- function-name string callback (PHP 5.6 compatible) -->
+   ```
+   
+   **Notes**:
+   - arguments are PHP expressions, compile-time sandbox-checked (same gate as the
+     expression passthrough) and embedded into the product — zero eval;
+   - two callback forms: **arrow functions** `fn($x) => …` (PHP 7.4+) or a **function-name
+     string** `'strtoupper'` / bare name `map:strtoupper` (PHP 5.6 compatible). A brace-bodied
+     `function ($x) { return …; }` collides with the right delimiter `}` — the compile fails
+     with "filter chain expression is not valid PHP";
+   - `map`/`filter` preserve association keys; `filter` without arguments keeps truthy values;
+     `sort` without a comparator sorts values ascending keeping keys, with a comparator it rebuilds the index;
+   - `reduce` splits "callback, initial" at the top-level comma (the initial value defaults to
+     `0` when omitted; the bracket-aware splitter handles commas inside the callback);
+   - Avoid `|` inside callback expressions (the pipe is the filter-chain separator);
+   - `column` treats bare-word keys as string keys (identifier convention);
+   - sandbox semantics (including the whitelist boundary for string callbacks) — see the
+     [Security Guide](security.en.md#sandbox-mode-and-policy-object-v1110).
 
 5. **json filter** (data → JSON, safe for JS context):
    ```html
@@ -303,10 +311,14 @@ Template comments, whitespace control modifiers and literal blocks all follow th
 | Sandbox mode | `tpl_sandbox => true` | Disables the `php`/`include`/`include_once` directives and superglobal access ($_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION) at compile time; diagnostics include the template line number |
 | Strict variables | `tpl_strict_variables => true` | Simple variable output compiles an isset check; undefined variables raise a runtime warning (rendering is not interrupted); off by default (silently outputs empty) |
 | Structural diagnostics | `Zandy_Template::validate($tpl)` | Collects every structural error and returns a diagnostics array (no halt); batch pre-check for existing templates before an upgrade |
-| Structured diagnostics | `Zandy_Template::validateDetailed($tpl)` | Each diagnostic carries an error code (ZPTE101-107; legacy ZTE1xx codes remain in the `legacy_code` field during the transition) / line / fix suggestion / source snippet — ready for IDE and CI consumption |
+| Structured diagnostics | `Zandy_Template::validateDetailed($tpl)` | Each diagnostic carries an error code (ZPTE100-107 / ZPTE110; legacy ZTE1xx codes remain in the `legacy_code` field during the transition) / line / fix suggestion / source snippet — ready for IDE and CI consumption |
 | Runtime error mapping | `tpl_error_map => true` | PHP 7+: wraps runtime exceptions from outString into Zandy_Template_RuntimeException carrying the template name and template line (source-map lookup; off by default) |
 | Compile lock timeout | `tpl_lock_timeout => 30` | Total lock-wait timeout in seconds (default 30); degrades to unlocked compile with an error_log notice |
 | Include depth limit | `tpl_include_max_depth => 32` | template nesting depth limit (default 32); over-limit halts with an explicit message, cycles are detected |
+| Product syntax | `tpl_product_syntax => 'heredoc'` (default) / `'nowdoc'` | v1.19.0: static-block form of the compiled artifact — heredoc is byte-identical to historical products; nowdoc is the literal form (zero escaping of static text, more readable for text containing `$`). **Runtime performance is identical in both forms**; the switch value is part of the cache-key signature, so switching never reuses products of the old form |
+| Error language / error mode | `tpl_error_lang => 'zh'` (default) / `'en'`; `tpl_error_mode => 'halt'` (default) / `'exception'` | v1.18.0: language of structural diagnostic messages (third-party packs register via `registerErrorMessages()`); in exception mode structural diagnostics throw `Zandy_Template_Error` (catchable in-process) while the default halt behavior is unchanged |
+| ICU plural locale | `tpl_default_locale => 'ru'` | v1.19.0: language used for the CLDR category decision of ICU plural blocks (`{$n, plural, …}`), read at render time; unset falls back to English-style rules (n=1 → one) |
+| Escape audit | `php scripts/validate.php <dir> --audit [--json]` | v1.19.0: informational three-way classification (`escaped` / `raw` / `unannotated`) of `{$…}` output points; the exit code is unaffected by audit findings. The `Zandy_Template::audit()` API additionally covers the `{echo}` / `{\|…}` direct-output forms — see security.en.md |
 | eval fallback | `tpl_eval_fallback` (set `false` to disable) | On by default: when both exec and opcache are missing, eval provides the syntax fallback (**it executes the compiled artifact once in full**, equivalent to include side effects — templates with write operations fire twice per compile cycle); when disabled, environments missing both degrade to "cannot validate" plus an error_log warning |
 
 ## Instantiation API (v1.9+, static entry points @deprecated since v1.10)
@@ -998,10 +1010,10 @@ define('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD', 10240); // only compress content
 define('ZTE_FRAGMENT_CACHE_USE_HELPER', true);
 ```
 
-**Enable debug mode** (optional, off by default):
+**Enable debug mode** (optional, off by default; since v1.18.0 the canonical gate name is `ZPTE_FRAGMENT_CACHE_DEBUG` — the legacy `ZTE_FRAGMENT_CACHE_DEBUG` also enables it):
 ```php
 // define it in PHP code
-define('ZTE_FRAGMENT_CACHE_DEBUG', true);
+define('ZPTE_FRAGMENT_CACHE_DEBUG', true);
 ```
 
 ### Cache Management API
@@ -1017,9 +1029,9 @@ zte_clear_cache_by_tag('product'); // clear every cache entry tagged 'product'
 zte_clear_all_fragment_cache();
 ```
 
-**Get cache statistics** (debug mode required):
+**Get cache statistics** (debug mode required; `zpte_get_fragment_cache_stats()` is the v1.18.0 canonical name — the legacy `zte_get_fragment_cache_stats()` is an @deprecated compatibility wrapper):
 ```php
-$stats = zte_get_fragment_cache_stats();
+$stats = zpte_get_fragment_cache_stats();
 // returns: ['hit' => 10, 'miss' => 5, 'skip' => 2, 'keys' => [...], 'hit_rate' => 58.82]
 ```
 
@@ -1038,7 +1050,6 @@ zte_reset_fragment_cache_stats();
 6. **performance**: cache key computation is already optimized — the fixed part is computed at compile time
 
 **More information**:
-- design document: [Fragment cache design analysis](https:///zandy/php-template-engine-research/blob/main/fragment_cache_design_analysis.md)
 
 ## Template Inclusion
 
@@ -1170,6 +1181,10 @@ and outer slots never cross frames.
 {echo $a ? 'a' : 'b'}
 {echo xxx($aaa, $bbb)}
 ```
+
+> A pure function call can be rewritten with [Function Output ({|func})](#function-output-func) (v1.19.0):
+> `{echo date('Y-m-d H:i:s')}` ≡ `{|date:'Y-m-d H:i:s'}` — `{|…}` chains filters directly and is
+> fail-closed under the sandbox; `{echo}` is kept and not deprecated.
 
 ### PHP Code Block
 
@@ -1416,13 +1431,15 @@ Load the built-in plugins through `plugins/builtin.php`:
 require_once 'plugins/builtin.php';
 ```
 
-**The built-in plugins include**:
+**The built-in plugins include** (auto-loaded through `plugins/builtin.php`; a Composer install loads the same chain via `autoload.files`):
 - `custom-loop` - custom loop directives
 - `when/else-when/end-when` - conditional directives
 - `date-format` - date formatting filter
 - `debug-info` - debug information filter
-- `debug-bar` - visual debug bar (floating sections: engine/request/template/vars, fail-closed gated)
-- `filters` - common filters (upper, lower, escape, truncate, default, nl2br, date)
+- `filters` - built-in filter set (**29 filters**: upper / lower / escape / truncate / default / nl2br / date / raw / capitalize / title / trim / length / number_format / json / slice / first / last / reverse / merge / round / abs / url_encode + the v1.19.0 additions map / filter / reduce / sort / column / plural / constant)
+- `template-inheritance` (extends/block/parent) / `macros` (macro/call) / `fragment-cache` (cache) / `component` (component/slot/embed, v1.19.0)
+
+**On demand** (not in the builtin auto-load chain): `debug-bar` (visual debug bar, `require_once 'plugins/debug-bar.php'` — floating sections: engine/request/template/vars, fail-closed gated) and the pagination / asset / text / number / nav / seo plugins in the "On-Demand Plugins" table below.
 
 ### Block-plugin nesting and capability boundary (v1.15.0)
 

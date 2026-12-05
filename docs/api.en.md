@@ -21,6 +21,12 @@ This document provides the complete API reference for the Zandy_Template templat
 - [includeCompiledWithVars()](#includecompiledwithvars)
 - [validate()](#validate)
 - [validateDetailed()](#validatedetailed)
+- [audit()](#audit)
+- [getLastSourceMap()](#getlastsourcemap)
+- [Deprecation Channel (getDeprecations)](#deprecation-channel-getdeprecations)
+- [Zandy_Template_Error (exception mode)](#zandy_template_error-exception-mode)
+- [checkExpressionAllowed()](#checkexpressionallowed)
+- [getHeredocStart() / getHeredocEnd()](#getheredocstart--getheredocend)
 - [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
 - [mapCompiledLine()](#mapcompiledline)
 - [getTemplateVars()](#gettemplatevars)
@@ -33,6 +39,7 @@ This document provides the complete API reference for the Zandy_Template templat
   - [siteConfRaw()](#siteconfraw)
   - [siteConfValue()](#siteconfvalue)
   - [setSiteConfValue()](#setsiteconfvalue)
+  - [clearSiteConfValue()](#clearsiteconfvalue)
   - [setSiteConf()](#setsiteconf)
   - [onProduct()](#onproduct)
   - [serverHost()](#serverhost)
@@ -40,12 +47,15 @@ This document provides the complete API reference for the Zandy_Template templat
   - [displayFenceLiteralize()](#displayfenceliteralize)
 - [Output Escaping](#setdefaultescape)
   - [setDefaultEscape()](#setdefaultescape)
+  - [getDefaultEscape()](#getdefaultescape)
 - [Fragment Cache Storage Delegation](#setfragmentcachestore)
   - [setFragmentCacheStore()](#setfragmentcachestore)
   - [fragmentStoreHooks()](#fragmentstorehooks)
 - [trans ICU Plurals](#transpluralcategory)
   - [transPluralCategory()](#transpluralcategory)
   - [transPickVariant()](#transpickvariant)
+- [Fragment Runtime State](#fragmentruntimeget)
+  - [fragmentRuntimeGet() / fragmentRuntimeSet() / fragmentRuntimeUnset()](#fragmentruntimeget--fragmentruntimeset--fragmentruntimeunset)
 - [Plugin System](#plugin-system)
   - [registerDirective()](#registerdirective)
   - [registerFunction()](#registerfunction)
@@ -272,10 +282,11 @@ array - diagnostic entries with fields:
 
 | Field | Type | Description |
 |---|---|---|
-| `code` | string | Error code (table below) |
+| `code` | string | Error code (table below; canonical ZPTE1xx) |
+| `legacy_code` | string | Legacy code ZTE1xx (kept for one minor cycle since v1.18.0; consumers matching on codes should migrate to `code`) |
 | `level` | string | `error` |
 | `line` | int | Template line number (0 when not extractable) |
-| `message` | string | Original diagnostic message (same as validate()) |
+| `message` | string | Original diagnostic message (same as validate(); language follows `tpl_error_lang`, zh by default) |
 | `suggestion` | string | Fix suggestion |
 | `snippet` | string | Source line snippet (truncated at 160 chars + …) |
 
@@ -287,9 +298,10 @@ Error codes:
 | ZPTE102 | Unexpected close |
 | ZPTE103 | Interleaved nesting |
 | ZPTE104 | Branch placement (elseif/else/duplicate else) |
-| ZPTE105 | Loop empty-state attachment |
+| ZPTE105 | Loop empty-state attachment (loop-else / foreach-else / for-else not directly inside its loop, or duplicated within one block) |
 | ZPTE106 | switch child placement |
 | ZPTE107 | Duplicate default |
+| ZPTE110 | Unclosed ICU plural/select block branch body (v1.19.0; validate and compile-time fail-fast share the same source) |
 | ZPTE100 | Other structural error (legacy code ZTE100, kept in `legacy_code`) |
 
 ### Example
@@ -299,6 +311,194 @@ foreach (Zandy_Template::validateDetailed($tpl) as $d) {
     printf("[%s] line %d: %s\n  suggestion: %s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
 }
 ```
+
+## audit()
+
+Unescaped-output audit (development-time tool): lexes the template and lists the output
+points where data is emitted without escaping, to locate the XSS surface. It complements the
+three-way classification of the CLI `validate --audit` (the CLI classifies statically by
+source across a template directory; this API works on a single template and additionally
+covers the `{echo}` / `{|…}` direct-output forms).
+
+### Syntax
+
+```php
+public static function audit(string $template): array
+```
+
+### Parameters
+
+- `$template` (string) - template source
+
+### Return value
+
+Audit list; each item is `array('line' => int, 'type' => string, 'snippet' => string)`:
+
+| type | Meaning |
+|---|---|
+| `off态未转义` | `{$var}` with `auto_escape` off and outside an autoescape block — emitted verbatim |
+| `echo直出` | `{echo expression}` |
+| `函数直出` | `{\|func}` with no chain, or a chain without `escape` / `raw` (category added in v1.19.0) |
+| `raw管道` | Explicit `\|raw` in the chain (including `{\|func\|raw}`) |
+| `守卫原样` | Output whose tag body contains `=` / `;` / `$_zte` (the first two really are kept verbatim, uncompiled; `{$_zte_loop->index}` and other loop-metadata outputs are in fact compiled normally — a historical remnant of the audit's classification, not a risk point) |
+
+Not counted: output inside autoescape blocks, with `auto_escape` on, or with `|escape` in the chain;
+display context (markdown code fences) is literalized first, same contract as validate.
+
+**Known boundaries** (recorded as currently implemented):
+
+- Escape sources recognized are `auto_escape` and autoescape blocks only — with `tpl_default_escape` on
+  the report is conservative (already escaped `{$var}` / `{echo}` are still listed);
+- Of the pipe forms only chains containing `|raw` are flagged — a pipe output such as `{$var|upper}`
+  with no escaping annotation is not reported (the CLI `--audit` `unannotated` class covers it).
+
+### Usage Example
+
+```php
+foreach (Zandy_Template::audit($tpl) as $p) {
+    printf("line %d [%s] %s\n", $p['line'], $p['type'], $p['snippet']);
+}
+```
+
+## getLastSourceMap()
+
+Reads the source map of the most recent compile (product line → template line; the default
+data source when `mapCompiledLine()` is called without its second argument).
+
+### Syntax
+
+```php
+public static function getLastSourceMap(): array
+```
+
+### Return value
+
+`array(product line => template line)`; an empty array when nothing has been compiled in this process yet.
+
+## Deprecation Channel (getDeprecations)
+
+The engine's built-in deprecation channel (v1.19.0). It fires at compile time when deprecated syntax is used —
+currently the four output forms `{time}` / `{now}` / `{date "format"}` / `{CONST_NAME}`, or plugin
+directives / filters marked through `$options['deprecated']`. Two channels run in parallel:
+① `E_USER_DEPRECATED` (raised with `@`, silent by default; an application-installed error handler can still
+collect it); ② an in-process collector (the APIs in this section) for programmatic consumption by debug-bar / CI.
+Each key fires once per process.
+
+### Syntax
+
+```php
+public static function getDeprecations(): array
+public static function addDeprecation(string $key, string $message): void
+public static function clearDeprecations(): void
+```
+
+- `getDeprecations()` - collected notices: `array(0 => array('key' => string, 'message' => string), ...)`
+- `addDeprecation($key, $message)` - record a deprecation notice (plugin authors may reuse the same channel; `$key` is the dedup key)
+- `clearDeprecations()` - clear the collector and the dedup set (tests / segmented consumption in long-running processes)
+
+### Deprecation keys
+
+| Key | Deprecated form | Replacement |
+|---|---|---|
+| `output:time` | `{time}` | `{\|time}` |
+| `output:now` | `{now}` | `{\|date:'Y-m-d H:i:s'}` |
+| `output:date` | `{date "format"}` | `{\|date:'format'}` |
+| `output:const` | `{CONST_NAME}` | `{\|constant:'NAME'}` / `{'NAME'\|constant}` / `{echo constant('NAME')}` |
+| `directive:<name>` | plugin directive (`options['deprecated']` of `registerDirective()`) | the marker's `use` field |
+| `function:<name>` | plugin filter (`options['deprecated']` of `registerFunction()`) | the marker's `use` field |
+
+In the current version the deprecated forms **keep working**; they are removed in the next MINOR.
+`{echo}` / `{LANG key}` are not deprecated.
+
+### Usage Example
+
+```php
+Zandy_Template::clearDeprecations();
+$html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+foreach (Zandy_Template::getDeprecations() as $d) {
+    error_log('[deprecated] ' . $d['key'] . ': ' . $d['message']);   // in CI: non-empty means warn
+}
+```
+
+## Zandy_Template_Error (exception mode)
+
+Structural diagnostics go through `halt()` by default (error page + `exit(255)`). With exception
+mode on (v1.18.0), compile-time **structural diagnostics** (ZPTE1xx) throw `Zandy_Template_Error`
+(an `Exception` subclass; short alias `ZpteError`) and can be caught in-process:
+
+```php
+Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');   // or define('ZPTE_ERROR_MODE', 'exception')
+try {
+    Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+} catch (Zandy_Template_Error $e) {
+    // $e->zpteCode      canonical diagnostic code (ZPTE1xx)
+    // $e->legacyCode    legacy code (ZTE1xx, compatibility field during the transition)
+    // $e->templateLine  template line (0 = unknown)
+    // $e->suggestion    fix suggestion (current language)
+    // $e->snippet       source snippet of the offending line
+}
+```
+
+- The default `'halt'` behavior is unchanged word for word; the instance API equivalent is
+  `Zpte::engine(array('tpl_error_mode' => 'exception'))` or `$engine->setConfig('tpl_error_mode', 'exception')`
+  after construction
+- Only the structural family throws; parameter-level diagnostics (the ZPTE100 family) and other halt messages still halt
+- Message language follows `tpl_error_lang` (`'zh'` default / `'en'`; constant `ZPTE_ERROR_LANG`);
+  third-party packs see [registerErrorMessages()](#registererrormessages)
+
+## checkExpressionAllowed()
+
+Unified expression security check (sandbox / policy; reused by plugin authors — see "Sandbox and
+Plugin Boundary" in security.en.md and section 9 of extensions.en.md).
+
+### Syntax
+
+```php
+public static function checkExpressionAllowed(string $expr, int $line = 0): bool
+```
+
+### Evaluation order
+
+1. Superglobals (`$GLOBALS` and the `$_*` family) — rejected as soon as the sandbox is on
+2. Dangerous language constructs (backticks / include / require / eval) — rejected as soon as the sandbox is on
+3. Policy whitelist (only when `tpl_sandbox_policy` is configured): functions / methods / properties /
+   static calls are checked one by one; dynamic call surfaces that cannot be decided statically are rejected
+
+Without the sandbox the check passes immediately (non-sandbox behavior unchanged). A failed check calls
+`halt()` (diagnostic includes the template line; omitted when `$line` is 0); on success it returns `true`.
+
+### Usage Example
+
+```php
+// Re-check before a plugin splices a template attribute into an expression
+Zandy_Template::checkExpressionAllowed($expr, $line);
+$code = 'my_func(' . $expr . ')';   // reaching this line means the check passed
+```
+
+## getHeredocStart() / getHeredocEnd()
+
+Emission helpers for static product blocks (v1.19.0, introduced with the `tpl_product_syntax`
+switch; for directive-plugin authors).
+
+### Syntax
+
+```php
+public static function getHeredocStart(string $EOB): string
+public static function getHeredocEnd(string $EOB): string
+```
+
+- `getHeredocStart()` - opening marker of a static text block: `echo <<<EOB\r\n` (default) or
+  `echo <<<'EOB'\r\n` (`tpl_product_syntax = 'nowdoc'`)
+- `getHeredocEnd()` - closing marker of a static text block: `\r\nEOB;`
+
+### Notes
+
+- `$EOB` comes from `$context['EOB']` (the heredoc identifier of this compile);
+- When a handler needs to open / close static text blocks in the product, take the markers from these
+  two methods — **never hard-code** `echo <<<$EOB`: under the nowdoc form the opening marker follows
+  the switch, and hard-coding yields a product mixing both forms with broken syntax (all built-in
+  plugins emit through these APIs);
+- For the emission shape see [registerDirective()](#registerdirective).
 
 ## setConfig() / getConfig()
 
@@ -357,7 +557,8 @@ public static function getRegisteredValidators(): array   // array(callable, ...
 ### Protocol version constant
 
 ```php
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name, v1.18.0)
+Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (compatibility alias, same value)
 ```
 
 ### Example
@@ -650,6 +851,30 @@ public static function setSiteConfValue(string $key, mixed $value): void
 #### Return Value
 
 No return value. Writes take effect immediately.
+### clearSiteConfValue()
+
+Clear a single site config value (restore-default semantics — the key is removed, clearer than "writing null"; v1.18.0)
+
+#### Syntax
+
+```php
+public static function clearSiteConfValue(string $key): void
+```
+
+#### Parameters
+
+- `$key` (string) - Config key
+
+#### Return Value
+
+No return value. A missing key is ignored silently; reads fall back to the engine default.
+
+#### Usage Example
+
+```php
+Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
+Zandy_Template::clearSiteConfValue('tpl_error_lang');   // back to the default (zh)
+```
 
 ### setSiteConf()
 
@@ -775,6 +1000,30 @@ No return value. Unknown contexts trigger_error and are ignored.
 // Strongly recommended in production (XSS backstop; see security.md)
 Zandy_Template::setDefaultEscape('html');
 ```
+### getDefaultEscape()
+
+Read the default output-escape context (v1.17.0)
+
+#### Syntax
+
+```php
+public static function getDefaultEscape(): string
+```
+
+#### Return Value
+
+`''` (off) or `html` / `js` / `url` / `css`. It reflects only the `setDefaultEscape()` value;
+the **effective context** resolves as follows: a non-empty context set through `setDefaultEscape()` wins,
+otherwise the siteConf key `tpl_default_escape` applies, and when neither exists escaping is off
+(see "Default Escape Switch" in security.en.md).
+
+#### Usage Example
+
+```php
+if (Zandy_Template::getDefaultEscape() === '') {
+    error_log('Hint: setDefaultEscape(\'html\') is recommended in production');
+}
+```
 
 ### setFragmentCacheStore()
 
@@ -853,6 +1102,17 @@ public static function transPickVariant(array $variants, string $category): stri
 
 The matching variant string; the `other` variant when the category is absent; an empty string when `other` is absent too.
 
+### fragmentRuntimeGet() / fragmentRuntimeSet() / fragmentRuntimeUnset()
+
+Fragment-cache runtime-state accessors (consumed internally by the fragment-cache plugin — do not depend on them externally)
+
+#### Syntax
+
+```php
+public static function fragmentRuntimeGet(string $key, mixed $default = null): mixed
+public static function fragmentRuntimeSet(string $key, mixed $value): void
+public static function fragmentRuntimeUnset(string $key): void
+```
 ## Cache Mode Constants
 
 ### ZANDY_TEMPLATE_CACHE_MOD_PHPC (1)
@@ -900,35 +1160,55 @@ Registers a custom directive plugin
 
 ```php
 public static function registerDirective(
-    string $name, 
-    callable $handler, 
-    string $position = 'after'
+    string $name,
+    callable $handler,
+    string $position = 'after',
+    array $options = array()
 ): void
 ```
 
 #### Parameters
 
 - `$name` (string) - Directive name (such as `when`, `custom-loop`); must not clash with a built-in directive (conflicting registrations are rejected with a warning)
-- `$handler` (callable) - Handler function receiving: `($content, $params, $context)`—for block syntax `$content` is the block content, for single-line syntax it is an empty string; `$context` is a context array containing `tplDir` (template directory), `cacheDir` (cache directory), `EOB` (heredoc end identifier), and `tplFileName` (template file name)
+- `$handler` (callable) - Handler function receiving: `($content, $params, $context)`—for block syntax `$content` is the block content, for single-line syntax it is an empty string; `$context` is the context array with `tplDir` (template directory), `cacheDir` (cache directory), `EOB` (the heredoc identifier of this compile) and `tplFileName` (template file name)
 - `$position` (string) - Execution position: `'before'` (before core features, operates on the template source) or `'after'` (after core features, operates on the compiled output, the default)
+- `$options` (array) - Optional (deprecation marker, v1.19.0): `array('deprecated' => array('since' => '1.9.0',
+  'use' => 'replacement', 'message' => 'extra note'))` — when a template uses the directive, `E_USER_DEPRECATED`
+  is raised at compile time and the notice is collected by `getDeprecations()` (key `directive:<name>`).
+  The `contract` option was removed in v1.16.0; passing it triggers a warning
 
 #### Return Value
 
-No return value.
+No return value. An invalid name, a clash with a built-in directive or a duplicate registration triggers
+`E_USER_WARNING` and the registration is ignored (same name: first registration wins).
 
 #### Usage Example
 
 ```php
-// Register a custom directive (single-line syntax, see the `when` implementation in examples/plugin_demo.php)
-Zandy_Template::registerDirective('when', function($content, $params, $context) {
+// Single-line form (the reference `when` implementation): close the current static block → PHP code → reopen the static block
+// Take the markers from getHeredocStart/End (they follow the tpl_product_syntax switch) — never hard-code echo <<<EOB
+Zandy_Template::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params is the argument part of the opening tag (e.g. "$user->isAdmin()")
-    // Mirrors the built-in if: close the current heredoc, then open the if block
-    return "\r\n$EOB;\r\nif ($params) {echo <<<$EOB\r\n";
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
 }, 'after');
 
-// Use the custom directive
-// Template: <!--{when $user->isAdmin()}-->
+// Block form (same shape as custom-loop): $content is the whole paired block body, wrapped by this one handler
+Zandy_Template::registerDirective('my-list', function ($content, $params, $context) {
+    $EOB = $context['EOB'];
+    if ($content === '') {
+        return '<!-- my-list: block syntax required -->';   // single-line form has no body
+    }
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
+         . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB)
+         . "\r\n} " . Zandy_Template::getHeredocStart($EOB);
+});
+// Template: <!--{my-list $items}--><li>{$item}</li><!--{/my-list}-->
+
+// Deprecation marker (v1.19.0): compile-time notice when a template uses my-old-tag; the feature keeps working
+Zandy_Template::registerDirective('my-old-tag', $handler, 'after', array(
+    'deprecated' => array('since' => '1.9.0', 'use' => 'my-tag', 'message' => 'removed in the next MINOR'),
+));
 ```
 
 ### registerFunction()
@@ -939,9 +1219,10 @@ Registers a custom function plugin (filter)
 
 ```php
 public static function registerFunction(
-    string $name, 
-    callable $handler, 
-    string $position = 'after'
+    string $name,
+    callable $handler,
+    string $position = 'after',
+    array $options = array()
 ): void
 ```
 
@@ -950,21 +1231,37 @@ public static function registerFunction(
 - `$name` (string) - Function name (such as `upper`, `escape`, `truncate`)
 - `$handler` (callable) - Handler function receiving: `($value, $params = '')` and returning a PHP code string
 - `$position` (string) - Execution position: `'before'` (before core features) or `'after'` (after core features, the default)
+- `$options` (array) - Optional (deprecation marker, v1.19.0): `array('deprecated' => array('since' => …,
+  'use' => …, 'message' => …))` — when a template uses the filter, `E_USER_DEPRECATED` is raised at
+  compile time and the notice is collected by `getDeprecations()` (key `function:<name>`)
 
 #### Return Value
 
-No return value.
+No return value. An invalid name or a duplicate registration triggers `E_USER_WARNING` and the registration is ignored (first registration wins).
+
+#### Notes
+
+- A filter handler is **compile-time codegen**: it returns a PHP expression string (the engine wraps it as `echo <return>;`),
+  not a runtime value callback; the full contract is in the [Extension Protocol](extensions.en.md)
+- Filter arguments (`$params`) are re-checked against the sandbox / policy at compile time and embedded into the product —
+  plugins that use arguments as expressions must follow "Sandbox and Plugin Boundary" in extensions.en.md
+- The `{|func|filter}` function-output syntax accepts every registered filter (v1.19.0)
 
 #### Usage Example
 
 ```php
 // Register a custom filter
-Zandy_Template::registerFunction('upper', function($value, $params = '') {
+Zandy_Template::registerFunction('upper', function ($value, $params = '') {
     return "strtoupper($value)";
 }, 'after');
 
+// Deprecation marker (v1.19.0)
+Zandy_Template::registerFunction('shout', $handler, 'after', array(
+    'deprecated' => array('since' => '1.9.0', 'use' => 'upper', 'message' => 'removed in the next MINOR'),
+));
+
 // Use the custom filter
-// Template: {$var|upper}
+// Template: {$var|upper}    function-output chain: {|getcwd|upper}
 ```
 
 ### registerValidator()
@@ -1079,12 +1376,17 @@ require_once 'plugins/builtin.php';
 Zandy_Template::loadBuiltinPlugins();
 ```
 
-**Built-in plugins include**:
+**Built-in plugins include** (the `plugins/builtin.php` load chain; a Composer install loads it automatically via `autoload.files`):
 - `custom-loop` - Custom loop directive
 - `when/else-when/end-when` - Conditional directives
 - `date-format` - Date formatting filter
 - `debug-info` - Debug information filter
-- `filters` - Common filters (upper, lower, escape, truncate, default, nl2br, date)
+- `filters` - Built-in filter set (29 filters; list in syntax.en.md "Plugin System")
+- `template-inheritance` (extends/block/parent) / `macros` (macro/call) / `fragment-cache` (cache) /
+  `component` (component/slot/embed, v1.19.0)
+
+On demand (not in the builtin chain): `debug-bar` (`require_once 'plugins/debug-bar.php'`) and the
+pagination / asset / text / number / nav / seo plugins.
 
 ## Static API Retirement Timeline (from v1.9)
 

@@ -33,7 +33,6 @@ composer require zandy/php-template-engine
 3. 如需使用插件，手动 `require_once` 相应的插件文件
 
 ### 基本配置
-### 基本配置
 
 > **定界符可配置**：4 个定界符常量支持在 require 引擎之前预定义覆盖
 > （`ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT/RIGHT`、`VAR_LEFT/RIGHT`）——
@@ -104,9 +103,18 @@ $GLOBALS['siteConf'] = array(
   也可用常量 `TPL_FORCE_CACHE` 等效开启。典型场景：CI 预热校验、
   发布窗口全量重编译；并发编译锁下真正等待过锁时自动合并（v1.14.0）
 - `tpl_default_escape` - 可选，默认输出转义上下文（v1.17.0 引入）。
-  设为 `'html'`（推荐）后所有输出形态默认转义（XSS 兜底），`|raw`
-  逐输出豁免；未配置保持历史不转义行为。等价 API：
-  `Zandy_Template::setDefaultEscape('html')`。详见 security.md
+  设为 `'html'`（推荐）后所有输出形态（`{$var}` / echo / `{|函数}` / 过滤器链 / trans
+  占位符 / ICU `#`）默认转义（XSS 兜底），`|raw` 逐输出豁免；未配置保持历史不转义
+  行为。等价 API：`Zandy_Template::setDefaultEscape('html')`（静态设置优先于本键）。
+  详见 security.md。⚠️ **在首个模板编译前设置**：本键不在编译缓存键签名内——
+  产物已存在后再开启（含「部署期预编译 → 生产开启默认转义」的组合）会复用旧的
+  未转义产物，需清空编译缓存或 `forceRefreshCache=true` 重编译
+- `tpl_default_locale` - 可选，ICU 复数块的 CLDR 类别判定语言（v1.19.0 引入，如
+  `'ru'` / `'zh'` / `'en'`）：`{$n, plural, …}` 按该 locale 选择 zero/one/two/
+  few/many/other 类别；未配置按英文式规则（n=1 → one）。渲染时读取，切换无需重编译
+- `tpl_error_lang` / `tpl_error_mode` - 可选，结构诊断文案语言（`'zh'` 默认 /
+  `'en'`，第三方语言包经 `registerErrorMessages()` 注册）与失败模式（`'halt'`
+  默认 / `'exception'`，v1.18.0）——见下文「错误文案语言与异常模式」
 - `tpl_sandbox_policy` - 可选，沙箱策略配置数组（开启 `tpl_sandbox`
   时生效）。数组形态自动转 `Zandy_Template_SandboxPolicy` 对象
 - `setFragmentCacheStore` - 可选，片段缓存外部存储钩子（v1.17.0 引入，
@@ -406,6 +414,89 @@ require_once 'plugins/macros.php';
 - 宏定义在编译时处理，运行时零开销
 - 适合用于重复的 UI 组件（如用户卡片、日期格式化等）
 
+### 场景7：函数输出与常量（{|…}，v1.19.0）
+
+```html
+{|date:'Y-m-d H:i:s'}                    <!-- 函数输出：echo date('Y-m-d H:i:s'); -->
+{|strtoupper:$title|escape}              <!-- 冒号参数 + 过滤器链（与 {$var|过滤器} 同构） -->
+{|round($price, 2)}                      <!-- 括号参数：原生括号原样保留 -->
+{|App\Support\Str::upper:'hi'}          <!-- 静态方法（类名可含命名空间） -->
+{'PHP_VERSION'|constant}                 <!-- constant 过滤器：已定义字面量编译期内联 -->
+{$name|constant}                         <!-- 动态常量名：运行时 constant() 解析 -->
+```
+
+**说明**：
+- `{|` 是零歧义标记（与既有输出形态前缀互斥），标签体按「引号感知 + 括号成对」
+  扫描——参数字面量里的 `}` 与 `|` 不会截断标签
+- 转义与安全口径同 `{echo}`：无链直出（autoescape 块 / 默认转义上下文内按上下文转义），
+  带链同管道形态；调用表达式整体经沙箱 / 策略白名单校验，**沙箱下 fail-closed**
+- 取代已弃用的 `{time}` / `{now}` / `{date "格式"}` / `{CONST_NAME}`（编译期触发
+  弃用通知并计入 `getDeprecations()`；当前版本功能保留，下个 MINOR 移除）
+- 需要字面输出 `{|` 时放入 `<!--{literal}-->` 块
+- 详见 syntax.md「函数输出」「PHP 常量」
+
+### 场景8：组件与槽（component / slot / embed，v1.19.0）
+
+```html
+<!-- 页面（消费方）-->
+<!--{component name="alert.htm" type="danger"}-->
+    磁盘空间不足！
+    <!--{slot name="footer"}-->请清理临时目录<!--{/slot}-->
+<!--{/component}-->
+```
+
+组件模板 `alert.htm`：
+
+```html
+<div class="alert-{$type}">
+    <!--{slot}-->（无内容）<!--{/slot}-->
+    <footer><!--{slot name="footer"}-->（无页脚）<!--{/slot}--></footer>
+</div>
+```
+
+**使用前需要加载插件**（Composer 安装随 `autoload.files` 自动加载）：
+```php
+require_once 'plugins/component.php';
+```
+
+**说明**：
+- `name` 为组件模板路径（tplDir 相对，与 `template` 指令同口径）；其余 `k="v"` 属性
+  为组件变量（**仅字符串标量**，不求值）
+- 组件模板内的 `<!--{slot}-->` 为落点：输出调用方注入的槽内容，未注入则输出槽标签
+  自身内容（默认值）；槽标签之外的体内容 = 默认槽
+- 槽内容在**消费方作用域**先渲染后注入；组件模板可读 `$type` 等属性变量
+- `embed` 为 `component` 同义指令；组件可任意嵌套
+- 捕获期异常后，长驻进程可调用 `zpte_component_stack_reset()` 显式清栈
+- 详见 syntax.md「组件与槽」
+
+### 场景9：集合管道、复数块与循环空态（v1.19.0）
+
+```html
+<!-- 集合管道过滤器：column / filter / map / reduce / sort -->
+{$rows|column:'name'|json}
+{$rows|filter:fn($r) => $r['score'] >= 60|map:fn($r) => $r['name']|json}
+{$nums|reduce:fn($c, $x) => $c + $x, 0}
+{$rows|sort:fn($a, $b) => $b['score'] <=> $a['score']}
+{$names|map:'strtoupper'}                <!-- 函数名字符串回调（PHP 5.6 兼容） -->
+
+<!-- ICU 复数块 / 选择块：数据驱动的内联消息格式化（与 trans 指令互补） -->
+{$n, plural, =0 {暂无评论} one {1 条评论} other {# 条评论}}
+{$gender, select, male {先生} female {女士} other {保密}}
+{$count} {$noun|plural}                  <!-- plural 词形过滤器（仅英文规则） -->
+
+<!-- 循环空态三兄弟：loop-else / foreach-else / for-else（零次迭代时执行） -->
+<!--{loop $rows AS $r}-->…<!--{loop-else}-->暂无数据<!--{/loop}-->
+<!--{for $i = 0; $i < count($rows); $i++}-->…<!--{for-else}-->暂无数据<!--{/for}-->
+```
+
+**说明**：
+- 回调用箭头函数（PHP 7.4+）或函数名字符串；带花括号函数体的闭包与 `}` 定界符
+  冲突，编译期报错
+- ICU 复数块的 CLDR 类别按 siteConf `tpl_default_locale` 判定（运行时读取）；
+  `#` 为 count 占位符；分支文本按普通文本编译
+- 三种循环的 else 语义统一——提前 `break` 不属于空态，不走 else 体
+- 详见 syntax.md「集合管道过滤器」「ICU MessageFormat 复数块 / 选择块」「循环 else 语义说明」
+
 ## 最佳实践
 
 ### 1. 变量传递
@@ -432,8 +523,12 @@ require_once 'plugins/macros.php';
 ### 1.2 调试与 PHP 能力语法
 
 - `<!--{debug-info}-->` 系列指令受 `tpl_debug` 运行时门控：未开启时零输出（生产安全）
-- `{echo ...}`、`<!--{php}-->`、`{CONSTANT}` 属于 PHP 能力语法：模板来源必须可信
-- `{CONSTANT}` 引用未定义常量时安全降级为空输出（PHP 8 兼容）
+- `{echo ...}`、`{|函数}`（v1.19.0）、`<!--{php}-->`、`{CONSTANT}` 属于 PHP 能力语法：模板来源必须可信；
+  沙箱（`tpl_sandbox` + `tpl_sandbox_policy`）开启后 `{|…}` 的调用面整体经白名单校验（fail-closed）
+- `{CONSTANT}` 引用未定义常量时安全降级为空输出（PHP 8 兼容）——该形态自 v1.19.0 起
+  **弃用**（编译期触发弃用通知，下个 MINOR 移除），改用 `{|constant:'NAME'}` /
+  `{'NAME'|constant}` / `{echo constant('NAME')}`（未定义常量遵循 PHP 语义，不再输出空串）；
+  `{time}` / `{now}` / `{date "格式"}` 同步弃用，改用 `{|time}` / `{|date:'Y-m-d H:i:s'}` / `{|date:'格式'}`
 - 静态文本中的 `$`、`\n`、`${...}` 逐字输出，不做 PHP 插值
 
 ### 2. outCache 场景
@@ -528,6 +623,9 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 - **默认行为**：不转义（保持向后兼容）
 - **转义方式 1**：全局开启 `$GLOBALS['siteConf']['auto_escape'] = true`——`{$var}` 输出自动转义（只对 `{$...}` 输出语法生效，CSS/JS 的 `{...}` 不受影响）
 - **转义方式 2**：需要转义时手动添加 `|escape` 修饰符（⚠️ 过滤器由 `plugins/filters.php` 提供，使用前必须加载该插件，否则 `{$var|escape}` 会编译失败）
+- **转义方式 3**（推荐）：默认转义开关 `tpl_default_escape = 'html'`（v1.17.0）——
+  全部输出形态垫底转义，`|raw` 逐输出豁免；存量模板可用
+  `php scripts/validate.php <目录> --audit` 盘点未转义输出点（v1.19.0）
 
 **使用场景**：
 
@@ -584,6 +682,8 @@ php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry ind
 
 ```bash
 php scripts/validate.php ./templates --quiet   # 批量结构诊断（exit 非零 = 有缺陷）
+php scripts/validate.php ./templates --audit            # 未转义输出点审计（v1.19.0）
+php scripts/validate.php ./templates --audit --json     # JSON：files[].audit 逐点 + audit_totals
 ```
 
 ### 测试覆盖率（scripts/coverage.php，PCOV 零依赖）

@@ -10,6 +10,7 @@
 | `{$var\|escape}` / `{$var\|raw}` | 手动转义 / 逐输出豁免转义 |
 | `{$var\|upper\|truncate:10}` | 过滤器链（29 内置 + registerFunction 扩展） |
 | `{$var\|json}` | 数据转 JSON（HEX 全套，防 `</script>` 逃逸，可入 JS 上下文） |
+| `{$rows\|column:'name'}` / `{$rows\|map:fn($r) => $r['n']}` / `{$rows\|filter:fn($r) => $r['s'] > 60}` / `{$nums\|reduce:fn($c, $x) => $c + $x, 0}` / `{$rows\|sort:fn($a, $b) => $a['id'] <=> $b['id']}` | 集合管道过滤器（v1.19）：列抽取 / 映射 / 过滤 / 归约 / 排序——参数即 PHP 表达式（箭头函数 PHP 7.4+、函数名字符串 5.6 兼容），可接过滤器链 |
 | `{\|func}` / `{\|func:参数}` / `{\|func(参数)}` | 函数输出（v1.19）：PHP 函数/静态方法返回值直出；`{\|Class::method:'x'}` 支持命名空间 |
 | `{\|func\|upper\|truncate:10}` | 函数输出 + 过滤器链（与 `{$var\|过滤器}` 同构）；安全与 `{echo}` 同级，沙箱下须白名单 |
 | `{'PHP_VERSION'\|constant}` | 常量输出过滤器（v1.19）：已定义字面量编译期内联，否则运行时 constant() |
@@ -71,16 +72,16 @@ $a is array and is not empty （链式省略主语）
 | 语法 | 说明 |
 |---|---|
 | `<!--{extends expr}-->` + `<!--{block name}-->` | 模板继承（parent/append/prepend，多层） |
-| `<!--{include page.htm}-->` / `<!--{include_once …}-->` | 包含（引号可选，v1.17） |
-| `<!--{template "t.htm" with=["k"=>v] only}-->` | 带参包含/隔离模式 |
+| `<!--{template page.htm}-->` / `<!--{template "t.htm" with=["k"=>v] only}-->` | 模板包含 / 带参包含 / 隔离模式 |
+| `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP 文件包含（引号可选，v1.17；按 PHP 语义执行，非模板） |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
-| `<!--{fragment cache="key" …}-->…<!--{/fragment}-->` | 片段缓存 |
+| `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | 片段缓存（plugins/fragment-cache.php，随 builtin 加载） |
 | `<!--{component name="c.htm" k="v"}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义） |
 
 ## 原生能力
 
-- `<!--{php …}-->` / `<!--{echo 表达式}-->`：PHP 代码块/echo
-- `<!--{literal}-->…<!--{/literal}-->`：字面块（引擎语法不解析）
+- `<!--{php}-->…<!--{/php}-->` / `{echo 表达式}`：PHP 代码块 / 表达式直出（PHP 能力语法——模板来源须可信；沙箱开启即拒绝 `php` 块）
+- `<!--{literal}-->…<!--{/literal}-->`：字面块（引擎语法不解析；需要字面输出 `{|` 时用它包裹）
 - 行首 ``` / ~~~ 代码栅栏：展示上下文——栅栏内指令逐字输出（不执行、不诊断）
 - 表达式 = 原生 PHP（三元/函数调用/位运算/`??` 全可用）
 
@@ -89,11 +90,18 @@ $a is array and is not empty （链式省略主语）
 ```bash
 php scripts/precompile.php <tplDir> <cacheDir>   # 部署期预热
 php scripts/validate.php <tplDir>                # 语法校验
+php scripts/validate.php <tplDir> --audit [--json]   # 未转义输出点审计（v1.19，信息性，退出码不受其影响）
 php scripts/watch.php <tplDir> <cacheDir>        # 开发监视（v1.17）
+php scripts/dev-server.php --tpl-dir <dir> --doc-root <dir>   # 开发服务器 + 热刷新（v1.18）
+php scripts/map.php --tpl-dir <dir> [--orphans]  # 模板使用图谱（v1.18）
+php scripts/check-versions.php [--strict]        # 版本矩阵核对（发版门禁，v1.18）
 php scripts/benchmark.php [sizeKB]               # 性能基准
 ```
 
 ## 安全
 
-- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 规范码，历史码 ZTE1xx 由 legacy_code 过渡）
+- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 / ZPTE110 规范码，历史码 ZTE1xx 由 legacy_code 过渡）
+- 转义审计：`--audit` 对 `{$…}` 输出点三分类（escaped / raw / unannotated）；API `audit()` 另覆盖 `{echo}` / `{|…}` 直出面（详见 security.md）
+- 沙箱：`tpl_sandbox` + `tpl_sandbox_policy` 白名单——`{|…}` 在沙箱下 fail-closed；布尔沙箱不限制函数调用，不可信模板必须配策略
+- 弃用通道：`{time}` / `{now}` / `{date …}` / `{CONST}` 编译期触发 `E_USER_DEPRECATED` 并计入 `getDeprecations()`（同键每进程一次）
 - 开发期校验默认开启；`setValidationEnabled(false)` 关闭

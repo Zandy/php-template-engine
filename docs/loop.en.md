@@ -51,9 +51,9 @@
 ## II. Core Features
 
 ### 1. Automatic array checks
-- Automatically checks whether the variable is an array
-- Automatically checks whether the array is empty
-- The loop body is not executed when the array is empty
+- The data-source expression is evaluated once and then materialized into a "key/value pair list": arrays are used as-is; Traversables are converted to a pair list (generators with duplicate keys lose no elements)
+- Values that are neither arrays nor Traversables (scalars / null) materialize to an empty array — no error, the loop body is skipped and the loop-else branch runs
+- The loop body is not executed when the collection is empty
 
 ### 2. Automatic loop information object ($_zte_loop)
 - **Provided automatically**: no need to specify a name parameter manually
@@ -78,22 +78,38 @@
 - Access outer loop information through `$_zte_loop->parent`
 
 ### 5. loop-else branch
-- The else branch is executed when the array is empty
+- The else branch is executed when the collection is empty
 - Syntax: `<!--{loop-else}-->`
 - Must come before `<!--{/loop}-->`
+- The empty state is judged by **zero iterations**: both an empty array and an empty Traversable (an iterator with zero elements) take the else branch
+- In deep nesting the else belongs to the nearest unclosed loop of the same family (wrong attachment is intercepted at compile time with ZPTE105);
+  reference-iteration forms (`as &$v` / `as $k => &$v`) share the same empty-state semantics — see "Loop else Semantics" in syntax.en.md
+- **The three loop empty-state siblings** (unified semantics since v1.19.0): `<!--{loop-else}-->` /
+  `<!--{foreach-else}-->` / `<!--{for-else}-->` are all "loop empty-state branches" —
+  for `for`, the empty state means the loop condition is false from the start (the body never ran).
+  Historically `for-else` was treated as an "end-of-loop marker" that emitted its body
+  unconditionally after the loop; that was an implementation defect and has been fixed
+
+  ```html
+  <!--{loop $rows AS $r}-->L<!--{loop-else}-->empty<!--{/loop}-->
+  <!--{foreach $rows as $r}-->F<!--{foreach-else}-->empty<!--{/foreach}-->
+  <!--{for $i = 0; $i < count($rows); $i++}-->O<!--{for-else}-->empty<!--{/for}-->
+  <!-- with empty $rows all three print "empty"; with data the else body is not emitted -->
+  ```
+- **Breaking out early is not an empty state**: once the body has run (even when the first iteration hits `<!--{break}-->`) the else body is skipped — use the `<!--{break}-->` / `<!--{continue}-->` directives or `break;` in a php block to leave early
 
 ### 6. continue control
 - Skips the current iteration and continues with the next
 - Syntax: `<!--{continue}-->`
-- Can only be used inside a loop
+- Can only be used inside a loop (skipping an iteration does not change the empty-state judgment — a body that has run is not empty)
 
 ### 7. break control
 - Breaks out of the current loop
 - Syntax: `<!--{break}-->`
-- Can only be used inside a loop
+- Can only be used inside a loop (breaking out early is not an empty state and does not take the loop-else branch)
 
 ### 8. Expression support
-- **All valid PHP expressions are supported**: as long as the expression returns a traversable array or an object implementing the Iterator interface, it can be used
+- **All valid PHP expressions are supported**: as long as the expression returns a traversable array or an object implementing the Traversable interface (Iterator / IteratorAggregate / Generator), it can be used
 - **Function calls**: `<!--{loop range(1, 10) AS $i}-->`
 - **Object method calls**: `<!--{loop $obj->getItems() AS $item}-->`
 - **Chained object method calls**: `<!--{loop $obj->$category->getItems() AS $item}-->`
@@ -102,7 +118,7 @@
 - **Nested function calls**: `<!--{loop array_merge($arr1, $arr2, range(1, 10)) AS $item}-->`
 - **Complex expression combinations**: any combination of PHP expressions is supported
 
-**Important note**: the template engine uses the `extractLoopExpression()` method to extract the expression part and then passes it unchanged to PHP's `foreach` statement. Therefore, **any valid PHP expression can be used**, as long as it returns a traversable array or an object implementing the Iterator interface.
+**Important note**: the template engine uses the `extractLoopExpression()` method to extract the expression part and then passes it unchanged to PHP's `foreach` statement. Therefore, **any valid PHP expression can be used**, as long as it returns a traversable array or an object implementing the Traversable interface.
 
 ## III. Usage Examples
 
@@ -390,17 +406,26 @@ The following test cases verify the template engine's ability to handle complex 
 
 ### 2. Code generation structure
 ```php
-if (is_array($arr) && sizeof($arr) > 0) {
-    // Initialize the stack
+// The data source is evaluated once and materialized: arrays as-is; Traversables become a key/value pair list
+// (order preserved, duplicate keys kept); scalars / null become an empty array
+$src = (<expression>);
+if (sizeof($pairs) > 0) {
+    // Initialize the stack (when the stack is empty, snapshot the $_zte_loop value held on entering this compile unit)
     // Create the loop object and push it onto the stack
-    foreach($arr as $key => $value) {
+    foreach ($pairs as $k => $v) {
+        // Restore the real key / value (arrays take them directly; Traversables take the pair-list element)
         // Update loop information
         // Set the global $_zte_loop variable
         // Loop body content
     }
     // Pop the stack and restore the parent loop
+} else {
+    // loop-else branch body (empty when no loop-else is written)
 }
 ```
+
+> Real product variable names carry a compile-sequence prefix (`$__zteL_src_<seq>__` and so on), one
+> set per loop instance — nested loops never overwrite each other; the sketch above shows the structure only.
 
 ### 3. Loop object structure
 ```php
@@ -441,9 +466,9 @@ $_zte_loop = (object) array(
 ## VI. Known Issues and Limitations
 
 ### 1. Limitations
-- Loop variables must be arrays or objects implementing the Iterator interface
+- The loop data source must be an array or an object implementing the Traversable interface; values that are neither (scalars / null) are treated as an empty collection — the loop body is skipped and the loop-else branch runs
 - `continue` and `break` can only be used inside a loop
-- Expressions must return a traversable array or an object implementing the Iterator interface
+- Expressions must return a traversable array or an object implementing the Traversable interface
 - Expressions must be valid PHP syntax; the template engine passes them unchanged to PHP's `foreach` statement
 
 ### 2. Caveats
@@ -463,5 +488,5 @@ The template engine's `extractLoopExpression()` method uses a bracket-matching a
 
 **Known limitations**:
 - Expressions must be valid PHP syntax
-- Expressions must return a traversable array or an object implementing the Iterator interface
-- If the expression has a syntax error, an error is thrown at PHP runtime (this is normal PHP behavior)
+- Expressions must return a traversable array or an object implementing the Traversable interface
+- A syntactically broken expression (unclosed bracket, stray token, …) is rejected at compile time with "'loop' directive arguments cannot be parsed" (none of the six forms match; the template line is reported) — it never reaches runtime

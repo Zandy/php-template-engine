@@ -45,6 +45,19 @@ A PHP stdIO JSON-RPC 2.0 server (zero Composer dependencies, PHP 5.6+).
 Delimiters flow through `initializationOptions.zpte.delimiters` (aligned with
 the engine's constant-guard semantics).
 
+### Support status of the new v1.19.0 syntax
+
+The syntax surface added by engine v1.19.0 — `{|function output}`, `component` / `slot` / `embed`,
+ICU plural / select blocks, the new filters (map / filter / reduce / sort / column / plural / constant)
+and the `debug-bar` directive — **is not yet part of the language data of zpte-language-server 0.5.0**
+(directive table / filter table / hover texts):
+
+| Capability | Status (LSP 0.5.0) |
+|---|---|
+| Diagnostics (push / pull) | ✅ Follows the engine — `EngineBridge` calls the engine's `validateDetailed()` directly; point `initializationOptions.zpte.enginePath` at a v1.19.0 engine and structural diagnostics cover the new syntax (including the ZPTE100 / ZPTE110 families) |
+| Completion / hover / signature help | ⏳ No entries yet for the new directives, the new filters, `{\|…}` or ICU blocks — waiting for a later LSP release to add the language data |
+| semanticTokens / folding / outline / references | ⏳ Pairing and coloring of the new block directives (component / slot / embed) depend on a later LSP release; until then the per-platform syntax layers provide highlight fallback |
+
 ## Highlighting Responsibility Contract
 
 | Layer | Responsibility | Implementation |
@@ -106,3 +119,4 @@ grammar, no highlighting) + `[language_servers.zpte-lsp]` consuming the backend.
 | [zpte-jetbrains](https://github.com/Zandy/zpte-jetbrains) | JetBrains plugin (LSP bridge + TextMate) |
 | [zpte-zed](https://github.com/Zandy/zpte-zed) | Zed extension (tree-sitter + LSP config) |
 | [zpte-vim](https://github.com/Zandy/zpte-vim) | Vim 8 legacy highlight fallback (Neovim uses LSP) |
+| [zpte-openidea](https://github.com/Zandy/zpte-openidea) | OpenIDEA language plugin (HTML base + LSP) |

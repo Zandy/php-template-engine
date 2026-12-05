@@ -2,7 +2,7 @@
 
 本目录包含 Zandy_Template 模板引擎的详细文档。
 
-> 🌐 用户文档提供英文版（`*.en.md`）：usage / api / syntax / security / performance / loop / extensions / editor / cheatsheet。
+> 🌐 用户文档提供英文版（`*.en.md`）：usage / api / syntax / security / performance / loop / extensions / editor / cheatsheet / versions。
 
 ## 用户文档
 
@@ -22,12 +22,14 @@
 
 ### 3. [语法参考](syntax.md)
 完整的模板语法参考：
-- 变量输出
+- 变量输出 / 函数输出（{|…}，v1.19.0）
 - 循环语法（6种格式，详见 loop.md）
 - 条件判断
 - Switch 语句
+- 模板继承 / 组件与槽（component / slot / embed）
 - 模板包含
-- 过滤器链（支持引号参数）
+- 过滤器链（支持引号参数）与集合管道过滤器（29 内置）
+- ICU MessageFormat 复数块 / 选择块
 - 其他语法特性
 
 ### 3.1 [Loop 指令完整特性](loop.md)
@@ -46,6 +48,7 @@ switch、转义上下文、i18n、继承/包含、CLI、安全 API。
 
 - 插件开发契约（指令/过滤器/校验器三扩展点）
 - 过滤器参数包装约定
+- 弃用标记（`options['deprecated']`）与产物发射辅助（`getHeredocStart/End`）
 - 生命周期与内省 API
 
 ### 4. [安全指南](security.md)
@@ -53,7 +56,7 @@ switch、转义上下文、i18n、继承/包含、CLI、安全 API。
 - 变量访问安全
 - 代码执行安全
 - 路径安全
-- HTML 转义和 XSS 防护
+- HTML 转义和 XSS 防护（默认转义开关、未转义输出点审计 `validate --audit`）
 - 最佳实践
 
 ### 5. [性能优化指南](performance.md)

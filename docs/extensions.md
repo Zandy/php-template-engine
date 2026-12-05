@@ -4,7 +4,8 @@
 
 > 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
 > 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
-> 插件为逆向样本。协议版本常量：`Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION`。
+> 插件为逆向样本。协议版本常量：`Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
+> （规范名，v1.18.0；旧名 `ZTE_EXTENSION_PROTOCOL_VERSION` 等值保留）。
 
 ## 一、三个扩展点总览
 
@@ -15,12 +16,17 @@
 
 | 扩展点 | 注册方法 | 用途 | 挂点 |
 |---|---|---|---|
-| 指令插件 | `registerDirective($name, $handler, $position)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |
-| 过滤器插件 | `registerFunction($name, $handler, $position)` | 自定义 `{$var\|name:param}` 过滤器 | 同上 |
+| 指令插件 | `registerDirective($name, $handler, $position, $options)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |
+| 过滤器插件 | `registerFunction($name, $handler, $position, $options)` | 自定义 `{$var\|name:param}` 过滤器（亦可接在 `{\|函数}` 之后） | 同上 |
 | 校验器插件 | `registerValidator($validator)` | 编译期模板校验（可 halt） | 前置阶段（源模板，每次编译仅执行一次） |
 
+`$options`（v1.19.0）：`array('deprecated' => array('since' => 'x.y', 'use' => '替代写法',
+'message' => '补充说明'))` 标记弃用——模板用到时编译期触发 `E_USER_DEPRECATED` 并计入
+`Zandy_Template::getDeprecations()`（键 `directive:<名>` / `function:<名>`，同键每进程一次）；
+功能保留。`contract` 选项已于 v1.16.0 移除，传入触发告警。
+
 > **Composer 安装说明**：通过 Composer 安装时，`composer.json` 的 `autoload.files`
-> 会自动加载全部内置插件（模板继承、宏、片段缓存、filters、debug-info 等）——
+> 会自动加载全部内置插件（模板继承、宏、片段缓存、组件与槽、filters、debug-info 等）——
 > 它们**总是启用**，无需（也不能重复）手动注册；手动安装则需自行
 > `require_once` 所需插件文件。编写自定义插件时请假设内置插件已存在
 > （同名重复注册会被忽略并触发 `E_USER_WARNING` 提示）。
@@ -59,6 +65,24 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 | `EOB` | string | 本次编译的 heredoc 标识符（生成代码需要 heredoc 隔离时使用） |
 | `tplFileName` | string | 模板文件名（parse 层传入，可能为空串） |
 
+**发射形态（heredoc 接管契约，v1.19.0 起标记经 API 取得）**：handler 返回值原样进入产物，
+产物此时正处于静态文本块（heredoc）中——需要插入 PHP 代码时必须「关闭当前静态块 → 代码 →
+重开静态块」，开 / 关标记**经 `Zandy_Template::getHeredocStart($EOB)` / `getHeredocEnd($EOB)`
+取得**，不要硬编码 `echo <<<$EOB` / `$EOB;`（标记形态随 `tpl_product_syntax` 开关切换，
+硬编码会产出两种形态混用、语法损坏的产物；内置插件已全部改经此 API）：
+
+```php
+Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
+    $EOB = $context['EOB'];
+    // 单行形态：if (...) {   —— 闭合由配对的 /my-end 类指令发射
+    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+});
+```
+
+块级形态下 `$content` 是配对好的整个块体，由开标签 handler 一次包裹：
+`getHeredocEnd` + 代码 + `getHeredocStart` + `$content` + `getHeredocEnd` + 代码 + `getHeredocStart`
+（custom-loop / component 同构；闭合标签 handler 在块级形态下不会被调用）。
+
 **内置参照实现**（组件与槽，plugins/component.php）：
 
 - `component`/`embed`/`slot` 三个块级指令插件，示范「运行时单栈类型
@@ -93,6 +117,10 @@ Zandy_Template::registerFunction('my-filter', function ($value, $params) {
 **特殊过滤器**：`raw`（移除自动转义）与 `escape`（显式转义）为协议保留名，
 自定义过滤器不得使用。
 
+**`{|函数输出}` 链接（v1.19.0）**：`{|callee:args|f1|f2}` 与 `{$var|f1|f2}` 共用同一
+链式内核——handler 收到的 `$value` 是函数调用表达式串；链上未注册的过滤器名
+在编译期 halt（不静默丢过滤器）。
+
 **参数包装约定**（v1.12.0 明确，内置按需插件同款）：
 
 引擎对过滤器参数的处理是——首个 `:` 分隔过滤器名与参数，参数**整体**
@@ -120,15 +148,18 @@ $wrap = function($p) {
 ## 四、校验器契约
 
 ```php
-Zandy_Template::registerValidator(function ($templateSource) {
+Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = null) {
     if (strpos($templateSource, 'FORBIDDEN') !== false) {
         Zandy_Template::halt('模板含禁用内容', true);
     }
 });
 ```
 
-**签名**：`function (string $templateSource): void`
+**签名**：`function (string $templateSource, array|null $protectedRanges = null): void`
 - 入参为**源模板**（编译前）；发现问题调用 `Zandy_Template::halt($msg, true)`
+- `$protectedRanges`（v1.17.0）：受保护区间表——每项 `array(起始字节偏移, 结束字节偏移)`，
+  覆盖 literal 块与 markdown 代码栅栏（展示上下文）；区间内的指令标签是展示文本
+  （文档示例），正则扫描应跳过（内置 when / custom-loop 校验器已按此实现）
 - 受 `setValidationEnabled(false)` 总开关控制
 - 仅注册校验器（无 before 插件）时也会独立执行（v1.11.0 协议修正）
 
@@ -148,7 +179,8 @@ Zandy_Template::registerValidator(function ($templateSource) {
 - handler 签名、context 字段名、挂点时机在 1.x 内**不破坏变更**
 - 新增 context 字段视为兼容变更（插件须用 `isset` 防御）
 - 保留名清单（内置指令/过滤器名）只增不减——插件不得依赖注册与内置同名的指令
-- 重复注册防护：同名先到先得（第二个 handler 静默忽略）
+- 重复注册防护：同名先到先得（第二个 handler 被忽略并触发 `E_USER_WARNING`——
+  加载顺序决定的语义必须可见）
 - 协议版本号变更规则：破坏变更升主版本（2.0），兼容新增升次版本
 
 ## 七、内省 API
@@ -161,7 +193,7 @@ Zandy_Template::registerValidator(function ($templateSource) {
 Zandy_Template::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
 Zandy_Template::getRegisteredFunctions();   // 同上
 Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名等值保留）
 ```
 
 ## 八、插件骨架与最佳实践
@@ -179,7 +211,7 @@ Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'
 
 **沙箱只审计模板原文，不审计插件生成的代码。** `tpl_sandbox` 与
 `tpl_sandbox_policy` 在编译期检查的是宿主模板里的表达式与调用面；插件在
-编译流水线中直接生成的 PHP 代码不会再送检。由此产生两条硬性约束：
+编译流水线中直接生成的 PHP 代码不会再送检。由此产生以下硬性约束：
 
 1. **插件必须可信**：启用插件即信任其代码。只 require 来自可信来源的
    插件文件，不要加载用户上传、数据库下发或低权限角色可改写的插件。
@@ -196,6 +228,12 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 
 插件内若生成动态文件路径，还需自行做边界校验（`isTemplatePathInTplDir()`、
 `isCachePathSafe()`）；沙箱不会替代这些文件系统边界检查。
+
+3. **参数作为回调 / 可调用值同样是调用面**：把模板参数当回调传给 `array_map` /
+   `call_user_func` 一类函数时，字符串 / 变量形态的回调不经策略白名单校验
+   （`checkExpressionAllowed()` 只识别表达式形态的调用）——内置集合管道过滤器
+   （map / filter / reduce / sort）即属此例，为 v1.19.0 已知限制，见 security.md
+   「沙箱模式与策略对象」；插件应只接受可静态校验的回调形态，或在策略沙箱下拒绝
 
 沙箱模式下的变量注入也已收紧：`tpl_sandbox` 开启时 `extractTemplateVars()`
 只注入调用方显式传入的 `$vars`，不注入 `siteConf` 与全局变量（V2-09）。

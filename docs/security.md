@@ -75,6 +75,8 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 - `<!--{php}-->...<!--{/php}-->` - 执行任意 PHP 代码
 - `<!--{set ...}-->` - 设置变量，可执行代码
 - `<!--{include ...}-->` - 包含 PHP 文件
+- `{echo 表达式}` / `{|函数:参数}`（v1.19.0）- 调用任意 PHP 函数 / 静态方法并输出返回值
+- `{CONST_NAME}`（弃用）/ `{'NAME'|constant}` / `{echo constant('NAME')}` - 读取 PHP 常量
 
 ### 安全风险
 
@@ -136,6 +138,19 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
 常量输出的运行时形态——`{|constant:'NAME'}` 与过滤器通道 `{'NAME'|constant}` 的动态
 常量名 / 编译期未定义字面量——同样产生 `constant()` 调用面，策略模式下需
 `allowFunction('constant')`（`{'NAME'|constant}` 的已定义字面量在编译期内联，无调用面）。
+**布尔沙箱不是函数沙箱**：只开 `tpl_sandbox` 而未配置 `tpl_sandbox_policy` 时，引擎只拒绝
+`php` / `include` 系指令、超全局访问与危险语言构造（反引号 / include / require / eval）——
+`{echo 任意函数()}`、`{$rows|map:'函数名'}` 这类**函数调用照常放行**（历史行为，`{|…}`
+因 fail-closed 例外）。不可信模板必须同时配置 `tpl_sandbox_policy` 白名单。
+
+**集合管道过滤器的字符串 / 变量回调（v1.19.0 已知限制）**：`map` / `filter` / `reduce` / `sort`
+的回调参数可以是**函数名字符串**（`{$rows|map:'strtoupper'}`）或**变量**
+（`{$rows|map:$cb}`）。两者都不是编译期可静态识别的调用面——策略白名单只校验**表达式
+形态**的调用（`fn(...) => …` 回调体内的函数、`func(...)` 实参），不校验字符串 / 变量在
+运行时实际指向的函数。换言之，策略沙箱下这两种回调形态可绕过函数白名单：**不可信模板
+的沙箱环境请只放行箭头函数回调**——可用 `registerValidator()` 在编译期拦截非 `fn(…)`
+形态的回调参数（校验器接收源模板，命中即 `halt()`）。
+
 
 ### 沙箱与插件边界（v1.14.x）
 
@@ -251,7 +266,7 @@ Zandy_Template 采用**手动转义**策略，并自 v1.17.0 起提供**默认�
 ### 默认转义开关（v1.17.0）
 
 生产环境**强烈建议开启默认转义**——模板作者忘写 `|escape` 时的
-XSS 兜底（主流模板引擎的 escape-by-default 等价能力）：
+XSS 兜底（escape-by-default 等价能力）：
 
 ```php
 // 方式一：静态设置（引擎加载后执行一次）
@@ -264,7 +279,7 @@ $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 | 项 | 说明 |
 |---|---|
 | 上下文 | `'html'` / `'js'` / `'url'` / `'css'`；`''` 关闭（默认） |
-| 覆盖面 | 全部输出形态（`{$var}` / echo / 过滤器链 / trans 占位符） |
+| 覆盖面 | 全部输出形态（`{$var}` / `{echo}` / `{|函数}` / 过滤器链 / `{LANG}` / trans 占位符 / ICU 复数块 `#`）。例外：`{CONST_NAME}`（弃用形态）与 `{'NAME'|constant}` 的编译期内联形态不经转义（常量值直出），需要转义请显式接 `\|escape` |
 | 逐输出豁免 | `{$var|raw}`——过滤器链含 `raw` 即免转义（需加载 plugins/filters.php） |
 | 块级覆盖 | `<!--{autoescape js}-->` 等块照常覆盖默认上下文 |
 | 不转义区 | `<!--{php}-->` / `<!--{literal}-->` 块天然原样 |
@@ -272,6 +287,11 @@ $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 
 关闭开关时与历史行为**逐字节一致**（零迁移成本）；开启即获得
 escape-by-default 安全姿态。
+
+> ⚠️ **开启时机**：请在**首个模板编译前**设置。`tpl_default_escape` 不在编译缓存键签名内——
+> 产物已存在后再开启（含「部署期预编译 → 生产开启默认转义」的组合：`scripts/precompile.php`
+> 不知道应用的 siteConf）会复用旧的**未转义产物**，直到模板变更 / 清空编译缓存 /
+> `forceRefreshCache=true`。`auto_escape` 键在签名内，切换不受此限。
 
 ### 未转义输出点审计（validate CLI `--audit`）
 
@@ -290,7 +310,7 @@ php scripts/validate.php ./templates --audit --json   # CI/工具消费
 | `raw` | 显式 `|raw` 豁免（信任内容的有意声明） |
 | `unannotated` | 无转义声明——`auto_escape` 关闭的环境下将原样输出 |
 
-- 排除区与引擎语义一致：`<!--{literal}-->` 块、`<!--{* 模板注释 *-->`、
+- 排除区与引擎语义一致：`<!--{literal}-->` 块、`<!--{* 模板注释 *}-->`、
   markdown 代码栅栏（展示上下文不执行）内不扫描；
 - 审计是**源码级静态启发**——报告转义意图分类，不判定数据安全性
   （trusted 内容不 escape 属正常工程决策）；
@@ -300,6 +320,12 @@ php scripts/validate.php ./templates --audit --json   # CI/工具消费
 **推荐姿态**：新项目直接开启 `tpl_default_escape`（escape-by-default）+
 存量项目以 `--audit` 盘点 unannotated 点，按数据可信度逐个补 `|escape`
 或标记 `|raw`。
+
+**覆盖面**：CLI 审计只分类 `{$…}` 变量 / 管道输出点（与引擎 F-10 同口径：`$` / 引号 / 数字
+开头）；`{echo …}` 与 `{|…}` 直出形态不在三分类内——需要盘点这两类直出面时用 API
+`Zandy_Template::audit()`（类别 `echo直出` / `函数直出` / `raw管道`，见 api.md）。
+启用 `tpl_default_escape` 后，`unannotated` 点在运行时实际已被转义——审计分类反映的是
+**源码意图**而非生效配置。
 
 ### 使用场景
 
@@ -442,6 +468,8 @@ htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
 - [ ] URL 参数、Cookie 数据是否都转义了？
 - [ ] 数据库存储的用户数据输出时是否转义了？
 - [ ] HTML 内容是否根据来源正确处理了（用户输入转义，系统生成可不转义）？
+- [ ] 是否已开启默认转义（`tpl_default_escape` / `setDefaultEscape('html')`），或已用 `--audit` 盘点存量模板的未转义输出点？
+- [ ] 开启默认转义前，编译缓存是否已在开启后的配置下重新生成（该键不在缓存键签名内）？
 
 ## 最佳实践
 
@@ -508,7 +536,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 `$GLOBALS['siteConf']['auto_escape'] = true` 时：
 
 - **自动转义**：`{$var}`、`{$var|upper}` 等变量输出语法（仅 `{$` 开头的花括号）
-- **不转义**：`{echo ...}`、`{LANG key}`、`{CONSTANT}`、`<!--{php}-->` 块、include 的子模板输出
+- **不转义**：`{echo ...}`、无链的 `{|函数}`（v1.19.0，与 `{echo}` 同级）、`{LANG key}`、`{CONSTANT}`（弃用形态）、`<!--{php}-->` 块、include 的子模板输出
   （`autoescape` 上下文块是例外：块内 `{LANG}` 与 `trans` 输出按上下文转义，
   显式 `|escape` 也不会被二次转义）
 - **不受影响**：CSS/JS 里的普通花括号（`.a{color:red}`、`{a:1}`）——auto_escape 只认 `{$` 开头

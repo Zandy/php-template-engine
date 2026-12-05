@@ -10,6 +10,7 @@ One-page lookup for all template syntax. Full semantics and edge cases: syntax.e
 | `{$var\|escape}` / `{$var\|raw}` | Manual escaping / per-output exemption |
 | `{$var\|upper\|truncate:10}` | Filter chain (29 built-in + `registerFunction` extensions) |
 | `{$var\|json}` | Data → JSON (full HEX set, `</script>`-escape-proof, safe for JS context) |
+| `{$rows\|column:'name'}` / `{$rows\|map:fn($r) => $r['n']}` / `{$rows\|filter:fn($r) => $r['s'] > 60}` / `{$nums\|reduce:fn($c, $x) => $c + $x, 0}` / `{$rows\|sort:fn($a, $b) => $a['id'] <=> $b['id']}` | Collection pipeline filters (v1.19): column / map / filter / reduce / sort — arguments are PHP expressions (arrow functions PHP 7.4+, function-name strings 5.6-compatible), chainable |
 | `{\|func}` / `{\|func:arg}` / `{\|func(args)}` | Function output (v1.19): echoes a PHP function / static method's return value; `{\|Class::method:'x'}` supports namespaces |
 | `{\|func\|upper\|truncate:10}` | Function output + filter chain (isomorphic to `{$var\|filter}`); same security gate as `{echo}`, whitelisted under the sandbox |
 | `{'PHP_VERSION'\|constant}` | Constant-output filter (v1.19): defined literals are inlined at compile time, otherwise resolved by constant() at runtime |
@@ -61,6 +62,9 @@ $a is array and is not empty (chained with omitted subject)
 ```html
 <!--{trans key="greet" name="$name" count="$n"}-->…<!--{/trans}-->
 <!--{trans key="apples" locale="ru" count="$n" one="…" few="…" many="…" other="…"}-->…<!--{/trans}-->
+{$count, plural, =0 {none} one {1 item} other {# items}}   ICU plural block (#=count; locale=siteConf tpl_default_locale)
+{$gender, select, male {Mr} female {Ms} other {Mx}}  ICU select block (exact word match + other fallback)
+{$w|plural}   English pluralization filter (items/boxes/babies/people…)
 ```
 
 ## Structure
@@ -68,16 +72,16 @@ $a is array and is not empty (chained with omitted subject)
 | Syntax | Meaning |
 |---|---|
 | `<!--{extends expr}-->` + `<!--{block name}-->` | Template inheritance (parent/append/prepend, multi-level) |
-| `<!--{include page.htm}-->` / `<!--{include_once …}-->` | Include (quotes optional, v1.17) |
-| `<!--{template "t.htm" with=["k"=>v] only}-->` | Parameterized / isolated include |
+| `<!--{template page.htm}-->` / `<!--{template "t.htm" with=["k"=>v] only}-->` | Template include / parameterized include / isolated mode |
+| `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP file inclusion (quotes optional, v1.17; executed as PHP, not a template) |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | Macro (plugins/macros.php) |
-| `<!--{fragment cache="key" …}-->…<!--{/fragment}-->` | Fragment cache |
+| `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | Fragment cache (plugins/fragment-cache.php, loaded with builtin) |
 | `<!--{component name="c.htm" k="v"}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | Components and slots (plugins/component.php; embed synonym) |
 
 ## Native Capabilities
 
-- `<!--{php …}-->` / `<!--{echo expr}-->`: PHP code block / echo
-- `<!--{literal}-->…<!--{/literal}-->`: literal block (engine syntax not parsed)
+- `<!--{php}-->…<!--{/php}-->` / `{echo expr}`: PHP code block / expression output (PHP capability syntax — the template source must be trusted; the sandbox rejects `php` blocks)
+- `<!--{literal}-->…<!--{/literal}-->`: literal block (engine syntax not parsed; wrap literal `{|` text in it)
 - Line-leading ``` / ~~~ code fences: display context — directives inside are output verbatim (not executed, not diagnosed)
 - Expressions are native PHP (ternary / function calls / bitwise / `??` all available)
 
@@ -86,11 +90,18 @@ $a is array and is not empty (chained with omitted subject)
 ```bash
 php scripts/precompile.php <tplDir> <cacheDir>   # deploy-time precompile
 php scripts/validate.php <tplDir>                # syntax validation
+php scripts/validate.php <tplDir> --audit [--json]   # unescaped-output audit (v1.19, informational, exit code unaffected)
 php scripts/watch.php <tplDir> <cacheDir>        # dev watcher (v1.17)
+php scripts/dev-server.php --tpl-dir <dir> --doc-root <dir>   # dev server + hot reload (v1.18)
+php scripts/map.php --tpl-dir <dir> [--orphans]  # template usage graph (v1.18)
+php scripts/check-versions.php [--strict]        # version matrix check (release gate, v1.18)
 php scripts/benchmark.php [sizeKB]               # benchmark
 ```
 
 ## Security
 
-- API: `Zandy_Template::validate($tpl)` / `validateDetailed($tpl)` (ZPTE100-107 canonical codes; legacy ZTE1xx kept in legacy_code)
+- API: `Zandy_Template::validate($tpl)` / `validateDetailed($tpl)` (ZPTE100-107 / ZPTE110 canonical codes; legacy ZTE1xx kept in legacy_code)
+- Escape audit: `--audit` classifies `{$…}` output points three ways (escaped / raw / unannotated); the `audit()` API additionally covers the `{echo}` / `{|…}` direct-output forms (see security.en.md)
+- Sandbox: `tpl_sandbox` + `tpl_sandbox_policy` whitelist — `{|…}` is fail-closed under the sandbox; the boolean sandbox does not restrict function calls, so untrusted templates require a policy
+- Deprecation channel: `{time}` / `{now}` / `{date …}` / `{CONST}` trigger `E_USER_DEPRECATED` at compile time and are collected by `getDeprecations()` (once per key per process)
 - Development-time validation is on by default; `setValidationEnabled(false)` disables it
