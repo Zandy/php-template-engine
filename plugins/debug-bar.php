@@ -84,6 +84,26 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $lines[] = '        \'cacheDir\' => $__zte_db_cd . \'（产物 \' . $__zte_db_cacheCount . \' 个）\',';
     $lines[] = '    );';
     $lines[] = '    unset($__zte_db_req, $__zte_db_cacheCount, $__zte_db_cd);';
+    // 片段缓存统计段：zte_get_fragment_cache_stats（fragment-cache 插件）就绪时展示
+    $lines[] = '    if (function_exists(\'zte_get_fragment_cache_stats\')) {';
+    $lines[] = '        $__zte_db_frag = zte_get_fragment_cache_stats();';
+    $lines[] = '        $__zte_db_keys = \'\';';
+    $lines[] = '        if (!empty($__zte_db_frag[\'keys\']) && is_array($__zte_db_frag[\'keys\'])) {';
+    $lines[] = '            $__zte_db_kn = 0;';
+    $lines[] = '            foreach ($__zte_db_frag[\'keys\'] as $__zte_db_k => $__zte_db_kv) {';
+    $lines[] = '                if ($__zte_db_kn >= 5) { break; }';
+    $lines[] = '                $__zte_db_keys .= ($__zte_db_kn > 0 ? \', \' : \'\') . $__zte_db_k . \'(h\' . (isset($__zte_db_kv[\'hit\']) ? $__zte_db_kv[\'hit\'] : 0) . \'/m\' . (isset($__zte_db_kv[\'miss\']) ? $__zte_db_kv[\'miss\'] : 0) . \')\';';
+    $lines[] = '                $__zte_db_kn += 1;';
+    $lines[] = '            }';
+    $lines[] = '            unset($__zte_db_k, $__zte_db_kv, $__zte_db_kn);';
+    $lines[] = '        }';
+    $lines[] = '        $__zte_db_sections[\'片段缓存\'] = array(';
+    $lines[] = '            \'命中/未命中/跳过\' => $__zte_db_frag[\'hit\'] . \' / \' . $__zte_db_frag[\'miss\'] . \' / \' . $__zte_db_frag[\'skip\'],';
+    $lines[] = '            \'命中率\' => $__zte_db_frag[\'hit_rate\'] . \'%\',';
+    $lines[] = '            \'热点键\' => $__zte_db_keys !== \'\' ? $__zte_db_keys : \'（无）\',';
+    $lines[] = '        );';
+    $lines[] = '        unset($__zte_db_frag, $__zte_db_keys);';
+    $lines[] = '    }';
     $lines[] = '    if ($__zte_db_params === \'vars\' || $__zte_db_params === \'full\') {';
     // 变量快照先入局部再遍历（对齐 debug-info：避免 foreach 头部反复重拍快照卷入循环残留变量）
     $lines[] = '        if ($__zte_db_full) {';

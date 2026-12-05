@@ -17,7 +17,22 @@
 - 跨平台矩阵收口：`run_tests.sh` 新增 `run_test_posix` 平台守卫（Windows
   按 SKIP 计 fork 系并发 / symlink 套件），CI 跨平台 job 移除
   `continue-on-error` 转为 blocking——矩阵红灯 = 真实 Windows 回归。
-- 新增测试：`DebugBarPluginTest`（15 断言）/ `DevServerTest`（18 断言）。
+- debug-bar 接入片段缓存统计：`zte_get_fragment_cache_stats` 就绪时展示
+  命中/未命中/跳过、命中率与热点键（插件未加载零输出降级）。
+- 新增 `scripts/coverage.php`：测试覆盖率采集——PCOV 零依赖方案
+  （原生 start/stop/collect，子进程 prepend+shutdown 采集——套件以
+  exit() 收尾时 auto_append 不执行），聚合后给可执行行近似 / 覆盖率 /
+  未覆盖行区间报告；子进程用例（runPhp）不在采集范围（边界如实标注）。
+- 新增 `scripts/map.php`：模板使用图谱 CLI——include/template/extends
+  引用边、被引用数、孤儿模板、指令频次；`--format=json|dot`（等号连写
+  argv 归一）、`--orphans`；路径解析与引擎同口径（补 .htm + realpath
+  越界拒绝）；文件/边键统一 realpath（macOS /var 符号链接一致）。
+- examples 补齐：`debug_bar_demo` / `dev_server_demo`（库函数面 +
+  真实启动命令）/ `map_demo` / `validate_demo`（好/坏目录双口径）。
+- skills 双语补「本地开发工作流」节（validate/map/dev-server/debug-bar）。
+- 新增测试：`DebugBarPluginTest`（19 断言）/ `DevServerTest`（18 断言）/
+  `CoverageCliTest`（13 断言，无需 pcov）/ `MapCliTest`（13 断言，
+  fixtures 含越界/无后缀/引号路径形态）。
 
 ## v1.17.1（内部卫生——测试基座 / 路径统一 / 告警治理）
 
