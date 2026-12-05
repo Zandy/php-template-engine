@@ -1913,7 +1913,7 @@ array - 诊断列表，每项字段：
 | ZPTE105 | 循环空态挂靠 |
 | ZPTE106 | switch 子块位置 |
 | ZPTE107 | 重复 default |
-| ZTE100 | 其他结构错误 |
+| ZPTE100 | 其他结构错误（历史码 ZTE100，`legacy_code` 过渡保留） |
 
 ### 使用示例
 
@@ -3344,6 +3344,25 @@ php scripts/map.php --tpl-dir ./templates --orphans       # 只列无人引用�
 php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz 引用图
 ```
 
+### 错误文案语言与异常模式（错误体系现代化）
+
+```php
+// 语言：'zh' 默认 | 'en'；第三方语言包经 registerErrorMessages() 注册后按键激活
+Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
+// 模式：'halt' 默认 | 'exception'（编译诊断抛 Zandy_Template_Error，进程内可捕获）
+Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
+// 恢复默认
+Zandy_Template::clearSiteConfValue('tpl_error_lang');
+
+// 实例 API：构造参数等价，构造后可单独设置
+$engine = new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));
+$engine->setConfig('tpl_error_lang', 'en'); // 运行中切换（null = 回退）
+```
+
+- 诊断码：`ZPTE101-107` 规范码（历史码 `ZTE101-107` 由 `legacy_code` 字段过渡保留）；
+- 部署期固定语言：`define('ZPTE_ERROR_LANG', 'en')`；
+- 语言包注册与完整语义见 [api.md](api.md#registererrormessages)。
+
 ### 版本矩阵核对（scripts/check-versions.php）
 
 ```bash
@@ -4744,7 +4763,7 @@ php scripts/benchmark.php [sizeKB]               # 性能基准
 
 ## 安全
 
-- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZTE100-107 结构诊断）
+- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 规范码，历史码 ZTE1xx 由 legacy_code 过渡）
 - 开发期校验默认开启；`setValidationEnabled(false)` 关闭
 
 ---
@@ -4779,7 +4798,10 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 文档大纲 | 块指令层级符号 |
 | 代码折叠 | 块区间 + literal 保护区 |
 | semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现） |
+| completion | 指令/过滤器/is 测试补全 + `name="` 值上下文补全（block 继承链祖先块名、macro/call tplDir 宏名，0.5.0） |
 | documentLink | include/include_once/template/extends 路径可点击（tplDir + 自动补 .htm + 越界防护） |
+| documentLink.resolve | 大 tplDir（>300 文件）惰性解析：初始响应只带 rawPath，目标经 documentLink/resolve 补齐（0.5.0） |
+| diagnostic（pull） | LSP 3.17 拉取诊断——opt-in（`initializationOptions.zpte.pullDiagnostics`，默认关，防与 push 重复展示）（0.5.0） |
 | references | block 名（继承链内）/ 宏名（全局）/ include 路径引用查找（tplDir 全量，literal 保护区跳过） |
 | documentHighlight | 块指令同族高亮（开/闭/分支标记名字跨度） |
 | codeAction（quickfix） | 未闭合块 → 末尾补闭合；多余闭合标签 → 删除（独占一行连行删）；literal 保护区跳过 |
@@ -4796,7 +4818,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 层 | 负责 | 实现 |
 |---|---|---|
 | 语法层 | 开箱着色（无需 LSP） | TextMate（VSCode / JetBrains）、tree-sitter（Zed）、Vim syntax、OpenIDEA HTML 基础模式 |
-| 语义层 | 跨端一致性（权威） | zpte-language-server `semanticTokens`：directive / output / filter / string / keyword |
+| 语义层 | 跨端一致性（权威） | zpte-language-server `semanticTokens`：directive / directiveClose / output / filter / string / comment-literal / keyword（修饰符 `declaration`：块/宏定义名，0.5.0；`range` 行区间子集） |
 
 - `as` / `with`：TextMate 与 Vim 语法层直接着色；Zed 默认 tree-sitter
   不单独着色，开启 `"semantic_tokens": "combined"` 后由 LSP `keyword` token 补齐。

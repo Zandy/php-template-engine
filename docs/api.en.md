@@ -284,7 +284,7 @@ Error codes:
 | ZPTE105 | Loop empty-state attachment |
 | ZPTE106 | switch child placement |
 | ZPTE107 | Duplicate default |
-| ZTE100 | Other structural error |
+| ZPTE100 | Other structural error (legacy code ZTE100, kept in `legacy_code`) |
 
 ### Example
 

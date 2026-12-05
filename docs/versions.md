@@ -1,11 +1,11 @@
 # 版本矩阵（生态组件）
 
-> 最后核对：2026-12-05（DeepSeek Flash 复核后同步 Zed 0.2.1）。发布前以此表为准更新/核对。
+> 最后核对：2026-12-05（错误体系正名批同步 LS 0.5.0 终态）。发布前以此表为准更新/核对。
 
 | 组件 | 当前版本 | 说明 |
 |---|---|---|
 | PHP 模板引擎 | **v1.17.0**（tag）→ **v1.17.1**（待 tag） | v1.17.1 内部卫生已完成；Packagist 最新 v1.17.0 |
-| 语义后端（LSP） | **0.5.0** | semanticTokens 含 `keyword`；新增 references（block/宏/include 引用查找）；随 VSCode 扩展打包 |
+| 语义后端（LSP） | **0.5.0** | references（block/宏/include 引用查找）；completion `name=` 值补全；semanticTokens `declaration` 修饰符 + `range`；pull 诊断 opt-in；诊断码正名 ZPTE1xx（legacy_code 过渡）；格式化 CLI；随 VSCode 扩展打包 |
 | VSCode 扩展 | **0.6.0** | 内置 server 0.5.0 |
 | JetBrains 插件 | **0.1.0** | sinceBuild 241；依赖外部 server |
 | Zed 扩展 | **0.2.1** | tree-sitter 兜底 + HTML 注入（injections.scm）+ 可选 LSP 语义着色 |

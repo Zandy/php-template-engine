@@ -594,6 +594,25 @@ php scripts/map.php --tpl-dir ./templates --orphans       # 只列无人引用�
 php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz 引用图
 ```
 
+### 错误文案语言与异常模式（错误体系现代化）
+
+```php
+// 语言：'zh' 默认 | 'en'；第三方语言包经 registerErrorMessages() 注册后按键激活
+Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
+// 模式：'halt' 默认 | 'exception'（编译诊断抛 Zandy_Template_Error，进程内可捕获）
+Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
+// 恢复默认
+Zandy_Template::clearSiteConfValue('tpl_error_lang');
+
+// 实例 API：构造参数等价，构造后可单独设置
+$engine = new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));
+$engine->setConfig('tpl_error_lang', 'en'); // 运行中切换（null = 回退）
+```
+
+- 诊断码：`ZPTE101-107` 规范码（历史码 `ZTE101-107` 由 `legacy_code` 字段过渡保留）；
+- 部署期固定语言：`define('ZPTE_ERROR_LANG', 'en')`；
+- 语言包注册与完整语义见 [api.md](api.md#registererrormessages)。
+
 ### 版本矩阵核对（scripts/check-versions.php）
 
 ```bash
