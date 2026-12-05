@@ -578,6 +578,22 @@ php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry ind
 php scripts/validate.php ./templates --quiet   # 批量结构诊断（exit 非零 = 有缺陷）
 ```
 
+### 测试覆盖率（scripts/coverage.php，PCOV 零依赖）
+
+```bash
+php scripts/coverage.php --tests TransIcuTest.php --out /tmp/cov.txt
+# 需子进程可加载 pcov 扩展（pecl install pcov）；报告给出可执行行近似 /
+# 命中 / 覆盖率 / 未覆盖行区间。子进程用例（runPhp 编译验证）不在采集范围。
+```
+
+### 模板使用图谱（scripts/map.php）
+
+```bash
+php scripts/map.php --tpl-dir ./templates                 # 被引用数 / 孤儿 / 频次
+php scripts/map.php --tpl-dir ./templates --orphans       # 只列无人引用的模板
+php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz 引用图
+```
+
 ### 版本矩阵核对（scripts/check-versions.php）
 
 ```bash

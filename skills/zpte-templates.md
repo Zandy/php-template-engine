@@ -83,3 +83,18 @@ length number_format json slice first last reverse merge round abs url_encode
 - `Zandy_Template::getLastSourceMap()` → 产物行→模板行映射
 - `Zandy_Template::mapCompiledLine($line)` → 运行时异常行号反查模板行
 - `scripts/validate.php <模板目录>` → 批量结构诊断 CLI（CI 闸门）
+
+
+## 本地开发工作流（验证你写的模板）
+
+写完模板后用这套命令自证（全部零依赖）：
+
+```bash
+php scripts/validate.php ./templates          # 结构诊断：ZTE1xx 码/行号/建议（非零 exit = 有缺陷）
+php scripts/map.php --tpl-dir ./templates --orphans   # 无人引用的模板（死模板排查）
+php scripts/dev-server.php --tpl-dir ./templates      # 本地服务器 + 热刷新（保存即自动 reload）
+```
+
+调试输出用 `<!--{debug-bar}-->`（可视化栏，tpl_debug 开启才输出，生产零泄露面）；
+条目内嵌进页面底部，引擎/请求/模板/变量快照分段折叠。
+

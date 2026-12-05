@@ -571,6 +571,23 @@ php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry ind
 php scripts/validate.php ./templates --quiet   # batch structure check (non-zero exit = defects)
 ```
 
+### Test coverage (scripts/coverage.php, zero-dependency PCOV)
+
+```bash
+php scripts/coverage.php --tests TransIcuTest.php --out /tmp/cov.txt
+# Requires pcov loadable in child processes (pecl install pcov); the report
+# gives executable-line approximation / hits / coverage rate / uncovered ranges.
+# Subprocess cases (runPhp compile checks) are outside the collection scope.
+```
+
+### Template usage graph (scripts/map.php)
+
+```bash
+php scripts/map.php --tpl-dir ./templates                 # incoming counts / orphans / freq
+php scripts/map.php --tpl-dir ./templates --orphans       # list unreferenced templates only
+php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz reference graph
+```
+
 ### Version matrix check (scripts/check-versions.php)
 
 ```bash

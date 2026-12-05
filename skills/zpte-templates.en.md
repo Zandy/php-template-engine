@@ -84,3 +84,19 @@ length number_format json slice first last reverse merge round abs url_encode
 - `Zandy_Template::getLastSourceMap()` → compiled-line → template-line mapping
 - `Zandy_Template::mapCompiledLine($line)` → runtime-error line lookup back to template line
 - `scripts/validate.php <tplDir>` → batch structural diagnostics CLI (CI gate)
+
+
+## Local Dev Workflow (verify your templates)
+
+After writing templates, self-verify with these zero-dependency commands:
+
+```bash
+php scripts/validate.php ./templates          # structure diagnostics: ZTE1xx code/line/fix (non-zero exit = defects)
+php scripts/map.php --tpl-dir ./templates --orphans   # unreferenced templates (dead-template hunt)
+php scripts/dev-server.php --tpl-dir ./templates      # local server + hot reload (browser auto-reloads on save)
+```
+
+For debug output use `<!--{debug-bar}-->` (visual bar; only renders when tpl_debug is on — zero
+disclosure surface in production). It docks at the page bottom with collapsible sections:
+engine / request / template / vars snapshot.
+

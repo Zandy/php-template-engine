@@ -111,6 +111,33 @@ class DebugBarPluginTest extends TestKit
         unset($GLOBALS['siteConf']['tpl_debug']);
     }
 
+    /** 契约 5b（先于 5a）：fragment-cache 未加载 → 不展示该段（零告警降级） */
+    public function testFragmentCacheSectionAbsentWithoutPlugin()
+    {
+        $GLOBALS['siteConf']['tpl_debug'] = true;
+        $out = $this->renderBar('<!--{debug-bar}-->');
+        $this->assertTrue(strpos($out, '片段缓存') === false, '插件未加载时零输出该段');
+        unset($GLOBALS['siteConf']['tpl_debug']);
+    }
+
+    /** 契约 5a：fragment-cache 插件就绪时展示片段缓存段（命中率/热点键） */
+    public function testFragmentCacheSectionShown()
+    {
+        require_once __DIR__ . '/../plugins/fragment-cache.php';
+        $GLOBALS['siteConf']['tpl_debug'] = true;
+        Zandy_Template::fragmentRuntimeSet('__zte_fragment_cache_stats', array(
+            'hit' => 7, 'miss' => 3, 'skip' => 1,
+            'keys' => array('k1' => array('hit' => 5, 'miss' => 1, 'skip' => 0)),
+            'hit_rate' => 70.0,
+        ));
+        $out = $this->renderBar('<!--{debug-bar}-->');
+        $this->assertTrue(strpos($out, '片段缓存') !== false, '片段缓存段展示');
+        $this->assertTrue(strpos($out, '70%') !== false, '命中率展示（hit_rate 70.0 → 70%）');
+        $this->assertTrue(strpos($out, 'k1(h5/m1)') !== false, '热点键计数展示');
+        unset($GLOBALS['siteConf']['tpl_debug']);
+        Zandy_Template::fragmentRuntimeSet('__zte_fragment_cache_stats', array());
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -122,6 +149,8 @@ class DebugBarPluginTest extends TestKit
         $this->testVarsSectionDegradedWithoutFullGate();
         $this->testVarsSectionMaskedSensitiveKeys();
         $this->testInternalVarsNotPollutingTemplateVars();
+        $this->testFragmentCacheSectionAbsentWithoutPlugin();
+        $this->testFragmentCacheSectionShown();
 
         $ok = $this->summary('debug-bar 插件');
         self::cleanupRoots();

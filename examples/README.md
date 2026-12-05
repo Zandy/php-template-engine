@@ -26,6 +26,10 @@ examples/
 ├── macros_demo.php              # 宏定义功能示例
 ├── fragment_cache_demo.php      # 模板片段缓存功能示例
 ├── debug_info_demo.php          # debug-info 调试信息插件示例
+├── debug_bar_demo.php           # debug-bar 可视化调试栏示例（fail-closed 门禁）
+├── dev_server_demo.php          # dev-server 本地开发服务器示例（指纹/探针/白名单）
+├── map_demo.php                 # 模板使用图谱 CLI 示例（引用边/孤儿/dot 图）
+├── validate_demo.php            # 结构诊断 CLI 示例（CI 门禁口径）
 ├── templates/                   # 模板文件目录
 │   ├── basic.htm
 │   ├── loops.htm

@@ -265,6 +265,14 @@ run_test DebugBarPluginTest.php
 echo "0q. 运行 dev-server 开发服务器测试..."
 run_test DevServerTest.php
 
+# 运行 coverage CLI 测试（聚合/可执行行近似/报告区间——无需 pcov）
+echo "0r. 运行 coverage CLI 测试..."
+run_test CoverageCliTest.php
+
+# 运行 map CLI 测试（引用边/频次/孤儿/穿越拒绝/CLI 形态）
+echo "0s. 运行 map CLI 测试..."
+run_test MapCliTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php
