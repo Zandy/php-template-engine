@@ -14,6 +14,7 @@
 - [模板继承](#模板继承)
 - [宏定义](#宏定义)
 - [模板包含](#模板包含)
+- [组件与槽（component / slot / embed）](#组件与槽component--slot--embed)
 - [文件包含](#文件包含)
 - [表达式和 PHP 代码](#表达式和-php-代码)
 - [时间函数](#时间函数)
@@ -218,6 +219,17 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
    - 支持单引号和双引号
    - 引号会自动移除，参数值传递给过滤器处理器
    - 支持转义的引号：`{$var|filter:"param\"value"|escape}`
+
+5. **json 过滤器**（数据转 JSON，JS 上下文安全）：
+   ```html
+   {$data|json}    <!-- 数组/对象/标量 → JSON 字面量，可直接嵌入 <script> -->
+   ```
+   
+   **说明**：
+   - 编译为 `json_encode(…, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)`：
+     Unicode 原样保留，`< > & ' "` 全部 HEX 化——含 `</script>` 逃逸防护，产物可安全放进 `<script>` 块或 HTML 属性；
+   - 数组 / 对象 / 标量均可；典型用途：把后端数据交给前端 JS、调试输出复杂结构；
+   - 来源：`plugins/filters.php`（过滤器由插件提供，加载方式见 usage.md「过滤器」节）。
 
 **自动转义配置**：
 
@@ -985,6 +997,76 @@ index/
 <!--{template ../common/footer.htm}-->
 ```
 
+## 组件与槽（component / slot / embed）
+
+> 组件 = 可复用的模板单元（组件模板 + 调用方两侧），槽 = 组件的内容注入点。
+> 语义对齐业界通行组件模型：attrs 注入组件模板作用域、槽内容在消费方
+> 作用域先渲染后注入、组件可任意嵌套。
+
+### 消费方语法
+
+```html
+<!--{component name="alert.htm" type="danger"}-->
+    磁盘空间不足！
+    <!--{slot name="footer"}-->请清理临时目录<!--{/slot}-->
+<!--{/component}-->
+```
+
+- `name`：组件模板路径（tplDir 相对，与 `template` 指令同口径）；
+- 其余 `k="v"` 属性：组件变量（**仅字符串标量**，组件模板作用域可用——
+  无表达式求值，沙箱零绕过面）；
+- 槽标签之外的体内容 = 默认槽（`_`）；`<!--{slot name="x"}-->` 定义具名槽；
+- `embed` 为 `component` 同义指令（闭合标签同样用 `<!--{/embed}-->`）。
+
+### 组件模板语法
+
+文件 `alert.htm`（组件模板）：
+
+```html
+<div class="alert-{$type}">
+    <!--{slot}-->（无内容）<!--{/slot}-->
+    <footer><!--{slot name="footer"}-->（无页脚）<!--{/slot}--></footer>
+</div>
+```
+
+组件模板内的 `<!--{slot}-->` 为**落点**：渲染时输出调用方注入的槽内容，
+未注入则输出槽标签自身的内容（默认值）。
+
+### 渲染语义
+
+| 行为 | 规则 |
+|------|------|
+| 槽内容求值 | 在**消费方作用域**先渲染后注入（`{$var}` 读调用方变量） |
+| attrs 作用域 | 组件模板内 `{$type}` 等读调用方传的属性（`include` 同款变量隔离） |
+| 未注入落点 | 输出槽标签自身内容（默认值降级） |
+| 注入无落点 | 静默丢弃（透传链需组件模板内显式转发） |
+| 组件外 slot | 内容透传（误用降级，不报错） |
+| 缺 `name` | 输出 `<!-- ZPTE component: 缺少 name 属性 -->` 诊断注释 |
+| 异常恢复 | 捕获期异常可能残留组件栈与 ob 层——调用方 catch 后调用
+  `zpte_component_stack_reset()` 显式清栈（长驻进程请求边界同）；常规
+  CGI/每请求进程无需调用 |
+
+### 嵌套
+
+组件可任意嵌套（槽内容里再用 `component`、组件模板里再用 `component`）。
+运行时单栈配对：begin 捕获 → render 弹出转渲染帧，slot 按栈顶帧类型路由——
+内层组件的落点读内层注入，外层槽互不串扰。
+
+```html
+<!--{component name="outer.htm"}-->页面主内容
+    <!--{slot name="footer"}-->页面页脚<!--{/slot}-->
+<!--{/component}-->
+```
+
+### 注意事项
+
+- 槽名区分大小写；同名槽多次捕获按出现顺序追加；
+- 组件模板路径经引擎 `includeTemplate` 同口径解析（模板目录基准与
+  相对规则以 include/includeTemplate 文档为准）；
+- 槽内容与 attrs 均经默认转义口径输出（与页面其余输出一致）；
+- 渲染经独立引擎实例 `includeTemplate`（变量隔离；路径守护与沙箱
+  沿用引擎 include 通道既有口径）。
+
 ## 文件包含
 
 > `include` 包含的是 **PHP 文件**（按 PHP 语义执行）——不是模板文件。
@@ -1323,6 +1405,11 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "is 省略主语组合含新类型", "tpl": "<!--{if $a is int and is not string}-->OK<!--{/if}-->", "vars": {"a": 1}, "expect": "OK"},
   {"name": "template with only 隔离", "tpl": "<!--{template child.htm with=[\"a\"=>\"A\"] only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$a}/{$ctx|default:\"无\"}"}, "expect": "A/无"},
   {"name": "template 裸 only 空上下文", "tpl": "<!--{template child.htm only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$ctx|default:\"无\"}"}, "expect": "无"},
+  {"name": "组件与槽·基础（attrs+默认槽）", "tpl": "<!--{component name=\"card.htm\" tone=\"red\"}-->警告内容<!--{/component}-->", "files": {"card.htm": "<div class=\"c-{$tone}\"><!--{slot}-->（空）<!--{/slot}--></div>"}, "plugins": ["component"], "expect": "<div class=\"c-red\">警告内容</div>"},
+  {"name": "组件与槽·具名槽注入+默认降级", "tpl": "<!--{component name=\"card2.htm\"}-->主文<!--{slot name=\"foot\"}-->脚注<!--{/slot}--><!--{/component}-->", "files": {"card2.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>脚注</f></main>"},
+  {"name": "组件与槽·未注入落点输出默认", "tpl": "<!--{component name=\"card3.htm\"}-->主文<!--{/component}-->", "files": {"card3.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>（无）</f></main>"},
+  {"name": "组件与槽·embed 同义", "tpl": "<!--{embed name=\"card4.htm\"}-->嵌入<!--{/embed}-->", "files": {"card4.htm": "<e><!--{slot}-->（空）<!--{/slot}--></e>"}, "plugins": ["component"], "expect": "<e>嵌入</e>"},
+  {"name": "组件与槽·组件外 slot 透传", "tpl": "<!--{slot}-->孤槽<!--{/slot}-->", "plugins": ["component"], "expect": "孤槽"},
   {"name": "template with only 不影响调用方", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"in\"] only}-->[{$tmp|default:\"外\"}]", "files": {"child.htm": "{$tmp}"}, "expect": "in[外]"},
   {"name": "插件 page_links 基础", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d}", "vars": {"p": 2, "tp": 3}, "expect": "<a href=\"?page=1\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-current\">2</span><a href=\"?page=3\">3</a><a href=\"?page=3\" class=\"page-next\">&raquo;</a>"},
   {"name": "插件 page_links 省略号", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d,1}", "vars": {"p": 5, "tp": 10}, "expect": "<a href=\"?page=4\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=4\">4</a><span class=\"page-current\">5</span><a href=\"?page=6\">6</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=10\">10</a><a href=\"?page=6\" class=\"page-next\">&raquo;</a>"},

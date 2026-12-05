@@ -91,7 +91,9 @@ class DeprecationSystemTest extends TestKit
         $deps = Zandy_Template::getDeprecations();
         $found = false;
         foreach ($deps as $dep) {
-            if ($dep['key'] === 'function:dep_upper_test') { $found = true; }
+            if ($dep['key'] === 'function:dep_upper_test') {
+                $found = true;
+            }
         }
         $this->assertTrue($found, '过滤器弃用收集（function:dep_upper_test）');
     }
@@ -107,7 +109,9 @@ class DeprecationSystemTest extends TestKit
         $deps = Zandy_Template::getDeprecations();
         $found = false;
         foreach ($deps as $dep) {
-            if ($dep['key'] === 'directive:for-else') { $found = true; }
+            if ($dep['key'] === 'directive:for-else') {
+                $found = true;
+            }
         }
         $this->assertTrue($found, '核心弃用 key（directive:for-else）');
         foreach ($deps as $dep) {

@@ -259,6 +259,34 @@ $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 关闭开关时与历史行为**逐字节一致**（零迁移成本）；开启即获得
 escape-by-default 安全姿态。
 
+### 未转义输出点审计（validate CLI `--audit`）
+
+批量模板目录的转义意图审计（CI 可集成的信息性报告）：
+
+```bash
+php scripts/validate.php ./templates --audit
+php scripts/validate.php ./templates --audit --json   # CI/工具消费
+```
+
+逐个变量输出点三分类：
+
+| 分类 | 含义 |
+|---|---|
+| `escaped` | 链中显式 `|escape`，或处于 `<!--{autoescape ctx}-->` 块内 |
+| `raw` | 显式 `|raw` 豁免（信任内容的有意声明） |
+| `unannotated` | 无转义声明——`auto_escape` 关闭的环境下将原样输出 |
+
+- 排除区与引擎语义一致：`<!--{literal}-->` 块、`<!--{* 模板注释 *-->`、
+  markdown 代码栅栏（展示上下文不执行）内不扫描；
+- 审计是**源码级静态启发**——报告转义意图分类，不判定数据安全性
+  （trusted 内容不 escape 属正常工程决策）；
+- 退出码不受审计点影响（结构错误仍为 1）；JSON 模式输出
+  `files[].audit` 逐点数组与 `audit_totals` 统计。
+
+**推荐姿态**：新项目直接开启 `tpl_default_escape`（escape-by-default）+
+存量项目以 `--audit` 盘点 unannotated 点，按数据可信度逐个补 `|escape`
+或标记 `|raw`。
+
 ### 使用场景
 
 #### 场景 1：用户输入（必须转义）

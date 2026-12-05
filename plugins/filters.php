@@ -26,17 +26,19 @@ if (!class_exists('Zandy_Template')) {
 }
 
 // 注册 upper 过滤器：转换为大写
-/* ============================================================
-   集合管道过滤器（ZPTE 正名批，业界通行数据管道对齐）
-   · map / filter / reduce / sort / column
-   · 架构口径：本插件 handler 为「编译期代码生成器」——入参 $value
-     是当前链值的 PHP 表达式串，返回值是拼入产物的 PHP 表达式串
-     （与 json/url_encode 等 codegen 过滤器同范式）。
-   · 安全：callable/键表达式由编译期 checkExpressionAllowed 沙箱
-     复检（V2-06 表达式直通同门），产物零 eval。
-   · 5.6 兼容：callable 字符串形态（'strtolower'）全版本可用；
-     fn() 箭头闭包形态需 PHP 7.4+（文档口径）。
-   ============================================================ */
+/**
+ * ============================================================
+ * 集合管道过滤器（ZPTE 正名批，业界通行数据管道对齐）
+ * · map / filter / reduce / sort / column
+ * · 架构口径：本插件 handler 为「编译期代码生成器」——入参 $value
+ *   是当前链值的 PHP 表达式串，返回值是拼入产物的 PHP 表达式串
+ *   （与 json/url_encode 等 codegen 过滤器同范式）。
+ * · 安全：callable/键表达式由编译期 checkExpressionAllowed 沙箱
+ *   复检（V2-06 表达式直通同门），产物零 eval。
+ * · 5.6 兼容：callable 字符串形态（'strtolower'）全版本可用；
+ *   fn() 箭头闭包形态需 PHP 7.4+（文档口径）。
+ * ============================================================
+ */
 
 if (!function_exists('zpte_filter_split_top')) {
     /** 顶层逗号分割（感知 ()/[]/{}/引号——reduce "fn($a, $b) => $a + $b, 10" 场景） */
@@ -51,14 +53,35 @@ if (!function_exists('zpte_filter_split_top')) {
             $ch = $s[$i];
             if ($quote !== null) {
                 $buf .= $ch;
-                if ($ch === '\\' && $i + 1 < $len) { $buf .= $s[++$i]; continue; }
-                if ($ch === $quote) { $quote = null; }
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $buf .= $s[++$i];
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = null;
+                }
                 continue;
             }
-            if ($ch === '"' || $ch === "'") { $quote = $ch; $buf .= $ch; continue; }
-            if ($ch === '(' || $ch === '[' || $ch === '{') { $depth++; $buf .= $ch; continue; }
-            if ($ch === ')' || $ch === ']' || $ch === '}') { $depth--; $buf .= $ch; continue; }
-            if ($ch === ',' && $depth === 0) { $parts[] = $buf; $buf = ''; continue; }
+            if ($ch === '"' || $ch === "'") {
+                $quote = $ch;
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === '(' || $ch === '[' || $ch === '{') {
+                $depth++;
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === ')' || $ch === ']' || $ch === '}') {
+                $depth--;
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === ',' && $depth === 0) {
+                $parts[] = $buf;
+                $buf = '';
+                continue;
+            }
             $buf .= $ch;
         }
         $parts[] = $buf;
@@ -79,14 +102,35 @@ if (!function_exists('zpte_filter_split_top')) {
             $ch = $s[$i];
             if ($quote !== null) {
                 $buf .= $ch;
-                if ($ch === '\\' && $i + 1 < $len) { $buf .= $s[++$i]; continue; }
-                if ($ch === $quote) { $quote = null; }
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $buf .= $s[++$i];
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = null;
+                }
                 continue;
             }
-            if ($ch === '"' || $ch === "'") { $quote = $ch; $buf .= $ch; continue; }
-            if ($ch === '(' || $ch === '[' || $ch === '{') { $depth++; $buf .= $ch; continue; }
-            if ($ch === ')' || $ch === ']' || $ch === '}') { $depth--; $buf .= $ch; continue; }
-            if ($ch === ',' && $depth === 0) { $parts[] = $buf; $buf = ''; continue; }
+            if ($ch === '"' || $ch === "'") {
+                $quote = $ch;
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === '(' || $ch === '[' || $ch === '{') {
+                $depth++;
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === ')' || $ch === ']' || $ch === '}') {
+                $depth--;
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === ',' && $depth === 0) {
+                $parts[] = $buf;
+                $buf = '';
+                continue;
+            }
             $buf .= $ch;
         }
         $parts[] = $buf;
@@ -314,10 +358,16 @@ Zandy_Template::registerFunction('map', function ($value, $params = '') {
 
 Zandy_Template::registerFunction('filter', function ($value, $params = '') {
     // {$items|filter:fn($v) => $v > 10}；空参 = 真值过滤（键保留）
-    if (!is_string($value) || $value === '') { return $value; }
+    if (!is_string($value) || $value === '') {
+        return $value;
+    }
     $cb = trim($params);
-    if ($cb === '') { return 'array_filter((array)(' . $value . '))'; }
-    if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $cb)) { $cb = "'" . $cb . "'"; }
+    if ($cb === '') {
+        return 'array_filter((array)(' . $value . '))';
+    }
+    if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $cb)) {
+        $cb = "'" . $cb . "'"; // 裸函数名 → 字符串回调
+    }
     return 'array_filter((array)(' . $value . '), ' . $cb . ')';
 });
 
@@ -327,8 +377,12 @@ Zandy_Template::registerFunction('reduce', function ($value, $params = '') {
     $parts = zpte_filter_split_top($params);
     $cbExpr = trim(isset($parts[0]) ? $parts[0] : '');
     $initialExpr = trim(isset($parts[1]) ? $parts[1] : '0');
-    if ($cbExpr === '') { return $value; }
-    if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $cbExpr)) { $cbExpr = "'" . $cbExpr . "'"; }
+    if ($cbExpr === '') {
+        return $value;
+    }
+    if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $cbExpr)) {
+        $cbExpr = "'" . $cbExpr . "'"; // 裸函数名 → 字符串回调
+    }
     return 'array_reduce((array)(' . $value . '), ' . $cbExpr . ', ' . zpte_filter_key_expr($initialExpr) . ')';
 });
 

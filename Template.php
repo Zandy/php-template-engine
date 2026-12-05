@@ -2018,6 +2018,9 @@ private static function escapeHaltHtml($value)
      */
     public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
+        if (is_array($tplDir)) {
+            file_put_contents(sys_get_temp_dir() . '/zte_arr_trace.txt', print_r(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), true));
+        }
         // H1：编译缓存路径在 extract 之前取得，模板在独立作用域执行——
         // 用户变量不得覆盖 tplDir/tplFileName/cacheDir（模板来源被切换）
         $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);

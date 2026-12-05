@@ -1,6 +1,6 @@
 ---
 name: zpte-templates
-description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 模板——语法规则、22 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
+description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 模板——语法规则、27 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 27 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
 ---
 
 # ZPTE 模板编写指南
@@ -48,12 +48,15 @@ ZPTE（Zandy PHP Template Engine，类 `Zandy_Template`；实例/静态短入口
 <!--{include file.php}-->
 <!--{extends base.htm}--><!--{block name="content"}-->...<!--{/block}-->  继承（插件）
 <!--{cache key="k" time="60"}-->...<!--{/cache}-->       片段缓存（插件）
+<!--{component name="alert.htm" type="danger"}-->...<!--{slot name="footer"}-->...<!--{/component}-->
+          组件与槽（插件）：attrs 注入组件模板作用域；slot 在消费方=捕获、组件模板=落点（未注入输出默认值）；embed 同义
 <!--{* 模板注释，编译时移除 *}-->
 ```
 
-## 内置过滤器（22）
+## 内置过滤器（27）
 upper lower escape truncate default nl2br date raw capitalize title trim
 length number_format json slice first last reverse merge round abs url_encode
+map filter reduce sort column
 
 - 参数：`{$v|truncate:50}`、`{$v|number_format:2}`、`{$v|slice:1,3}`
 - 链式：`{$v|trim|capitalize|escape}`；数组链 json：`{$arr|reverse|json}`

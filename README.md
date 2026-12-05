@@ -78,6 +78,15 @@ echo $engine->outString('goods.htm', array('name' => 'ZPTE'));
 
 // 运行中调整（如错误文案语言、异常模式）
 $engine->setConfig('tpl_error_lang', 'en');
+
+// 安全默认（生产推荐）：全部输出点默认 HTML 转义，模板忘写 |escape 时兜底防 XSS
+// （需显式原样输出的点用 {$var|raw} 显式豁免；存量模板可用转义审计盘点）
+$engine->setConfig('tpl_default_escape', 'html');
+```
+
+```bash
+# 转义审计：盘点模板中无转义声明的输出点（信息性报告，CI 可集成）
+php scripts/validate.php ./templates --audit
 ```
 
 ### 配置要求

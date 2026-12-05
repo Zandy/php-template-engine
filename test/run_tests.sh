@@ -279,6 +279,10 @@ run_test ErrorSystemTest.php
 echo "0v. 运行弃用通知系统测试..."
 run_test DeprecationSystemTest.php
 
+# 运行组件与槽插件测试（component/slot/embed 一等化：嵌套/槽路由/缓存复用）
+echo "0w. 运行组件与槽插件测试..."
+run_test ComponentPluginTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php

@@ -8,7 +8,8 @@ One-page lookup for all template syntax. Full semantics and edge cases: syntax.e
 |---|---|
 | `{$var}` | Variable output (native PHP expression; auto-escaped when default escaping is on) |
 | `{$var\|escape}` / `{$var\|raw}` | Manual escaping / per-output exemption |
-| `{$var\|upper\|truncate:10}` | Filter chain (22 built-in + `registerFunction` extensions) |
+| `{$var\|upper\|truncate:10}` | Filter chain (27 built-in + `registerFunction` extensions) |
+| `{$var\|json}` | Data → JSON (full HEX set, `</script>`-escape-proof, safe for JS context) |
 | `[%* comment *%]` | Template comment (removed from compiled output; follows delimiters) |
 | `<!--{set $v = expr}-->` | Variable assignment |
 
@@ -67,6 +68,7 @@ $a is array and is not empty (chained with omitted subject)
 | `<!--{template "t.htm" with=["k"=>v] only}-->` | Parameterized / isolated include |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | Macro (plugins/macros.php) |
 | `<!--{fragment cache="key" …}-->…<!--{/fragment}-->` | Fragment cache |
+| `<!--{component name="c.htm" k="v"}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | Components and slots (plugins/component.php; embed synonym) |
 
 ## Native Capabilities
 

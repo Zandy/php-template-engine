@@ -12,6 +12,7 @@ This document is the complete syntax reference for the Zandy_Template template e
 - [Template Inheritance](#template-inheritance)
 - [Macro Definitions](#macro-definitions)
 - [Template Inclusion](#template-inclusion)
+- [Components and Slots (component / slot / embed)](#components-and-slots-component--slot--embed)
 - [File Inclusion](#file-inclusion)
 - [Expressions and PHP Code](#expressions-and-php-code)
 - [Time Functions](#time-functions)
@@ -219,6 +220,19 @@ Template comments, whitespace control modifiers and literal blocks all follow th
    - both single and double quotes are supported
    - the quotes are stripped automatically and the value is handed to the filter handler
    - escaped quotes are supported: `{$var|filter:"param\"value"|escape}`
+
+5. **json filter** (data → JSON, safe for JS context):
+   ```html
+   {$data|json}    <!-- arrays/objects/scalars → JSON literal, embeddable in <script> -->
+   ```
+   
+   **Notes**:
+   - compiles to `json_encode(…, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)`:
+     Unicode stays intact while `< > & ' "` are all HEX-escaped — including `</script>` escape
+     protection, so the output can be safely placed inside `<script>` blocks or HTML attributes;
+   - works on arrays / objects / scalars; typical uses: handing backend data to front-end JS,
+     dumping complex structures for debugging;
+   - source: `plugins/filters.php` (filters ship as a plugin; see the "Filters" section in usage.md).
 
 **Automatic escaping configuration**:
 
@@ -989,6 +1003,86 @@ Inside `index/index.htm`:
 <!--{template menu.htm}-->
 <!--{template ../common/footer.htm}-->
 ```
+
+## Components and Slots (component / slot / embed)
+
+> A component = a reusable template unit (component template + caller side);
+> a slot = a content injection point of a component. Semantics follow the
+> industry-standard component model: attrs are injected into the component
+> template scope, slot content is rendered in the caller scope first and
+> injected afterwards, and components nest arbitrarily.
+
+### Caller Syntax
+
+```html
+<!--{component name="alert.htm" type="danger"}-->
+    Disk space low!
+    <!--{slot name="footer"}-->Please clean the temp directory<!--{/slot}-->
+<!--{/component}-->
+```
+
+- `name`: component template path (relative to tplDir, same rules as the
+  `template` directive);
+- remaining `k="v"` attributes: component variables (**string scalars only**,
+  available in the component template scope — no expression evaluation,
+  zero sandbox bypass surface);
+- body content outside slot tags = the default slot (`_`);
+  `<!--{slot name="x"}-->` defines a named slot;
+- `embed` is a synonym of `component` (closing tag likewise `<!--{/embed}-->`).
+
+### Component Template Syntax
+
+File `alert.htm` (the component template):
+
+```html
+<div class="alert-{$type}">
+    <!--{slot}-->（无内容）<!--{/slot}-->
+    <footer><!--{slot name="footer"}-->（无页脚）<!--{/slot}--></footer>
+</div>
+```
+
+A `<!--{slot}-->` inside the component template is an **outlet**: at render
+time it outputs the slot content injected by the caller; when not injected,
+it outputs its own content (the default fallback).
+
+### Rendering Semantics
+
+| Behavior | Rule |
+|----------|------|
+| Slot content evaluation | Rendered in the **caller scope** first, injected afterwards (`{$var}` reads caller variables) |
+| Attrs scope | `{$type}` etc. inside the component template read caller-passed attributes (same variable isolation as `include`) |
+| Uninjected outlet | Outputs its own content (default fallback) |
+| Injection without outlet | Silently dropped (forwarding chains require an explicit outlet in the component template) |
+| slot outside a component | Content passes through (misuse degrades, no error) |
+| Missing `name` | Emits the `<!-- ZPTE component: 缺少 name 属性 -->` diagnostic comment |
+| Exception recovery | A capture-phase exception may leave a stale component stack and leaked ob layers — after catching, call `zpte_component_stack_reset()` explicitly (same for long-running-process request boundaries); regular per-request processes need no call |
+
+### Nesting
+
+Components nest arbitrarily (use `component` inside slot content, inside
+component templates, anywhere). Runtime pairing uses a single typed stack:
+begin captures → render pops and converts to a rendering frame; slots are
+routed by the top frame type — inner component outlets read inner injections,
+and outer slots never cross frames.
+
+```html
+<!--{component name="outer.htm"}-->Page main content
+    <!--{slot name="footer"}-->Page footer<!--{/slot}-->
+<!--{/component}-->
+```
+
+### Notes
+
+- Slot names are case-sensitive; repeated captures of the same slot are
+  appended in order of appearance;
+- Component template paths are resolved with the same engine semantics as
+  `includeTemplate` (base directory and relative rules follow the
+  include/includeTemplate documentation);
+- Slot content and attrs are output through the default escaping rules
+  (consistent with the rest of the page);
+- Rendering runs through an isolated engine instance `includeTemplate`
+  (variable isolation; path guarding and sandbox follow the engine's
+  existing include channel).
 
 ## File Inclusion
 

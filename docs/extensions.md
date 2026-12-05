@@ -59,6 +59,20 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 | `EOB` | string | 本次编译的 heredoc 标识符（生成代码需要 heredoc 隔离时使用） |
 | `tplFileName` | string | 模板文件名（parse 层传入，可能为空串） |
 
+**内置参照实现**（组件与槽，plugins/component.php）：
+
+- `component`/`embed`/`slot` 三个块级指令插件，示范「运行时单栈类型
+  标记路由」与「heredoc 接管契约」（EOB 终止/重开数量守恒，
+  custom-loop 同构）；
+- **关键约束**（踩坑回归锁，新块级插件必读）：handler **不得**对
+  `$content` 递归 `Zandy_Template::parse()`——栈式配对由内向外替换后，
+  content 是「静态文本 + 内层产物代码」混合体，二次编译会把产物代码
+  当静态文本塞进 heredoc 并遭阶段 13 转义，嵌套场景产物必然损坏；
+  需要执行体的插件用「关闭 heredoc + 代码 + 重开 heredoc」的发射段
+  包裹 content（见 custom-loop / component 实现）；
+- 组件渲染走 `Zpte::engine()->includeTemplate()`（独立实例 + 变量
+  隔离），沙箱/守护与 include 全量同口径。
+
 ## 三、过滤器插件契约
 
 ```php

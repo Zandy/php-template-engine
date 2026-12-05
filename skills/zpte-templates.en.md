@@ -1,6 +1,6 @@
 ---
 name: zpte-templates
-description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls — engine class `Zandy_Template`, short entries `Zpte` / `ZpteEngine`) Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
+description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 27 built-in filters, common patterns and pitfalls — engine class `Zandy_Template`, short entries `Zpte` / `ZpteEngine`) Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
 ---
 
 # ZPTE Template Authoring Guide
@@ -48,12 +48,15 @@ Inside loops, the `$_zte_loop` object: `index/iteration/first/last/length/even/o
 <!--{include file.php}-->
 <!--{extends base.htm}--><!--{block name="content"}-->...<!--{/block}-->  inheritance (plugin)
 <!--{cache key="k" time="60"}-->...<!--{/cache}-->       fragment cache (plugin)
+<!--{component name="alert.htm" type="danger"}-->...<!--{slot name="footer"}-->...<!--{/component}-->
+          components and slots (plugin): attrs injected into component template scope; slot = capture on caller side, outlet inside component template (outputs default when not injected); embed synonym
 <!--{* template comment, removed at compile time *}-->
 ```
 
-## Built-in Filters (22)
+## Built-in Filters (27)
 upper lower escape truncate default nl2br date raw capitalize title trim
 length number_format json slice first last reverse merge round abs url_encode
+map filter reduce sort column
 
 - Arguments: `{$v|truncate:50}`, `{$v|number_format:2}`, `{$v|slice:1,3}`
 - Chaining: `{$v|trim|capitalize|escape}`; arrays chain into json: `{$arr|reverse|json}`

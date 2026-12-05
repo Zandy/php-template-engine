@@ -258,6 +258,38 @@ Zandy_Template::setDefaultEscape('html');
 
 With the switch off, products are byte-identical to historical behavior.
 
+### Unescaped-Output Audit (validate CLI `--audit`)
+
+Escaping-intent audit for a template directory (informational report,
+CI-friendly):
+
+```bash
+php scripts/validate.php ./templates --audit
+php scripts/validate.php ./templates --audit --json   # for CI/tooling
+```
+
+Each variable output point is classified three ways:
+
+| Class | Meaning |
+|---|---|
+| `escaped` | Explicit `|escape` in the chain, or inside an `<!--{autoescape ctx}-->` block |
+| `raw` | Explicit `|raw` opt-out (an intentional trusted-content declaration) |
+| `unannotated` | No escaping annotation — output is verbatim when `auto_escape` is off |
+
+- Exclusion zones mirror engine semantics: `<!--{literal}-->` blocks,
+  `<!--{* template comments *-->`, and markdown code fences (display
+  contexts are not executed) are not scanned;
+- The audit is a **source-level static heuristic** — it reports escaping
+  intent, not data safety (trusted content without escape is a legitimate
+  engineering decision);
+- The exit code is unaffected by audit findings (structural errors still
+  exit 1); JSON mode emits per-point `files[].audit` arrays plus
+  `audit_totals`.
+
+**Recommended posture**: enable `tpl_default_escape` for new projects
+(escape-by-default) and inventory existing projects with `--audit`, adding
+`|escape` or marking `|raw` point by point according to data trust.
+
 
 ### Escaping Strategy
 

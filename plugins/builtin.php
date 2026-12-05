@@ -51,3 +51,4 @@ require_once __DIR__ . '/filters.php';
 require_once __DIR__ . '/template-inheritance.php';
 require_once __DIR__ . '/macros.php';
 require_once __DIR__ . '/fragment-cache.php';
+require_once __DIR__ . '/component.php';

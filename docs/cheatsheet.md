@@ -8,7 +8,8 @@
 |---|---|
 | `{$var}` | 变量输出（原生 PHP 表达式；开启默认转义时自动转义） |
 | `{$var\|escape}` / `{$var\|raw}` | 手动转义 / 逐输出豁免转义 |
-| `{$var\|upper\|truncate:10}` | 过滤器链（22 内置 + registerFunction 扩展） |
+| `{$var\|upper\|truncate:10}` | 过滤器链（27 内置 + registerFunction 扩展） |
+| `{$var\|json}` | 数据转 JSON（HEX 全套，防 `</script>` 逃逸，可入 JS 上下文） |
 | `[%* 注释 *%]` | 模板注释（不出现在产物；跟随定界符适配） |
 | `<!--{set $v = 表达式}-->` | 变量赋值 |
 
@@ -67,6 +68,7 @@ $a is array and is not empty （链式省略主语）
 | `<!--{template "t.htm" with=["k"=>v] only}-->` | 带参包含/隔离模式 |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
 | `<!--{fragment cache="key" …}-->…<!--{/fragment}-->` | 片段缓存 |
+| `<!--{component name="c.htm" k="v"}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义） |
 
 ## 原生能力
 

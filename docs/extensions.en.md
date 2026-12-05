@@ -62,6 +62,26 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 | `EOB` | string | Heredoc identifier for this compilation (use when generated code needs heredoc isolation) |
 | `tplFileName` | string | Template file name (passed by the parse layer, may be empty) |
 
+**Built-in reference implementation** (components and slots,
+plugins/component.php):
+
+- Three block-level directive plugins (`component`/`embed`/`slot`),
+  demonstrating the "runtime single typed-stack routing" and the
+  "heredoc takeover contract" (EOB close/reopen conservation, same shape
+  as custom-loop);
+- **Key constraint** (regression lock from hard-won debugging; required
+  reading for new block-level plugins): the handler must **not** recursively
+  call `Zandy_Template::parse()` on `$content` — under the balanced
+  inside-out pairing contract, content is a mix of "static text + inner
+  product code"; recompiling it treats product code as static text, pushes
+  it into a heredoc, and stage 13 escapes it — nested products are
+  guaranteed to break. Plugins needing an executable body wrap content
+  with an emission segment of "close heredoc + code + reopen heredoc"
+  (see custom-loop / component implementations);
+- Component rendering goes through `Zpte::engine()->includeTemplate()`
+  (isolated instance + variable isolation); sandbox/guard fully aligned
+  with `include`.
+
 ## 3. Filter Plugin Contract
 
 ```php

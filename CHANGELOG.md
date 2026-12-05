@@ -2,6 +2,51 @@
 
 ## 未发布（集合管道过滤器 / 组件与槽 / 弃用通知 / 基准）
 
+### 转义审计（validate CLI `--audit`）
+
+- `php scripts/validate.php <目录> --audit`：逐个变量输出点三分类——
+  `escaped`（显式 `|escape` 或 autoescape 块内）/ `raw`（显式豁免）/
+  `unannotated`（无转义声明）；literal 块/模板注释/代码栅栏内不扫描
+  （展示上下文与引擎语义一致）；
+- `--audit --json` 输出 `files[].audit` 逐点数组与 `audit_totals` 统计
+  （CI 可集成）；退出码不受审计点影响（结构错误仍为 1）；
+- 表达式识别与引擎 F-10 同口径（`$`/引号/数字开头），逻辑标签体不误报；
+- security.md 新增「未转义输出点审计」节（推荐姿态：新项目
+  escape-by-default + 存量项目 `--audit` 盘点）；README 快速开始补
+  安全默认样例；
+- ValidateCliTest 增至 29 断言（--audit 三分类/排除区/行号/统计/JSON）。
+
+### 组件与槽（component / slot / embed 一等化）
+
+- 新增组件指令：`<!--{component name="x.htm" k="v"}-->…<!--{/component}-->`
+  ——name 为组件模板路径（tplDir 相对，include 同口径），其余引号属性
+  为组件标量变量（组件模板作用域可用，仅字符串字面量，沙箱零绕过面）；
+- 新增槽指令：`<!--{slot name="x"}-->…<!--{/slot}-->` 双语义——消费方
+  体内为槽内容捕获，组件模板内为槽落点（输出注入内容或槽默认值）；
+- 新增 `embed` 为 `component` 同义指令；
+- 运行时单栈类型标记架构：begin 压 pending 帧、render 弹出转 emit 帧
+  压回，slot 按栈顶帧类型路由（嵌套时外层帧不劫持内层路由）；
+  渲染经 Zpte 实例 includeTemplate（变量隔离 + 引擎守护同口径）；
+- 编译期发射遵守 heredoc 接管契约（EOB 终止/重开数量守恒，
+  custom-loop 同构）；handler 不递归 parse（栈式框架契约下 content
+  为静态文本形态，二次编译会损坏产物）；
+- 缺 name 属性输出诊断注释（渲染不中断）；组件外 slot 误用透传降级；
+- 新增 ComponentPluginTest（20 断言：基础/attrs/具名槽/嵌套/三层/LIFO
+  配对/embed/误用降级/串行/栈归零/缓存复用/单引号属性/空体默认槽/
+  落点惰性/异常陈帧守卫/name 防劫持/裸 slot 周期），run_tests 0w 注册，
+  builtin.php 纳入内置加载；
+- 非同源交叉复验（，只读，两轮）：首轮 8 项
+  发现修复 5 项确认 + 3 项二轮跟进——render 双 catch（PHP 7+ Error
+  路径栈/ob 复原）、单引号属性解析（preg 未匹配组填空串遮蔽——引号
+  形态按含引号组首字符判别）、空体默认槽回退可达、slot 落点默认惰性
+  求值（gate/close 门控形态）、name 解析防劫持（词首负向断言含引号
+  排除）、begin 陈帧守卫（ob 层快照比对）+ slot 三入口 purge + 显式
+  清理 API `zpte_component_stack_reset()`（异常恢复/长驻进程请求边界：
+  捕获期异常泄漏 ob 层时自动层比对失效，调用方 catch 后显式清栈）；
+  cacheDir 运行时表达式方案复验否决（作用域变量可污染重定向缓存目录，
+  突破 H1 路径守护）——撤回，改帧烘焙值 → siteConf 公共 API 回退链
+  （siteConf 未配时与引擎主路径同语义 halt，不放宽）。
+
 ### 集合管道过滤器（业界通行数据管道）
 
 - 新增 5 个集合过滤器（内置 22 → 27）：`map` / `filter` / `reduce` /

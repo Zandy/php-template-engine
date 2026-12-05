@@ -1,0 +1,396 @@
+<?php
+/**
+ * 组件与槽插件（ZPTE 正名批——组件/槽一等化，业界通行组件模型对齐）
+ *
+ * 语法：
+ *   <!--{component name="alert.htm" type="danger"}-->
+ *       默认槽内容（type = {$type}）
+ *   <!--{slot name="footer"}-->页脚槽<!--{/slot}-->
+ *   <!--{/component}-->
+ *
+ *   组件模板（alert.htm）：
+ *       <div class="alert-{$type}"><!--{slot}-->（无内容）<!--{/slot}--></div>
+ *       <!--{slot name="footer"}-->（无页脚）<!--{/slot}-->
+ *
+ * 语义（对齐主流组件模型）：
+ *   - name = 组件模板路径（tplDir 相对，同 template/include）；
+ *   - 其余 k="v" 参数 = 组件变量（字符串标量，在组件模板作用域可用）；
+ *   - 消费方块体内：具名 `<!--{slot name="x"}-->` 定义具名槽内容，
+ *     槽标签之外的内容 = 默认槽；
+ *   - 组件模板内 `<!--{slot}-->` 输出注入的槽内容，未注入则输出
+ *     槽标签自身内容（默认值）；
+ *   - 槽内容在消费方作用域求值（先渲染后注入）——与主流组件模型一致；
+ *   - 组件可嵌套；embed 为同义指令。
+ *
+ * 运行时架构（单栈类型标记）：
+ *   - begin 压 pending 帧（捕获期）；slot 按栈顶帧类型路由：pending 顶
+ *     注册槽内容、emit 顶输出注入槽/默认值、空栈透传降级；
+ *   - render 弹 pending 顶转为 emit 帧压回，includeTemplate 渲染后弹出；
+ *     嵌套时外层 pending 帧在栈中但在顶之下，不劫持内层路由。
+ *
+ * 使用方式：
+ *   require_once 'plugins/component.php';
+ *
+ * @author Zandy
+ * @date 2026-12
+ */
+
+if (!class_exists('Zandy_Template')) {
+    require_once __DIR__ . '/../Template.php';
+}
+
+if (!function_exists('zpte_component_stack')) {
+    /**
+     * 组件运行时单栈引用（pending/emit 混栈，帧带类型标记）
+     *
+     * 嵌套正确性的关键模型：begin 压 pending 帧（捕获期）、render 弹
+     * pending 顶并压 emit 帧（渲染期）、include 完成后弹 emit。slot
+     * 路由按**栈顶帧类型**分流——组件模板落点执行时其 pending 帧已弹出、
+     * 栈顶是本组件的 emit 帧；嵌套时外层 pending 帧在栈中但在顶之下，
+     * 不会劫持路由（旧「pending 优先」双栈模型在 include 期间误路由）。
+     */
+    function &zpte_component_stack()
+    {
+        static $stack = array();
+        return $stack;
+    }
+}
+
+if (!function_exists('zpte_component_stack_purge_stale')) {
+    /**
+     * 陈帧清理（slot 三入口统一前置守卫）
+     *
+     * 捕获期异常（begin→render 之间抛出）可能留下 pending 陈帧——
+     * begin 守卫只在下一组件周期触发，裸 slot 周期（页面直接写 slot）
+     * 会被陈帧劫持路由（复验二轮发现）。判定：栈顶 pending 帧快照的
+     * ob 层 > 当前 ob 层 → 其捕获层已不存在（异常复原后）→ 整栈清理。
+     * 正常链路中 slot 调用都在帧捕获层内（当前层 ≥ 帧快照层），不误清。
+     */
+    function zpte_component_stack_purge_stale()
+    {
+        $stack = &zpte_component_stack();
+        $n = count($stack);
+        if ($n > 0 && $stack[$n - 1]['type'] === 'pending' && ob_get_level() < $stack[$n - 1]['obLevel']) {
+            array_splice($stack, 0, $n);
+        }
+    }
+}
+
+if (!function_exists('zpte_component_stack_reset')) {
+    /**
+     * 显式清空组件栈（异常恢复/长驻进程请求边界清理钩子）
+     *
+     * 捕获期异常（begin→render 之间抛出）可能同时留下 pending 陈帧
+     * 与泄漏的 ob 捕获层——此时 ob 层高于帧快照，purge_stale 的层比对
+     * 无法识别（其只覆盖 ob 复位场景）。调用方 catch 异常后（或长驻
+     * 进程框架的请求边界处）显式调用本函数清栈，保证后续渲染路由
+     * 干净。常规 SaaS/CGI 每请求进程结束栈自然消亡，无需调用。
+     */
+    function zpte_component_stack_reset()
+    {
+        $stack = &zpte_component_stack();
+        $n = count($stack);
+        if ($n > 0) {
+            array_splice($stack, 0, $n);
+        }
+    }
+}
+
+if (!function_exists('zpte_component_begin')) {
+    /**
+     * 捕获期开始：压入 pending 帧（含生成键与 ob 层快照）
+     *
+     * 陈帧守卫：捕获期异常（begin 与 render 之间抛出——render 的
+     * catch 够不到）会留下 pending 陈帧，劫持后续渲染的槽路由。
+     * begin 时若当前 ob 层 ≤ 栈顶帧快照层，说明栈顶帧的捕获层已
+     * 不存在（异常复原后的新渲染周期）——整栈清理后再压帧。
+     * 正常嵌套时内层 begin 的 ob 层必然大于外层（外层捕获层在前），
+     * 不会误清；串行组件在 render 弹出后栈已空，同样不触发。
+     */
+    function zpte_component_begin($key, $tpl, $attrs, $tplDir, $cacheDir)
+    {
+        $stack = &zpte_component_stack();
+        $n = count($stack);
+        $obLevel = ob_get_level();
+        if ($n > 0 && $obLevel <= $stack[$n - 1]['obLevel']) {
+            array_splice($stack, 0, $n); // 陈帧泄漏：异常复原后的新周期
+        }
+        $stack[] = array('type' => 'pending', 'key' => $key, 'tpl' => $tpl, 'attrs' => $attrs, 'slots' => array(), 'tplDir' => $tplDir, 'cacheDir' => $cacheDir, 'obLevel' => $obLevel);
+    }
+}
+
+if (!function_exists('zpte_component_slot')) {
+    /**
+     * 槽统一运行时出口（slot 指令发射，双语义按栈顶帧类型路由）：
+     *   - 栈顶 pending（消费方捕获期）→ 捕获内容注册进该帧具名槽；
+     *   - 栈顶 emit（组件模板渲染期）→ 输出注入槽内容，未注入输出
+     *     槽标签自身内容（默认值）；
+     *   - 空栈（组件外误用）→ 透传降级。
+     *
+     * @param string $name 槽名
+     * @param string $html 槽内容（消费方=编译产物求值输出；组件模板=默认值）
+     * @return void
+     */
+    function zpte_component_slot($name, $html)
+    {
+        $stack = &zpte_component_stack();
+        zpte_component_stack_purge_stale();
+        $n = count($stack);
+        if ($n === 0) {
+            echo $html; // 组件外误用：透传降级
+            return;
+        }
+        $frame = &$stack[$n - 1];
+        if ($frame['type'] === 'pending') {
+            $frame['slots'][$name] = (isset($frame['slots'][$name]) ? $frame['slots'][$name] : '') . $html;
+            return;
+        }
+        echo array_key_exists($name, $frame['slots']) ? $frame['slots'][$name] : $html;
+    }
+}
+
+if (!function_exists('zpte_component_slot_gate')) {
+    /**
+     * 槽渲染门控（slot 发射段的 if 条件，返回 true 跳过内容渲染）：
+     *   - 栈顶 emit 帧已注入同名槽 → 输出注入内容并返回 true
+     *     （默认内容惰性跳过）；
+     *   - 其余（pending 捕获期 / emit 未注入 / 空栈透传）→ false
+     *     （ob 捕获层与收口由发射段/close 负责，gate 不操作 ob 层）。
+     *
+     * @param string $name 槽名
+     * @return bool true=跳过渲染段
+     */
+    function zpte_component_slot_gate($name)
+    {
+        $stack = &zpte_component_stack();
+        zpte_component_stack_purge_stale();
+        $n = count($stack);
+        if ($n > 0) {
+            $frame = &$stack[$n - 1];
+            if ($frame['type'] === 'emit' && array_key_exists($name, $frame['slots'])) {
+                echo $frame['slots'][$name]; // 注入内容输出（默认内容被跳过）
+                return true;
+            }
+        }
+        return false; // ob 捕获层由发射段开启（gate 不碰 ob——避免叠层错位）
+    }
+}
+
+if (!function_exists('zpte_component_slot_close')) {
+    /**
+     * 槽渲染收口（slot 发射段 if 块内，与 gate 的 ob 层配平）：
+     *   - 栈顶 pending → 捕获内容注册进具名槽；
+     *   - 栈顶 emit（未注入才走到此）→ 默认内容直接输出；
+     *   - 空栈（组件外误用）→ 透传输出。
+     *
+     * @param string $name 槽名
+     * @return void
+     */
+    function zpte_component_slot_close($name)
+    {
+        $stack = &zpte_component_stack();
+        zpte_component_stack_purge_stale();
+        $n = count($stack);
+        $html = ob_get_clean();
+        if ($n === 0) {
+            echo $html;
+            return;
+        }
+        $frame = &$stack[$n - 1];
+        if ($frame['type'] === 'pending') {
+            $frame['slots'][$name] = (isset($frame['slots'][$name]) ? $frame['slots'][$name] : '') . $html;
+            return;
+        }
+        echo $html;
+    }
+}
+
+if (!function_exists('zpte_component_render')) {
+    /**
+     * 渲染（component 关闭时调用）：弹出 pending 栈顶帧 → 转为 emit 帧
+     * 压回栈顶 → includeTemplate 独立作用域渲染（路径校验由引擎守护）
+     * → echo → 弹 emit 帧。
+     *
+     * 嵌套组件共用产物作用域变量（$__zpte_key 被内层覆盖），闭标签发射
+     * 不携带 key——$key 仅作防御性校验（null/相同值直接渲染栈顶；
+     * LIFO 序保证 begin/render 天然配对）。
+     *
+     * @param string|null $key 组件生成键（防御性校验；null 渲染栈顶）
+     * @return void 直接 echo
+     */
+    function zpte_component_render($key = null)
+    {
+        $stack = &zpte_component_stack();
+        $n = count($stack);
+        if ($n === 0 || $stack[$n - 1]['type'] !== 'pending') {
+            return; // 空栈/栈顶非捕获帧：忽略（组件外误用防御）
+        }
+        if ($key !== null && $stack[$n - 1]['key'] !== $key) {
+            return; // 键不匹配：忽略（防御）
+        }
+        $frame = array_pop($stack);
+        $frame['type'] = 'emit';
+        $stack[] = $frame;
+        $level = ob_get_level();
+        ob_start();
+        try {
+            // Zpte 实例 API：独立引擎实例（tplDir 烘焙）+ includeTemplate
+            // 变量隔离作用域渲染；attrs 注入在 extract 之后（来源路径键不可覆盖）。
+            // cacheDir 回退链：帧烘焙值（管线编译期可能为空串）→ siteConf
+            // 公共 API（与引擎 resolveCacheDirectories 同口径；siteConf
+            // 未配时引擎 halt——主路径既有语义，本组件不放宽）
+            $cacheDir = $frame['cacheDir'];
+            if ($cacheDir === '') {
+                $siteCache = Zandy_Template::siteConfValue('tplCacheBaseDir');
+                $cacheDir = is_string($siteCache) ? $siteCache : '';
+            }
+            $engineConf = array('tplDir' => $frame['tplDir']);
+            if ($cacheDir !== '') {
+                $engineConf['tplCacheBaseDir'] = $cacheDir;
+            }
+            $engine = Zpte::engine($engineConf);
+            $engine->includeTemplate($frame['tpl'], $frame['attrs']);
+            // 组件模板发射遗留的未配平 ob 层：丢弃（end_clean 不 flush——
+            // flush 会窜层把内容送出本组件边界；$level+1 为本函数捕获层，
+            // 必须保留给下方 ob_get_clean）
+            while (ob_get_level() > $level + 1) { ob_end_clean(); }
+        } catch (Exception $e) {
+            while (ob_get_level() > $level + 1) { ob_end_clean(); }
+            ob_end_clean();
+            array_pop($stack);
+            throw $e;
+        } catch (Throwable $e) {
+            // PHP 7+：Error 类（TypeError/Error 等）不继承 Exception——
+            // 双 catch 保证异常路径栈与 ob 层复原（否则 pending 残留会
+            // 劫持后续渲染的槽路由，造成跨渲染内容泄漏）
+            while (ob_get_level() > $level + 1) { ob_end_clean(); }
+            ob_end_clean();
+            array_pop($stack);
+            throw $e;
+        }
+        $html = ob_get_clean();
+        array_pop($stack);
+        echo $html;
+    }
+}
+
+if (!function_exists('zpte_component_parse_attrs')) {
+    /**
+     * 编译期参数解析：name + k="v" 标量属性对 → PHP 数组字面量代码
+     * （v1 安全口径：仅字符串标量属性，无表达式求值——沙箱零绕过面）
+     *
+     * @param string $params 标签参数（已 trim）
+     * @param string $tplName 组件模板名
+     * @return string PHP 数组字面量代码（含 name 键）
+     */
+    function zpte_component_parse_attrs($params, $tplName)
+    {
+        $attrs = array();
+        if (preg_match_all('/([A-Za-z_][\w]*)\s*=\s*("([^"]*)"|\'([^\']*)\')/', $params, $ms, PREG_SET_ORDER)) {
+            foreach ($ms as $pair) {
+                $k = strtolower($pair[1]);
+                if ($k === 'name' || $k === 'key') {
+                    continue;
+                }
+                // 第 2 组（含引号整体）首字符判别引号形态——未匹配组被
+                // preg 填充空串，isset 判别会遮蔽单引号值
+                $attrs[$k] = isset($pair[2][0]) && $pair[2][0] === '"' ? (isset($pair[3]) ? $pair[3] : '') : (isset($pair[4]) ? $pair[4] : '');
+            }
+        }
+        return var_export($attrs, true);
+    }
+}
+
+if (!function_exists('zpte_component_compile_handler')) {
+    /**
+     * component/embed 共用编译处理器（parsePlugins 栈式配对契约，v1.15.0 C1）
+     *
+     * 框架由内向外逐层替换：$content 已是编译产物 PHP 代码（内层嵌套
+     * component 已展开，slot 标签对由后续 slot 轮消费）。handler 不得对
+     * $content 递归 parse——产物代码无 LOGIC 定界符，会被二次编译当
+     * 静态文本塞进 heredoc 并遭阶段 13 转义（组件嵌套时产物必然损坏）。
+     * 此处只做发射：ob 捕获段包裹产物代码，运行时由 begin/render 路由。
+     *
+     * @param string $content 编译产物（组件体代码，含待 slot 轮消费的字面 slot 标签对）
+     * @param string $params 标签参数
+     * @param array $context 编译上下文
+     * @param string $directive 指令名（component/embed——用于缺参诊断）
+     * @return string PHP 产物代码
+     */
+    function zpte_component_compile_handler($content, $params, $context, $directive)
+    {
+        $EOB = $context['EOB'];
+        $tplDir = $context['tplDir'];
+        $cacheDir = $context['cacheDir'];
+        $tplName = '';
+        // 词首负向断言：data-name/x_name 等属性名的 name 尾段不得劫持，
+        // 引号同样排除（title='name="x"' 的值内 name= 前是引号——值内
+        // 嵌套形态不构成真实属性键）；引号组判别用第 2 组（含引号整体）
+        // 首字符——PHP preg 会把未匹配组填充空串，isset(组3) 恒真会遮蔽
+        // 单引号值
+        if (preg_match('/(?<![A-Za-z0-9_\-\'\"])name\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m)) {
+            // 组序：m[1]=含引号整体、m[2]=双引号内容、m[3]=单引号内容
+            $tplName = isset($m[1][0]) && $m[1][0] === '"' ? $m[2] : (isset($m[3]) ? $m[3] : '');
+        }
+        if ($tplName === '') {
+            return '<!-- ZPTE ' . $directive . ': 缺少 name 属性 -->';
+        }
+        $key = md5($directive . '|' . $tplName . '|' . $params);
+        $attrsCode = zpte_component_parse_attrs($params, $tplName);
+
+        $heredocEnd = "\r\n" . $EOB . ";\r\n";
+        $heredocStart = 'echo <<<' . $EOB . "\r\n";
+        // heredoc 接管契约（custom-loop 同构）：$content 是静态文本形态
+        // （内层展开的代码已按"关+代码+重开"平衡嵌入），须以 heredoc 重开
+        // 包住再关闭——EOB 终止/重开数量守恒，产物语法完整。
+        // 键与帧由 begin/render 的 pending 栈 LIFO 配对——嵌套组件共用
+        // 产物作用域变量会互相覆盖（$__zpte_key 被内层 begin 重写），
+        // 故发射段不携带键传递，闭侧 render 无参渲染栈顶
+        // cacheDir 只烘焙编译期字面量（管线编译期 context 可能为空串）——
+        // 禁止引用产物作用域变量（$cacheDir 可被模板/全局污染，重定向
+        // 组件缓存目录会突破引擎 H1 路径守护不变量）；空串的回退链在
+        // zpte_component_render 运行时处理
+        return $heredocEnd . "\r\n" .
+            'zpte_component_begin(' . var_export($key, true) . ', ' . var_export($tplName, true) . ', ' . $attrsCode . ', ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\r\n" .
+            'ob_start();' . "\r\n" .
+            $heredocStart .
+            $content . "\r\n" .
+            $EOB . ";\r\n" .
+            '$__zpte_body = ob_get_clean();' . "\r\n" .
+            'if (trim($__zpte_body) !== \'\') { zpte_component_slot(\'_\', $__zpte_body); }' . "\r\n" .
+            'zpte_component_render();' . "\r\n" .
+            $heredocStart;
+    }
+}
+
+Zandy_Template::registerDirective('component', function ($content, $params, $context) {
+    return zpte_component_compile_handler($content, $params, $context, 'component');
+}, 'after');
+
+Zandy_Template::registerDirective('embed', function ($content, $params, $context) {
+    return zpte_component_compile_handler($content, $params, $context, 'embed');
+}, 'after');
+
+// slot：双上下文运行时路由（捕获期 → pending；渲染期 → emit 帧）。
+// heredoc 接管契约（custom-loop 同构）：$content 是静态文本形态，
+// 重开 heredoc 包住再关闭，EOB 数量守恒——不得递归 parse（产物代码
+// 会被二次编译损坏）。
+// gate/close 门控形态：落点（emit 帧）已注入同名槽时 gate 返回 true
+// 跳过整段渲染——默认内容惰性求值（默认分支含重指令/嵌套组件时
+// 不再产生急切求值副作用）
+Zandy_Template::registerDirective('slot', function ($content, $params, $context) {
+    $name = '_';
+    if (preg_match('/(?<![A-Za-z0-9_\-\'\"])name\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m)) {
+        // 组序：m[1]=含引号整体、m[2]=双引号内容、m[3]=单引号内容
+        $name = trim(isset($m[1][0]) && $m[1][0] === '"' ? $m[2] : (isset($m[3]) ? $m[3] : ''));
+    }
+    $EOB = $context['EOB'];
+    return "\r\n" . $EOB . ";\r\n" .
+        'if (!zpte_component_slot_gate(' . var_export($name, true) . ')) {' . "\r\n" .
+        'ob_start();' . "\r\n" .
+        'echo <<<' . $EOB . "\r\n" .
+        $content . "\r\n" .
+        $EOB . ";\r\n" .
+        'zpte_component_slot_close(' . var_export($name, true) . ');' . "\r\n" .
+        '} echo <<<' . $EOB . "\r\n";
+}, 'after');
