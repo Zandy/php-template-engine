@@ -26,6 +26,125 @@ if (!class_exists('Zandy_Template')) {
 }
 
 // 注册 upper 过滤器：转换为大写
+/* ============================================================
+   集合管道过滤器（ZPTE 正名批，业界通行数据管道形态对齐）
+   · map / filter / reduce / sort / column
+   · 架构口径：本插件 handler 为「编译期代码生成器」——入参 $value
+     是当前链值的 PHP 表达式串，返回值是拼入产物的 PHP 表达式串
+     （与 json/url_encode 等 codegen 过滤器同范式）。
+   · 安全：callable/键表达式由编译期 checkExpressionAllowed 沙箱
+     复检（V2-06 表达式直通同门），产物零 eval。
+   · 5.6 兼容：callable 字符串形态（'strtolower'）全版本可用；
+     fn() 箭头闭包形态需 PHP 7.4+（文档口径）。
+   ============================================================ */
+
+if (!function_exists('zpte_filter_split_top')) {
+    /** 顶层逗号分割（感知 ()/[]/{}/引号——reduce "fn($a, $b) => $a + $b, 10" 场景） */
+    function zpte_filter_split_top($s)
+    {
+        $parts = array();
+        $depth = 0;
+        $quote = null;
+        $buf = '';
+        $len = strlen($s);
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $s[$i];
+            if ($quote !== null) {
+                $buf .= $ch;
+                if ($ch === '\\' && $i + 1 < $len) { $buf .= $s[++$i]; continue; }
+                if ($ch === $quote) { $quote = null; }
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") { $quote = $ch; $buf .= $ch; continue; }
+            if ($ch === '(' || $ch === '[' || $ch === '{') { $depth++; $buf .= $ch; continue; }
+            if ($ch === ')' || $ch === ']' || $ch === '}') { $depth--; $buf .= $ch; continue; }
+            if ($ch === ',' && $depth === 0) { $parts[] = $buf; $buf = ''; continue; }
+            $buf .= $ch;
+        }
+        $parts[] = $buf;
+        return array_map('trim', $parts);
+    }
+}
+
+if (!function_exists('zpte_filter_split_top')) {
+    /** 顶层逗号分割（感知 ()/[]/{}/引号——reduce "fn($a, $b) => $a + $b, 10" 场景） */
+    function zpte_filter_split_top($s)
+    {
+        $parts = array();
+        $depth = 0;
+        $quote = null;
+        $buf = '';
+        $len = strlen($s);
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $s[$i];
+            if ($quote !== null) {
+                $buf .= $ch;
+                if ($ch === '\\' && $i + 1 < $len) { $buf .= $s[++$i]; continue; }
+                if ($ch === $quote) { $quote = null; }
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") { $quote = $ch; $buf .= $ch; continue; }
+            if ($ch === '(' || $ch === '[' || $ch === '{') { $depth++; $buf .= $ch; continue; }
+            if ($ch === ')' || $ch === ']' || $ch === '}') { $depth--; $buf .= $ch; continue; }
+            if ($ch === ',' && $depth === 0) { $parts[] = $buf; $buf = ''; continue; }
+            $buf .= $ch;
+        }
+        $parts[] = $buf;
+        return array_map('trim', $parts);
+    }
+}
+
+if (!function_exists('zpte_filter_resolve_callable')) {
+    /** 参数表达式 → callable（函数名/方法串快路径；闭包表达式求值） */
+    function zpte_filter_resolve_callable($expr)
+    {
+        $expr = trim($expr);
+        if ($expr === '') {
+            return null;
+        }
+        if (function_exists($expr) || is_callable($expr)) {
+            return $expr;
+        }
+        return eval("return {$expr};");
+    }
+}
+
+if (!function_exists('zpte_filter_resolve_scalar')) {
+    /** 参数表达式 → 标量（引号串剥引号 / 数字 / $ 表达式求值） */
+    function zpte_filter_resolve_scalar($expr)
+    {
+        $expr = trim($expr);
+        $len = strlen($expr);
+        if ($len >= 2 && (($expr[0] === '"' && $expr[$len - 1] === '"') || ($expr[0] === "'" && $expr[$len - 1] === "'"))) {
+            return substr($expr, 1, -1);
+        }
+        if (is_numeric($expr)) {
+            return $expr + 0;
+        }
+        return eval("return {$expr};");
+    }
+}
+
+
+
+if (!function_exists('zpte_filter_key_expr')) {
+    /** 键/初值参数 → PHP 表达式（裸标识符按字符串；数字字面；$ 表达式原样） */
+    function zpte_filter_key_expr($expr)
+    {
+        $expr = trim($expr);
+        if ($expr === '') {
+            return 'null';
+        }
+        if (is_numeric($expr)) {
+            return $expr;
+        }
+        if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $expr)) {
+            return "'" . $expr . "'"; // 裸词按字符串键（列名/键名惯例）
+        }
+        return $expr; // $expr / $arr['k'] / 函数调用等表达式原样嵌入（编译期已过沙箱门）
+    }
+}
+
 Zandy_Template::registerFunction('upper', function ($value, $params = '') {
     return "strtoupper($value)";
 }, 'after');
@@ -183,3 +302,50 @@ Zandy_Template::registerFunction('abs', function ($value, $params = '') {
 Zandy_Template::registerFunction('url_encode', function ($value, $params = '') {
     return "rawurlencode((string)$value)";
 }, 'after');
+
+// ── 集合管道过滤器（业界通行数据管道形态，ZPTE 正名批）──
+Zandy_Template::registerFunction('map', function ($value, $params = '') {
+    // {$items|map:fn($r) => $r["score"] * 2} / {$items|map:'strtoupper'}
+    if ($value === '' || trim($params) === '') { return $value; } // 空表达式透传
+    $cb = trim($params);
+    if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $cb)) { $cb = "'" . $cb . "'"; } // 裸函数名 → 字符串回调
+    return 'array_map(' . $cb . ', (array)(' . $value . '))';
+});
+
+Zandy_Template::registerFunction('filter', function ($value, $params = '') {
+    // {$items|filter:fn($v) => $v > 10}；空参 = 真值过滤（键保留）
+    if (!is_string($value) || $value === '') { return $value; }
+    $cb = trim($params);
+    if ($cb === '') { return 'array_filter((array)(' . $value . '))'; }
+    if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $cb)) { $cb = "'" . $cb . "'"; }
+    return 'array_filter((array)(' . $value . '), ' . $cb . ')';
+});
+
+Zandy_Template::registerFunction('reduce', function ($value, $params = '') {
+    // {$nums|reduce:fn($a, $b) => $a + $b, 10}——顶层逗号分割闭包与初值
+    if (!is_string($value) || $value === '') { return $value; }
+    $parts = zpte_filter_split_top($params);
+    $cbExpr = trim(isset($parts[0]) ? $parts[0] : '');
+    $initialExpr = trim(isset($parts[1]) ? $parts[1] : '0');
+    if ($cbExpr === '') { return $value; }
+    if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $cbExpr)) { $cbExpr = "'" . $cbExpr . "'"; }
+    return 'array_reduce((array)(' . $value . '), ' . $cbExpr . ', ' . zpte_filter_key_expr($initialExpr) . ')';
+});
+
+Zandy_Template::registerFunction('sort', function ($value, $params = '') {
+    // {$items|sort}（关联键保留，值升序）/ {$items|sort:fn($a, $b) => $a["id"] <=> $b["id"]}（重建索引）
+    if (!is_string($value) || $value === '') { return $value; }
+    $cb = trim($params);
+    if ($cb === '') {
+        // 单表达式形态：IIFE 内 asort（值升序、关联键保留）
+        return 'call_user_func(function ($arr) { asort($arr); return $arr; }, (array)(' . $value . '))';
+    }
+    if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $cb)) { $cb = "'" . $cb . "'"; }
+    return 'call_user_func(function ($arr, $cmp) { usort($arr, $cmp); return $arr; }, (array)(' . $value . '), ' . $cb . ')';
+});
+
+Zandy_Template::registerFunction('column', function ($value, $params = '') {
+    // {$rows|column:'name'}（array_column；键经 zpte_filter_key_expr）
+    if (!is_string($value) || $value === '') { return $value; }
+    return 'array_column((array)(' . $value . '), ' . zpte_filter_key_expr($params) . ')';
+});

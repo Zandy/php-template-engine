@@ -8446,6 +8446,13 @@ private static function escapeHaltHtml($value)
                 // 查找对应的函数插件处理器（v1.14.0：匹配正则不分大小写，
                 // 查表回退小写名——此前 |UPPER 静默退化为原值）
                 $lookupName = isset($plugins['functions'][$filterName]) ? $filterName : strtolower($filterName);
+                // 集合管道过滤器（map/filter/reduce/sort/column）：整段参数即
+                // PHP 表达式（callable/键/初值）——此处统一过沙箱复检门。
+                // 该门必须在本方法内（两条编译路径共用），否则生产 token
+                // 路径会绕过沙箱直接把任意函数拼进产物（安全缺口）。
+                if (in_array(strtolower($filterName), array('map', 'filter', 'reduce', 'sort', 'column'), true) && $filterParams !== '') {
+                    self::checkExpressionAllowed(trim($filterParams));
+                }
                 if (isset($plugins['functions'][$lookupName])) {
                     $handler = $plugins['functions'][$lookupName];
                     // 防御性编程：检查 handler 是否为 callable
@@ -8463,7 +8470,9 @@ private static function escapeHaltHtml($value)
                         if ($lowerFilter === 'page_links') {
                             $parts = explode(',', $filterParams);
                             $exprCandidates[] = $parts[0];
-                        } elseif (in_array($lowerFilter, array('merge', 'query_merge'), true)) {
+                        } elseif (in_array($lowerFilter, array('merge', 'query_merge', 'map', 'filter', 'reduce', 'sort', 'column'), true)) {
+                            // 集合管道过滤器：整段参数即 PHP 表达式（callable/键）——
+                            // 全量过沙箱复检（与表达式直通约定同一安全门）
                             $exprCandidates[] = $filterParams;
                         } elseif ($filterParams[0] === '$') {
                             $exprCandidates[] = $filterParams;

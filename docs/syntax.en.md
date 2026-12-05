@@ -181,7 +181,26 @@ Template comments, whitespace control modifiers and literal blocks all follow th
    {$username|upper|escape}              <!-- uppercase first, then escape -->
    {$description|truncate:50|escape}    <!-- truncate first, then escape -->
    {$text|lower|truncate:15|escape}     <!-- lowercase, then truncate, then escape -->
+
+4. **Collection pipeline filters** (data-transformation pipeline, returns new collections):
+   ```html
+   {$rows|column:'name'}                                <!-- column extraction (array_column) -->
+   {$rows|filter:fn($r) => $r['score'] > 60}            <!-- filter (closure, PHP 7.4+) -->
+   {$rows|map:fn($r) => $r['name']}                     <!-- map (transform each item) -->
+   {$nums|reduce:fn($a, $b) => $a + $b, 0}              <!-- aggregate reduce (closure, initial) -->
+   {$items|sort:fn($a, $b) => $a['id'] <=> $b['id']}    <!-- sort (comparator closure) -->
+   {$names|map:'strtoupper'}                            <!-- function-name string callback (PHP 5.6 compatible) -->
    ```
+   
+   **Notes**:
+   - Closure arguments are PHP expressions, compile-time sandbox-checked (same gate as
+     the expression passthrough) and embedded into the product — zero eval;
+   - `map`/`filter` preserve association keys; `sort` without a comparator sorts values
+     ascending keeping keys, with a comparator it rebuilds the index;
+   - `reduce` splits "closure, initial" at the top-level comma (bracket-aware splitter
+     handles commas inside the closure);
+   - Avoid `|` inside closure bodies (the pipe is the filter-chain separator);
+   - `column` treats bare-word keys as string keys (identifier convention).   ```
    
    **Filter chain execution order**:
    - filters run from left to right
