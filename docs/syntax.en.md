@@ -275,7 +275,7 @@ Template comments, whitespace control modifiers and literal blocks all follow th
 ## Instantiation API (v1.9+, static entry points @deprecated since v1.10)
 
 ```php
-$engine = new Zandy_Template_Engine(array(
+$engine = new Zpte(array(
     'tplDir' => './templates/',
     'cacheDir' => './cache/',
     'auto_escape' => true,

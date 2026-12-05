@@ -599,7 +599,7 @@ Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
 Zandy_Template::clearSiteConfValue('tpl_error_lang');
 
 // Instance API: constructor options are equivalent; set anytime afterwards
-$engine = new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));
+$engine = new Zpte(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception')); // Zpte = short alias of Zandy_Template_Engine
 $engine->setConfig('tpl_error_lang', 'en'); // runtime switch (null = fall back)
 ```
 

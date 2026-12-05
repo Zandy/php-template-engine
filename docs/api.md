@@ -4,6 +4,10 @@
 
 本文档提供 Zandy_Template 模板引擎的完整 API 参考。
 
+> **API 形态**：`Zandy_Template::` 静态调用为兼容双轨（@deprecated 至 v2.0 移除），
+> **新代码推荐实例 API**——`new Zpte(array('tplDir' => ...))`（`Zpte` 为
+> `Zandy_Template_Engine` 短别名），方法同名同参。
+
 > **签名约定**：文中 PHP 签名为**类型化示意形态**（标注参数/返回契约）——
 > 引擎实际代码为无类型签名（PHP 5.6 兼容约束），调用方无需 PHP 7+。
 > 类型以各方法的参数/返回值说明为准。
@@ -323,7 +327,7 @@ Zandy_Template::registerErrorMessages('ja', array(
 ));
 
 Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // 激活（收敛写入口）
-// 实例 API 用户：new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', ...)) 构造参数等价
+// 实例 API 用户：new Zpte(array('tpl_error_lang' => 'ja', ...)) 构造参数等价（Zpte = Zandy_Template_Engine 短别名）
 ```
 
 语义：
