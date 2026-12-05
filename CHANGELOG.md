@@ -1,5 +1,36 @@
 # 更新日志
 
+## 未发布（错误体系现代化：ZPTE 正名 / 中英目录 / 异常模式）
+
+### 错误体系（本批主题）
+
+- **诊断码正名：ZTE1xx → ZPTE1xx**。validateDetailed `code` 字段输出
+  规范码 `ZPTE101-107`（变体后缀归一为 3 位族码），新增 `legacy_code`
+  字段保留 `ZTE101-107`（一个 minor 周期的兼容字段，消费方按码匹配的
+  逻辑迁移后可在 v2.0 移除）。金样守护：zh 文案逐字节不变。
+- **错误文案目录化 + 双语**：新增 `tpl_error_lang` 配置（'zh' 默认 |
+  'en'；常量 `ZPTE_ERROR_LANG` 同名覆盖；非法值回退 zh）——ZPTE1xx
+  结构诊断族的消息与修复建议经单一目录按语言渲染（15 条消息 ×2 语言 +
+  8 条建议 ×2 语言）。validate() 旧契约（消息字符串列表）保持，语言随
+  配置。其余 halt 文案维持中文原文，目录增量收录。
+- **异常模式（opt-in）**：新增 `tpl_error_mode` 配置（'halt' 默认 |
+  'exception'；常量 `ZPTE_ERROR_MODE`）——exception 模式下结构诊断改抛
+  `Zandy_Template_Error`（携带 zpteCode/legacyCode/templateLine/
+  suggestion/snippet），进程内可捕获——halt/exit 时代的编译错误测试必须
+  走子进程，异常模式让错误处理回归 PHP 异常体系（对齐主流模板引擎；
+  默认行为逐字不变，默认翻转列入 v2.0 翻转清单）。
+- **公共 API 正名（别名兼容）**：`ZPTE_EXTENSION_PROTOCOL_VERSION`
+  规范常量（旧 `ZTE_EXTENSION_PROTOCOL_VERSION` 等值保留）；
+  `zpte_fragment_cache_stats` / `zpte_get_fragment_cache_stats` 规范函数
+  （旧 `zte_*` 包装转发，@deprecated 一个 minor 周期）；
+  `ZPTE_FRAGMENT_CACHE_DEBUG` 规范门禁（旧常量任一开启即生效）。
+- 结构化诊断内部重构：块栈状态机返回结构化条目 {code,line,params}，
+  文案经目录渲染——validateDetailed 的子串启发式分类器随之移除
+  （码直读，脆弱性清零）；参数级诊断（ZPTE100 族）暂为 raw 透传
+  （目录化增量批次）。
+- 新增 `ErrorSystemTest`（23 断言：目录/语言/异常/别名）；金样
+  32 例全过（zh 字节保真）；DiagnosticsTest/ValidateCliTest 码迁移。
+
 ## 未发布（开发工作流与调试体验）
 
 ### 新增

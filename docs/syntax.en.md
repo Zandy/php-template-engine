@@ -266,7 +266,7 @@ Template comments, whitespace control modifiers and literal blocks all follow th
 | Sandbox mode | `tpl_sandbox => true` | Disables the `php`/`include`/`include_once` directives and superglobal access ($_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION) at compile time; diagnostics include the template line number |
 | Strict variables | `tpl_strict_variables => true` | Simple variable output compiles an isset check; undefined variables raise a runtime warning (rendering is not interrupted); off by default (silently outputs empty) |
 | Structural diagnostics | `Zandy_Template::validate($tpl)` | Collects every structural error and returns a diagnostics array (no halt); batch pre-check for existing templates before an upgrade |
-| Structured diagnostics | `Zandy_Template::validateDetailed($tpl)` | Each diagnostic carries an error code (ZTE101-107) / line / fix suggestion / source snippet — ready for IDE and CI consumption |
+| Structured diagnostics | `Zandy_Template::validateDetailed($tpl)` | Each diagnostic carries an error code (ZPTE101-107; legacy ZTE1xx codes remain in the `legacy_code` field during the transition) / line / fix suggestion / source snippet — ready for IDE and CI consumption |
 | Runtime error mapping | `tpl_error_map => true` | PHP 7+: wraps runtime exceptions from outString into Zandy_Template_RuntimeException carrying the template name and template line (source-map lookup; off by default) |
 | Compile lock timeout | `tpl_lock_timeout => 30` | Total lock-wait timeout in seconds (default 30); degrades to unlocked compile with an error_log notice |
 | Include depth limit | `tpl_include_max_depth => 32` | template nesting depth limit (default 32); over-limit halts with an explicit message, cycles are detected |

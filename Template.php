@@ -86,6 +86,39 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
 define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796385984');
 
+/**
+ * ZPTE 结构化错误异常（tpl_error_mode = 'exception' 时替代 halt/exit）
+ *
+ * 携带结构化诊断载荷（码/行号/建议/片段），调用方可捕获后自行决定
+ * 展示形态——对齐主流模板引擎的异常体系（诊断展示是应用层的职责）。
+ * halt 默认行为不变（503 头 + 脱敏 + echo + exit 255）。
+ */
+if (!class_exists('Zandy_Template_Error', false)) {
+    class Zandy_Template_Error extends Exception
+    {
+        /** @var string 规范诊断码（ZPTE1xx） */
+        public $zpteCode;
+        /** @var string 历史码（ZTE1xx，过渡期兼容字段） */
+        public $legacyCode;
+        /** @var int 模板行号（0 = 未知） */
+        public $templateLine;
+        /** @var string 修复建议（当前语言） */
+        public $suggestion;
+        /** @var string 诊断片段（源模板行） */
+        public $snippet;
+
+        public function __construct($message, $code = 0, $legacyCode = '', $templateLine = 0, $suggestion = '', $snippet = '')
+        {
+            parent::__construct($message, 0);
+            $this->zpteCode = (string)$code;
+            $this->legacyCode = (string)$legacyCode;
+            $this->templateLine = (int)$templateLine;
+            $this->suggestion = (string)$suggestion;
+            $this->snippet = (string)$snippet;
+        }
+    }
+}
+
 
 // 设置默认时区（仅 PHP 5.6 及以下版本需要，PHP 7.0+ 会自动使用 UTC）
 if (version_compare(PHP_VERSION, '7.0.0', '<') && empty(ini_get('date.timezone'))) {
@@ -495,6 +528,9 @@ class Zandy_Template
      * 的契约版本：1.x 内向后兼容（handler 签名/context 字段/挂点语义
      * 不破坏变更），插件可声明兼容的协议版本。
      */
+    /** 扩展协议版本——规范名 ZPTE_EXTENSION_PROTOCOL_VERSION（本批正名）；
+     *  ZTE_EXTENSION_PROTOCOL_VERSION 保留为兼容别名（读取等值） */
+    const ZPTE_EXTENSION_PROTOCOL_VERSION = '1.0';
     const ZTE_EXTENSION_PROTOCOL_VERSION = '1.0';
 
     /**
@@ -718,6 +754,180 @@ private static function escapeHaltHtml($value)
         // 退出码 255：halt 语义为"模板渲染失败"。
         // 历史 die() 退出码 0，导致测试套件中途中止也被 CI 报成通过（评审 S8 的核心失败模式）
         exit(255);
+    }
+
+    /* ==================== 错误消息目录与结构化诊断（i18n / 异常模式） ====================
+     *
+     * 设计（ZPTE 错误体系现代化，见 CHANGELOG「未发布」）：
+     *   - tpl_error_lang：错误文案语言，'zh'（默认）| 'en'——目录化单源，
+     *     halt / validateDetailed 共用；非法值回退 zh（文档化口径）。
+     *   - tpl_error_mode：'halt'（默认，行为逐字不变）| 'exception'——
+     *     结构化诊断改抛 Zandy_Template_Error（携带码/行号/建议/片段），
+     *     展示归调用方（对齐主流模板引擎异常体系）。
+     *   - 码族：ZPTE1xx 规范码（本批正名）；legacy_code 保留 ZTE1xx 一个
+     *     minor 周期（validateDetailed 载荷双字段，消费方可平滑迁移）。
+     *   - 文案目录只覆盖 ZPTE1xx 结构诊断族；其余 halt 文案暂维持中文
+     *     原文（增量收录，未收录项不受语言配置影响）。
+     */
+
+    /** @var array 结构诊断消息目录（旧码 → zh/en 模板，{占位符} 由 params 填充） */
+    private static $structMessageCatalog = array(
+        'ZTE101' => array(
+            'zh' => '模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：{parts}',
+            'en' => 'Template syntax error: the following block directives are unclosed (missing closing tags): {parts}',
+        ),
+        'ZTE102' => array(
+            'zh' => '模板语法错误：多余的 \'{name}\' 指令（第 {line} 行），没有对应的开启指令',
+            'en' => 'Template syntax error: unexpected directive \'{name}\' (line {line}): no matching opening directive',
+        ),
+        'ZTE103' => array(
+            'zh' => '模板语法错误：交错嵌套——\'{name}\'（第 {line} 行）与最近未闭合的 \'{top}\'（第 {topline} 行）不匹配，块嵌套必须后开先闭',
+            'en' => 'Template syntax error: interleaved nesting — \'{name}\' (line {line}) does not match the nearest unclosed \'{top}\' (line {topline}); blocks must close in reverse order of opening',
+        ),
+        'ZTE104A' => array(
+            'zh' => '模板语法错误：\'{name}\' 指令（第 {line} 行）必须在 \'if\' 块内',
+            'en' => 'Template syntax error: directive \'{name}\' (line {line}) must be inside an \'if\' block',
+        ),
+        'ZTE105A' => array(
+            'zh' => '模板语法错误：\'{name}\' 指令（第 {line} 行）位于 \'{top}\'（第 {topline} 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 \'if\' 块内',
+            'en' => 'Template syntax error: directive \'{name}\' (line {line}) is inside \'{top}\' (line {topline}) — loops take dedicated empty-state markers loop-else/foreach-else/for-else; conditional branches must live inside an \'if\' block',
+        ),
+        'ZTE104B' => array(
+            'zh' => '模板语法错误：\'{name}\' 指令（第 {line} 行）必须在 \'if\' 块内（最近未闭合的是 \'{top}\'，第 {topline} 行）',
+            'en' => 'Template syntax error: directive \'{name}\' (line {line}) must be inside an \'if\' block (nearest unclosed: \'{top}\', line {topline})',
+        ),
+        'ZTE104C' => array(
+            'zh' => '模板语法错误：同一 if 块内重复的 \'else\'（第 {line} 行）',
+            'en' => 'Template syntax error: duplicate \'else\' within the same if block (line {line})',
+        ),
+        'ZTE104D' => array(
+            'zh' => '模板语法错误：\'elseif\'（第 {line} 行）不得出现在 \'else\' 之后',
+            'en' => 'Template syntax error: \'elseif\' (line {line}) must not appear after \'else\'',
+        ),
+        'ZTE106A' => array(
+            'zh' => '模板语法错误：\'{name}\' 指令（第 {line} 行）必须直接位于 \'switch\' 块内',
+            'en' => 'Template syntax error: directive \'{name}\' (line {line}) must be directly inside a \'switch\' block',
+        ),
+        'ZTE106B' => array(
+            'zh' => '模板语法错误：\'{name}\' 指令（第 {line} 行）必须是 \'switch\' 的直接子块（最近未闭合的是 \'{top}\'，第 {topline} 行）',
+            'en' => 'Template syntax error: directive \'{name}\' (line {line}) must be a direct child of \'switch\' (nearest unclosed: \'{top}\', line {topline})',
+        ),
+        'ZTE107' => array(
+            'zh' => '模板语法错误：同一 switch 块内重复的 \'{name}\'（第 {line} 行）',
+            'en' => 'Template syntax error: duplicate \'{name}\' within the same switch block (line {line})',
+        ),
+        'ZTE100A' => array(
+            'zh' => '模板语法错误：\'{name}\' 指令（第 {line} 行）必须位于 loop/foreach/for/switch 块内',
+            'en' => 'Template syntax error: directive \'{name}\' (line {line}) must be inside a loop/foreach/for/switch block',
+        ),
+        'ZTE105B' => array(
+            'zh' => '模板语法错误：\'{name}\' 指令（第 {line} 行）必须直接位于 \'{need}\' 块内',
+            'en' => 'Template syntax error: directive \'{name}\' (line {line}) must be directly inside a \'{need}\' block',
+        ),
+        'ZTE105C' => array(
+            'zh' => '模板语法错误：\'{name}\' 指令（第 {line} 行）必须直接位于 \'{need}\' 块内（最近未闭合的是 \'{top}\'，第 {topline} 行）',
+            'en' => 'Template syntax error: directive \'{name}\' (line {line}) must be directly inside a \'{need}\' block (nearest unclosed: \'{top}\', line {topline})',
+        ),
+        'ZTE105D' => array(
+            'zh' => '模板语法错误：同一 \'{need}\' 块内重复的 \'{name}\'（第 {line} 行）',
+            'en' => 'Template syntax error: duplicate \'{name}\' within the same \'{need}\' block (line {line})',
+        ),
+    );
+
+    /** @var array EOF 未闭合项的子模板（聚合消息的 parts 条目） */
+    private static $structPartTemplates = array(
+        'zh' => '\'{name}\'（第 {line} 行，缺少 /{family}）',
+        'en' => '\'{name}\' (line {line}, missing /{family})',
+    );
+
+    /** @var array 修复建议目录（规范码 → zh/en） */
+    private static $structSuggestionCatalog = array(
+        'ZPTE101' => array(
+            'zh' => '补上对应的闭合标签（如 <!--{/if}-->）',
+            'en' => 'Add the matching closing tag (e.g. <!--{/if}-->)',
+        ),
+        'ZPTE102' => array(
+            'zh' => '删除多余的闭合标签，或补上对应的开启指令',
+            'en' => 'Remove the stray closing tag, or add the matching opening directive',
+        ),
+        'ZPTE103' => array(
+            'zh' => '调整嵌套顺序为后开先闭：块必须按开启的逆序关闭',
+            'en' => 'Reorder the nesting to close innermost-first: blocks must close in reverse order of opening',
+        ),
+        'ZPTE104' => array(
+            'zh' => '条件分支（elseif/else）只能位于 if 块内，且 else 之后不得再有 elseif；同一 if 只能有一个 else',
+            'en' => 'Conditional branches (elseif/else) may only live inside an if block, no elseif may follow else, and each if takes at most one else',
+        ),
+        'ZPTE105' => array(
+            'zh' => '循环的空态分支使用专用标记：loop-else / foreach-else / for-else',
+            'en' => 'Use the dedicated empty-state markers for loops: loop-else / foreach-else / for-else',
+        ),
+        'ZPTE106' => array(
+            'zh' => 'case/default/break-case/break-default 必须直接位于 switch 块内，不能包在 if/loop 里',
+            'en' => 'case/default/break-case/break-default must be direct children of a switch block — never wrapped in if/loop',
+        ),
+        'ZPTE107' => array(
+            'zh' => '每个 switch 只保留一个 default（含 break-default）',
+            'en' => 'Keep at most one default per switch (including break-default)',
+        ),
+        'ZPTE100' => array(
+            'zh' => '检查该行附近的块结构是否成对闭合',
+            'en' => 'Check whether block directives near this line are properly paired',
+        ),
+    );
+
+    /** 错误文案语言（'zh' 默认 | 'en'；非法值回退 zh，口径见方法注释） */
+    private static function errorLang()
+    {
+        $lang = self::siteConfValue('tpl_error_lang');
+        if ($lang === null) {
+            // 常量覆盖形态（define('ZPTE_ERROR_LANG', 'en')）——部署期固定语言
+            $lang = defined('ZPTE_ERROR_LANG') ? ZPTE_ERROR_LANG : null;
+        }
+        return ($lang === 'en') ? 'en' : 'zh';
+    }
+
+    /** 错误处理模式（'halt' 默认 | 'exception'；非法值回退 halt） */
+    private static function errorMode()
+    {
+        $mode = self::siteConfValue('tpl_error_mode');
+        if ($mode === null) {
+            $mode = defined('ZPTE_ERROR_MODE') ? ZPTE_ERROR_MODE : null;
+        }
+        return ($mode === 'exception') ? 'exception' : 'halt';
+    }
+
+    /** 结构消息格式化（目录模板 + params 占位符填充；zh 模板与历史文案逐字一致） */
+    private static function formatStructMsg($catalogCode, $params)
+    {
+        $lang = self::errorLang();
+        $catalog = isset(self::$structMessageCatalog[$catalogCode]) ? self::$structMessageCatalog[$catalogCode] : null;
+        if ($catalog === null) {
+            return (string)$catalogCode; // 目录缺口兜底（不应发生）
+        }
+        $tpl = isset($catalog[$lang]) ? $catalog[$lang] : $catalog['zh'];
+        $filled = array();
+        foreach ((array)$params as $k => $v) {
+            $filled['{' . $k . '}'] = (string)$v;
+        }
+        return strtr($tpl, $filled);
+    }
+
+    /** 结构诊断条目 → 消息 + 按模式 halt/抛异常（结构族统一出口） */
+    private static function haltStructured($entry, $sendEmail = false)
+    {
+        $message = self::formatStructMsg($entry['code'], isset($entry['params']) ? $entry['params'] : array());
+        $zpteCode = 'ZPTE' . substr($entry['code'], 3);
+        $legacyCode = $entry['code'];
+        $line = isset($entry['line']) ? (int)$entry['line'] : 0;
+        $sugKey = isset($entry['suggestionCode']) ? $entry['suggestionCode'] : 'ZPTE' . substr($entry['code'], 3);
+        $suggestion = isset(self::$structSuggestionCatalog[$sugKey])
+            ? (isset(self::$structSuggestionCatalog[$sugKey][self::errorLang()]) ? self::$structSuggestionCatalog[$sugKey][self::errorLang()] : self::$structSuggestionCatalog[$sugKey]['zh'])
+            : '';
+        if (self::errorMode() === 'exception') {
+            throw new Zandy_Template_Error($message, $zpteCode, $legacyCode, $line, $suggestion, isset($entry['snippet']) ? $entry['snippet'] : '');
+        }
+        self::halt($message, $sendEmail);
     }
 
     /**
@@ -5727,9 +5937,9 @@ private static function escapeHaltHtml($value)
             // 不变（金样/接受集测试守护）；多错误模板首错选择可能翻转
             // （行为契约：接受/拒绝集合不变，见设计文档）。
             if (self::$enableValidation && $t['type'] === 'directive') {
-                $fusionMessage = self::blockStackStep($blockStackState, $t);
-                if ($fusionMessage !== null) {
-                    self::halt($fusionMessage, true);
+                $fusionViolation = self::blockStackStep($blockStackState, $t);
+                if ($fusionViolation !== null) {
+                    self::haltStructured($fusionViolation, true);
                 }
             }
             if ($t['type'] === 'static') {
@@ -6025,9 +6235,9 @@ private static function escapeHaltHtml($value)
         // v1.17.0 融合 EOF 检查：词法流消费完毕后栈非空 = 未闭合块——
         // 时机在 lastSourceMap 赋值/产物收尾之前（原诊断遍 EOF 语义等价）
         if (self::$enableValidation) {
-            $fusionEofMessage = self::blockStackFinalize($blockStackState);
-            if ($fusionEofMessage !== null) {
-                self::halt($fusionEofMessage, true);
+            $fusionEofViolation = self::blockStackFinalize($blockStackState);
+            if ($fusionEofViolation !== null) {
+                self::haltStructured($fusionEofViolation, true);
             }
         }
         self::$lastSourceMap = $sourceMap;
@@ -7396,10 +7606,16 @@ private static function escapeHaltHtml($value)
         // 编译期会 halt 的同类问题（autoescape 上下文 / trans 参数）
         $paramDiagnostics = self::scanDirectiveParams($tokens);
         foreach ($paramDiagnostics as $paramMessage) {
+            // 参数级诊断仍为文案字符串（目录化增量批次）——包装为 ZTE100 族
+            // 结构条目（raw 透传，validateDetailed 按族渲染）
+            $entry = array('family' => 'param', 'code' => 'ZTE100', 'line' => 0, 'raw' => $paramMessage);
+            if (preg_match('/第 (\d+) 行/', $paramMessage, $pm)) {
+                $entry['line'] = (int)$pm[1];
+            }
             if ($diagnostics !== null) {
-                $diagnostics[] = $paramMessage;
+                $diagnostics[] = $entry;
             } else {
-                self::halt($paramMessage, true);
+                self::haltStructured($entry, true);
             }
         }
         return $dirs;
@@ -7580,7 +7796,19 @@ private static function escapeHaltHtml($value)
         $template = preg_replace('/^\xEF\xBB\xBF/', '', $template);
         $template = self::literalizeDisplayFences($template);
         self::scanDirectiveStructure($template, $diagnostics);
-        return $diagnostics;
+        // 旧契约 = 消息字符串列表：结构条目经目录格式化（语言随
+        // tpl_error_lang），参数级 raw 原样透传
+        $out = array();
+        foreach ($diagnostics as $entry) {
+            if (is_array($entry) && isset($entry['code']) && !isset($entry['raw'])) {
+                $out[] = self::formatStructMsg($entry['code'], isset($entry['params']) ? $entry['params'] : array());
+            } elseif (is_array($entry) && isset($entry['raw'])) {
+                $out[] = (string)$entry['raw'];
+            } else {
+                $out[] = (string)$entry;
+            }
+        }
+        return $out;
     }
 
     /**
@@ -7606,46 +7834,35 @@ private static function escapeHaltHtml($value)
         $template = self::literalizeDisplayFences($template);
         self::scanDirectiveStructure($template, $messages);
         $lines = explode("\n", $template);
-        // 分类规则（顺序敏感：复合特征优先——交错嵌套/switch 子块等消息
-        // 同时含"未闭合"字样，必须排在 ZTE101 之前）
-        $rules = array(
-            'ZTE103' => '交错嵌套',
-            'ZTE107' => "重复的 'default'",
-            'ZTE106' => 'switch',
-            'ZTE105' => '空态分支应使用专用标记',
-            'ZTE104' => "'else'",
-            'ZTE102' => '多余的',
-            'ZTE101' => '未闭合',
-        );
-        $suggestions = array(
-            'ZTE101' => '补上对应的闭合标签（如 <!--{/if}-->）',
-            'ZTE102' => '删除多余的闭合标签，或补上对应的开启指令',
-            'ZTE103' => '调整嵌套顺序为后开先闭：块必须按开启的逆序关闭',
-            'ZTE104' => '条件分支（elseif/else）只能位于 if 块内，且 else 之后不得再有 elseif；同一 if 只能有一个 else',
-            'ZTE105' => '循环的空态分支使用专用标记：loop-else / foreach-else / for-else',
-            'ZTE106' => 'case/default/break-case/break-default 必须直接位于 switch 块内，不能包在 if/loop 里',
-            'ZTE107' => '每个 switch 只保留一个 default（含 break-default）',
-            'ZTE100' => '检查该行附近的块结构是否成对闭合',
-        );
+        $lang = self::errorLang();
         $out = array();
         $seen = array();
-        foreach ($messages as $msg) {
-            $msg = (string)$msg;
-            if (isset($seen[$msg])) {
-                // 同一诊断不重复报告（交错嵌套会触发多轮配对检查）——
-                // 跳过该条继续分类后续消息。历史缺陷：此处 return $messages
-                // 会把未分类的裸消息数组穿透给调用方（API 契约是带
-                // code/level/suggestion/snippet 的结构数组）——2026-12-03 修复
+        foreach ($messages as $entry) {
+            if (!is_array($entry) || !isset($entry['code'])) {
+                continue; // 防御：非结构条目（历史调用方直传文案字符串）不分类
+            }
+            $catalogCode = (string)$entry['code'];            // 目录键（可带变体后缀，如 ZTE105A）
+            // 规范码 = 3 位族码（ZTE105A → ZPTE105）：变体后缀仅用于目录内
+            // 文案分形，对外契约仍是 8 个族码
+            $familyOld = preg_replace('/^ZTE(\d{3})[A-Z]?$/', 'ZTE$1', $catalogCode);
+            $zpteCode = 'ZPTE' . substr($familyOld, 3);
+            $line = isset($entry['line']) ? (int)$entry['line'] : 0;
+            $isParam = isset($entry['raw']);
+            $message = $isParam ? (string)$entry['raw'] : self::formatStructMsg($catalogCode, isset($entry['params']) ? $entry['params'] : array());
+            // 去重键：码 + 行 + 参数（结构化后无需文案比对——文案随语言变化）
+            $dedupKey = $zpteCode . '|' . $line . '|' . ($isParam ? $entry['raw'] : json_encode(isset($entry['params']) ? $entry['params'] : array()));
+            if (isset($seen[$dedupKey])) {
+                // 同一诊断不重复报告（交错嵌套会触发多轮配对检查）
                 continue;
             }
-            $seen[$msg] = true;
-            $line = preg_match('/第 (\d+) 行/', $msg, $lm) ? (int)$lm[1] : 0;
-            $code = 'ZTE100';
-            foreach ($rules as $c => $needle) {
-                if ($c !== 'ZTE100' && strpos($msg, $needle) !== false) {
-                    $code = $c;
-                    break;
-                }
+            $seen[$dedupKey] = true;
+            // 修复建议：目录按语言取（条目可携带 suggestionCode 覆盖默认映射）
+            $sugKey = isset($entry['suggestionCode']) ? (string)$entry['suggestionCode'] : $zpteCode;
+            $suggestion = '';
+            if (isset(self::$structSuggestionCatalog[$sugKey])) {
+                $suggestion = isset(self::$structSuggestionCatalog[$sugKey][$lang])
+                    ? self::$structSuggestionCatalog[$sugKey][$lang]
+                    : self::$structSuggestionCatalog[$sugKey]['zh'];
             }
             $snippet = '';
             if ($line > 0 && isset($lines[$line - 1])) {
@@ -7654,12 +7871,15 @@ private static function escapeHaltHtml($value)
                     $snippet = preg_replace('/^(.{0,160}).*$/su', '\\1…', $snippet);
                 }
             }
+            // code = 规范码（ZPTE1xx）；legacy_code = 历史码（ZTE1xx）——
+            // 一个 minor 周期的兼容字段：消费方按 code 匹配前先迁移
             $out[] = array(
-                'code' => $code,
+                'code' => $zpteCode,
+                'legacy_code' => $familyOld,
                 'level' => 'error',
                 'line' => $line,
-                'message' => $msg,
-                'suggestion' => $suggestions[$code],
+                'message' => $message,
+                'suggestion' => $suggestion,
                 'snippet' => $snippet,
             );
         }
@@ -7772,22 +7992,22 @@ private static function escapeHaltHtml($value)
             // 下方 halt 分支当前无内部调用方（唯一调用点 scanDirectiveStructure
             // 恒传收集数组；编译路径由 compileViaTokensCore 内联 halt）——保留
             // 为 API 兼容与防御位（未来调用方传 null 时语义仍正确）
-            $message = self::blockStackStep($state, $tok);
-            if ($message !== null) {
+            $violation = self::blockStackStep($state, $tok);
+            if ($violation !== null) {
                 if ($collecting) {
-                    $diagnostics[] = $message;
+                    $diagnostics[] = $violation;
                 } else {
-                    self::halt($message, true);
+                    self::haltStructured($violation, true);
                 }
             }
         }
-        $eofMessage = self::blockStackFinalize($state);
-        if ($eofMessage !== null) {
+        $eofViolation = self::blockStackFinalize($state);
+        if ($eofViolation !== null) {
             if ($collecting) {
-                $diagnostics[] = $eofMessage;
+                $diagnostics[] = $eofViolation;
                 return; // EOF：全部诊断收集完毕
             }
-            self::halt($eofMessage, true);
+            self::haltStructured($eofViolation, true);
         }
     }
 
@@ -7802,7 +8022,8 @@ private static function escapeHaltHtml($value)
      * @param array &$state 块栈状态（'stack' 各帧含 family/name/line 与
      *   elseSeen/defaultSeen/loopElseSeen 标记），调用方跨 token 持有
      * @param array $tok 单指令 token（name/line[/body]）
-     * @return string|null 结构违规消息（null=本 token 无违规）
+     * @return array|null 结构化违规条目 {code, line, params[, suggestionCode]}
+     *   （null=本 token 无违规）；文案由 formatStructMsg 按语言渲染
      * @access private
      * @static
      */
@@ -7843,33 +8064,33 @@ private static function escapeHaltHtml($value)
         }
         if (isset($closeFamilies[$name])) {
             if (empty($stack)) {
-                return "模板语法错误：多余的 '{$name}' 指令（第 {$tok['line']} 行），没有对应的开启指令";
+                return array('code' => 'ZTE102', 'line' => $tok['line'], 'params' => array('name' => $name, 'line' => $tok['line']));
             }
             $blockTop = array_pop($stack);
             if ($blockTop['family'] !== $closeFamilies[$name]) {
-                return "模板语法错误：交错嵌套——'{$name}'（第 {$tok['line']} 行）与最近未闭合的 '{$blockTop['name']}'（第 {$blockTop['line']} 行）不匹配，块嵌套必须后开先闭";
+                return array('code' => 'ZTE103', 'line' => $tok['line'], 'params' => array('name' => $name, 'line' => $tok['line'], 'top' => $blockTop['name'], 'topline' => $blockTop['line']));
             }
             return null;
         }
         if ($name === 'elseif' || $name === 'else') {
             // if 家族中间指令：必须挂在最近的未闭合 if 上，且 else 之后不得再分支
             if (empty($stack)) {
-                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内";
+                return array('code' => 'ZTE104A', 'line' => $tok['line'], 'params' => array('name' => $name, 'line' => $tok['line']));
             }
             $blockTop = end($stack);
             if ($blockTop['family'] !== 'if') {
                 if (in_array($blockTop['family'], $loopFamilies, true)) {
-                    return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）位于 '{$blockTop['name']}'（第 {$blockTop['line']} 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 'if' 块内";
+                    return array('code' => 'ZTE105A', 'line' => $tok['line'], 'suggestionCode' => 'ZPTE105', 'params' => array('name' => $name, 'line' => $tok['line'], 'top' => $blockTop['name'], 'topline' => $blockTop['line']));
                 }
-                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须在 'if' 块内（最近未闭合的是 '{$blockTop['name']}'，第 {$blockTop['line']} 行）";
+                return array('code' => 'ZTE104B', 'line' => $tok['line'], 'params' => array('name' => $name, 'line' => $tok['line'], 'top' => $blockTop['name'], 'topline' => $blockTop['line']));
             }
             if ($name === 'else') {
                 if (!empty($blockTop['elseSeen'])) {
-                    return "模板语法错误：同一 if 块内重复的 'else'（第 {$tok['line']} 行）";
+                    return array('code' => 'ZTE104C', 'line' => $tok['line'], 'params' => array('line' => $tok['line']));
                 }
                 $stack[count($stack) - 1]['elseSeen'] = true;
             } elseif (!empty($blockTop['elseSeen'])) {
-                return "模板语法错误：'elseif'（第 {$tok['line']} 行）不得出现在 'else' 之后";
+                return array('code' => 'ZTE104D', 'line' => $tok['line'], 'params' => array('line' => $tok['line']));
             }
             return null;
         }
@@ -7877,15 +8098,15 @@ private static function escapeHaltHtml($value)
             // switch 家族中间指令：必须是 switch 的直接子块（嵌在 if/loop 里时
             // 产物是非法 PHP，旧实现只查"在 switch 之后"的宽松标记位）
             if (empty($stack)) {
-                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 'switch' 块内";
+                return array('code' => 'ZTE106A', 'line' => $tok['line'], 'params' => array('name' => $name, 'line' => $tok['line']));
             }
             $blockTop = end($stack);
             if ($blockTop['family'] !== 'switch') {
-                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须是 'switch' 的直接子块（最近未闭合的是 '{$blockTop['name']}'，第 {$blockTop['line']} 行）";
+                return array('code' => 'ZTE106B', 'line' => $tok['line'], 'params' => array('name' => $name, 'line' => $tok['line'], 'top' => $blockTop['name'], 'topline' => $blockTop['line']));
             }
             if ($name === 'default' || $name === 'break-default') {
                 if (!empty($blockTop['defaultSeen'])) {
-                    return "模板语法错误：同一 switch 块内重复的 '{$name}'（第 {$tok['line']} 行）";
+                    return array('code' => 'ZTE107', 'line' => $tok['line'], 'params' => array('name' => $name, 'line' => $tok['line']));
                 }
                 $stack[count($stack) - 1]['defaultSeen'] = true;
             }
@@ -7905,7 +8126,7 @@ private static function escapeHaltHtml($value)
                     }
                 }
                 if (!$inLoopOrSwitch) {
-                    return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须位于 loop/foreach/for/switch 块内";
+                    return array('code' => 'ZTE100A', 'line' => $tok['line'], 'suggestionCode' => 'ZPTE100', 'params' => array('name' => $name, 'line' => $tok['line']));
                 }
             }
             return null;
@@ -7915,11 +8136,11 @@ private static function escapeHaltHtml($value)
             //（被 if/loop 等块隔开时产物捕获错位，旧实现静默产出损坏 PHP）
             $need = $loopElseMap[$name];
             if (empty($stack)) {
-                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内";
+                return array('code' => 'ZTE105B', 'line' => $tok['line'], 'suggestionCode' => 'ZPTE105', 'params' => array('name' => $name, 'line' => $tok['line'], 'need' => $need));
             }
             $blockTop = end($stack);
             if ($blockTop['family'] !== $need) {
-                return "模板语法错误：'{$name}' 指令（第 {$tok['line']} 行）必须直接位于 '{$need}' 块内（最近未闭合的是 '{$blockTop['name']}'，第 {$blockTop['line']} 行）";
+                return array('code' => 'ZTE105C', 'line' => $tok['line'], 'suggestionCode' => 'ZPTE105', 'params' => array('name' => $name, 'line' => $tok['line'], 'need' => $need, 'top' => $blockTop['name'], 'topline' => $blockTop['line']));
             }
             $duplicate = !empty($blockTop['loopElseSeen']);
             // 原实现：重复时收集模式下不 continue（消息记录后仍落到标记行）
@@ -7928,7 +8149,7 @@ private static function escapeHaltHtml($value)
                 $stack[count($stack) - 1]['loopElseSeen'] = true;
             }
             if ($duplicate) {
-                return "模板语法错误：同一 '{$need}' 块内重复的 '{$name}'（第 {$tok['line']} 行）";
+                return array('code' => 'ZTE105D', 'line' => $tok['line'], 'suggestionCode' => 'ZPTE105', 'params' => array('name' => $name, 'line' => $tok['line'], 'need' => $need));
             }
             return null;
         }
@@ -7950,11 +8171,18 @@ private static function escapeHaltHtml($value)
         if (empty($stack)) {
             return null;
         }
+        $lang = self::errorLang();
+        $partTpl = isset(self::$structPartTemplates[$lang]) ? self::$structPartTemplates[$lang] : self::$structPartTemplates['zh'];
+        $glue = ($lang === 'en') ? ', ' : '、';
         $parts = array();
         foreach ($stack as $item) {
-            $parts[] = "'{$item['name']}'（第 {$item['line']} 行，缺少 /{$item['family']}）";
+            $parts[] = strtr($partTpl, array(
+                '{name}' => $item['name'],
+                '{line}' => $item['line'],
+                '{family}' => $item['family'],
+            ));
         }
-        return '模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：' . implode('、', $parts);
+        return array('code' => 'ZTE101', 'line' => (int)$stack[0]['line'], 'params' => array('parts' => implode($glue, $parts)));
     }
 
     /**

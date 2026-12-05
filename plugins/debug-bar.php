@@ -85,8 +85,8 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $lines[] = '    );';
     $lines[] = '    unset($__zte_db_req, $__zte_db_cacheCount, $__zte_db_cd);';
     // 片段缓存统计段：zte_get_fragment_cache_stats（fragment-cache 插件）就绪时展示
-    $lines[] = '    if (function_exists(\'zte_get_fragment_cache_stats\')) {';
-    $lines[] = '        $__zte_db_frag = zte_get_fragment_cache_stats();';
+    $lines[] = '    if (function_exists(\'zpte_get_fragment_cache_stats\')) {';
+    $lines[] = '        $__zte_db_frag = zpte_get_fragment_cache_stats();';
     $lines[] = '        $__zte_db_keys = \'\';';
     $lines[] = '        if (!empty($__zte_db_frag[\'keys\']) && is_array($__zte_db_frag[\'keys\'])) {';
     $lines[] = '            $__zte_db_kn = 0;';

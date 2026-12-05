@@ -273,6 +273,10 @@ run_test CoverageCliTest.php
 echo "0s. 运行 map CLI 测试..."
 run_test MapCliTest.php
 
+# 运行错误体系测试（目录/语言/异常模式/ZPTE 正名别名）
+echo "0t. 运行错误体系测试..."
+run_test ErrorSystemTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php

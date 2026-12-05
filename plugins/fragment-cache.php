@@ -1199,9 +1199,13 @@ if (!function_exists('zte_fragment_cache_stats')) {
         }
     }
 
-    function zte_fragment_cache_stats($type, $key)
+    function zpte_fragment_cache_stats($type, $key)
     {
-        if (!defined('ZTE_FRAGMENT_CACHE_DEBUG') || !ZTE_FRAGMENT_CACHE_DEBUG) {
+        // 调试门禁：ZPTE_FRAGMENT_CACHE_DEBUG 规范名（ZPTE 正名批），
+        // ZTE_FRAGMENT_CACHE_DEBUG 保留兼容——任一为 true 即开启
+        $debugOn = (defined('ZPTE_FRAGMENT_CACHE_DEBUG') && ZPTE_FRAGMENT_CACHE_DEBUG)
+            || (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG);
+        if (!$debugOn) {
             return;
         }
 
@@ -1239,8 +1243,9 @@ if (!function_exists('zte_fragment_cache_stats')) {
  *
  * @return array 统计信息数组
  */
-if (!function_exists('zte_get_fragment_cache_stats')) {
-    function zte_get_fragment_cache_stats()
+if (!function_exists('zpte_get_fragment_cache_stats')) {
+    /** 片段缓存统计（规范名，ZPTE 正名批；zte_ 旧名由下方兼容包装承接） */
+    function zpte_get_fragment_cache_stats()
     {
         $stats = Zandy_Template::fragmentRuntimeGet('__zte_fragment_cache_stats', array(
             'hit' => 0,
@@ -1417,5 +1422,24 @@ if (!function_exists('zte_fragment_cache')) {
         if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
             zte_fragment_cache_stats('miss', $key);
         }
+    }
+}
+
+
+/**
+ * 兼容包装（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * 一个 minor 周期后随 v2.0 移除（@deprecated 语义）
+ */
+if (!function_exists('zte_fragment_cache_stats')) {
+    function zte_fragment_cache_stats($type, $key)
+    {
+        zpte_fragment_cache_stats($type, $key);
+    }
+}
+
+if (!function_exists('zte_get_fragment_cache_stats')) {
+    function zte_get_fragment_cache_stats()
+    {
+        return zpte_get_fragment_cache_stats();
     }
 }
