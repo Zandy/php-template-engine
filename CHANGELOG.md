@@ -12,7 +12,9 @@
   'en'；常量 `ZPTE_ERROR_LANG` 同名覆盖；非法值回退 zh）。配置写入走
   `Zandy_Template::setSiteConfValue()` 收敛入口（v1.17.0 访问器，
   替代直写 $GLOBALS）；实例 API 构造参数 `tpl_error_lang` /
-  `tpl_error_mode` 等价（Engine 配置叠加机制自动生效）。恢复默认
+  `tpl_error_mode` 等价（Engine 配置叠加机制自动生效）；实例构造后
+  亦可单独设置：`$engine->setConfig('tpl_error_lang', 'ja')`（null =
+  从实例配置移除）。恢复默认
   使用 `Zandy_Template::clearSiteConfValue($key)`（键移除语义，
   比"写 null"清晰）——ZPTE1xx
   结构诊断族的消息与修复建议经单一目录按语言渲染（15 条消息 ×2 语言 +

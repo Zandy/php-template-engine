@@ -149,6 +149,33 @@ class ErrorSystemTest extends TestKit
         $this->assertTrue(defined('ZPTE_FRAGMENT_CACHE_DEBUG'), '规范门禁常量可定义');
     }
 
+    /** 契约 5b：实例通道——构造后 setConfig 单独设置（setSiteConfValue 的实例等价物） */
+    public function testInstanceSetConfigChannel()
+    {
+        $engine = new Zandy_Template_Engine(array(
+            'tplDir' => $this->tplDir,
+            'tplCacheBaseDir' => $this->cacheDir,
+        ));
+        Zandy_Template::registerErrorMessages('it', array(
+            'ZTE101' => 'Errore di sintassi del template: blocchi non chiusi: {parts}',
+        ), array('ZPTE101' => 'Aggiungere il tag di chiusura corrispondente'));
+        // 构造时未设语言 → zh
+        $d = $engine->validateDetailed('A<!--{if $x}-->B');
+        $this->assertTrue(strpos($d[0]['message'], '模板语法错误') === 0, '构造后默认 zh');
+        // 实例单独设置（非初始化形态）→ it
+        $engine->setConfig('tpl_error_lang', 'it');
+        $d2 = $engine->validateDetailed('A<!--{if $x}-->B');
+        $this->assertTrue(strpos($d2[0]['message'], 'Errore di sintassi') !== false,
+            "实例 setConfig 单独设置生效（实际: " . $d2[0]['message'] . "）");
+        // 静态通道不受实例配置影响（通道隔离）
+        $d3 = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        $this->assertTrue(strpos($d3[0]['message'], '模板语法错误') === 0, '实例设置不泄漏到静态通道');
+        // null = 从实例配置移除 → 回退 zh
+        $engine->setConfig('tpl_error_lang', null);
+        $d4 = $engine->validateDetailed('A<!--{if $x}-->B');
+        $this->assertTrue(strpos($d4[0]['message'], '模板语法错误') === 0, '实例 null 移除 → 回退');
+    }
+
     /** 契约 6：插件式语言包（registerErrorMessages）——第三方语言文件形态 */
     public function testLangPackRegistration()
     {
@@ -193,6 +220,7 @@ class ErrorSystemTest extends TestKit
         $this->testExceptionModePayload();
         $this->testProtocolVersionAlias();
         $this->testFragmentCacheAliasFunctions();
+        $this->testInstanceSetConfigChannel();
         $this->testLangPackRegistration();
 
         $ok = $this->summary('错误体系现代化');

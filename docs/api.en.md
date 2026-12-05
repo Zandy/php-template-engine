@@ -294,6 +294,18 @@ foreach (Zandy_Template::validateDetailed($tpl) as $d) {
 }
 ```
 
+## setConfig() / getConfig()
+
+Instance config read/write (same keys as constructor options; merged into
+siteConf during render callbacks):
+
+```php
+$engine->setConfig('tpl_error_lang', 'ja');   // set anytime, even after construction
+$engine->setConfig('tpl_error_lang', null);   // null = remove from instance config (falls back)
+$lang = $engine->getConfig('tpl_error_lang'); // read one
+$all  = $engine->getConfig();                 // read all
+```
+
 ## registerErrorMessages()
 
 Register a third-party error-message language pack (plugin-style: require the
