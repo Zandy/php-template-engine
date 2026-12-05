@@ -120,8 +120,12 @@ if (!class_exists('Zandy_Template')) {
 // 注册指令插件
 Zandy_Template::registerDirective('my-directive', function($content, $params, $context) {
     $EOB = $context['EOB'];
-    // 插件实现
-    return "\r\n$EOB;\r\n// 自定义逻辑\necho <<<$EOB\r\n$content\r\n$EOB;\r\necho <<<$EOB\r\n";
+    // 插件实现；发射段须经 getHeredocStart/getHeredocEnd（随产物形态
+    // heredoc/nowdoc 走），禁止硬编码 echo <<<——nowdoc 模式下产物会损坏
+    return "\r\n" . Zandy_Template::getHeredocEnd($EOB)
+        . "// 自定义逻辑\r\n"
+        . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB)
+        . Zandy_Template::getHeredocStart($EOB);
 }, 'after');
 ```
 

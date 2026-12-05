@@ -91,6 +91,20 @@ if (!function_exists('zpte_component_stack_reset')) {
         $stack = &zpte_component_stack();
         $n = count($stack);
         if ($n > 0) {
+            // M3 复核修复：先关闭高于最外层帧 obLevel 的泄漏 ob 捕获层
+            // （捕获期异常 begin→render 之间抛出时，body 的 ob_start 层
+            // 泄漏——stack_reset 只清栈不清 ob 会吞掉后续输出）
+            $minObLevel = PHP_INT_MAX;
+            foreach ($stack as $f) {
+                if (isset($f['obLevel']) && $f['obLevel'] < $minObLevel) {
+                    $minObLevel = $f['obLevel'];
+                }
+            }
+            if ($minObLevel !== PHP_INT_MAX) {
+                while (ob_get_level() > $minObLevel) {
+                    ob_end_clean();
+                }
+            }
             array_splice($stack, 0, $n);
         }
     }
@@ -111,6 +125,15 @@ if (!function_exists('zpte_component_begin')) {
     {
         $stack = &zpte_component_stack();
         $n = count($stack);
+        // L8 复核修复：递归深度保护——自引用组件（self.htm 内再 component
+        // self.htm）无限递归会耗尽内存；同 tpl 深嵌套（评论树等）是合法用法，
+        // 故只限总深度（64 层远超正常嵌套）而非禁止同 tpl
+        if ($n >= 64) {
+            if (class_exists('Zandy_Template', false)) {
+                Zandy_Template::halt('组件嵌套深度超限（64 层）——疑似组件模板自引用无限递归（' . htmlspecialchars((string)$tpl, ENT_QUOTES, 'UTF-8') . '）', true);
+            }
+            throw new RuntimeException('组件嵌套深度超限（64 层）——疑似组件模板自引用无限递归：' . $tpl);
+        }
         $obLevel = ob_get_level();
         if ($n > 0 && $obLevel <= $stack[$n - 1]['obLevel']) {
             array_splice($stack, 0, $n); // 陈帧泄漏：异常复原后的新周期
@@ -255,16 +278,18 @@ if (!function_exists('zpte_component_render')) {
             // 必须保留给下方 ob_get_clean）
             while (ob_get_level() > $level + 1) { ob_end_clean(); }
         } catch (Exception $e) {
-            while (ob_get_level() > $level + 1) { ob_end_clean(); }
-            ob_end_clean();
+            // M3 复核修复：清理到帧的 obLevel（覆盖外层 consumer body 缓冲——
+            // 捕获期异常时 body 的 ob_start 层也泄漏，只清 render 自己的层不够）
+            $targetLevel = isset($frame['obLevel']) ? $frame['obLevel'] : $level;
+            while (ob_get_level() > $targetLevel) { ob_end_clean(); }
             array_pop($stack);
             throw $e;
         } catch (Throwable $e) {
             // PHP 7+：Error 类（TypeError/Error 等）不继承 Exception——
             // 双 catch 保证异常路径栈与 ob 层复原（否则 pending 残留会
             // 劫持后续渲染的槽路由，造成跨渲染内容泄漏）
-            while (ob_get_level() > $level + 1) { ob_end_clean(); }
-            ob_end_clean();
+            $targetLevel = isset($frame['obLevel']) ? $frame['obLevel'] : $level;
+            while (ob_get_level() > $targetLevel) { ob_end_clean(); }
             array_pop($stack);
             throw $e;
         }
@@ -286,7 +311,9 @@ if (!function_exists('zpte_component_parse_attrs')) {
     function zpte_component_parse_attrs($params, $tplName)
     {
         $attrs = array();
-        if (preg_match_all('/([A-Za-z_][\w]*)\s*=\s*("([^"]*)"|\'([^\']*)\')/', $params, $ms, PREG_SET_ORDER)) {
+        // L9 复核修复：词首负向断言——data-id/x_id 等属性名的尾段不得映射为
+        // 独立属性（原正则未锚定，data-id="5" 会额外产出 $id="5"）
+        if (preg_match_all('/(?<![A-Za-z0-9_\-])([A-Za-z_][\w]*)\s*=\s*("([^"]*)"|\'([^\']*)\')/', $params, $ms, PREG_SET_ORDER)) {
             foreach ($ms as $pair) {
                 $k = strtolower($pair[1]);
                 if ($k === 'name' || $k === 'key') {
@@ -317,21 +344,56 @@ if (!function_exists('zpte_component_compile_handler')) {
      * @param string $directive 指令名（component/embed——用于缺参诊断）
      * @return string PHP 产物代码
      */
+    /**
+     * 引号感知属性扫描器（M4 复核修复）
+     *
+     * 只在顶层（非引号内）识别 name=——属性值内的 name=（如
+     * title="see name='evil'"）不构成真实属性键，不得劫持目标模板。
+     * 词首检查：name 前不能是标识符字符（data-name/x_name 尾段不劫持）。
+     *
+     * @param string $params 标签参数
+     * @return string name 属性值（无则空串）
+     */
+    function zpte_component_parse_name($params)
+    {
+        $len = strlen($params);
+        $quote = null;
+        $i = 0;
+        while ($i < $len) {
+            $ch = $params[$i];
+            if ($quote !== null) {
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $i += 2;
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = null;
+                }
+                $i++;
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $quote = $ch;
+                $i++;
+                continue;
+            }
+            // 顶层：检查 name=（词首：前字符不能是标识符字符）
+            if (($ch === 'n' || $ch === 'N') && ($i === 0 || !preg_match('/[A-Za-z0-9_\-]/', $params[$i - 1]))) {
+                if (preg_match('/\Gname\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m, 0, $i)) {
+                    return isset($m[2]) && $m[2] !== '' ? $m[2] : (isset($m[3]) ? $m[3] : '');
+                }
+            }
+            $i++;
+        }
+        return '';
+    }
+
     function zpte_component_compile_handler($content, $params, $context, $directive)
     {
         $EOB = $context['EOB'];
         $tplDir = $context['tplDir'];
         $cacheDir = $context['cacheDir'];
-        $tplName = '';
-        // 词首负向断言：data-name/x_name 等属性名的 name 尾段不得劫持，
-        // 引号同样排除（title='name="x"' 的值内 name= 前是引号——值内
-        // 嵌套形态不构成真实属性键）；引号组判别用第 2 组（含引号整体）
-        // 首字符——PHP preg 会把未匹配组填充空串，isset(组3) 恒真会遮蔽
-        // 单引号值
-        if (preg_match('/(?<![A-Za-z0-9_\-\'\"])name\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m)) {
-            // 组序：m[1]=含引号整体、m[2]=双引号内容、m[3]=单引号内容
-            $tplName = isset($m[1][0]) && $m[1][0] === '"' ? $m[2] : (isset($m[3]) ? $m[3] : '');
-        }
+        $tplName = zpte_component_parse_name($params);
         if ($tplName === '') {
             return '<!-- ZPTE ' . $directive . ': 缺少 name 属性 -->';
         }

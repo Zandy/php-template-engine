@@ -577,7 +577,9 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                     if ('' !== $preText) {
                         $preId = 'Z_' . md5($preText . '_pre_' . $heredocSeq) . '_Y';
                         $heredocSeq++;
-                        $replacement .= "echo <<<" . $preId . "\n" . $preText . "\n" . $preId . ";\n";
+                        // M2 复核修复：pre 重发按产品形态走（getHeredocStart/End）——
+                        // nowdoc 模式下不再被按 heredoc 发射（$foo 插值/\t 变 TAB）
+                        $replacement .= Zandy_Template::getHeredocStart($preId) . $preText . Zandy_Template::getHeredocEnd($preId) . "\n";
                     }
                     $replacement .= $cacheCode;
                     $cursor = $markerPos + strlen($marker);
@@ -593,7 +595,8 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                 if ('' !== $postText) {
                     $postId = 'Z_' . md5($postText . '_post_' . $heredocSeq) . '_Y';
                     $heredocSeq++;
-                    $replacement .= "echo <<<" . $postId . "\n" . $postText . "\n" . $postId . ";\n";
+                    // M2 复核修复：post 重发按产品形态走（同 pre）
+                    $replacement .= Zandy_Template::getHeredocStart($postId) . $postText . Zandy_Template::getHeredocEnd($postId) . "\n";
                 }
                 $edits[] = array($hd['start'], $hd['end'], $replacement);
             }

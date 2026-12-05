@@ -1334,7 +1334,10 @@ private static function escapeHaltHtml($value)
     {
         $siteConf = self::getSiteConf();
         $parts = array();
-        $keys = array('auto_escape', 'tpl_strict_variables', 'tpl_sandbox', 'template_vars_mode', 'tpl_eval_fallback', 'tpl_product_syntax');
+        // M13 复核修复：tpl_default_escape 纳入签名——开启默认转义后旧产物
+        // 不得复用（安全开关被缓存抵消）；setDefaultEscape() 静态值经
+        // siteConfValue 读取（与 tpl_default_escape 同通道）
+        $keys = array('auto_escape', 'tpl_strict_variables', 'tpl_sandbox', 'template_vars_mode', 'tpl_eval_fallback', 'tpl_product_syntax', 'tpl_default_escape');
         foreach ($keys as $k) {
             $parts[$k] = isset($siteConf[$k]) ? $siteConf[$k] : null;
         }
@@ -2197,7 +2200,11 @@ private static function escapeHaltHtml($value)
         if (in_array('..', $tplSegments, true)) {
             self::halt('"' . self::escapeHaltHtml($tplFileName) . '" is not a valid tpl path', true);
         }
-        if (is_readable($f)) {
+        // L18 复核修复：is_file 前置——is_readable 对目录也返回 true，目录
+        // 路径会进入编译流程（目录 mtime 被当模板 mtime、md5_file 返回 false）。
+        // is_file 与 is_readable 共享 PHP stat 缓存（同路径连续调用第二次
+        // 命中缓存），零额外 syscall
+        if (is_file($f) && is_readable($f)) {
             // 模板名穿越校验：模板目录之外的文件不得编译（模板名可能来自路由参数；
             // 本方法既有失败契约为 halt，与模板缺失行为一致）
             if (!self::isTemplatePathInTplDir($f, $tplDir2)) {
@@ -2987,7 +2994,11 @@ private static function escapeHaltHtml($value)
             // 模板文件大小——真实验证通过后同进程复用；同秒同大小改内容
             // 属极端场景（大小不变的改写），mtime 变化/大小变化/进程重启
             // 均会重新验证（保守方向不变）
-            $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f);
+            // M5 复核修复：键加 ctime（改变时间）——同秒同大小改写（内容变、
+            // size/mtime 不变）时 ctime 变 → 键变 → 重验；保留 mtime 部署
+            // （rsync -a）产生新文件 ctime 变 → 同样重验。极端残留：同
+            // mtime 同大小同 ctime 改内容不会被发现（文档注记）
+            $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f) . '|' . @filectime($f);
             if (!isset(self::$fingerprintVerified[$tieKey])) {
                 $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
                 if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteTieMd5)) {
@@ -3019,7 +3030,8 @@ private static function escapeHaltHtml($value)
         // 性能：同产物（mtime 相同）的指纹已验证过 → 进程内 memo 跳过重复
         // 读头+md5（热路径每次渲染省 ~10-15µs）；产物重建（mtime 变）后
         // 重新验证。保守方向不变：memo 未命中仍执行完整比对
-        $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime;
+        // M5 复核修复：键加模板 ctime（同 M16——降低保留 mtime 部署风险）
+        $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f);
         if (!$md5Verified && !isset(self::$fingerprintVerified[$fpMemoKey])) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
             if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteFinalMd5)) {
@@ -4404,22 +4416,43 @@ private static function escapeHaltHtml($value)
         $i = $offset;
         $lLen = strlen($lq);
         $rLen = strlen($rq);
+        $lFirst = $lLen > 0 ? $lq[0] : '';
+        $rFirst = $rLen > 0 ? $rq[0] : '';
+        // L7 复核修复：引号状态机——分支文本引号内的 {/}（如 other {He said "}"}）
+        // 不参与深度计数（原 strpos 跳扫不感知引号，引号内 } 提前截断报未闭合）
+        $quote = null;
         while ($i < $len) {
-            $nextL = ($lLen > 0) ? strpos($s, $lq, $i) : false;
-            $nextR = strpos($s, $rq, $i);
-            if ($nextR === false) {
-                return -1;
-            }
-            if ($nextL !== false && $nextL < $nextR) {
-                $depth++;
-                $i = $nextL + $lLen;
+            $ch = $s[$i];
+            if ($quote !== null) {
+                if ($ch === '\\') {
+                    $i += 2; // 转义序列整体跳过（与 scanFuncOutputEnd 同款）
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = null;
+                }
+                $i++;
                 continue;
             }
-            if ($depth === 0) {
-                return $nextR + $rLen;
+            if ($ch === "'" || $ch === '"') {
+                $quote = $ch;
+                $i++;
+                continue;
             }
-            $depth--;
-            $i = $nextR + $rLen;
+            if ($ch === $lFirst && $lLen > 0 && substr($s, $i, $lLen) === $lq) {
+                $depth++;
+                $i += $lLen;
+                continue;
+            }
+            if ($ch === $rFirst && substr($s, $i, $rLen) === $rq) {
+                if ($depth === 0) {
+                    return $i + $rLen;
+                }
+                $depth--;
+                $i += $rLen;
+                continue;
+            }
+            $i++;
         }
         return -1;
     }
@@ -5036,6 +5069,21 @@ private static function escapeHaltHtml($value)
     private static $tplBaseDirOpenWarned = '';
     /** B3：outCache 路径解析进程内 memo（键 = 调用参数，容量 128 超限全清） */
     private static $cachePathMemo = array();
+    /**
+     * 清空内容指纹验证 memo（M5 复核修复）
+     *
+     * 部署/请求边界调用：长驻进程在模板部署后调用本方法，强制下一渲染
+     * 重新验证内容指纹（避免 memo 陈旧）。常规 FPM 每请求新进程无需调用。
+     *
+     * @return void
+     * @access public
+     * @static
+     */
+    public static function clearFingerprintMemo()
+    {
+        self::$fingerprintVerified = array();
+    }
+
     /** D-02 内容指纹兜底的进程内验证 memo（键=产物路径|产物 mtime，容量 256 超限全清） */
     private static $fingerprintVerified = array();
     /** 片段缓存模板标识（引擎↔fragment-cache 插件内部契约，@internal——v1.16.0 全局态治理） */
@@ -5825,13 +5873,6 @@ private static function escapeHaltHtml($value)
             trigger_error("Plugin option 'contract' was removed in v1.16.0 (contract v2 experimental mechanism retired); the handler now receives string content (contract v1)", E_USER_WARNING);
         }
 
-        // 弃用标记（ZPTE 错误体系批）：options['deprecated'] = array('since' => 'x.y',
-        // 'use' => '替代指令/写法', 'message' => '补充说明')——指令在编译被使用时
-        // 触发 E_USER_DEPRECATED 并计入 getDeprecations()（业界通行弃用通知）。
-        if (isset($options['deprecated']) && is_array($options['deprecated'])) {
-            self::$plugins['directives_meta'][strtolower($name)] = $options['deprecated'];
-        }
-
         // 内置名冲突防护：插件指令若与内置指令同名，会在核心阶段被结构扫描/编译
         // 接管（插件处理器永不执行）——拒绝注册并告警，防潜伏期误配
         $reserved = array(
@@ -5857,6 +5898,15 @@ private static function escapeHaltHtml($value)
         }
 
         self::$plugins[$key][$name] = $handler;
+
+        // 弃用标记（ZPTE 错误体系批）：options['deprecated'] = array('since' => 'x.y',
+        // 'use' => '替代指令/写法', 'message' => '补充说明')——指令在编译被使用时
+        // 触发 E_USER_DEPRECATED 并计入 getDeprecations()（业界通行弃用通知）。
+        // L15 复核修复：meta 写入移到所有校验通过、handler 真正落表之后
+        // （原在校验前写入——被保留名/重复注册拒绝的注册仍残留 meta）
+        if (isset($options['deprecated']) && is_array($options['deprecated'])) {
+            self::$plugins['directives_meta'][strtolower($name)] = $options['deprecated'];
+        }
     }
 
     /**
@@ -7697,14 +7747,34 @@ private static function escapeHaltHtml($value)
         $code = '$' . $v . ' = (' . $expr . ');' . "\r\n";
         if ($op === 'plural') {
             $code .= '$' . $v . 'c = Zandy_Template::transPluralCategory(Zandy_Template::siteConfValue(\'tpl_default_locale\'), $' . $v . ');' . "\r\n";
+            // M7 复核修复：=N 精确档优先于类别——生成代码前把分支重排为
+            // 「所有 =N 在前、类别/other 在后」（原按源码顺序，=N 写在类别
+            // 后面时被类别先匹配，与 ICU 语义/文档冲突）
+            $exactBranches = array();
+            $categoryBranches = array();
+            foreach ($branches as $b) {
+                if ($b['selector'][0] === '=') {
+                    $exactBranches[] = $b;
+                } else {
+                    $categoryBranches[] = $b;
+                }
+            }
+            $branches = array_merge($exactBranches, $categoryBranches);
             $first = true;
             foreach ($branches as $b) {
                 if ($b['selector'][0] === '=') {
-                    $cond = '$' . $v . ' == ' . substr($b['selector'], 1);
+                    // M9 复核修复：= 后必须至少一位十进制数字（=08/= 生成非法
+                    // PHP 报内部 Parse error 并泄露编译路径）——(int) 规范化
+                    // 避免 08 八进制歧义
+                    $digits = substr($b['selector'], 1);
+                    if (!preg_match('/^[0-9]+$/', $digits)) {
+                        self::halt('模板语法错误：ICU plural 块（第 ' . $line . ' 行）=N 选择器必须是十进制数字（实际：' . self::escapeHaltHtml($b['selector']) . '）', true);
+                    }
+                    $cond = '$' . $v . ' == ' . (int)$digits;
                 } else {
                     $cond = '$' . $v . 'c === ' . var_export($b['selector'], true);
                 }
-                $code .= ($first ? 'if' : ' elseif') . ' (' . $cond . ") {\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx) . "\r\n}";
+                $code .= ($first ? 'if' : ' elseif') . ' (' . $cond . ") {\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx, $op) . "\r\n}";
                 $first = false;
             }
             $code .= "\r\n";
@@ -7712,9 +7782,9 @@ private static function escapeHaltHtml($value)
             $code .= "switch (\$" . $v . ") {\r\n";
             foreach ($branches as $b) {
                 if (strtolower($b['selector']) === 'other') {
-                    $code .= "default:\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx) . "\r\nbreak;\r\n";
+                    $code .= "default:\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx, $op) . "\r\nbreak;\r\n";
                 } else {
-                    $code .= 'case ' . var_export($b['selector'], true) . ":\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx) . "\r\nbreak;\r\n";
+                    $code .= 'case ' . var_export($b['selector'], true) . ":\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx, $op) . "\r\nbreak;\r\n";
                 }
             }
             $code .= "}\r\n";
@@ -7737,13 +7807,23 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function compileIcuBranchText($text, $v, $EOB, $escCtx)
+    private static function compileIcuBranchText($text, $v, $EOB, $escCtx, $op = 'plural')
     {
         $countExpr = '$' . $v;
         if ($escCtx !== null && $escCtx !== '') {
             $countExpr = self::contextEscapedExpr($countExpr, $escCtx);
         } elseif (self::siteConfValue('auto_escape') !== null && self::siteConfValue('auto_escape')) {
             $countExpr = 'htmlspecialchars((string)(' . $countExpr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')';
+        }
+        // M8 复核修复：仅 plural 做 # 替换（select 分支文本无 # 语义——
+        // C# developer #1 等文本中的 # 不应被替换为 selector 值）
+        if ($op !== 'plural') {
+            if ($text !== '') {
+                $out = self::getHeredocStart($EOB) . $text . self::getHeredocEnd($EOB);
+            } else {
+                $out = '';
+            }
+            return $out;
         }
         $parts = explode('#', $text);
         $out = '';
@@ -7808,10 +7888,30 @@ private static function escapeHaltHtml($value)
             $i++;
             $tStart = $i;
             $depth = 1;
+            // L7 复核修复：分支文本扫描引号状态机——引号内的 {/}（如
+            // other {He said "}"}）不参与深度计数（与 scanIcuBodyEnd 同款）
+            $quote = null;
             while ($i < $len && $depth > 0) {
-                if ($body[$i] === '{') {
+                $ch = $body[$i];
+                if ($quote !== null) {
+                    if ($ch === '\\') {
+                        $i += 2;
+                        continue;
+                    }
+                    if ($ch === $quote) {
+                        $quote = null;
+                    }
+                    $i++;
+                    continue;
+                }
+                if ($ch === "'" || $ch === '"') {
+                    $quote = $ch;
+                    $i++;
+                    continue;
+                }
+                if ($ch === '{') {
                     $depth++;
-                } elseif ($body[$i] === '}') {
+                } elseif ($ch === '}') {
                     $depth--;
                     if ($depth === 0) {
                         break;
@@ -9429,6 +9529,15 @@ private static function escapeHaltHtml($value)
                     self::checkExpressionAllowed(trim($filterParams));
                 }
                 if (isset($plugins['functions'][$lookupName])) {
+                    // M6 复核修复：过滤器弃用通知移到实际使用处（查表并应用=
+                    // 过滤器被使用）——原 parsePlugins 遍历注册时即通知（未使用也误报）
+                    if (isset(self::$plugins['functions_meta'][strtolower($filterName)])) {
+                        $meta = self::$plugins['functions_meta'][strtolower($filterName)];
+                        $msg = '过滤器 ' . strtolower($filterName) . '（自 ' . (isset($meta['since']) ? $meta['since'] : '?') . ' 弃用'
+                            . (isset($meta['use']) ? '，改用 ' . $meta['use'] : '') . '）：'
+                            . (isset($meta['message']) ? $meta['message'] : '');
+                        self::addDeprecation('function:' . strtolower($filterName), $msg);
+                    }
                     $handler = $plugins['functions'][$lookupName];
                     // 防御性编程：检查 handler 是否为 callable
                     if (!is_callable($handler)) {
@@ -9546,15 +9655,6 @@ private static function escapeHaltHtml($value)
         // 处理自定义指令
         if (!empty($plugins['directives'])) {
             foreach ($plugins['directives'] as $name => $handler) {
-                // 弃用通知（业界通行 deprecation 通道）：使用了标记弃用的指令
-                $lname = strtolower($name);
-                if (isset(self::$plugins['directives_meta'][$lname])) {
-                    $meta = self::$plugins['directives_meta'][$lname];
-                    $msg = '指令 ' . $lname . '（自 ' . (isset($meta['since']) ? $meta['since'] : '?') . ' 弃用'
-                        . (isset($meta['use']) ? '，改用 ' . $meta['use'] : '') . '）：'
-                        . (isset($meta['message']) ? $meta['message'] : '');
-                    self::addDeprecation('directive:' . $lname, $msg);
-                }
                 // 块级语法：<!--{name params}-->content<!--{/name}-->
                 // v1.15.0 C1：栈式配对 + 迭代分层替代非贪婪 (.*?)——嵌套同名块
                 // 曾错位截断（外层在第一个闭合标签提前消费）+ 孤立闭合标签残留。
@@ -9586,17 +9686,7 @@ private static function escapeHaltHtml($value)
         // 功能：将 {$var|upper} 或 {$var|upper|escape} 直接转换为最终的 PHP 代码
         // 说明：函数插件在变量输出阶段之前处理，直接生成 echo 语句，无需经过 {echo} 中间步骤
         if (!empty($plugins['functions'])) {
-            // 弃用通知：使用了标记弃用的过滤器
-            foreach ($plugins['functions'] as $fname => $fhandler) {
-                $lf = strtolower($fname);
-                if (isset(self::$plugins['functions_meta'][$lf])) {
-                    $meta = self::$plugins['functions_meta'][$lf];
-                    $msg = '过滤器 ' . $lf . '（自 ' . (isset($meta['since']) ? $meta['since'] : '?') . ' 弃用'
-                        . (isset($meta['use']) ? '，改用 ' . $meta['use'] : '') . '）：'
-                        . (isset($meta['message']) ? $meta['message'] : '');
-                    self::addDeprecation('function:' . $lf, $msg);
-                }
-            }
+
             // 获取所有已注册的函数插件名称（用于匹配过滤器链）
             $functionNames = array_keys($plugins['functions']);
             $functionNamesPattern = implode('|', array_map('preg_quote', $functionNames));
@@ -9732,6 +9822,16 @@ private static function escapeHaltHtml($value)
                 return $b['open']['off'] - $a['open']['off'];
             });
             foreach ($chosen as $pr) {
+                // M6 复核修复：弃用通知移到实际使用处（handler 被调用=指令
+                // 被使用）——原 parsePlugins 遍历注册时即通知（未使用也误报）
+                $lname = strtolower($name);
+                if (isset(self::$plugins['directives_meta'][$lname])) {
+                    $meta = self::$plugins['directives_meta'][$lname];
+                    $msg = '指令 ' . $lname . '（自 ' . (isset($meta['since']) ? $meta['since'] : '?') . ' 弃用'
+                        . (isset($meta['use']) ? '，改用 ' . $meta['use'] : '') . '）：'
+                        . (isset($meta['message']) ? $meta['message'] : '');
+                    self::addDeprecation('directive:' . $lname, $msg);
+                }
                 $content = substr($s, $pr['open']['off'] + $pr['open']['len'], $pr['closeOff'] - $pr['open']['off'] - $pr['open']['len']);
                 $repl = $handler($content, $pr['open']['params'], $context);
                 $s = substr($s, 0, $pr['open']['off']) . $repl . substr($s, $pr['closeOff'] + strlen($closeSeq));
@@ -10229,16 +10329,16 @@ class Zandy_Template_Engine
         return Zandy_Template::getLastSourceMap();
     }
 
-    /** 注册自定义指令（委托静态注册表） */
-    public function registerDirective($name, callable $handler, $position = 'after')
+    /** 注册自定义指令（委托静态注册表；L14 复核修复：补 $options 转发——弃用标记等元数据实例层可用） */
+    public function registerDirective($name, callable $handler, $position = 'after', $options = array())
     {
-        return Zandy_Template::registerDirective($name, $handler, $position);
+        return Zandy_Template::registerDirective($name, $handler, $position, $options);
     }
 
-    /** 注册自定义函数/过滤器（委托静态注册表） */
-    public function registerFunction($name, callable $handler, $position = 'after')
+    /** 注册自定义函数/过滤器（委托静态注册表；L14 复核修复：补 $options 转发） */
+    public function registerFunction($name, callable $handler, $position = 'after', $options = array())
     {
-        return Zandy_Template::registerFunction($name, $handler, $position);
+        return Zandy_Template::registerFunction($name, $handler, $position, $options);
     }
 
     /**
@@ -10434,14 +10534,14 @@ if (!class_exists('Zpte', false)) {
             return Zandy_Template::getLastSourceMap();
         }
 
-        public static function registerDirective($name, $handler, $position = 'after')
+        public static function registerDirective($name, $handler, $position = 'after', $options = array())
         {
-            return Zandy_Template::registerDirective($name, $handler, $position);
+            return Zandy_Template::registerDirective($name, $handler, $position, $options);
         }
 
-        public static function registerFunction($name, $handler, $position = 'after')
+        public static function registerFunction($name, $handler, $position = 'after', $options = array())
         {
-            return Zandy_Template::registerFunction($name, $handler, $position);
+            return Zandy_Template::registerFunction($name, $handler, $position, $options);
         }
 
         public static function registerValidator($validator)

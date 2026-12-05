@@ -73,8 +73,9 @@
 
 ### 产物语法开关（tpl_product_syntax：heredoc 默认 / nowdoc 可选）
 
-- 新增配置键 `tpl_product_syntax`：`'heredoc'`（默认——产物形态与历史
-  版本逐字节一致，零迁移）或 `'nowdoc'`（`echo <<<'EOB'` 字面形态——
+- 新增配置键 `tpl_product_syntax`：`'heredoc'`（默认——产物运行时输出与
+  历史版本逐字节一致，零迁移；literal 段标识符形态有变（`_LIT` 后缀），
+  编译缓存随版本自然失效）或 `'nowdoc'`（`echo <<<'EOB'` 字面形态——
   静态文本零转义、含 `$` 的文本产物更可读）；
 - **运行时性能两形态完全一致**（nowdoc 是单引号串的多行语法糖；测量
   实证：opcache 命中后 heredoc/nowdoc/单引号串均 ≈0.004ms/291KB）——
@@ -121,8 +122,6 @@
   BRACKET 矩阵回归）、5.6 产物兼容；
 - 文档：syntax 双语 ICU 章节 + 目录、cheatsheet 双语 i18n 节、内嵌
   测试矩阵 7 条目（DocAsTest 自动执行）、skills 过滤器计数 28。
-
-### 转义审计（validate CLI `--audit`）
 
 ### 转义审计（validate CLI `--audit`）
 

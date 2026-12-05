@@ -729,17 +729,21 @@ EOP
         $this->expectParity("{|constant:'PHP_VERSION'}", "{echo constant('PHP_VERSION')}", "{|constant:'PHP_VERSION'} 与 {echo constant('PHP_VERSION')} 输出一致");
     }
 
-    /** 契约 9c：constant 过滤器沙箱口径——运行时形态的 constant() 调用面经策略白名单；内联形态无调用面 */
+    /** 契约 9c：constant 过滤器沙箱口径——内联与运行时形态同样送检（M1 复核修复：内联不再豁免） */
     public function testConstantFilterSandbox()
     {
         $sandbox = array('tpl_sandbox' => true);
         $policyDate = "\$__p = new Zandy_Template_SandboxPolicy(); \$__p->allowFunction('date');"
             . " \$GLOBALS['siteConf']['tpl_sandbox_policy'] = \$__p;\n";
-        $this->expectOutput("{'PHP_VERSION'|constant}", PHP_VERSION, '沙箱策略：内联形态无调用面 → 放行', array(), $sandbox, $policyDate);
+        // M1 复核修复：内联形态同样过沙箱策略门（原豁免——沙箱模板可经内联读任意已定义常量）
+        $this->expectHalt("{'PHP_VERSION'|constant}", '禁止调用函数 constant', '沙箱策略：内联形态同样送检（策略无 constant → 拦截）',
+            array(), $sandbox, $policyDate);
         $this->expectHalt('{$c|constant}', '禁止调用函数 constant', '沙箱策略：动态形态的 constant() 调用面须白名单授权',
             array('c' => 'PHP_VERSION'), $sandbox, $policyDate);
         $policyConstant = "\$__p = new Zandy_Template_SandboxPolicy(); \$__p->allowFunction('constant');"
             . " \$GLOBALS['siteConf']['tpl_sandbox_policy'] = \$__p;\n";
+        $this->expectOutput("{'PHP_VERSION'|constant}", PHP_VERSION, '沙箱策略：allowFunction(constant) 后内联形态放行',
+            array(), $sandbox, $policyConstant);
         $this->expectOutput('{$c|constant}', PHP_VERSION, '沙箱策略：allowFunction(constant) 后动态形态放行',
             array('c' => 'PHP_VERSION'), $sandbox, $policyConstant);
     }

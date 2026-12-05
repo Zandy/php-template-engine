@@ -60,14 +60,18 @@ function zpte_validate_audit_points($src)
     $R = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
     $points = array();
 
-    // 排除区折叠为占位空白（保留行号结构——按换行数占位）
-    $masked = preg_replace(
+    // 排除区折叠为等长空格占位（M10 复核修复：原替换为 '' 删掉换行导致
+    // 行号错位——改为等长空格占位，保留换行结构，行号与源一致）
+    $masked = preg_replace_callback(
         array(
             '/' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . '\s*literal\s*' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '.*?' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . '\s*\/literal\s*' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '/is',
             '/' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . '\*.*?\*' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '/s',
             '/^(?:[ \t]*(?:```|~~~)).*?^(?:[ \t]*(?:```|~~~))[^\n]*$/ms',
         ),
-        '',
+        function ($m) {
+            // 等长占位：非换行字符替换为空格，换行保留（行号结构不变）
+            return preg_replace('/[^\n]/', ' ', $m[0]);
+        },
         $src
     );
 
@@ -80,7 +84,8 @@ function zpte_validate_audit_points($src)
     }
     $inAuto = function ($pos) use ($autoRanges) {
         foreach ($autoRanges as $r) {
-            if ($pos >= $r[0] && $pos <= $r[1]) {
+            // M10 复核修复：边界 < 而非 <=——闭合标签之后紧邻的输出不算块内
+            if ($pos >= $r[0] && $pos < $r[1]) {
                 return true;
             }
         }
@@ -105,6 +110,34 @@ function zpte_validate_audit_points($src)
                 $class = 'unannotated';
             }
             $points[] = array('line' => $line, 'expr' => $expr, 'class' => $class);
+        }
+    }
+
+    // M10 复核修复：补 {|...} 函数输出与 ICU 块审计（新语法面——原只扫 {$...}）
+    // {|func[:arg]|filter...}——函数直出（无链）或链式（有链按链尾过滤器的转义判定）
+    if (preg_match_all('/' . preg_quote($L, '/') . '\|([^}]*)' . preg_quote($R, '/') . '/s', $masked, $fm, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+        foreach ($fm as $m) {
+            $body = trim($m[1][0]);
+            $pos = $m[0][1];
+            $line = substr_count(substr($masked, 0, $pos), "\n") + 1;
+            // 链式判定：含 |filter 且链尾非 raw → escaped；无链或链尾 raw → unannotated/raw
+            if (preg_match('/\|\s*raw(\s|\||$)/i', $body)) {
+                $class = 'raw';
+            } elseif (strpos($body, '|') !== false && !preg_match('/\|\s*raw(\s|\||$)/i', $body)) {
+                $class = 'escaped'; // 链式（链尾过滤器按转义判定——近似）
+            } else {
+                $class = 'unannotated'; // 无链函数直出
+            }
+            $points[] = array('line' => $line, 'expr' => '{|' . $body . '}', 'class' => $class);
+        }
+    }
+    // ICU 块 {$n, plural, ...}——# 输出按转义判定（autoescape 块内 escaped，否则 unannotated）
+    if (preg_match_all('/' . preg_quote($L, '/') . '\$([^,}]+),\s*(plural|select)\s*,/is', $masked, $im, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+        foreach ($im as $m) {
+            $pos = $m[0][1];
+            $line = substr_count(substr($masked, 0, $pos), "\n") + 1;
+            $class = $inAuto($pos) ? 'escaped' : 'unannotated';
+            $points[] = array('line' => $line, 'expr' => '{$' . trim($m[1][0]) . ', ' . $m[2][0] . ', ...}', 'class' => $class);
         }
     }
     return $points;
@@ -166,7 +199,7 @@ if ($jsonMode) {
         if ($auditMode && !empty($r['audit'])) {
             echo "  审计 {$r['file']}：\n";
             foreach ($r['audit'] as $p) {
-                echo "    第 {$p['line']} 行 [{$p['class']}] {{{$p['expr']}}}\n";
+                echo "    第 {$p['line']} 行 [{$p['class']}] {" . $p['expr'] . "}\n";
             }
         }
     }

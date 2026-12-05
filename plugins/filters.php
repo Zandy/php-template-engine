@@ -94,36 +94,7 @@ if (!function_exists('zpte_filter_split_top')) {
 }
 
 
-if (!function_exists('zpte_filter_resolve_callable')) {
-    /** 参数表达式 → callable（函数名/方法串快路径；闭包表达式求值） */
-    function zpte_filter_resolve_callable($expr)
-    {
-        $expr = trim($expr);
-        if ($expr === '') {
-            return null;
-        }
-        if (function_exists($expr) || is_callable($expr)) {
-            return $expr;
-        }
-        return eval("return {$expr};");
-    }
-}
 
-if (!function_exists('zpte_filter_resolve_scalar')) {
-    /** 参数表达式 → 标量（引号串剥引号 / 数字 / $ 表达式求值） */
-    function zpte_filter_resolve_scalar($expr)
-    {
-        $expr = trim($expr);
-        $len = strlen($expr);
-        if ($len >= 2 && (($expr[0] === '"' && $expr[$len - 1] === '"') || ($expr[0] === "'" && $expr[$len - 1] === "'"))) {
-            return substr($expr, 1, -1);
-        }
-        if (is_numeric($expr)) {
-            return $expr + 0;
-        }
-        return eval("return {$expr};");
-    }
-}
 
 
 
@@ -427,7 +398,18 @@ if (!function_exists('zpte_filter_plural')) {
         $last = substr($w, -1);
         $last2 = strlen($w) >= 2 ? substr($w, -2) : '';
         // -ch/-sh 结尾 +es；-s/-x/-z 结尾 +es
+        // M12 复核修复：-ch 例外（stomach/epoch 等希腊/拉丁源 -ch 词 +s 而非 +es）
+        if ($last2 === 'ch' && in_array($w, array('stomach', 'epoch', 'monarch', 'patriarch', 'matriarch', 'oligarch', 'hierarch'), true)) {
+            return $head . $w . 's';
+        }
         if (in_array($last2, array('ch', 'sh'), true) || in_array($last, array('s', 'x', 'z'), true)) {
+            // M12 复核修复：-z 双写（quiz→quizzes——原规则 quizes 错误）
+            if ($last === 'z' && strlen($w) > 1 && $w[strlen($w) - 2] === 'z') {
+                return $head . $w . 'es';
+            }
+            if ($last === 'z' && strlen($w) > 1 && !in_array($w[strlen($w) - 2], array('a', 'e', 'i', 'o', 'u'), true)) {
+                return $head . $w . 'zes';
+            }
             return $head . $w . 'es';
         }
         // 辅音+y → -ies；元音+y → +s
@@ -438,7 +420,9 @@ if (!function_exists('zpte_filter_plural')) {
         if ($last2 === 'fe') {
             return $head . substr($w, 0, -2) . 'ves';
         }
-        if ($last === 'f' && !in_array($w, array('roof', 'proof', 'chief', 'belief', 'grief', 'cliff', 'staff', 'skiff'), true)) {
+        // M12 复核修复：-f/-fe 例外表扩充（safe/cafe/chef/reef/brief/sheriff/
+        // stomach/epoch 等常见词——原规则误输出 saves/caves/cheves/reeves）
+        if ($last === 'f' && !in_array($w, array('roof', 'proof', 'chief', 'belief', 'grief', 'cliff', 'staff', 'skiff', 'safe', 'cafe', 'chef', 'reef', 'brief', 'sheriff', 'stomach', 'epoch', 'giraffe', 'coffee', 'toffee', 'puff', 'cuff', 'bluff', 'gruff', 'sniff', 'stiff', 'whiff'), true)) {
             return $head . substr($w, 0, -1) . 'ves';
         }
         // 常见 +o 词例外（photo/piano 等元音引导的外来词 +s）；-o 结尾
@@ -500,6 +484,9 @@ Zandy_Template::registerFunction('constant', function ($value, $params = '') {
         // a. 字面量 + 编译期已定义 → 内联常量值：编译期已知、PHP 常量不可
         //    重定义、零运行时调用（最快）。内联值位于产物代码段，且本替换发生在
         //    产物级 after 插件通道的最后一步（functions），不会被二次匹配
+        // M1 复核修复：内联前同样过沙箱策略门（与运行时形态一致）——否则
+        // 沙箱模板可通过内联读取任意已定义常量（DB 密码/密钥类常量泄露）
+        Zandy_Template::checkExpressionAllowed("constant('" . $name . "')");
         $constVal = constant($name);
         if (zpte_filter_constant_inlinable($constVal)) {
             return var_export($constVal, true);
