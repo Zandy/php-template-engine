@@ -230,10 +230,13 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 `isCachePathSafe()`）；沙箱不会替代这些文件系统边界检查。
 
 3. **参数作为回调 / 可调用值同样是调用面**：把模板参数当回调传给 `array_map` /
-   `call_user_func` 一类函数时，字符串 / 变量形态的回调不经策略白名单校验
-   （`checkExpressionAllowed()` 只识别表达式形态的调用）——内置集合管道过滤器
-   （map / filter / reduce / sort）即属此例，为 v1.19.0 已知限制，见 security.md
-   「沙箱模式与策略对象」；插件应只接受可静态校验的回调形态，或在策略沙箱下拒绝
+   `call_user_func` 一类函数时，回调指向必须是编译期可静态校验的形态——内置集合
+   管道过滤器（map / filter / reduce / sort）即按此口径：函数名字符串、
+   `Class::method`、数组 callable 在编译期合成调用形态送策略白名单校验
+   （v1.19.0 起）；变量回调（`{$rows|map:$cb}`）的指向由宿主 assign 决定
+   （与变量输出同信任级），模板作者无法经其注入新调用面。插件接受回调参数时
+   应复用同一口径（`checkExpressionAllowed()` 或合成调用形态送检），见 security.md
+   「沙箱模式与策略对象」
 
 沙箱模式下的变量注入也已收紧：`tpl_sandbox` 开启时 `extractTemplateVars()`
 只注入调用方显式传入的 `$vars`，不注入 `siteConf` 与全局变量（V2-09）。

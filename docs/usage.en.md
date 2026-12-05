@@ -102,10 +102,9 @@ $GLOBALS['siteConf'] = array(
   With `'html'` (recommended) every output form (`{$var}` / echo / `{|func}` / filter chains / trans
   placeholders / the ICU `#`) escapes by default (XSS backstop) and `|raw` exempts per output;
   unset keeps the historical non-escaping behavior. Equivalent API: `Zandy_Template::setDefaultEscape('html')`
-  (the static setting takes precedence over this key). See security.en.md. ⚠️ **Set it before the first
-  template is compiled**: this key is not part of the compile cache-key signature — enabling it after
-  products already exist (including the "deploy-time precompile → production with default escaping on"
-  combination) reuses the old unescaped products; clear the compiled cache or pass `forceRefreshCache=true`
+  (the static setting takes precedence over this key). See security.en.md. This key is part of the compile
+  cache-key signature (since v1.19.0) — toggling it invalidates existing products automatically; no manual
+  cache clearing is needed
 - `tpl_default_locale` - optional, locale used for the CLDR category decision of ICU plural blocks (introduced in
   v1.19.0, e.g. `'ru'` / `'zh'` / `'en'`): `{$n, plural, …}` picks its zero/one/two/few/many/other category by
   this locale; unset falls back to English-style rules (n=1 → one). Read at render time — switching needs no recompile
@@ -464,7 +463,8 @@ require_once 'plugins/component.php';
   or the slot tag's own content when nothing was injected (the default); body content outside slot tags = default slot
 - Slot content is rendered first **in the caller's scope** and then injected; the component template reads attribute
   variables such as `$type`
-- `embed` is a synonym directive for `component`; components nest arbitrarily
+- `embed` is a synonym directive for `component`; components nest arbitrarily (runtime nesting depth is capped
+  at 64 levels — beyond that the render is halted as a suspected self-referencing component recursion)
 - After an exception during the capture phase, a long-running process may call `zpte_component_stack_reset()` to reset the stack explicitly
 - See "Components and Slots" in syntax.en.md
 

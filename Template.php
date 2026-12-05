@@ -9066,7 +9066,11 @@ private static function escapeHaltHtml($value)
         //（与 validate/validateDetailed 同契约）
         $template = self::literalizeDisplayFences($template);
         $tokens = self::lexTokenStream($template);
-        $autoEscape = self::siteConfValue('auto_escape') !== null && self::siteConfValue('auto_escape');
+        // A.3 复核修复：转义来源补 tpl_default_escape（resolveDefaultEscapeCtx
+        // 统一判定——静态属性/siteConf 双通道，与编译期 6610 行同口径）；
+        // 原只识别 auto_escape，default_escape 开启时报告偏保守（已转义仍列出）
+        $autoEscape = (self::siteConfValue('auto_escape') !== null && self::siteConfValue('auto_escape'))
+            || self::resolveDefaultEscapeCtx() !== '';
         $escCtx = array();
         $report = array();
         foreach ($tokens as $t) {
@@ -9087,18 +9091,26 @@ private static function escapeHaltHtml($value)
             $line = isset($t['line']) ? $t['line'] : 0;
             if ($t['kind'] === 'var') {
                 $expr = isset($t['expr']) ? $t['expr'] : '';
-                if (strpos($expr, '=') !== false || strpos($expr, ';') !== false || strpos($expr, '$_zte') !== false) {
+                // A.3 复核修复：$_zte_loop（循环元数据，用户模板合法输出）不算
+                // 守卫——按普通变量审计（off 态列出）；其余 $_zte_* 引擎内部
+                // 变量仍归守卫原样（原 strpos '$_zte' 把循环元数据误归守卫）
+                if (strpos($expr, '=') !== false || strpos($expr, ';') !== false
+                    || (strpos($expr, '$_zte') !== false && strpos($expr, '$_zte_loop') === false)) {
                     $report[] = array('line' => $line, 'type' => '守卫原样', 'snippet' => isset($t['raw']) ? $t['raw'] : '');
                     continue;
                 }
                 if ($autoEscape || !empty($escCtx)) {
-                    continue; // 已转义输出（auto_escape on 或 autoescape 上下文块）
+                    continue; // 已转义输出（auto_escape on / tpl_default_escape / autoescape 上下文块）
                 }
                 $report[] = array('line' => $line, 'type' => 'off态未转义', 'snippet' => isset($t['raw']) ? $t['raw'] : '');
             } elseif ($t['kind'] === 'pipe') {
                 $rawPipe = isset($t['raw']) ? $t['raw'] : '';
                 if (preg_match('/(^|\|)\s*raw\b/i', $rawPipe)) {
                     $report[] = array('line' => $line, 'type' => 'raw管道', 'snippet' => $rawPipe);
+                } elseif (!preg_match('/(^|\|)\s*escape\b/i', $rawPipe) && !$autoEscape && empty($escCtx)) {
+                    // A.3 复核修复：无转义声明的管道（{$v|upper}）补报——原只
+                    // 标记 |raw 链，此类输出既未转义也未列出（漏报）
+                    $report[] = array('line' => $line, 'type' => 'off态未转义', 'snippet' => $rawPipe);
                 }
             } elseif ($t['kind'] === 'echo') {
                 $report[] = array('line' => $line, 'type' => 'echo直出', 'snippet' => isset($t['raw']) ? $t['raw'] : '');

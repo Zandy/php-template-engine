@@ -106,9 +106,8 @@ $GLOBALS['siteConf'] = array(
   设为 `'html'`（推荐）后所有输出形态（`{$var}` / echo / `{|函数}` / 过滤器链 / trans
   占位符 / ICU `#`）默认转义（XSS 兜底），`|raw` 逐输出豁免；未配置保持历史不转义
   行为。等价 API：`Zandy_Template::setDefaultEscape('html')`（静态设置优先于本键）。
-  详见 security.md。⚠️ **在首个模板编译前设置**：本键不在编译缓存键签名内——
-  产物已存在后再开启（含「部署期预编译 → 生产开启默认转义」的组合）会复用旧的
-  未转义产物，需清空编译缓存或 `forceRefreshCache=true` 重编译
+  详见 security.md。本键在编译缓存键签名内（v1.19.0 起）——切换后旧产物自动失效
+  重编译，无需手动清缓存
 - `tpl_default_locale` - 可选，ICU 复数块的 CLDR 类别判定语言（v1.19.0 引入，如
   `'ru'` / `'zh'` / `'en'`）：`{$n, plural, …}` 按该 locale 选择 zero/one/two/
   few/many/other 类别；未配置按英文式规则（n=1 → one）。渲染时读取，切换无需重编译
@@ -465,7 +464,8 @@ require_once 'plugins/component.php';
 - 组件模板内的 `<!--{slot}-->` 为落点：输出调用方注入的槽内容，未注入则输出槽标签
   自身内容（默认值）；槽标签之外的体内容 = 默认槽
 - 槽内容在**消费方作用域**先渲染后注入；组件模板可读 `$type` 等属性变量
-- `embed` 为 `component` 同义指令；组件可任意嵌套
+- `embed` 为 `component` 同义指令；组件可任意嵌套（运行时嵌套深度上限 64 层——
+  超出判定为组件模板自引用无限递归，halt 报错）
 - 捕获期异常后，长驻进程可调用 `zpte_component_stack_reset()` 显式清栈
 - 详见 syntax.md「组件与槽」
 

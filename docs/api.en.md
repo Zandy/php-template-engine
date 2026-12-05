@@ -336,21 +336,14 @@ Audit list; each item is `array('line' => int, 'type' => string, 'snippet' => st
 
 | type | Meaning |
 |---|---|
-| `off态未转义` | `{$var}` with `auto_escape` off and outside an autoescape block — emitted verbatim |
+| `off态未转义` | `{$var}`, or a pipe with no escaping annotation (such as `{$v|upper}`), with `auto_escape` off, `tpl_default_escape` unset and outside an autoescape block — emitted verbatim |
 | `echo直出` | `{echo expression}` |
 | `函数直出` | `{\|func}` with no chain, or a chain without `escape` / `raw` (category added in v1.19.0) |
 | `raw管道` | Explicit `\|raw` in the chain (including `{\|func\|raw}`) |
-| `守卫原样` | Output whose tag body contains `=` / `;` / `$_zte` (the first two really are kept verbatim, uncompiled; `{$_zte_loop->index}` and other loop-metadata outputs are in fact compiled normally — a historical remnant of the audit's classification, not a risk point) |
+| `守卫原样` | Output whose tag body contains `=` / `;` (really kept verbatim, uncompiled) or a `$_zte_*` engine-internal variable (`$_zte_loop` loop metadata excepted — legitimate user output, audited as a normal variable) |
 
-Not counted: output inside autoescape blocks, with `auto_escape` on, or with `|escape` in the chain;
-display context (markdown code fences) is literalized first, same contract as validate.
-
-**Known boundaries** (recorded as currently implemented):
-
-- Escape sources recognized are `auto_escape` and autoescape blocks only — with `tpl_default_escape` on
-  the report is conservative (already escaped `{$var}` / `{echo}` are still listed);
-- Of the pipe forms only chains containing `|raw` are flagged — a pipe output such as `{$var|upper}`
-  with no escaping annotation is not reported (the CLI `--audit` `unannotated` class covers it).
+Not counted: output inside autoescape blocks, with `auto_escape` on, with `tpl_default_escape` set, or with
+`|escape` in the chain; display context (markdown code fences) is literalized first, same contract as validate.
 
 ### Usage Example
 
@@ -1175,7 +1168,8 @@ public static function registerDirective(
 - `$options` (array) - Optional (deprecation marker, v1.19.0): `array('deprecated' => array('since' => '1.9.0',
   'use' => 'replacement', 'message' => 'extra note'))` — when a template uses the directive, `E_USER_DEPRECATED`
   is raised at compile time and the notice is collected by `getDeprecations()` (key `directive:<name>`).
-  The `contract` option was removed in v1.16.0; passing it triggers a warning
+  The `contract` option was removed in v1.16.0; passing it triggers a warning.
+  The instance API (`$engine->registerDirective()`) and the `Zpte` facade methods accept `$options` as well
 
 #### Return Value
 

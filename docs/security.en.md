@@ -144,14 +144,13 @@ constructs (backticks / include / require / eval) — **function calls such as**
 `{$rows|map:'func_name'}` **still pass** (historical behavior; `{|…}` is the fail-closed exception).
 Untrusted templates always require a `tpl_sandbox_policy` whitelist.
 
-**String / variable callbacks of the collection pipeline filters (v1.19.0 known limitation)**: the callback
-argument of `map` / `filter` / `reduce` / `sort` may be a **function-name string** (`{$rows|map:'strtoupper'}`)
-or a **variable** (`{$rows|map:$cb}`). Neither is a call surface the compiler can decide statically — the policy
-whitelist only checks **expression-form** calls (functions inside an `fn(...) => …` callback body, `func(...)`
-arguments), not the function a string / variable resolves to at runtime. In other words, under a policy sandbox
-these two callback forms bypass the function whitelist: **for untrusted templates allow only arrow-function
-callbacks** — a `registerValidator()` callback can intercept non-`fn(…)` callback arguments at compile time
-(validators receive the source template; call `halt()` on a match).
+**Callback checks of the collection pipeline filters (v1.19.0)**: the callback argument of `map` / `filter` /
+`reduce` / `sort` — a function-name string (`{$rows|map:'strtoupper'}`), `Class::method`, or an array callable
+(`array('Class','method')`) — is compiled into a synthesized call form and checked against the policy whitelist
+at compile time (an unauthorized name such as `'system'` halts immediately). A **variable callback**
+(`{$rows|map:$cb}`) resolves to whatever the host code assigns (the same trust level as `{$var}` output) — a
+template author cannot inject a new call surface through it, but the host must not assign template-controlled
+values to callback variables.
 
 
 ### Sandbox and Plugin Boundary (v1.14.x)
@@ -289,14 +288,9 @@ Zandy_Template::setDefaultEscape('html');
 | Raw regions | `<!--{php}-->` / `<!--{literal}-->` blocks untouched |
 | Robustness | Array/null outputs render as warnings, not fatal errors |
 
-With the switch off, products are byte-identical to historical behavior.
-
-> ⚠️ **When to enable it**: set it **before the first template is compiled**. `tpl_default_escape` is not part of the
-> compile cache-key signature — enabling it after products already exist (including the
-> "deploy-time precompile → production with default escaping on" combination: `scripts/precompile.php`
-> does not know the application's siteConf) reuses the old **unescaped products** until the template changes /
-> the compiled cache is cleared / `forceRefreshCache=true`. The `auto_escape` key is part of the signature and
-> is not affected.
+With the switch off, products are byte-identical to historical behavior. This key is part of the compile
+cache-key signature (since v1.19.0) — toggling it invalidates existing products automatically; no manual cache
+clearing is needed. The `auto_escape` key is part of the signature as well.
 
 ### Unescaped-Output Audit (validate CLI `--audit`)
 

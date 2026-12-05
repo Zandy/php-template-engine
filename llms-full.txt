@@ -2025,10 +2025,13 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 `isCachePathSafe()`）；沙箱不会替代这些文件系统边界检查。
 
 3. **参数作为回调 / 可调用值同样是调用面**：把模板参数当回调传给 `array_map` /
-   `call_user_func` 一类函数时，字符串 / 变量形态的回调不经策略白名单校验
-   （`checkExpressionAllowed()` 只识别表达式形态的调用）——内置集合管道过滤器
-   （map / filter / reduce / sort）即属此例，为 v1.19.0 已知限制，见 security.md
-   「沙箱模式与策略对象」；插件应只接受可静态校验的回调形态，或在策略沙箱下拒绝
+   `call_user_func` 一类函数时，回调指向必须是编译期可静态校验的形态——内置集合
+   管道过滤器（map / filter / reduce / sort）即按此口径：函数名字符串、
+   `Class::method`、数组 callable 在编译期合成调用形态送策略白名单校验
+   （v1.19.0 起）；变量回调（`{$rows|map:$cb}`）的指向由宿主 assign 决定
+   （与变量输出同信任级），模板作者无法经其注入新调用面。插件接受回调参数时
+   应复用同一口径（`checkExpressionAllowed()` 或合成调用形态送检），见 security.md
+   「沙箱模式与策略对象」
 
 沙箱模式下的变量注入也已收紧：`tpl_sandbox` 开启时 `extractTemplateVars()`
 只注入调用方显式传入的 `$vars`，不注入 `siteConf` 与全局变量（V2-09）。
@@ -2372,21 +2375,15 @@ public static function audit(string $template): array
 
 | type | 含义 |
 |---|---|
-| `off态未转义` | `{$var}` 在 `auto_escape` 关闭且不在 autoescape 块内——原样输出 |
+| `off态未转义` | `{$var}` 或无转义声明的管道（如 `{$v|upper}`）在 `auto_escape` 关闭、`tpl_default_escape` 未设置且不在 autoescape 块内——原样输出 |
 | `echo直出` | `{echo 表达式}` |
 | `函数直出` | `{\|函数}` 无链，或链上无 `escape` / `raw`（v1.19.0 新增类别） |
 | `raw管道` | 链上显式 `\|raw`（含 `{\|函数\|raw}`） |
-| `守卫原样` | 标签体含 `=` / `;` / `$_zte` 的输出（前两者引擎确实原样保留不编译；`{$_zte_loop->index}` 等循环元数据输出实为正常编译输出——审计口径的历史残留，非风险点） |
+| `守卫原样` | 标签体含 `=` / `;` 的输出（引擎原样保留不编译）或 `$_zte_*` 引擎内部变量（`$_zte_loop` 循环元数据除外——用户合法输出，按普通变量审计） |
 
-不计入：autoescape 块内、`auto_escape` 开启、链含 `|escape` 的输出点；
-展示上下文（markdown 代码栅栏）先行 literal 化，与 validate 同契约。
-
-**已知边界**（按当前实现如实记录）：
-
-- 转义来源只识别 `auto_escape` 与 autoescape 块——`tpl_default_escape` 开启时
-  报告偏保守（实际已转义的 `{$var}` / `{echo}` 仍会列出）；
-- 管道形态只标记含 `|raw` 的链——`{$var|upper}` 这类无转义声明的管道输出不在
-  报告内（CLI `--audit` 的 `unannotated` 类覆盖此类）。
+不计入：autoescape 块内、`auto_escape` 开启、`tpl_default_escape` 已设置、
+链含 `|escape` 的输出点；展示上下文（markdown 代码栅栏）先行 literal 化，
+与 validate 同契约。
 
 ### 使用示例
 
@@ -3206,7 +3203,8 @@ public static function registerDirective(
 - `$options` (array) - 可选（弃用标记 v1.19.0）：`array('deprecated' => array('since' => '1.9.0',
   'use' => '替代写法', 'message' => '补充说明'))`——模板用到该指令时编译期触发
   `E_USER_DEPRECATED` 并计入 `getDeprecations()`（键 `directive:<名>`）。
-  `contract` 选项已于 v1.16.0 移除，传入触发告警
+  `contract` 选项已于 v1.16.0 移除，传入触发告警。
+  实例 API（`$engine->registerDirective()`）与 `Zpte` 门面同名方法同样接收 `$options`
 
 #### 返回值
 
@@ -3558,9 +3556,8 @@ $GLOBALS['siteConf'] = array(
   设为 `'html'`（推荐）后所有输出形态（`{$var}` / echo / `{|函数}` / 过滤器链 / trans
   占位符 / ICU `#`）默认转义（XSS 兜底），`|raw` 逐输出豁免；未配置保持历史不转义
   行为。等价 API：`Zandy_Template::setDefaultEscape('html')`（静态设置优先于本键）。
-  详见 security.md。⚠️ **在首个模板编译前设置**：本键不在编译缓存键签名内——
-  产物已存在后再开启（含「部署期预编译 → 生产开启默认转义」的组合）会复用旧的
-  未转义产物，需清空编译缓存或 `forceRefreshCache=true` 重编译
+  详见 security.md。本键在编译缓存键签名内（v1.19.0 起）——切换后旧产物自动失效
+  重编译，无需手动清缓存
 - `tpl_default_locale` - 可选，ICU 复数块的 CLDR 类别判定语言（v1.19.0 引入，如
   `'ru'` / `'zh'` / `'en'`）：`{$n, plural, …}` 按该 locale 选择 zero/one/two/
   few/many/other 类别；未配置按英文式规则（n=1 → one）。渲染时读取，切换无需重编译
@@ -3917,7 +3914,8 @@ require_once 'plugins/component.php';
 - 组件模板内的 `<!--{slot}-->` 为落点：输出调用方注入的槽内容，未注入则输出槽标签
   自身内容（默认值）；槽标签之外的体内容 = 默认槽
 - 槽内容在**消费方作用域**先渲染后注入；组件模板可读 `$type` 等属性变量
-- `embed` 为 `component` 同义指令；组件可任意嵌套
+- `embed` 为 `component` 同义指令；组件可任意嵌套（运行时嵌套深度上限 64 层——
+  超出判定为组件模板自引用无限递归，halt 报错）
 - 捕获期异常后，长驻进程可调用 `zpte_component_stack_reset()` 显式清栈
 - 详见 syntax.md「组件与槽」
 
@@ -4336,13 +4334,12 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
 `{echo 任意函数()}`、`{$rows|map:'函数名'}` 这类**函数调用照常放行**（历史行为，`{|…}`
 因 fail-closed 例外）。不可信模板必须同时配置 `tpl_sandbox_policy` 白名单。
 
-**集合管道过滤器的字符串 / 变量回调（v1.19.0 已知限制）**：`map` / `filter` / `reduce` / `sort`
-的回调参数可以是**函数名字符串**（`{$rows|map:'strtoupper'}`）或**变量**
-（`{$rows|map:$cb}`）。两者都不是编译期可静态识别的调用面——策略白名单只校验**表达式
-形态**的调用（`fn(...) => …` 回调体内的函数、`func(...)` 实参），不校验字符串 / 变量在
-运行时实际指向的函数。换言之，策略沙箱下这两种回调形态可绕过函数白名单：**不可信模板
-的沙箱环境请只放行箭头函数回调**——可用 `registerValidator()` 在编译期拦截非 `fn(…)`
-形态的回调参数（校验器接收源模板，命中即 `halt()`）。
+**集合管道过滤器的回调校验（v1.19.0）**：`map` / `filter` / `reduce` / `sort` 的回调
+参数——函数名字符串（`{$rows|map:'strtoupper'}`）、`Class::method` 与数组 callable
+（`array('Class','method')`）——编译期合成调用形态送策略白名单校验（`'system'` 等
+未授权函数名直接 halt）。**变量回调**（`{$rows|map:$cb}`）的指向由宿主代码 assign
+决定（与 `{$var}` 输出同信任级），模板作者无法经变量回调注入新调用面——但宿主
+不应把模板可控的值 assign 为回调变量。
 
 
 ### 沙箱与插件边界（v1.14.x）
@@ -4479,12 +4476,8 @@ $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 | 鲁棒性 | 数组/null 输出按警告形态渲染而非致命错误（`(string)` cast） |
 
 关闭开关时与历史行为**逐字节一致**（零迁移成本）；开启即获得
-escape-by-default 安全姿态。
-
-> ⚠️ **开启时机**：请在**首个模板编译前**设置。`tpl_default_escape` 不在编译缓存键签名内——
-> 产物已存在后再开启（含「部署期预编译 → 生产开启默认转义」的组合：`scripts/precompile.php`
-> 不知道应用的 siteConf）会复用旧的**未转义产物**，直到模板变更 / 清空编译缓存 /
-> `forceRefreshCache=true`。`auto_escape` 键在签名内，切换不受此限。
+escape-by-default 安全姿态。本键在编译缓存键签名内（v1.19.0 起）——切换后
+旧产物自动失效重编译，无需手动清缓存。`auto_escape` 键同样在签名内。
 
 ### 未转义输出点审计（validate CLI `--audit`）
 

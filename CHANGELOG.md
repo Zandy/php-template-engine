@@ -137,6 +137,15 @@
   安全默认样例；
 - ValidateCliTest 增至 29 断言（--audit 三分类/排除区/行号/统计/JSON）。
 
+### audit() API 口径修正（引擎方法，与 CLI 互补）
+
+- `Zandy_Template::audit()` 转义来源补 `tpl_default_escape`（原只识别
+  `auto_escape`/autoescape 块——default_escape 开启时报告偏保守）；
+- 无转义声明的管道（`{$v|upper}`）补报 `off态未转义`（原只标记 `|raw`
+  链，漏报此类）；
+- `{$_zte_loop->index}` 等循环元数据不再误归「守卫原样」——按普通变量
+  审计（其余 `$_zte_*` 引擎内部变量仍归守卫）。
+
 ### 组件与槽（component / slot / embed 一等化）
 
 - 新增组件指令：`<!--{component name="x.htm" k="v"}-->…<!--{/component}-->`

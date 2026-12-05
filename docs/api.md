@@ -335,21 +335,15 @@ public static function audit(string $template): array
 
 | type | 含义 |
 |---|---|
-| `off态未转义` | `{$var}` 在 `auto_escape` 关闭且不在 autoescape 块内——原样输出 |
+| `off态未转义` | `{$var}` 或无转义声明的管道（如 `{$v|upper}`）在 `auto_escape` 关闭、`tpl_default_escape` 未设置且不在 autoescape 块内——原样输出 |
 | `echo直出` | `{echo 表达式}` |
 | `函数直出` | `{\|函数}` 无链，或链上无 `escape` / `raw`（v1.19.0 新增类别） |
 | `raw管道` | 链上显式 `\|raw`（含 `{\|函数\|raw}`） |
-| `守卫原样` | 标签体含 `=` / `;` / `$_zte` 的输出（前两者引擎确实原样保留不编译；`{$_zte_loop->index}` 等循环元数据输出实为正常编译输出——审计口径的历史残留，非风险点） |
+| `守卫原样` | 标签体含 `=` / `;` 的输出（引擎原样保留不编译）或 `$_zte_*` 引擎内部变量（`$_zte_loop` 循环元数据除外——用户合法输出，按普通变量审计） |
 
-不计入：autoescape 块内、`auto_escape` 开启、链含 `|escape` 的输出点；
-展示上下文（markdown 代码栅栏）先行 literal 化，与 validate 同契约。
-
-**已知边界**（按当前实现如实记录）：
-
-- 转义来源只识别 `auto_escape` 与 autoescape 块——`tpl_default_escape` 开启时
-  报告偏保守（实际已转义的 `{$var}` / `{echo}` 仍会列出）；
-- 管道形态只标记含 `|raw` 的链——`{$var|upper}` 这类无转义声明的管道输出不在
-  报告内（CLI `--audit` 的 `unannotated` 类覆盖此类）。
+不计入：autoescape 块内、`auto_escape` 开启、`tpl_default_escape` 已设置、
+链含 `|escape` 的输出点；展示上下文（markdown 代码栅栏）先行 literal 化，
+与 validate 同契约。
 
 ### 使用示例
 
@@ -1169,7 +1163,8 @@ public static function registerDirective(
 - `$options` (array) - 可选（弃用标记 v1.19.0）：`array('deprecated' => array('since' => '1.9.0',
   'use' => '替代写法', 'message' => '补充说明'))`——模板用到该指令时编译期触发
   `E_USER_DEPRECATED` 并计入 `getDeprecations()`（键 `directive:<名>`）。
-  `contract` 选项已于 v1.16.0 移除，传入触发告警
+  `contract` 选项已于 v1.16.0 移除，传入触发告警。
+  实例 API（`$engine->registerDirective()`）与 `Zpte` 门面同名方法同样接收 `$options`
 
 #### 返回值
 

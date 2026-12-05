@@ -239,11 +239,14 @@ If a plugin produces dynamic file paths, it must perform its own boundary checks
 `isCachePathSafe()`); the sandbox does not replace filesystem boundary checks.
 
 3. **Arguments used as callbacks / callables are call surfaces too**: when a template argument is passed as a
-   callback to functions such as `array_map` / `call_user_func`, string- or variable-form callbacks are not
-   checked against the policy whitelist (`checkExpressionAllowed()` only recognizes expression-form calls) —
-   the built-in collection pipeline filters (map / filter / reduce / sort) are exactly this case, a v1.19.0
-   known limitation; see "Sandbox Mode and Policy Object" in security.en.md. Plugins should accept only
-   statically checkable callback forms, or reject them under a policy sandbox.
+   callback to functions such as `array_map` / `call_user_func`, the callback target must be statically
+   checkable at compile time — the built-in collection pipeline filters (map / filter / reduce / sort) follow
+   exactly this rule: function-name strings, `Class::method`, and array callables are compiled into a
+   synthesized call form and checked against the policy whitelist (since v1.19.0); a variable callback
+   (`{$rows|map:$cb}`) resolves to whatever the host assigns (the same trust level as variable output), so a
+   template author cannot inject a new call surface through it. Plugins accepting callback arguments should
+   follow the same rule (`checkExpressionAllowed()` or a synthesized call form); see "Sandbox Mode and Policy
+   Object" in security.en.md.
 
 Variable injection in the sandbox is tightened as well: with `tpl_sandbox` enabled,
 `extractTemplateVars()` injects only the caller's explicit `$vars`, never `siteConf` or globals (V2-09).

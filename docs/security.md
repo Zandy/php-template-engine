@@ -143,13 +143,12 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
 `{echo 任意函数()}`、`{$rows|map:'函数名'}` 这类**函数调用照常放行**（历史行为，`{|…}`
 因 fail-closed 例外）。不可信模板必须同时配置 `tpl_sandbox_policy` 白名单。
 
-**集合管道过滤器的字符串 / 变量回调（v1.19.0 已知限制）**：`map` / `filter` / `reduce` / `sort`
-的回调参数可以是**函数名字符串**（`{$rows|map:'strtoupper'}`）或**变量**
-（`{$rows|map:$cb}`）。两者都不是编译期可静态识别的调用面——策略白名单只校验**表达式
-形态**的调用（`fn(...) => …` 回调体内的函数、`func(...)` 实参），不校验字符串 / 变量在
-运行时实际指向的函数。换言之，策略沙箱下这两种回调形态可绕过函数白名单：**不可信模板
-的沙箱环境请只放行箭头函数回调**——可用 `registerValidator()` 在编译期拦截非 `fn(…)`
-形态的回调参数（校验器接收源模板，命中即 `halt()`）。
+**集合管道过滤器的回调校验（v1.19.0）**：`map` / `filter` / `reduce` / `sort` 的回调
+参数——函数名字符串（`{$rows|map:'strtoupper'}`）、`Class::method` 与数组 callable
+（`array('Class','method')`）——编译期合成调用形态送策略白名单校验（`'system'` 等
+未授权函数名直接 halt）。**变量回调**（`{$rows|map:$cb}`）的指向由宿主代码 assign
+决定（与 `{$var}` 输出同信任级），模板作者无法经变量回调注入新调用面——但宿主
+不应把模板可控的值 assign 为回调变量。
 
 
 ### 沙箱与插件边界（v1.14.x）
@@ -286,12 +285,8 @@ $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 | 鲁棒性 | 数组/null 输出按警告形态渲染而非致命错误（`(string)` cast） |
 
 关闭开关时与历史行为**逐字节一致**（零迁移成本）；开启即获得
-escape-by-default 安全姿态。
-
-> ⚠️ **开启时机**：请在**首个模板编译前**设置。`tpl_default_escape` 不在编译缓存键签名内——
-> 产物已存在后再开启（含「部署期预编译 → 生产开启默认转义」的组合：`scripts/precompile.php`
-> 不知道应用的 siteConf）会复用旧的**未转义产物**，直到模板变更 / 清空编译缓存 /
-> `forceRefreshCache=true`。`auto_escape` 键在签名内，切换不受此限。
+escape-by-default 安全姿态。本键在编译缓存键签名内（v1.19.0 起）——切换后
+旧产物自动失效重编译，无需手动清缓存。`auto_escape` 键同样在签名内。
 
 ### 未转义输出点审计（validate CLI `--audit`）
 
