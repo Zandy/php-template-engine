@@ -1,6 +1,6 @@
 # 版本矩阵（生态组件）
 
-> 最后核对：2026-12-05。发布前以此表为准更新/核对。
+> 最后核对：2026-12-05（复核 复核后同步 Zed 0.2.1）。发布前以此表为准更新/核对。
 
 | 组件 | 当前版本 | 说明 |
 |---|---|---|
@@ -8,7 +8,7 @@
 | 语义后端（LSP） | **0.5.0** | semanticTokens 含 `keyword`；新增 references（block/宏/include 引用查找）；随 VSCode 扩展打包 |
 | VSCode 扩展 | **0.6.0** | 内置 server 0.5.0 |
 | JetBrains 插件 | **0.1.0** | sinceBuild 241；依赖外部 server |
-| Zed 扩展 | **0.2.0** | tree-sitter 兜底 + 可选 LSP 语义着色 |
+| Zed 扩展 | **0.2.1** | tree-sitter 兜底 + HTML 注入（injections.scm）+ 可选 LSP 语义着色 |
 | Vim 语法 | 源码随 v1.17.x | 无独立版本号（tag v0.1.0 为历史点） |
 | OpenIDEA 插件 | **0.1.0** | zpte-openidea；数据型语言插件（HTML 基础 + LSP） |
 | PSR-16 缓存适配 | Packagist 最新 | `FragmentStorePsr16` + 渲染装饰器 |

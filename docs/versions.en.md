@@ -8,7 +8,7 @@
 | Semantic backend (LSP) | **0.5.0** | semanticTokens includes `keyword`; adds references (block/macro/include lookup); bundled with the VSCode extension |
 | VSCode extension | **0.6.0** | bundles server 0.5.0 |
 | JetBrains plugin | **0.1.0** | sinceBuild 241; uses an external server |
-| Zed extension | **0.2.0** | tree-sitter fallback + optional LSP semantic coloring |
+| Zed extension | **0.2.1** | tree-sitter fallback + HTML injection (injections.scm) + optional LSP semantic coloring |
 | Vim syntax | source tracks v1.17.x | no independent version (tag v0.1.0 is historical) |
 | OpenIDEA plugin | **0.1.0** | zpte-openidea; data-only language plugin (HTML base + LSP) |
 | PSR-16 cache adapter | latest on Packagist | `FragmentStorePsr16` + render decorator |
