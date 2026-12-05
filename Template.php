@@ -7905,9 +7905,10 @@ private static function escapeHaltHtml($value)
      * 错误码 / 行号 / 修复建议 / 源码片段，便于 IDE 插件与 CI 集成消费。
      *
      * 错误码表（基于结构扫描器诊断消息分类）：
-     *   ZTE101 未闭合块     ZTE102 多余闭合     ZTE103 交错嵌套
+     *   规范码（ZPTE1xx，目录键 ZTE1xx 含变体后缀，legacy_code 过渡）：
+     *   ZPTE101 未闭合块    ZPTE102 多余闭合    ZPTE103 交错嵌套
      *   ZTE104 分支位置     ZTE105 循环空态挂靠 ZTE106 switch 子块位置
-     *   ZTE107 重复 default ZTE100 其他结构错误
+     *   ZPTE107 重复 default ZPTE100 其他结构错误
      *
      * @param string $template 模板内容
      * @return array 诊断列表：array(array('code','level','line','message','suggestion','snippet'))

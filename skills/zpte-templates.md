@@ -5,7 +5,7 @@ description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 
 
 # ZPTE 模板编写指南
 
-ZPTE（Zandy PHP Template Engine，类 Zandy_Template）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
+ZPTE（Zandy PHP Template Engine，类 `Zandy_Template`；实例/静态短入口 `Zpte` / `ZpteEngine`）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
 逻辑用 HTML 注释包裹（`<!--{...}-->`），输出用花括号（`{...}`）——浏览器可直接预览未编译模板。
 
 ## 语法规则

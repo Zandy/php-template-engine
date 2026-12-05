@@ -13,7 +13,7 @@
 | OpenIDEA 插件 | **0.1.0** | zpte-openidea；数据型语言插件（HTML 基础 + LSP） |
 | PSR-16 缓存适配 | Packagist 最新 | `FragmentStorePsr16` + 渲染装饰器 |
 | 框架桥（PHP 框架接入） | 见 GitHub 组织仓库 | 版本独立于引擎，要求 `^1.17` |
-| 官网 | 1.0.0（内容 v1.17.0） | docs / llms / playground 由引擎文档同步 |
+| 官网 | 1.0.0（内容随引擎 docs 同步，当前 v1.18.0） | docs / llms / playground / 全文检索由引擎文档同步 |
 
 ## 更新纪律
 
