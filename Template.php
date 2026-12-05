@@ -602,6 +602,20 @@ class Zandy_Template
     private static $dirExistMemo = array();
 
     /**
+     * 词法错误延迟标志（P3 物化模式）
+     *
+     * 编译主循环前置物化 token 流（iterator_to_array）时置位：词法器
+     * 的未闭合错误不即时 halt，改产 lex_error token，由编译主循环按
+     * token 顺序处理——保持「内核参数检查先于词法未闭合」的诊断顺序
+     *（L1 翻转锁定：物化若即时 halt 会让词法错误抢跑内核检查）。
+     *
+     * @var bool
+     * @access private
+     * @static
+     */
+    private static $lexDeferError = false;
+
+    /**
      * 编译产物 → source map 注册表（M11 嵌套错误定位）
      *
      * 子模板在渲染父模板期间编译会覆盖 $lastSourceMap；以产物路径为键
@@ -6185,6 +6199,12 @@ private static function escapeHaltHtml($value)
                             yield array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
                             return;
                         }
+                        if (self::$lexDeferError) {
+                            // P3 物化模式：不即时 halt——产 lex_error token，
+                            // 编译主循环按 token 顺序处理（L1 诊断顺序保持）
+                            yield array('type' => 'lex_error', 'message' => "模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", 'line' => $line);
+                            return;
+                        }
                         self::halt("模板语法错误：第 {$line} 行存在未闭合的指令标签（'" . $left . "' 后未找到 '" . $right . "'）", true);
                     }
                     // 验证关闭：与旧正则流水线同语义——残缺标签连同余文按字面渲染
@@ -6227,6 +6247,12 @@ private static function escapeHaltHtml($value)
                             if ($collecting) {
                                 $diagnostics[] = "模板语法错误：第 {$line} 行的模板注释未闭合";
                                 yield array('type' => 'static', 'text' => self::buildStaticText($s, $staticStart, $len, $cuts), 'line' => $staticLine);
+                                return;
+                            }
+                            if (self::$lexDeferError) {
+                                // P3 物化模式：同未闭合指令标签——lex_error
+                                // token 延迟到编译主循环按序处理
+                                yield array('type' => 'lex_error', 'message' => "模板语法错误：第 {$line} 行的模板注释未闭合（'" . $left . "*' 后未找到 '" . $commentCloser . "'）", 'line' => $line);
                                 return;
                             }
                             self::halt("模板语法错误：第 {$line} 行的模板注释未闭合（'" . $left . "*' 后未找到 '" . $commentCloser . "'）", true);
@@ -6589,9 +6615,14 @@ private static function escapeHaltHtml($value)
             $tokens = self::lexTokenStream($s);
         }
         // P3：token 流可能是生成器（lexTokenStream）——预扫描
-        // （foreach 块 else 归属）与主循环需各遍历一次，物化为数组复用
+        // （foreach 块 else 归属）与主循环需各遍历一次，物化为数组复用。
+        // 物化期间置 lexDeferError：词法未闭合错误改产 lex_error token
+        //（不即时 halt），由主循环按 token 顺序处理——保持「内核参数
+        // 检查先于词法未闭合」的诊断顺序（L1 翻转锁定）
         if (!is_array($tokens)) {
+            self::$lexDeferError = true;
             $tokens = iterator_to_array($tokens);
+            self::$lexDeferError = false;
         }
         $heredocStart = self::getHeredocStart($EOB);
         $out = $heredocStart;
@@ -6683,6 +6714,11 @@ private static function escapeHaltHtml($value)
                 if ($fusionViolation !== null) {
                     self::haltStructured($fusionViolation, true);
                 }
+            }
+            if ($t['type'] === 'lex_error') {
+                // P3 物化延迟的词法错误——按 token 顺序在此处 halt
+                //（内核参数检查先于词法未闭合——L1 翻转锁定保持）
+                self::halt($t['message'], true);
             }
             if ($t['type'] === 'static') {
                 if ($switchAwaiting) {
