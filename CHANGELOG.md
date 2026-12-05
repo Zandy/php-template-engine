@@ -9,7 +9,10 @@
   字段保留 `ZTE101-107`（一个 minor 周期的兼容字段，消费方按码匹配的
   逻辑迁移后可在 v2.0 移除）。金样守护：zh 文案逐字节不变。
 - **错误文案目录化 + 双语**：新增 `tpl_error_lang` 配置（'zh' 默认 |
-  'en'；常量 `ZPTE_ERROR_LANG` 同名覆盖；非法值回退 zh）——ZPTE1xx
+  'en'；常量 `ZPTE_ERROR_LANG` 同名覆盖；非法值回退 zh）。配置写入走
+  `Zandy_Template::setSiteConfValue()` 收敛入口（v1.17.0 访问器，
+  替代直写 $GLOBALS）；实例 API 构造参数 `tpl_error_lang` /
+  `tpl_error_mode` 等价）——ZPTE1xx
   结构诊断族的消息与修复建议经单一目录按语言渲染（15 条消息 ×2 语言 +
   8 条建议 ×2 语言）。validate() 旧契约（消息字符串列表）保持，语言随
   配置。其余 halt 文案维持中文原文，目录增量收录。
