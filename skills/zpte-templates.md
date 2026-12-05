@@ -39,6 +39,8 @@ ZPTE（Zandy PHP Template Engine，类 `Zandy_Template`；实例/静态短入口
 ```
 <!--{literal}-->{$raw} 原样输出<!--{/literal}-->       字面块（语法展示）
 <!--{autoescape js}-->{$s}<!--{/autoescape}-->          上下文转义（js/url/css/html）
+{$count, plural, =0 {暂无} one {1 条} other {# 条}}     ICU 复数块（#=count；locale=siteConf tpl_default_locale）
+{$gender, select, male {先生} female {女士} other {保密}}  ICU 选择块（精确词匹配+other 兜底）
 <!--{trans key="k" count="$n" zero="无" one="1个" other="%d个"}-->  i18n 复数化
 <!--{trans key="welcome" name="$user"}-->               命名占位符 {name}
 <!--{set $v = 'x'}-->  <!--{php}-->...<!--{/php}-->

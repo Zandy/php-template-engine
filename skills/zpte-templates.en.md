@@ -40,6 +40,8 @@ Inside loops, the `$_zte_loop` object: `index/iteration/first/last/length/even/o
 <!--{literal}-->{$raw} output as-is<!--{/literal}-->    literal block (for syntax display)
 <!--{autoescape js}-->{$s}<!--{/autoescape}-->          context escaping (js/url/css/html)
 <!--{trans key="k" count="$n" zero="none" one="1 item" other="%d items"}-->  i18n pluralization
+{$count, plural, =0 {none} one {1 item} other {# items}}   ICU plural block (inline, #=count, locale=siteConf tpl_default_locale)
+{$gender, select, male {Mr.} female {Ms.} other {hidden}}  ICU select block (exact word + other fallback)
 <!--{trans key="welcome" name="$user"}-->               named placeholder {name}
 <!--{set $v = 'x'}-->  <!--{php}-->...<!--{/php}-->
 <!--{template header.htm}-->  <!--{template child.htm with=["k"=>"v"]}--> pass vars (isolated, no leak)
