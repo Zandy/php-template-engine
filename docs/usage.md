@@ -605,7 +605,7 @@ Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
 Zandy_Template::clearSiteConfValue('tpl_error_lang');
 
 // 实例 API：构造参数等价，构造后可单独设置
-$engine = new Zpte(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception')); // Zpte = Zandy_Template_Engine 短别名
+$engine = Zpte::engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));
 $engine->setConfig('tpl_error_lang', 'en'); // 运行中切换（null = 回退）
 ```
 

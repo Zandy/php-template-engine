@@ -60,7 +60,7 @@ require_once 'vendor/autoload.php';
 require_once 'Template.php';
 
 // Instance API (recommended; short alias Zpte = Zandy_Template_Engine — single entry, no $GLOBALS)
-$engine = new Zpte(array(
+$engine = Zpte::engine(array(
     'tplBaseDir' => '/path/to/templates/base',
     'tplCacheBaseDir' => '/path/to/cache',           // cache base dir (HTML cache also writes here by default; trailing slash optional)
     'cacheHTMLDir' => '/path/to/cache/html',         // optional: dedicated HTML cache dir, falls back to tplCacheBaseDir

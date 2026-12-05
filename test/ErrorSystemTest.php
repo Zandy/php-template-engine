@@ -176,23 +176,26 @@ class ErrorSystemTest extends TestKit
         $this->assertTrue(strpos($d4[0]['message'], '模板语法错误') === 0, '实例 null 移除 → 回退');
     }
 
-    /** 契约 5c：品牌正名短别名 Zpte / ZpteError（class_alias 双向成立 + 用户类让位守卫） */
+    /** 契约 5c：品牌门面 Zpte（静态入口 + 实例工厂）与 ZpteError/ZpteEngine 别名 */
     public function testShortAliases()
     {
-        $this->assertTrue(class_exists('Zpte', false), 'Zpte 别名随引擎加载即存在');
+        $this->assertTrue(class_exists('Zpte', false), 'Zpte 门面类随引擎加载即存在');
+        $this->assertTrue(class_exists('ZpteEngine', false), 'ZpteEngine 实例别名存在');
         $this->assertTrue(class_exists('ZpteError', false), 'ZpteError 别名存在');
-        $engine = new Zpte(array('tplDir' => $this->tplDir, 'tplCacheBaseDir' => $this->cacheDir));
-        $this->assertTrue($engine instanceof Zandy_Template_Engine, 'Zpte instanceof 引擎类（双向）');
-        Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
-        $thrown = null;
-        try {
-            $engine->parse('<!--{if $x}-->未闭合');
-        } catch (ZpteError $e) {
-            $thrown = $e;
-        }
-        $this->assertTrue($thrown instanceof Zandy_Template_Error, 'ZpteError 类型标注可捕获');
-        $this->assertEquals('ZPTE101', $thrown->zpteCode, '别名异常载荷完整');
-        Zandy_Template::clearSiteConfValue('tpl_error_mode');
+        // 静态门面：诊断直达
+        $d = Zpte::validateDetailed('A<!--{if $x}-->B');
+        $this->assertEquals('ZPTE101', $d[0]['code'], 'Zpte::validateDetailed 门面转发');
+        // 语言包注册经门面
+        Zpte::registerErrorMessages('nl', array('ZTE101' => 'NL pack'), array());
+        $GLOBALS['siteConf']['tpl_error_lang'] = 'nl';
+        $d2 = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        $this->assertTrue(strpos($d2[0]['message'], 'NL pack') !== false, 'Zpte::registerErrorMessages 生效');
+        Zandy_Template::clearSiteConfValue('tpl_error_lang');
+        // 实例工厂：返回引擎实例（instanceof 双向 + 配置贯通）
+        $engine = Zpte::engine(array('tplDir' => $this->tplDir, 'tplCacheBaseDir' => $this->cacheDir, 'tpl_error_lang' => 'en'));
+        $this->assertTrue($engine instanceof Zandy_Template_Engine, 'Zpte::engine 返回引擎实例');
+        $d3 = $engine->validateDetailed('A<!--{if $x}-->B');
+        $this->assertTrue(strpos($d3[0]['message'], 'Template syntax error') !== false, '工厂实例构造参数贯通（en）');
     }
 
     /** 契约 6：插件式语言包（registerErrorMessages）——第三方语言文件形态 */

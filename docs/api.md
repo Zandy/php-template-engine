@@ -4,9 +4,11 @@
 
 本文档提供 Zandy_Template 模板引擎的完整 API 参考。
 
-> **API 形态**：`Zandy_Template::` 静态调用为兼容双轨（@deprecated 至 v2.0 移除），
-> **新代码推荐实例 API**——`new Zpte(array('tplDir' => ...))`（`Zpte` 为
-> `Zandy_Template_Engine` 短别名），方法同名同参。
+> **API 形态**：三条等价入口——① 实例 API `Zpte::engine(array('tplDir' => ...))`
+> （返回 `Zandy_Template_Engine`，状态隔离，新代码首选）；② 静态门面
+> `Zpte::validate(...)` / `Zpte::registerErrorMessages(...)` 等（转发引擎静态层）；
+> ③ `Zandy_Template::` 历史静态调用（@deprecated 至 v2.0 移除）。实例短别名
+> `ZpteEngine` / `Engine`（class_alias）。
 
 > **签名约定**：文中 PHP 签名为**类型化示意形态**（标注参数/返回契约）——
 > 引擎实际代码为无类型签名（PHP 5.6 兼容约束），调用方无需 PHP 7+。
@@ -327,7 +329,7 @@ Zandy_Template::registerErrorMessages('ja', array(
 ));
 
 Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // 激活（收敛写入口）
-// 实例 API 用户：new Zpte(array('tpl_error_lang' => 'ja', ...)) 构造参数等价（Zpte = Zandy_Template_Engine 短别名）
+// 实例 API 用户：Zpte::engine(array('tpl_error_lang' => 'ja', ...)) 构造参数等价（Zpte = Zandy_Template_Engine 短别名）
 ```
 
 语义：
