@@ -87,7 +87,7 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
 // v1.19.0 bump：{| 函数输出} 新语法（原按字面输出的 {|…} 改编译为 echo 调用）
 // + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796489911');
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796498478');
 
 /**
  * ZPTE 结构化错误异常（tpl_error_mode = 'exception' 时替代 halt/exit）
@@ -563,10 +563,10 @@ class Zandy_Template
      * 解析生效的默认转义上下文（static 设置优先，siteConf 键兜底）
      *
      * @return string ''（关闭）或 html/js/url/css
-     * @access private
+     * @access public
      * @static
      */
-    private static function resolveDefaultEscapeCtx()
+    public static function resolveDefaultEscapeCtx()
     {
         $ctx = self::$defaultEscape;
         if ($ctx === '' && self::siteConfValue('tpl_default_escape') !== null) {
@@ -7013,11 +7013,28 @@ private static function escapeHaltHtml($value)
                     $stage13Lq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
                     $stage13Rq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
                     $stage13NoDelim = '[^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
-                    if (preg_match_all('/' . $stage13Lq . '\$' . $stage13NoDelim . '\|(' . $stage13NoDelim . '+)' . $stage13Rq . '/', $part, $fm)) {
+                    if (preg_match_all('/' . $stage13Lq . '\$' . $stage13NoDelim . '?\|(' . $stage13NoDelim . '+)' . $stage13Rq . '/s', $part, $fm)) {
+                        // 诊断准确性（L4 顺手修）：正则贪婪回溯会让链捕获只
+                        // 得尾段（{$v|nosuch|lower} 抓 lower）——变量段改非
+                        // 贪婪抓完整链；点名只收真正未注册的（查注册表过滤，
+                        // 已注册段不再误报——历史对 {$v|nosuch|lower} 误报
+                        // lower 而非 nosuch）
+                        $registeredLower = array();
+                        foreach (self::$plugins['functions_after'] as $regName => $_h) {
+                            $registeredLower[strtolower($regName)] = true;
+                        }
                         foreach ($fm[1] as $fchain) {
-                            foreach (explode('|', $fchain) as $fname) {
+                            // L4 复核修复：统一顶层切分器（引号+括号栈感知）——
+                            // 原裸 explode('|') 把回调括号内的位或段（如
+                            // ($x | 2) 的 "2)"）误报为未注册过滤器
+                            foreach (self::splitFilterChainTop($fchain) as $fname) {
                                 $fname = trim($fname);
-                                if ($fname !== '') {
+                                // 过滤器名 = 首个冒号之前（参数不参与点名）
+                                $colon = strpos($fname, ':');
+                                if ($colon !== false) {
+                                    $fname = trim(substr($fname, 0, $colon));
+                                }
+                                if ($fname !== '' && !isset($registeredLower[strtolower($fname)])) {
                                     $unknownFilters[$fname] = true;
                                 }
                             }
@@ -7364,23 +7381,45 @@ private static function escapeHaltHtml($value)
         if (empty($functions)) {
             return array(false, '');
         }
-        $functionNames = array_keys($functions);
-        $functionNamesPattern = implode('|', array_map('preg_quote', $functionNames));
-        // 与旧阶段 12 同形：注册名（不分大小写）+ 引号参数 + 链式
-        // F-10：变量段必须以 $、引号或数字开头（与文档 {$var|filter} /
-        // {"path"|asset} / {1536|filesize} 一致）——裸标识符属静态文本
-        $pattern = "/" .
-            self::getDelimiterPattern('var_left') .
-            "((?:\\$|['\"]|[0-9])[^|" . self::getDelimiterPattern('var_right') . "]+)" .
-            "\\|" .
-            "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
-            "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
-            self::getDelimiterPattern('var_right') .
-            "/i";
-        if (!preg_match($pattern, $raw, $m)) {
+        // L4 复核修复：链匹配从正则改为统一顶层切分器（splitFilterChainTop）——
+        // 原链正则参数部分 [^|}] 排除 |，回调/实参括号内的位运算（如
+        // {$v|map:fn($x) => ($x | 2)}）匹配失败被误判"未注册"原文保留，
+        // 阶段 13 裸 explode 又误报链尾段为未注册过滤器。
+        // 结构：{expr|filter[:params]|filter2...}——expr 到顶层 | 为止
+        // （引号/括号感知），链逐段查注册表（与旧正则同语义：首段必须
+        // 是注册过滤器，全链注册才接管编译；任一未注册 → 原文保留给
+        // 阶段 13 点名）。
+        $lq = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
+        $rq = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+        $lLen = strlen($lq);
+        $rLen = strlen($rq);
+        if (substr($raw, 0, $lLen) !== $lq || substr($raw, -$rLen) !== $rq) {
             return array(false, '');
         }
-        return array(true, self::compileFilterMatch(trim($m[1]), $m[2], $EOB, array('functions' => $functions), $escCtx, $line));
+        $body = substr($raw, $lLen, strlen($raw) - $lLen - $rLen);
+        // expr 与链的切分：首个顶层 |（引号/括号感知）
+        $segments = self::splitFilterChainTop($body);
+        if (count($segments) < 2) {
+            return array(false, '');
+        }
+        // expr 合法性（F-10 同口径：$ / 引号 / 数字开头——裸标识符属静态文本）
+        $expr = trim(array_shift($segments));
+        if ($expr === '' || !preg_match('/^(?:\$|[\'"]|[0-9])/', $expr)) {
+            return array(false, '');
+        }
+        // 链上每个过滤器的名称必须在注册表（不分大小写，与旧正则 /i 同语义）
+        $lowerMap = array();
+        foreach ($functions as $fname => $_h) {
+            $lowerMap[strtolower($fname)] = true;
+        }
+        foreach ($segments as $seg) {
+            $colon = strpos($seg, ':');
+            $fname = trim($colon === false ? $seg : substr($seg, 0, $colon));
+            if ($fname === '' || !isset($lowerMap[strtolower($fname)])) {
+                return array(false, '');
+            }
+        }
+        return array(true, self::compileFilterMatch($expr, implode('|', $segments), $EOB, array('functions' => $functions), $escCtx, $line));
     }
 
     /**
@@ -7854,6 +7893,26 @@ private static function escapeHaltHtml($value)
      */
     private static function parseIcuBranches($body, $line, $op)
     {
+        list($branches, $error) = self::parseIcuBranchesSafe($body, $line, $op);
+        if ($error !== null) {
+            self::halt($error, true);
+        }
+        return $branches;
+    }
+
+    /**
+     * parseIcuBranches 的非终止变体（L5 复核修复：编译/validate 共用同一
+     * 文法判定，两条路径不漂移——halt 语义由调用方各自决定）
+     *
+     * @param string $body ICU 标签体
+     * @param int $line 模板行号
+     * @param string $op plural|select
+     * @return array array(分支数组|null, 错误消息|null)——恰一项非 null
+     * @access private
+     * @static
+     */
+    private static function parseIcuBranchesSafe($body, $line, $op)
+    {
         $branches = array();
         $i = 0;
         $len = strlen($body);
@@ -7877,13 +7936,13 @@ private static function escapeHaltHtml($value)
             }
             $selector = substr($body, $selStart, $i - $selStart);
             if ($selector === '') {
-                self::halt('模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支选择器语法错误', true);
+                return array(null, '模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支选择器语法错误');
             }
             while ($i < $len && ctype_space($body[$i])) {
                 $i++;
             }
             if ($i >= $len || $body[$i] !== '{') {
-                self::halt('模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支 \'' . $selector . '\' 缺少 { 文本体', true);
+                return array(null, '模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支 \'' . $selector . '\' 缺少 { 文本体');
             }
             $i++;
             $tStart = $i;
@@ -7920,15 +7979,15 @@ private static function escapeHaltHtml($value)
                 $i++;
             }
             if ($depth !== 0) {
-                self::halt('模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支 \'' . $selector . '\' 文本体未闭合', true);
+                return array(null, '模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支 \'' . $selector . '\' 文本体未闭合');
             }
             $branches[] = array('selector' => $selector, 'text' => substr($body, $tStart, $i - $tStart));
             $i++;
         }
         if (empty($branches)) {
-            self::halt('模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）缺少任何分支', true);
+            return array(null, '模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）缺少任何分支');
         }
-        return $branches;
+        return array($branches, null);
     }
 
     /**
@@ -8798,6 +8857,16 @@ private static function escapeHaltHtml($value)
                     // 调用表达式的 PHP 语法校验与 echo 同口径（沙箱开启时跳过）
                     return self::funcOutputParamMessages($t, $sandboxActive);
                 }
+                // L5 复核修复：ICU 闭合块（count 表达式 + 分支文法 + =N 数字）
+                // 与管道（链过滤器注册）覆盖对齐编译期；未闭合形态
+                //（icu_unclosed/func_unclosed）由结构扫描（scanDirectiveStructure
+                // ZTE110/ZTE100）覆盖，此处不重复报告
+                if ($t['kind'] === 'icu') {
+                    return self::icuParamMessages($t);
+                }
+                if ($t['kind'] === 'pipe') {
+                    return self::pipeParamMessages($t);
+                }
                 if ($sandboxActive) {
                     return $messages;
                 }
@@ -8922,6 +8991,97 @@ private static function escapeHaltHtml($value)
         if (!$sandboxActive && !self::isPhpStatementSyntaxValid('echo ' . $parsed['call'] . ';')) {
             $messages[] = '模板语法错误：\'{| 函数输出}\' 调用表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）'
                 . '——请检查括号/引号配对与表达式完整性。';
+        }
+        // L5 复核修复：链过滤器注册校验（编译期 compileFuncOutputToken 前置
+        // 点名同口径——原 validate 对 {|getcwd|nosuchfilter} 0 条，编译却 halt）。
+        // 注册表为空（CLI 等未加载应用插件的独立环境）时跳过——注册状态
+        // 依赖运行环境，不知道则不报（与编译期"同环境同判定"一致）
+        $functions = self::$plugins['functions_after'];
+        if (!empty($functions)) {
+            foreach ($parsed['filters'] as $fname) {
+                if (!isset($functions[$fname]) && !isset($functions[strtolower($fname)])) {
+                    $messages[] = '未注册的过滤器: "' . $fname . '"（第 ' . $t['line'] . ' 行）——需要加载 plugins/filters.php 或注册对应函数插件';
+                }
+            }
+        }
+        return $messages;
+    }
+
+    /**
+     * ICU 块参数级诊断（L5 复核修复：validate 覆盖对齐编译期）
+     *
+     * 与编译期同一判定：count 表达式语法（isPhpStatementSyntaxValid 同
+     * assertExpressionSyntax 语义）+ parseIcuBranchesSafe 分支文法 +
+     * =N 十进制数字（M9 同口径）。icu_unclosed 直接报未闭合。
+     *
+     * @param array $t 词法 token（icu / icu_unclosed）
+     * @return array 诊断消息列表
+     * @access private
+     * @static
+     */
+    private static function icuParamMessages($t)
+    {
+        $messages = array();
+        $expr = trim($t['icu_expr']);
+        if (!self::isPhpStatementSyntaxValid('(' . $expr . ');')) {
+            $messages[] = '模板语法错误：ICU ' . $t['icu_op'] . ' 块（第 ' . $t['line'] . ' 行）的 count 表达式不是合法的 PHP 表达式';
+            return $messages; // 表达式非法时分支校验无意义
+        }
+        list($branches, $error) = self::parseIcuBranchesSafe($t['icu_body'], $t['line'], $t['icu_op']);
+        if ($error !== null) {
+            $messages[] = $error;
+            return $messages;
+        }
+        // M9 同口径：=N 选择器必须是十进制数字
+        foreach ($branches as $b) {
+            if ($b['selector'][0] === '=' && !preg_match('/^[0-9]+$/', substr($b['selector'], 1))) {
+                $messages[] = '模板语法错误：ICU ' . $t['icu_op'] . ' 块（第 ' . $t['line'] . ' 行）=N 选择器必须是十进制数字（实际：' . $b['selector'] . '）';
+            }
+        }
+        return $messages;
+    }
+
+    /**
+     * 管道输出参数级诊断（L5 复核修复：validate 覆盖对齐编译期）
+     *
+     * 链过滤器注册校验（与 compileFilterPipe 查表 / 阶段 13 点名同口径：
+     * 统一顶层切分器 + 原名/小写回退查注册表）。
+     *
+     * @param array $t 词法 token（pipe）
+     * @return array 诊断消息列表
+     * @access private
+     * @static
+     */
+    private static function pipeParamMessages($t)
+    {
+        $messages = array();
+        $raw = isset($t['raw']) ? $t['raw'] : '';
+        $lq = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
+        $rq = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+        if (substr($raw, 0, strlen($lq)) !== $lq || substr($raw, -strlen($rq)) !== $rq) {
+            return $messages;
+        }
+        $body = substr($raw, strlen($lq), strlen($raw) - strlen($lq) - strlen($rq));
+        $segments = self::splitFilterChainTop($body);
+        if (count($segments) < 2) {
+            return $messages;
+        }
+        array_shift($segments); // 变量段不校验（expr 语法由 var 分支同口径负责）
+        // 注册表为空（CLI 等未加载应用插件的独立环境）时跳过——注册状态
+        // 依赖运行环境，不知道则不报（同 funcOutputParamMessages 口径）
+        $functions = self::$plugins['functions_after'];
+        if (empty($functions)) {
+            return $messages;
+        }
+        foreach ($segments as $seg) {
+            $colon = strpos($seg, ':');
+            $fname = trim($colon === false ? $seg : substr($seg, 0, $colon));
+            if ($fname === '') {
+                continue;
+            }
+            if (!isset($functions[$fname]) && !isset($functions[strtolower($fname)])) {
+                $messages[] = '未注册的过滤器: "' . $fname . '"（第 ' . $t['line'] . ' 行）——需要加载 plugins/filters.php 或注册对应函数插件';
+            }
         }
         return $messages;
     }
@@ -9417,27 +9577,35 @@ private static function escapeHaltHtml($value)
      * 处理：引号感知的链拆分 → raw 剔除 → 逐过滤器 handler 变换表达式 →
      * auto_escape 追加（无 raw/escape 时）→ wrapCodeBlock("echo ...;")。
      *
-     * @param string $varExpr 变量表达式（如 $var 或 $arr['key']，已 trim）
-     * @param string $filterChain 过滤器链（如 upper|truncate:10|escape）
-     * @param string $EOB End Of Block 标识符
-     * @param array $plugins 插件表（含 functions）
-     * @return string 编译产物 PHP 代码
+    /**
+     * 过滤器链统一顶层切分器（L4 复核修复：三处切分同一口径）
+     *
+     * 按顶层 `|` 切分过滤器链：引号状态机（引号内 `|` 不切）+ 括号栈
+     * （()/[]/{} 内的 `|` 不切——回调/实参括号内的位运算、嵌套调用，
+     * 如 map:fn($x) => ($x | 2)）。与 splitFuncOutputTop 同口径，但
+     * 容错不返回 null（括号不配对时深度计数到 0 为止）——compileFilterMatch
+     * 历史无失败路径，调用方（compileFilterMatch/compileFilterPipe/
+     * 阶段 13 诊断）共享同一切分。
+     *
+     * 注意：无括号位或（fn($x) => $x | 2）是语法歧义（| 同时是链分隔
+     * 符），模板作者应写括号形态 ($x | 2)（syntax.md 注明）。
+     *
+     * @param string $chain 过滤器链原文
+     * @return array 切分后的过滤器段（各项已 trim，空段剔除）
      * @access private
      * @static
      */
-    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins, $escCtx = null, $line = 0)
+    private static function splitFilterChainTop($chain)
     {
-
-        // 解析过滤器链：按 | 分割，但需要支持引号包裹的参数（引号内的 | 不应分割）
-        // 支持单引号和双引号：filterName:"param|value" 或 filterName:'param|value'
-        $filters = [];
+        $filters = array();
         $currentFilter = '';
         $inQuotes = false;
         $quoteChar = '';
-        $len = strlen($filterChain);
+        $parenDepth = 0;
+        $len = strlen($chain);
 
         for ($i = 0; $i < $len; $i++) {
-            $char = $filterChain[$i];
+            $char = $chain[$i];
 
             if (!$inQuotes && ($char === '"' || $char === "'")) {
                 // 进入引号
@@ -9446,7 +9614,7 @@ private static function escapeHaltHtml($value)
                 $currentFilter .= $char;
             } elseif ($inQuotes && $char === $quoteChar) {
                 // 退出引号（检查是否是转义的引号）
-                if ($i > 0 && $filterChain[$i - 1] === '\\') {
+                if ($i > 0 && $chain[$i - 1] === '\\') {
                     // 转义的引号，保留转义符
                     $currentFilter .= $char;
                 } else {
@@ -9455,8 +9623,18 @@ private static function escapeHaltHtml($value)
                     $quoteChar = '';
                     $currentFilter .= $char;
                 }
-            } elseif (!$inQuotes && $char === '|') {
-                // 不在引号内，遇到 | 分隔符
+            } elseif (!$inQuotes && ($char === '(' || $char === '[' || $char === '{')) {
+                // 括号入栈
+                $parenDepth++;
+                $currentFilter .= $char;
+            } elseif (!$inQuotes && ($char === ')' || $char === ']' || $char === '}')) {
+                // 括号出栈（容错：深度不为负）
+                if ($parenDepth > 0) {
+                    $parenDepth--;
+                }
+                $currentFilter .= $char;
+            } elseif (!$inQuotes && $char === '|' && $parenDepth === 0) {
+                // 不在引号内且括号深度 0，遇到 | 分隔符
                 if (!empty(trim($currentFilter))) {
                     $filters[] = trim($currentFilter);
                 }
@@ -9471,6 +9649,23 @@ private static function escapeHaltHtml($value)
         if (!empty(trim($currentFilter))) {
             $filters[] = trim($currentFilter);
         }
+        return $filters;
+    }
+
+    /**
+     * @param string $varExpr 变量表达式（如 $var 或 $arr['key']，已 trim）
+     * @param string $filterChain 过滤器链（如 upper|truncate:10|escape）
+     * @param string $EOB End Of Block 标识符
+     * @param array $plugins 插件表（含 functions）
+     * @return string 编译产物 PHP 代码
+     * @access private
+     * @static
+     */
+    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins, $escCtx = null, $line = 0)
+    {
+
+        // 解析过滤器链：按 | 分割（引号 + 括号栈感知，统一顶层切分器）
+        $filters = self::splitFilterChainTop($filterChain);
 
         // 检查过滤器链中是否有 raw 或 escape
         $hasRaw = false;

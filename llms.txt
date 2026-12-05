@@ -10,7 +10,9 @@
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
 - Compiles to heredoc-wrapped PHP, cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
-- Current release: **v1.17.0** — published on Packagist as `zandy/php-template-engine`
+- Current release: **v1.18.0** — published on Packagist as `zandy/php-template-engine`
+  (v1.19.0 in development: `{|func}` function output, ICU plural/select blocks,
+  collection pipeline filters, components & slots, for-else empty-state, `--audit`)
 
 ## Documentation
 
@@ -30,7 +32,7 @@ Zandy_Template::outCache($file, $tplDir, $cacheDir);  // compile file → cache 
 Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
 new Zandy_Template_Engine($config);                   // instantiated API (config object)
 Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
-Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZTE101-107 / line / suggestion / snippet
+Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZPTE1xx / line / suggestion / snippet (legacy_code ZTE1xx during transition)
 Zandy_Template::mapCompiledLine($line);               // compiled line → template line (runtime error locating)
 Zandy_Template::checkExpressionAllowed($expr);        // expression policy check (for plugin authors)
 Zandy_Template::audit($tplSource);                    // unescaped-output audit
@@ -39,20 +41,24 @@ Zandy_Template::audit($tplSource);                    // unescaped-output audit
 ## Directive Overview
 
 `if/elseif/else`, `loop` (6 formats + `$_zte_loop` metadata + `loop-else`),
-`foreach/for` (+ else forms), `switch/case/default/break-case`,
+`foreach/for` (+ else empty-state forms), `switch/case/default/break-case`,
 `literal` (verbatim output), `autoescape js|url|css|html` (context escaping blocks),
 display context (line-leading ``` / ~~~ code fences: directives inside are output verbatim, skipped by diagnostics),
 `trans` (i18n pluralization + named placeholders), `set`, `php`,
 is-tests (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar),
 `template (with= passing / only isolation)/include/include_once`,
 `extends/block/parent` (inheritance, plugin), `cache` (fragment cache, plugin),
+`component/slot/embed` (components & slots, built-in v1.19),
+ICU `{$n, plural|select, …}` blocks (v1.19), `{|func:args|filter}` function output (v1.19),
 whitespace control `<!--{- -}-->`
 
-## Built-in Filters (22)
+## Built-in Filters (29)
 
 upper / lower / escape / truncate / default / nl2br / date / raw /
 capitalize / title / trim / length / number_format / json / slice /
-first / last / reverse / merge / round / abs / url_encode
+first / last / reverse / merge / round / abs / url_encode /
+map / filter / reduce / sort / column (collection pipeline, v1.19) /
+plural (CLDR plural forms, v1.19) / constant (v1.19)
 
 Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|reverse|json}`
 
@@ -79,10 +85,12 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | `tpl_lock_timeout` | Compile lock wait timeout in seconds (default 30) |
 | `tpl_include_max_depth` | template nesting depth limit (default 32), cycle detection |
 | `template_vars_mode` | variable access mode (open/explicit/whitelist) |
+| `tpl_product_syntax` | compiled-product form: heredoc (default) / nowdoc (v1.19) |
+| `tpl_default_locale` | ICU plural-block CLDR category locale (v1.19) |
 
 ## Tools
 
 - `scripts/precompile.php <tplDir> <cacheDir>` — deploy-time precompilation of all templates
-- `scripts/validate.php <tplDir> [--json] [--quiet]` — batch structural diagnostics (exit code 1 = CI gate)
-- `test/run_tests.sh` — full test suite (57 suites, 1,500+ assertions)
+- `scripts/validate.php <tplDir> [--json] [--quiet] [--audit]` — batch structural diagnostics (exit code 1 = CI gate); `--audit` classifies every output point escaped / raw / unannotated (v1.19)
+- `test/run_tests.sh` — full test suite (69 suites, 1,500+ assertions)
 - `scripts/exhaustive-gate.php 8` — pre-release exhaustive gate (7 nestable directives × depth 1–5, 19,607 templates)

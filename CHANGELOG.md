@@ -146,6 +146,32 @@
 - `{$_zte_loop->index}` 等循环元数据不再误归「守卫原样」——按普通变量
   审计（其余 `$_zte_*` 引擎内部变量仍归守卫）。
 
+### 管道链切分统一与诊断修正（review L4/L5/A.4）
+
+- **过滤器链统一顶层切分器** `splitFilterChainTop()`（引号 + 括号栈感知）：
+  `compileFilterMatch` / `compileFilterPipe` / 阶段 13 诊断三处同口径——
+  回调/实参括号内的位运算 `|`（如 `{$v|map:fn($x) => ($x | 2)}`）不再
+  被误切为链分隔符（原报「未注册的过滤器: 2)」）；
+- `compileFilterPipe` 链匹配从正则改为手写扫描（原链正则参数排除 `|`，
+  含括号位或的合法链被误判未注册）；阶段 13 诊断正则改非贪婪 + 只点名
+  真正未注册者（历史对 `{$v|nosuch|lower}` 误报 `lower`）；
+- **validate 覆盖对齐编译期**（L5）：ICU 块 count 表达式语法 / 分支文法 /
+  `=N` 数字校验（`parseIcuBranchesSafe` 非终止变体，编译/validate 同源）、
+  `{|...}` 与管道链的过滤器注册校验（注册表为空的 CLI 独立环境跳过——
+  注册状态依赖运行环境，不知道则不报）；
+- **constant 内联形态默认转义修复**（A.4）：`{'NAME'|constant}` 在
+  `tpl_default_escape` 开启时编译期转义字面量（与动态形态 `{$n|constant}`
+  行为一致——原内联经产物级通道替换绕过转义管道，XSS 面）；
+  autoescape 块内形态产物无块边界可识别，保持例外（常量值来自宿主
+  可信源，security.md 注明）；
+- `resolveDefaultEscapeCtx()` 转 public（插件边界只读 API，与
+  `checkExpressionAllowed` 同类）；
+- 升级指南：README 新增「从 v1.18 升级到 v1.19」（for-else 语义迁移 +
+  字面 `{|` 包 literal + 弃用形态迁移）；syntax.md 两节（循环 else /
+  展示上下文）从「更多信息」提升为顶级章节；ICU 节注明「总是写 other
+  分支」（缺少时未匹配静默输出空，合法语法不报错）；
+- llms.txt 全量更新（v1.18.0 / 29 过滤器 / ZPTE 码 / 新语法 / 69 套件）。
+
 ### 组件与槽（component / slot / embed 一等化）
 
 - 新增组件指令：`<!--{component name="x.htm" k="v"}-->…<!--{/component}-->`

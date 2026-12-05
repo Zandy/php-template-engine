@@ -437,6 +437,12 @@ An unclosed branch body (balance scan reaches EOF) yields the `ZTE110`
 (canonical `ZPTE110`) structural diagnostic; `validate()` reports it from
 the same source as compile-time fail-fast.
 
+**Always write an `other` branch**: the ICU spec requires the `other`
+fallback; without it an unmatched count/value **silently outputs nothing**
+(the plural if-chain has no else, the select switch has no default) —
+neither compile nor validate reports this (it is legal syntax), so make
+sure your branches cover every case.
+
 ### Non-goals (v2 memo)
 
 - `offset:` (# offset)
@@ -1476,7 +1482,7 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 - [Security guide](security.md) - secure usage guide
 - [Performance guide](performance.md) - performance recommendations and best practices
 
-### Loop else Semantics
+## Loop else Semantics
 
 - `<!--{loop-else}-->` / `<!--{foreach-else}-->` / `<!--{for-else}-->`: the loop empty-state branch
   — the else body runs when the array is empty / there are zero iterations (classic semantics, unified across the three).
@@ -1495,7 +1501,7 @@ Custom directive and function plugins can be registered; see the [Plugin develop
   the else body was output unconditionally after the loop, contradicting its two siblings; that was an
   implementation defect and has been corrected)
 
-### Display Context (Markdown Code Fences)
+## Display Context (Markdown Code Fences)
 
 - Everything inside line-leading ``` or ~~~ fences (markdown code blocks) is treated as **display text**:
   directive tags are output verbatim — not executed, no structure diagnostics, and invisible to the
