@@ -2380,7 +2380,9 @@ private static function escapeHaltHtml($value)
     private static function ensureCompiledArtifact($cacheRealFilename, $f, $tplFileName, $cacheDir, $forceRefreshCache)
     {
         // tplCacheMaxTime default is one day（新鲜度判定见 isCompiledCacheStale）
-        $tplMtime = is_file($f) ? filemtime($f) : false;
+        // 性能：@filemtime 单次 stat（false 即不存在）——is_file+filemtime
+        // 双 stat 合并（热路径每次渲染省 1 次 syscall）
+        $tplMtime = @filemtime($f);
         // 新鲜度判定：contentIntegrityCheck 开启时以产物头 ZTE-TPL-MD5 与当前
         // 模板内容比对为准（mtime 回拨/丢失/秒级精度边界免疫）；默认 mtime 语义
         if (self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)) {
@@ -2896,7 +2898,7 @@ private static function escapeHaltHtml($value)
         if (self::forceRefreshRequested($forceRefreshCache)) {
             return true;
         }
-        $cacheMtime = file_exists($cacheRealFilename) ? filemtime($cacheRealFilename) : false;
+        $cacheMtime = @filemtime($cacheRealFilename); // 单次 stat（false 即不存在）
         if ($cacheMtime === false) {
             return true;
         }
@@ -2923,17 +2925,33 @@ private static function escapeHaltHtml($value)
             //  - 同秒内编译后再次渲染：内容未变 → 命中缓存（历史实现恒判 stale，
             //    同秒连续请求重复编译；并发下 10 进程放大为多次编译）；
             //  - 同秒内修改内容（mtime 不变）→ 指纹不同 → 仍会失效。
-            $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteTieMd5)) {
-                $currentMd5 = @md5_file($f);
-                if ($currentMd5 !== false && $zteTieMd5[1] === $currentMd5) {
-                    return false;
+            // 性能（热路径主热点）：编译后同秒内每次渲染都会落入本分支做
+            // 读头+md5（~15-20µs）。进程内 memo：键含产物/模板 mtime 与
+            // 模板文件大小——真实验证通过后同进程复用；同秒同大小改内容
+            // 属极端场景（大小不变的改写），mtime 变化/大小变化/进程重启
+            // 均会重新验证（保守方向不变）
+            $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f);
+            if (!isset(self::$fingerprintVerified[$tieKey])) {
+                $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
+                if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteTieMd5)) {
+                    $currentMd5 = @md5_file($f);
+                    if ($currentMd5 !== false && $zteTieMd5[1] === $currentMd5) {
+                        if (count(self::$fingerprintVerified) > 256) {
+                            self::$fingerprintVerified = array();
+                        }
+                        self::$fingerprintVerified[$tieKey] = true;
+                        return false;
+                    }
                 }
+                return true;
             }
-            return true;
+            return false;
         }
-        if (isset($_SERVER['SCRIPT_FILENAME']) && is_file($_SERVER['SCRIPT_FILENAME']) && filemtime($_SERVER['SCRIPT_FILENAME']) > $cacheMtime) {
-            return true;
+        if (isset($_SERVER['SCRIPT_FILENAME'])) {
+            $scriptMtime = @filemtime($_SERVER['SCRIPT_FILENAME']); // 单次 stat
+            if ($scriptMtime !== false && $scriptMtime > $cacheMtime) {
+                return true;
+            }
         }
         // D-02：mtime 判定全部通过后再做产物头内容指纹兜底比对——模板在编译
         // 过程中被原地改写时（写者先落一半、编译器读到半成品、写者补全后
@@ -2941,7 +2959,11 @@ private static function escapeHaltHtml($value)
         // 头 ZTE-TPL-MD5 记录的是半成品指纹，与当前模板不符即判 stale 重编译。
         // 默认启用（成本：读产物头 256B + md5_file 模板）；contentIntegrityCheck
         // 已校验过则跳过（同一逻辑前置）
-        if (!$md5Verified) {
+        // 性能：同产物（mtime 相同）的指纹已验证过 → 进程内 memo 跳过重复
+        // 读头+md5（热路径每次渲染省 ~10-15µs）；产物重建（mtime 变）后
+        // 重新验证。保守方向不变：memo 未命中仍执行完整比对
+        $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime;
+        if (!$md5Verified && !isset(self::$fingerprintVerified[$fpMemoKey])) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
             if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteFinalMd5)) {
                 $currentMd5 = @md5_file($f);
@@ -2952,6 +2974,10 @@ private static function escapeHaltHtml($value)
                 // 无指纹头（异常产物）：无法确认一致性，保守重编译（自愈）
                 return true;
             }
+            if (count(self::$fingerprintVerified) > 256) {
+                self::$fingerprintVerified = array();
+            }
+            self::$fingerprintVerified[$fpMemoKey] = true;
         }
         return false;
     }
@@ -4698,6 +4724,8 @@ private static function escapeHaltHtml($value)
     private static $tplBaseDirOpenWarned = '';
     /** B3：outCache 路径解析进程内 memo（键 = 调用参数，容量 128 超限全清） */
     private static $cachePathMemo = array();
+    /** D-02 内容指纹兜底的进程内验证 memo（键=产物路径|产物 mtime，容量 256 超限全清） */
+    private static $fingerprintVerified = array();
     /** 片段缓存模板标识（引擎↔fragment-cache 插件内部契约，@internal——v1.16.0 全局态治理） */
     public static $fragmentTplFile = null;
     public static $fragmentTplFilePrev = null;
