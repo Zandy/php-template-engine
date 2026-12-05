@@ -224,7 +224,8 @@ for ($i = 0; $i < count($args); $i++) {
 }
 
 // 父进程不装 pcov 也可运行（采集在子进程）——探测子进程能否加载
-$pcovExt = (PHP_OS_FAMILY === 'Windows') ? 'pcov.dll' : 'pcov.so';
+// PHP_OS_FAMILY 是 7.2+ 常量——5.6 兼容口径按 PHP_OS 前缀判定
+$pcovExt = (defined('PHP_OS_FAMILY') ? PHP_OS_FAMILY : (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? 'Windows' : '')) === 'Windows' ? 'pcov.dll' : 'pcov.so';
 $probe = shell_exec(escapeshellarg(PHP_BINARY) . ' -d extension=' . escapeshellarg($pcovExt) . ' -m 2>/dev/null');
 if (strpos((string)$probe, 'pcov') === false) {
     fwrite(STDERR, "覆盖率采集需要子进程可加载 pcov 扩展（pecl install pcov，PHP 7.1+）。探测失败。\n");
