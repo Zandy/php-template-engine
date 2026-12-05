@@ -66,7 +66,7 @@ require_once 'vendor/autoload.php';
 require_once 'Template.php';
 
 // 实例化 API（推荐；短别名 Zpte = Zandy_Template_Engine，全局唯一入口、无 $GLOBALS）
-$engine = new Zpte(array(
+$engine = Zpte::engine(array(
     'tplBaseDir' => '/path/to/templates/base',
     'tplCacheBaseDir' => '/path/to/cache',           // 缓存基础目录（HTML 缓存缺省也写入此目录；带不带尾斜杠均可）
     'cacheHTMLDir' => '/path/to/cache/html',         // 可选：HTML 缓存专用目录，未配置时回退到 tplCacheBaseDir
@@ -108,7 +108,7 @@ $engine->setConfig('tpl_error_lang', 'en');
 - ✅ **默认转义开关**（`setDefaultEscape`——站点级输出转义策略）
 - ✅ **行号级结构诊断**（编译期拦截嵌套错误；validateDetailed 结构化诊断带错误码/建议/片段）
 - ✅ **运行时错误模板行映射**（tpl_error_map）+ **批量诊断 CLI**（scripts/validate.php，CI 闸门）
-- ✅ **实例化 API**（`Zandy_Template_Engine`，与静态 API 双轨）——短别名 **`new Zpte(...)`** 等价可用
+- ✅ **实例化 API**（`Zandy_Template_Engine`，与静态 API 双轨）——品牌门面 **`Zpte::engine(...)`** 创建实例，**`Zpte::validate(...)`** 等静态诊断直达
 - ✅ **AI 友好**：llms.txt / llms-full.txt / 可执行语法表（DocAsTest）
 - ✅ **兼容 PHP 5.6 - PHP 8.6**
 

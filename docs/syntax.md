@@ -276,7 +276,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
 
 ```php
-$engine = new Zpte(array(
+$engine = Zpte::engine(array(
     'tplDir' => './templates/',
     'cacheDir' => './cache/',
     'auto_escape' => true,

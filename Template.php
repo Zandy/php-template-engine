@@ -9124,6 +9124,27 @@ class Zandy_Template_Engine
     }
 
     /**
+     * 静态门面转发（ZPTE 正名批）：Zpte::/Engine:: 的静态便捷入口
+     *
+     * 未在 Engine 定义为真静态方法的调用，转发到引擎静态层
+     * （Zandy_Template 同名方法）——Zpte::validate() /
+     * Zpte::validateDetailed() / Zpte::registerDirective() /
+     * Zpte::registerErrorMessages() 等与 Zandy_Template:: 完全等价。
+     *
+     * 口径：目标方法在静态层不存在时，由 PHP 原生抛 undefined method
+     * （与原生调用语义一致，不做额外包装）。
+     *
+     * @param string $name 方法名
+     * @param array $args 参数
+     * @return mixed 引擎静态层返回值
+     */
+    public static function __callStatic($name, $args)
+    {
+        return call_user_func_array(array('Zandy_Template', $name), $args);
+    }
+
+
+    /**
      * 实例配置写入（实例通道的"单独设置"——对应静态通道的
      * Zandy_Template::setSiteConfValue / clearSiteConfValue）
      *
@@ -9346,9 +9367,80 @@ if (!class_exists('Engine', false)) {
 // ZpteError = Zandy_Template_Error 同义——class_alias 零开销，
 // instanceof / 类型标注双向成立。class_exists 守卫：用户项目自定义
 // 同名类时引擎让位（别名缺席仅影响便捷书写，不影响能力）。
-if (!class_exists('Zpte', false)) {
-    class_alias('Zandy_Template_Engine', 'Zpte');
+if (!class_exists('ZpteEngine', false)) {
+    class_alias('Zandy_Template_Engine', 'ZpteEngine');
 }
 if (!class_exists('ZpteError', false)) {
     class_alias('Zandy_Template_Error', 'ZpteError');
+}
+
+/**
+ * Zpte 静态门面（ZPTE 正名批——品牌短入口）
+ *
+ * 两类职责：
+ *   - 静态便捷入口：validate / validateDetailed / audit /
+ *     mapCompiledLine / getLastSourceMap / registerDirective /
+ *     registerFunction / registerValidator / registerErrorMessages
+ *     （转发引擎静态层，与 Zandy_Template:: 完全等价）；
+ *   - 实例工厂：Zpte::engine(array($config)) 返回
+ *     Zandy_Template_Engine 实例（实例短别名另设 ZpteEngine / Engine）。
+ *
+ * 为什么门面独立成类：PHP 单类不能同名共存实例与静态方法——
+ * Engine 的 validate/validateDetailed 等是实例方法（承载实例配置
+ * 叠加语义），静态门面必须另立。
+ */
+if (!class_exists('Zpte', false)) {
+    class Zpte
+    {
+        /** 实例工厂：Zpte::engine(array('tplDir' => ...)) → 引擎实例 */
+        public static function engine($config = array())
+        {
+            return new Zandy_Template_Engine(is_array($config) ? $config : array());
+        }
+
+        public static function validate($template)
+        {
+            return Zandy_Template::validate($template);
+        }
+
+        public static function validateDetailed($template)
+        {
+            return Zandy_Template::validateDetailed($template);
+        }
+
+        public static function audit($template)
+        {
+            return Zandy_Template::audit($template);
+        }
+
+        public static function mapCompiledLine($line)
+        {
+            return Zandy_Template::mapCompiledLine($line);
+        }
+
+        public static function getLastSourceMap()
+        {
+            return Zandy_Template::getLastSourceMap();
+        }
+
+        public static function registerDirective($name, $handler, $position = 'after')
+        {
+            return Zandy_Template::registerDirective($name, $handler, $position);
+        }
+
+        public static function registerFunction($name, $handler, $position = 'after')
+        {
+            return Zandy_Template::registerFunction($name, $handler, $position);
+        }
+
+        public static function registerValidator($validator)
+        {
+            return Zandy_Template::registerValidator($validator);
+        }
+
+        public static function registerErrorMessages($lang, array $messages = array(), array $suggestions = array())
+        {
+            return Zandy_Template::registerErrorMessages($lang, $messages, $suggestions);
+        }
+    }
 }
