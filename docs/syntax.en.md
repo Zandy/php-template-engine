@@ -1134,7 +1134,7 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 - `<!--{loop-else}-->` / `<!--{foreach-else}-->`: the else branch runs when the array is empty (classic semantics).
   The empty state is judged by **zero iterations**: both empty arrays and empty Traversables (iterators with zero
   elements) take the else branch. In deep nesting, each else belongs to the nearest unclosed loop of the same family
-  (stack pairing; wrong attachment is rejected at compile time as ZTE105). The by-reference form `as &$v` shares the
+  (stack pairing; wrong attachment is rejected at compile time as ZPTE105). The by-reference form `as &$v` shares the
   same empty-state semantics as the regular form.
 - `<!--{for-else}-->`: for loops have no else semantics — the tag is treated as the **end of the loop**,
   and whatever follows is output after the loop finishes (earlier versions failed to compile; the form is supported now)
