@@ -6588,6 +6588,11 @@ private static function escapeHaltHtml($value)
         if ($tokens === null) {
             $tokens = self::lexTokenStream($s);
         }
+        // P3：token 流可能是生成器（lexTokenStream）——预扫描
+        // （foreach 块 else 归属）与主循环需各遍历一次，物化为数组复用
+        if (!is_array($tokens)) {
+            $tokens = iterator_to_array($tokens);
+        }
         $heredocStart = self::getHeredocStart($EOB);
         $out = $heredocStart;
         $unknownFilters = array();
@@ -6643,10 +6648,30 @@ private static function escapeHaltHtml($value)
         // $switchStack 保存外层 switch 的旧状态，供嵌套 switch 闭合时恢复
         $switchAwaiting = false;
         $switchStack = array();
+        // P3：foreach 块预扫描——每个 foreach 开标签的配对块内
+        // 是否含 foreach-else（唯一消费者是空态判定）。无 else 的循环走
+        // 裸 foreach 形态（跳过 had/src/守卫簿记）。配对扫描按嵌套深度
+        // 归属：内层 foreach 的 else 只标记内层开标签。
+        $foreachHasElse = array();
+        $feScanStack = array();
+        foreach ($tokens as $feIdx => $feTok) {
+            if ($feTok['type'] !== 'directive') {
+                continue;
+            }
+            if ($feTok['name'] === 'foreach') {
+                $feScanStack[] = $feIdx;
+            } elseif ($feTok['name'] === 'foreach-else') {
+                if (!empty($feScanStack)) {
+                    $foreachHasElse[end($feScanStack)] = true;
+                }
+            } elseif ($feTok['name'] === '/foreach') {
+                array_pop($feScanStack);
+            }
+        }
         // v1.17.0 诊断单遍融合：块栈校验状态（命名隔离 $block* 前缀——
         // 编译循环已有 $top/$switchStack 等自有栈，互不触碰）
         $blockStackState = array('stack' => array());
-        foreach ($tokens as $t) {
+        foreach ($tokens as $tokIdx => $t) {
             // 融合内联：块栈结构校验（v1.17.0）——必须位于循环最顶部、
             // 所有提前 continue 之前（switchAwaiting 首输出/literal/autoescape/
             // trans 等分支不得绕过结构校验）；halt($msg, true) 第二参数与
@@ -6888,16 +6913,19 @@ private static function escapeHaltHtml($value)
                 }
                 if ($t['name'] === 'foreach') {
                     // M2/M5：数据源求值一次 + 引号/括号感知拆分；M4：记录
-                    // 迭代标志供 foreach-else 判定空 Traversable
+                    // 迭代标志供 foreach-else 判定空 Traversable。
+                    // P3：预扫描确认块内无 foreach-else 时走裸
+                    // foreach 形态（had/src/守卫的唯一消费者是空态判定）
+                    $hasElse = isset($foreachHasElse[$tokIdx]);
                     $hadVar = '__zte_fe_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
-                    $code = self::compileForeachOpen($t, $EOB, $hadVar);
+                    $code = self::compileForeachOpen($t, $EOB, $hadVar, $hasElse);
                     if ($code === null) {
                         $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
-                        $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false, 'hadVar' => null);
+                        $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false, 'hadVar' => null, 'bare' => false);
                         continue;
                     }
                     $emit($code, $t['line']);
-                    $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false, 'hadVar' => $hadVar);
+                    $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false, 'hadVar' => $hasElse ? $hadVar : null, 'bare' => !$hasElse);
                     continue;
                 }
                 if ($t['name'] === 'foreach-else') {
@@ -6914,7 +6942,10 @@ private static function escapeHaltHtml($value)
                 }
                 if ($t['name'] === '/foreach') {
                     $top = array_pop($loopStack);
-                    if ($top !== null && $top['elseSeen']) {
+                    if ($top !== null && !empty($top['bare'])) {
+                        // P3 裸形态：只闭 foreach——无守卫 if 可闭
+                        $emit(self::wrapCodeBlock($EOB, '}'), $t['line']);
+                    } elseif ($top !== null && $top['elseSeen']) {
                         $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB), $t['line']);
                     } else {
                         $emit(self::wrapCodeBlock($EOB, '}}'), $t['line']);
@@ -7275,7 +7306,7 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function compileForeachOpen($t, $EOB, $hadVar)
+    private static function compileForeachOpen($t, $EOB, $hadVar, $hasElse = true)
     {
         $body = $t['body'];
         if (!preg_match('/^foreach\s/i', $body)) {
@@ -7298,6 +7329,12 @@ private static function escapeHaltHtml($value)
             // 统一（空 Traversable 也走 else）。守卫+foreach 双求值为
             // 静态分支既有属性。
             self::assertExpressionSyntax('foreach (' . $source . ' as ' . $tail . '){}', $t['line'], "'foreach' 循环表达式");
+            if (!$hasElse) {
+                // P3：块内无 foreach-else——裸引用遍历。
+                // had 标志/守卫的唯一消费者是 foreach-else 空态判定；
+                // PHP 原生 foreach 直接支持数组与 Traversable 的引用绑定
+                return self::wrapCodeBlock($EOB, 'foreach (' . $source . ' as ' . $tail . '){');
+            }
             $had = '$' . $hadVar;
             return self::wrapCodeBlock($EOB, $had . '=false;'
                 . 'if((is_array(' . $source . ')&&sizeof(' . $source . ')>0)||' . $source . ' instanceof Traversable){'
@@ -7305,6 +7342,14 @@ private static function escapeHaltHtml($value)
         }
         // F-08：物化形态同样做编译期语法校验（数据源/as 目标非法在此拦截）
         self::assertExpressionSyntax('foreach (' . $source . ' as ' . $tail . '){}', $t['line'], "'foreach' 循环表达式");
+        if (!$hasElse) {
+            // P3：块内无 foreach-else——裸 foreach。
+            // had 标志 + 源物化 + is_array/sizeof/instanceof 守卫的唯一
+            // 消费者是 foreach-else 空态判定；PHP 原生 foreach 支持数组
+            // 与 Traversable——无谓词时全部省略（200KB 合成模板 239 单元
+            // ≈ 2600 条多余语句，实测渲染 -0.1~0.15ms）
+            return self::wrapCodeBlock($EOB, 'foreach (' . $source . ' as ' . $tail . '){');
+        }
         $srcVar = '$__zte_fe_src_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         $had = '$' . $hadVar;
         return self::wrapCodeBlock($EOB, $had . '=false;'
