@@ -403,3 +403,95 @@ Zandy_Template::registerFunction('column', function ($value, $params = '') {
     if (!is_string($value) || $value === '') { return $value; }
     return 'array_column((array)(' . $value . '), ' . zpte_filter_key_expr($params) . ')';
 });
+
+// ── plural 词形过滤器（v1.19.0 ICU 批，清单对齐项）──
+// {$noun|plural}：英文词形复数（纯英文规则表 + 常见不规则词 + 不可数
+// 清单；不做 locale 参数化——文档口径仅英文规则）。大小写行为：小写与
+// 首字母大写词正确（头部保留 + 规则变换尾部）；全大写词变换为小写尾
+// （边缘形态，文档注明）。handler 为编译期 codegen（契约同集合管道
+// 过滤器——返回运行时表达式串），词形逻辑在 zpte_filter_plural 运行时
+// 辅助函数内
+if (!function_exists('zpte_filter_plural')) {
+    /**
+     * plural 词形复数运行时辅助（英文规则）
+     *
+     * @param string $value 单数名词
+     * @return string 复数形态（不可数词原样）
+     */
+    function zpte_filter_plural($value)
+    {
+        if (!is_string($value) || $value === '') {
+            return $value;
+        }
+        $w = strtolower($value);
+        $tail = strlen($value) - strlen($w); // 前缀长度（首字母大写词=1，纯小写=0）
+        $head = substr($value, 0, $tail);
+        // 不可数清单（无复数形态，原样返回）
+        $uncountable = array(
+            'news', 'information', 'water', 'music', 'advice', 'rice', 'money',
+            'equipment', 'furniture', 'luggage', 'software', 'hardware',
+            'feedback', 'knowledge', 'traffic', 'homework', 'housework',
+            'progress', 'research', 'series', 'species', 'aircraft',
+            'salmon', 'deer', 'sheep', 'fish', 'offspring',
+        );
+        if (in_array($w, $uncountable, true)) {
+            return $value;
+        }
+        // 不规则词表（高频优先维护面）
+        $irregular = array(
+            'person' => 'people', 'man' => 'men', 'woman' => 'women',
+            'child' => 'children', 'mouse' => 'mice', 'foot' => 'feet',
+            'tooth' => 'teeth', 'goose' => 'geese', 'ox' => 'oxen',
+            'louse' => 'lice', 'die' => 'dice',
+            'leaf' => 'leaves', 'loaf' => 'loaves', 'thief' => 'thieves',
+            'knife' => 'knives', 'wife' => 'wives', 'life' => 'lives',
+            'half' => 'halves', 'calf' => 'calves', 'shelf' => 'shelves',
+            'wolf' => 'wolves', 'elf' => 'elves', 'self' => 'selves',
+            'potato' => 'potatoes', 'tomato' => 'tomatoes',
+            'volcano' => 'volcanoes', 'hero' => 'heroes', 'echo' => 'echoes',
+            'veto' => 'vetoes',
+            'cactus' => 'cacti', 'focus' => 'foci', 'fungus' => 'fungi',
+            'nucleus' => 'nuclei', 'syllabus' => 'syllabi', 'radius' => 'radii',
+            'analysis' => 'analyses', 'diagnosis' => 'diagnoses',
+            'oasis' => 'oases', 'thesis' => 'theses', 'crisis' => 'crises',
+            'basis' => 'bases', 'ellipsis' => 'ellipses',
+            'phenomenon' => 'phenomena', 'criterion' => 'criteria',
+            'datum' => 'data', 'index' => 'indices', 'matrix' => 'matrices',
+            'vertex' => 'vertices', 'axis' => 'axes',
+            'bacterium' => 'bacteria', 'curriculum' => 'curricula',
+            'medium' => 'media', 'memorandum' => 'memoranda',
+        );
+        if (isset($irregular[$w])) {
+            return $head . $irregular[$w];
+        }
+        $last = substr($w, -1);
+        $last2 = strlen($w) >= 2 ? substr($w, -2) : '';
+        // -ch/-sh 结尾 +es；-s/-x/-z 结尾 +es
+        if (in_array($last2, array('ch', 'sh'), true) || in_array($last, array('s', 'x', 'z'), true)) {
+            return $head . $w . 'es';
+        }
+        // 辅音+y → -ies；元音+y → +s
+        if ($last === 'y' && strlen($w) > 1 && strpos('aeiou', $w[strlen($w) - 2]) === false) {
+            return $head . substr($w, 0, -1) . 'ies';
+        }
+        // -fe → -ves；-f → -ves（例外词白名单原样 +s）
+        if ($last2 === 'fe') {
+            return $head . substr($w, 0, -2) . 'ves';
+        }
+        if ($last === 'f' && !in_array($w, array('roof', 'proof', 'chief', 'belief', 'grief', 'cliff', 'staff', 'skiff'), true)) {
+            return $head . substr($w, 0, -1) . 'ves';
+        }
+        // 常见 +o 词例外（photo/piano 等元音引导的外来词 +s）；-o 结尾
+        // +es 的典型词已进不规则表（potato/hero 等）
+        if ($last === 'o' && !in_array($w, array('photo', 'piano', 'halo', 'solo', 'logo', 'kilo', 'memo', 'pro', 'auto', 'demo', 'ego'), true) && strlen($w) > 1 && strpos('aeiou', $w[strlen($w) - 2]) === false) {
+            return $head . $w . 'es';
+        }
+        return $head . $w . 's';
+    }
+}
+
+Zandy_Template::registerFunction('plural', function ($value, $params = '') {
+    // 编译期 codegen：返回运行时词形表达式串（$value=链值表达式串——
+    // 契约同集合管道过滤器，勿按运行时值范式写）
+    return 'zpte_filter_plural(' . $value . ')';
+});

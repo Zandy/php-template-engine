@@ -57,6 +57,9 @@ $a is array and is not empty （链式省略主语）
 ```html
 <!--{trans key="greet" name="$name" count="$n"}-->…<!--{/trans}-->
 <!--{trans key="apples" locale="ru" count="$n" one="…" few="…" many="…" other="…"}-->…<!--{/trans}-->
+{$count, plural, =0 {暂无} one {1 条} other {# 条}}   ICU 复数块（#=count；locale=siteConf tpl_default_locale）
+{$gender, select, male {先生} female {女士} other {保密}}  ICU 选择块（精确词匹配+other 兜底）
+{$w|plural}   英文词形复数过滤器（items/boxes/babies/people…）
 ```
 
 ## 组织结构

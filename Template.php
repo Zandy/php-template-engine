@@ -936,6 +936,10 @@ private static function escapeHaltHtml($value)
             'zh' => '模板语法错误：同一 \'{need}\' 块内重复的 \'{name}\'（第 {line} 行）',
             'en' => 'Template syntax error: duplicate \'{name}\' within the same \'{need}\' block (line {line})',
         ),
+        'ZTE110' => array(
+            'zh' => '模板语法错误：ICU 复数/选择块（第 {line} 行）分支体未闭合——缺少配对的右花括号',
+            'en' => 'Template syntax error: ICU plural/select block (line {line}) has an unclosed branch body — missing the matching closing brace',
+        ),
     );
 
     /** @var array EOF 未闭合项的子模板（聚合消息的 parts 条目） */
@@ -977,6 +981,10 @@ private static function escapeHaltHtml($value)
         'ZPTE100' => array(
             'zh' => '检查该行附近的块结构是否成对闭合',
             'en' => 'Check whether block directives near this line are properly paired',
+        ),
+        'ZPTE110' => array(
+            'zh' => '补上 ICU 块分支的配对右花括号（形如 {$count, plural, =0 {文本} other {# 文本}}）',
+            'en' => 'Add the matching closing brace for the ICU block branch (e.g. {$count, plural, =0 {text} other {# text}})',
         ),
     );
 
@@ -4221,12 +4229,88 @@ private static function escapeHaltHtml($value)
     {
         // 独立词法路径（audit/scanDirectiveStructure 直连）可能尚未初始化缓存
         self::initCompiledPatterns();
+        $lq = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
+        $rq = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+        // ICU 复数/选择块（{$expr, plural|select, selector {text} ...}）——嵌套
+        // 大括号形态正则无法平衡匹配：前缀探测 + 手写平衡扫描取完整体。
+        // 前置于 var/pipe 分类（{$n, plural, ...} 会被 var 正则在分支体
+        // 第一个 } 处截断误配）。非 ICU 的逗号形态（{$a, b}）探测不中，
+        // 走 var 历史形态不破坏
+        if (preg_match('/\G' . preg_quote($lq, '/') . '(\$[^,}]+?)\s*,\s*(plural|select)\s*,/is', $s, $im, 0, $pos)) {
+            $bodyStart = $pos + strlen($im[0]);
+            $bodyEnd = self::scanIcuBodyEnd($s, $bodyStart, $lq, $rq);
+            if ($bodyEnd >= 0) {
+                // m[0] 覆盖为完整体（主循环 $raw = $m[0] 是 LOGIC/VAR 合流
+                // 语义——探测前缀不可作为消费长度）
+                $im[0] = substr($s, $pos, $bodyEnd - $pos);
+                return array(
+                    'kind' => 'icu',
+                    'm' => $im,
+                    'raw' => $im[0],
+                    'expr' => $im[1],
+                    'op' => strtolower($im[2]),
+                    'bodyStart' => $bodyStart,
+                    'bodyEnd' => $bodyEnd,
+                );
+            }
+            // 未闭合（平衡扫描到 EOF）——raw 取探测前缀推进扫描；编译遍
+            // halt（fail-fast），诊断遍产出 ZTE110/ZPTE110
+            return array(
+                'kind' => 'icu_unclosed',
+                'm' => $im,
+                'raw' => substr($s, $pos, strlen($im[0])),
+                'expr' => $im[1],
+                'op' => strtolower($im[2]),
+            );
+        }
         foreach (self::$compiledPatterns['output_patterns'] as $kind => $pattern) {
             if (preg_match($pattern, $s, $m, 0, $pos)) {
                 return array('kind' => $kind, 'm' => $m, 'raw' => $m[0]);
             }
         }
         return null;
+    }
+
+    /**
+     * ICU 块体平衡扫描（定界符感知）
+     *
+     * 从分支体起点扫描至深度归零的右定界符（含）——返回结束偏移；
+     * 到 EOF 未闭合返回 -1。多字符定界符按子串匹配（单字符默认下与
+     * 逐字符扫描等价）。
+     *
+     * @param string $s 模板内容
+     * @param int $offset 分支体起点（第三段逗号之后）
+     * @param string $lq VAR 左定界符（原始形态）
+     * @param string $rq VAR 右定界符（原始形态）
+     * @return int 结束偏移（含右定界符）或 -1
+     * @access private
+     * @static
+     */
+    private static function scanIcuBodyEnd($s, $offset, $lq, $rq)
+    {
+        $len = strlen($s);
+        $depth = 0;
+        $i = $offset;
+        $lLen = strlen($lq);
+        $rLen = strlen($rq);
+        while ($i < $len) {
+            $nextL = ($lLen > 0) ? strpos($s, $lq, $i) : false;
+            $nextR = strpos($s, $rq, $i);
+            if ($nextR === false) {
+                return -1;
+            }
+            if ($nextL !== false && $nextL < $nextR) {
+                $depth++;
+                $i = $nextL + $lLen;
+                continue;
+            }
+            if ($depth === 0) {
+                return $nextR + $rLen;
+            }
+            $depth--;
+            $i = $nextR + $rLen;
+        }
+        return -1;
     }
 
     /**
@@ -5840,6 +5924,15 @@ private static function escapeHaltHtml($value)
                 $tok['expr'] = $m[1];
             } elseif ($kind === 'var') {
                 $tok['expr'] = trim($m[1]);
+            } elseif ($kind === 'icu') {
+                $tok['icu_expr'] = $hit['expr'];
+                $tok['icu_op'] = $hit['op'];
+                // 尾部减原始 VAR_RIGHT 长度（bodyEnd 含右定界符；delimiters
+                // 缓存是 preg_quote 形态，长度会多减导致 body 尾部污染）
+                $tok['icu_body'] = substr($s, $hit['bodyStart'], $hit['bodyEnd'] - $hit['bodyStart'] - strlen(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT));
+            } elseif ($kind === 'icu_unclosed') {
+                $tok['icu_expr'] = $hit['expr'];
+                $tok['icu_op'] = $hit['op'];
             } elseif ($kind === 'const') {
                 $tok['name'] = $m[1];
             } elseif ($kind === 'lang') {
@@ -7144,6 +7237,169 @@ private static function escapeHaltHtml($value)
         return 'htmlspecialchars((string)(' . $expr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')';
     }
 
+    /**
+     * ICU 复数/选择块编译（{$expr, plural|select, selector {text} ...}）
+     *
+     * plural：=N 精确档 if 链（数值松散比较——count 求值可能为数字字符串）
+     * 优先，CLDR 类别 elseif 链（复用内核 transPluralCategory，locale 经
+     * siteConf tpl_default_locale 运行时读取）；select：精确词匹配 switch
+     * + other/default 兜底。分支文本按普通文本编译（heredoc 静态段 +
+     * # 段 count 输出经转义管道）。产物 5.6 语法。
+     *
+     * @param array $t 词法 token（icu_expr/icu_op/icu_body）
+     * @param string $EOB heredoc 标识符
+     * @param string|null $escCtx autoescape 块上下文（null/空=无）
+     * @param int $line 模板行号
+     * @return string 产物代码
+     * @access private
+     * @static
+     */
+    private static function compileIcuBlock($t, $EOB, $escCtx, $line)
+    {
+        $expr = trim($t['icu_expr']);
+        $op = $t['icu_op'];
+        // count 表达式编译期语法校验（对齐 trans count——非法表达式
+        // 编译期拦截，不进产物）
+        self::assertExpressionSyntax('(' . $expr . ');', $line, "'icu " . $op . "' 的 count 表达式");
+        $branches = self::parseIcuBranches($t['icu_body'], $line, $op);
+        $v = '__zte_icu_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        $code = '$' . $v . ' = (' . $expr . ');' . "\r\n";
+        if ($op === 'plural') {
+            $code .= '$' . $v . 'c = Zandy_Template::transPluralCategory(Zandy_Template::siteConfValue(\'tpl_default_locale\'), $' . $v . ');' . "\r\n";
+            $first = true;
+            foreach ($branches as $b) {
+                if ($b['selector'][0] === '=') {
+                    $cond = '$' . $v . ' == ' . substr($b['selector'], 1);
+                } else {
+                    $cond = '$' . $v . 'c === ' . var_export($b['selector'], true);
+                }
+                $code .= ($first ? 'if' : ' elseif') . ' (' . $cond . ") {\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx) . "\r\n}";
+                $first = false;
+            }
+            $code .= "\r\n";
+        } else {
+            $code .= "switch (\$" . $v . ") {\r\n";
+            foreach ($branches as $b) {
+                if (strtolower($b['selector']) === 'other') {
+                    $code .= "default:\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx) . "\r\nbreak;\r\n";
+                } else {
+                    $code .= 'case ' . var_export($b['selector'], true) . ":\r\n" . self::compileIcuBranchText($b['text'], $v, $EOB, $escCtx) . "\r\nbreak;\r\n";
+                }
+            }
+            $code .= "}\r\n";
+        }
+        return self::wrapCodeBlock($EOB, $code);
+    }
+
+    /**
+     * ICU 分支文本编译（# 占位符切分）
+     *
+     * 静态段=heredoc（普通文本编译，与模板静态文本同待遇——阶段 13
+     * 静态 $ 转义一致）；# 段=count 输出经转义管道（autoescape 块上下
+     * 文优先，auto_escape 默认转义次之）。
+     *
+     * @param string $text 分支文本（# 为占位符）
+     * @param string $v 变量前缀（产物变量名主体）
+     * @param string $EOB heredoc 标识符
+     * @param string|null $escCtx autoescape 块上下文
+     * @return string 产物代码
+     * @access private
+     * @static
+     */
+    private static function compileIcuBranchText($text, $v, $EOB, $escCtx)
+    {
+        $countExpr = '$' . $v;
+        if ($escCtx !== null && $escCtx !== '') {
+            $countExpr = self::contextEscapedExpr($countExpr, $escCtx);
+        } elseif (self::siteConfValue('auto_escape') !== null && self::siteConfValue('auto_escape')) {
+            $countExpr = 'htmlspecialchars((string)(' . $countExpr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')';
+        }
+        $parts = explode('#', $text);
+        $out = '';
+        $last = count($parts) - 1;
+        foreach ($parts as $i => $part) {
+            if ($part !== '') {
+                $out .= 'echo <<<' . $EOB . "\r\n" . $part . "\r\n" . $EOB . ";\r\n";
+            }
+            if ($i !== $last) {
+                $out .= 'echo ' . $countExpr . ";\r\n";
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * ICU 分支体解析（selector {text} 序列）
+     *
+     * selector：=N（精确档）或 [A-Za-z0-9_]+ 词（CLDR 类别名/select 词）；
+     * text 到配对 }（嵌套 { 容错计数）。语法错误编译期 halt（fail-fast）。
+     *
+     * @param string $body 分支体
+     * @param int $line 模板行号
+     * @param string $op plural|select（诊断文案）
+     * @return array 分支数组（selector/text）
+     * @access private
+     * @static
+     */
+    private static function parseIcuBranches($body, $line, $op)
+    {
+        $branches = array();
+        $i = 0;
+        $len = strlen($body);
+        while ($i < $len) {
+            while ($i < $len && ctype_space($body[$i])) {
+                $i++;
+            }
+            if ($i >= $len) {
+                break;
+            }
+            $selStart = $i;
+            if ($body[$i] === '=') {
+                $i++;
+                while ($i < $len && ctype_digit($body[$i])) {
+                    $i++;
+                }
+            } else {
+                while ($i < $len && preg_match('/[A-Za-z0-9_]/', $body[$i])) {
+                    $i++;
+                }
+            }
+            $selector = substr($body, $selStart, $i - $selStart);
+            if ($selector === '') {
+                self::halt('模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支选择器语法错误', true);
+            }
+            while ($i < $len && ctype_space($body[$i])) {
+                $i++;
+            }
+            if ($i >= $len || $body[$i] !== '{') {
+                self::halt('模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支 \'' . $selector . '\' 缺少 { 文本体', true);
+            }
+            $i++;
+            $tStart = $i;
+            $depth = 1;
+            while ($i < $len && $depth > 0) {
+                if ($body[$i] === '{') {
+                    $depth++;
+                } elseif ($body[$i] === '}') {
+                    $depth--;
+                    if ($depth === 0) {
+                        break;
+                    }
+                }
+                $i++;
+            }
+            if ($depth !== 0) {
+                self::halt('模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）分支 \'' . $selector . '\' 文本体未闭合', true);
+            }
+            $branches[] = array('selector' => $selector, 'text' => substr($body, $tStart, $i - $tStart));
+            $i++;
+        }
+        if (empty($branches)) {
+            self::halt('模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）缺少任何分支', true);
+        }
+        return $branches;
+    }
+
     private static function compileOutputToken($t, $EOB, $escCtx = null)
     {
         $kind = $t['kind'];
@@ -7203,6 +7459,14 @@ private static function escapeHaltHtml($value)
             }
             // 无插件/未注册：原样保留（阶段 13 收尾逐字转义并点名未注册过滤器）
             return $t['raw'];
+        }
+        if ($kind === 'icu') {
+            return self::compileIcuBlock($t, $EOB, $escCtx, $t['line']);
+        }
+        if ($kind === 'icu_unclosed') {
+            // fail-fast：编译遍对未闭合 ICU 块明确诊断（validateDetailed
+            // 同源给 ZTE110/ZPTE110 结构码）
+            self::halt('模板语法错误：ICU ' . $t['icu_op'] . ' 块（第 ' . $t['line'] . ' 行）分支体未闭合——缺少配对的右花括号', true);
         }
         if ($kind === 'time') {
             return self::wrapCodeBlock($EOB, 'echo time();');
@@ -7787,6 +8051,18 @@ private static function escapeHaltHtml($value)
         $tokens = self::lexTokenStream($s, $diagnostics);
         $dirs = array();
         foreach ($tokens as $t) {
+            // ICU 复数/选择块未闭合（{$expr, plural|select, ...} 平衡扫描
+            // 到 EOF）——诊断路径收集 ZTE110；编译路径（$diagnostics=null）
+            // haltStructured fail-fast（码目录渲染文案）
+            if ($t['type'] === 'output' && $t['kind'] === 'icu_unclosed') {
+                $entry = array('code' => 'ZTE110', 'line' => $t['line']);
+                if ($diagnostics !== null) {
+                    $diagnostics[] = $entry;
+                } else {
+                    self::haltStructured($entry, true);
+                }
+                continue;
+            }
             if ($t['type'] === 'directive') {
                 // body 一并下传：break/continue 仅在校验"会被编译的形态"
                 //（body 恰为指令名）时才做上下文检查（F-06）

@@ -18,6 +18,7 @@ This document is the complete syntax reference for the Zandy_Template template e
 - [Time Functions](#time-functions)
 - [PHP Constants](#php-constants)
 - [Language Packs](#language-packs)
+- [ICU MessageFormat Plural Block / Select Block](#icu-messageformat-plural-block--select-block)
 - [Template Comments](#template-comments)
 
 ## Delimiter Rules
@@ -371,6 +372,61 @@ selection — variant attributes extend to `two` / `few` / `many`
   versions
 
 - the language pack ($_LANG) key is looked up first; on a hit the `%d` placeholders are replaced with count; on a miss it falls back to the zero/one/other forms (the count expression can be any PHP expression)
+
+## ICU MessageFormat Plural Block / Select Block
+
+> Data-driven inline message formatting (output expression form) — text
+> lives inline in the template and is not looked up in language packs.
+> Coexists with `<!--{trans}-->` (translation workflow via language-pack
+> keys); the two are complementary and not merged. CLDR category rules
+> reuse the kernel implementation (zero external dependencies — no
+> intl/MessageFormatter).
+
+### plural Block
+
+```html
+{$count, plural, =0 {No comments} one {1 comment} other {# comments}}
+```
+
+- `count`: a legal PHP expression starting with `$` (variable / array
+  subscript / function call; filter-pipe form is a non-goal — `count` in
+  `$list|count` resolves to a bare constant; use `count($list)` instead)
+- selectors: `=N` exact matches (numeric, take priority over categories)
+  plus the CLDR six categories `zero` / `one` / `two` / `few` / `many` /
+  `other`
+- `#` placeholder: compiled to the count expression (`offset:` is a v2
+  non-goal, `#` is the raw value; may appear multiple times)
+- Branch text compiles as **plain text** (same treatment as template
+  static text); nested template expressions `{$var}` inside branches are
+  a non-goal (ICU semantics: plain text + `#`)
+- locale: read at runtime from siteConf `tpl_default_locale` (English-style
+  fallback by default; unknown locales fall back the same way)
+
+```html
+<!-- inside an autoescape block, # output goes through context escaping -->
+<!--{autoescape html}-->{$h, plural, =0 {empty} other {#}}<!--{/autoescape}-->
+```
+
+### select Block
+
+Exact word matching with an `other` fallback (not CLDR categories; branch
+text has no `#` semantics):
+
+```html
+{$gender, select, male {Mr.} female {Ms.} other {Hidden}}
+```
+
+### Structure Validation
+
+An unclosed branch body (balance scan reaches EOF) yields the `ZTE110`
+(canonical `ZPTE110`) structural diagnostic; `validate()` reports it from
+the same source as compile-time fail-fast.
+
+### Non-goals (v2 memo)
+
+- `offset:` (# offset)
+- Nested template expressions inside branches (`{$var}` outputs literally)
+- intl/MessageFormatter or other external dependencies
 
 ## Loops
 

@@ -1,6 +1,6 @@
 ---
 name: zpte-templates
-description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 27 built-in filters, common patterns and pitfalls — engine class `Zandy_Template`, short entries `Zpte` / `ZpteEngine`) Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
+description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 28 built-in filters, common patterns and pitfalls — engine class `Zandy_Template`, short entries `Zpte` / `ZpteEngine`) Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
 ---
 
 # ZPTE Template Authoring Guide
@@ -53,10 +53,10 @@ Inside loops, the `$_zte_loop` object: `index/iteration/first/last/length/even/o
 <!--{* template comment, removed at compile time *}-->
 ```
 
-## Built-in Filters (27)
+## Built-in Filters (28)
 upper lower escape truncate default nl2br date raw capitalize title trim
 length number_format json slice first last reverse merge round abs url_encode
-map filter reduce sort column
+map filter reduce sort column plural
 
 - Arguments: `{$v|truncate:50}`, `{$v|number_format:2}`, `{$v|slice:1,3}`
 - Chaining: `{$v|trim|capitalize|escape}`; arrays chain into json: `{$arr|reverse|json}`

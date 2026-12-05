@@ -116,6 +116,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 - [时间函数](#时间函数)
 - [PHP 常量](#php-常量)
 - [语言包](#语言包)
+- [ICU MessageFormat 复数块 / 选择块](#icu-messageformat-复数块--选择块)
 - [模板注释](#模板注释)
 
 ## 分隔符规范
@@ -459,6 +460,55 @@ $diags = $engine->validate($tpl);                            // 结构诊断
   历史版本逐字节一致
 
 - 语言包（$_LANG）键查找优先，命中时 `%d` 占位替换为 count；未命中回退 zero/one/other 三形态（count 表达式为任意 PHP 表达式）
+
+## ICU MessageFormat 复数块 / 选择块
+
+> 数据驱动的内联消息格式化（输出表达式形态）——文案内联在模板，不查
+> 语言包键。与 `<!--{trans}-->`（键查语言包的翻译工作流）互补共存，
+> 二者不合并。CLDR 六类别判定复用内核同一套规则（零外部依赖，
+> 不引入 intl/MessageFormatter）。
+
+### plural 复数块
+
+```html
+{$count, plural, =0 {暂无评论} one {1 条评论} other {# 条评论}}
+```
+
+- `count`：以 `$` 开头的合法 PHP 表达式（变量/数组下标/函数调用；
+  管道过滤器形态非目标——`$list|count` 的 count 会解析为裸常量，
+  需要计数用 `count($list)` 等预计算形态）
+- selector：`=N` 精确档（数值匹配，优先于类别）+ CLDR 六类别
+  `zero` / `one` / `two` / `few` / `many` / `other`
+- `#` 占位符：编译为 count 表达式（`offset:` 为 v2 非目标，`#` 即原值；
+  可多次出现）
+- 分支文本按**普通文本编译**（与模板静态文本同待遇）；分支内嵌套模板
+  表达式 `{$var}` 为非目标（ICU 口径：纯文本 + `#`）
+- locale：经 siteConf `tpl_default_locale` 运行时读取（默认英文式回落；
+  未知 locale 同样回落）
+
+```html
+<!-- autoescape 块内 # 输出走上下文转义 -->
+<!--{autoescape html}-->{$h, plural, =0 {空} other {#}}<!--{/autoescape}-->
+```
+
+### select 选择块
+
+精确词匹配 + `other` 兜底（非 CLDR 类别；分支文本无 `#` 语义）：
+
+```html
+{$gender, select, male {先生} female {女士} other {保密}}
+```
+
+### 结构校验
+
+分支体未闭合（平衡扫描到 EOF）给 `ZTE110`（规范码 `ZPTE110`）结构
+诊断；`validate()` 与编译期 fail-fast 同源报告。
+
+### 非目标（v2 备忘）
+
+- `offset:`（`#` 偏移量）
+- 分支内嵌套模板表达式（`{$var}` 按字面输出）
+- intl/MessageFormatter 等外部依赖
 
 ## 循环
 
@@ -1451,6 +1501,13 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "过滤器 lower", "tpl": "{$s|lower}", "vars": {"s": "ABC"}, "expect": "abc"},
   {"name": "过滤器 escape", "tpl": "{$s|escape}", "vars": {"s": "<b>"}, "expect": "&lt;b&gt;"},
   {"name": "过滤器链 upper|escape", "tpl": "{$s|upper|escape}", "vars": {"s": "<x>"}, "expect": "&lt;X&gt;"},
+  {"name": "ICU 复数块 en one/other", "tpl": "{$n, plural, =0 {无} one {1 项} other {# 项}}", "vars": {"n": 1}, "expect": "1 项"},
+  {"name": "ICU 复数块 other+#", "tpl": "{$n, plural, =0 {无} one {1 项} other {# 项}}", "vars": {"n": 5}, "expect": "5 项"},
+  {"name": "ICU =0 精确档", "tpl": "{$n, plural, =0 {无} one {1 项} other {# 项}}", "vars": {"n": 0}, "expect": "无"},
+  {"name": "ICU select 精确词+other", "tpl": "{$g, select, male {先生} female {女士} other {保密}}", "vars": {"g": "female"}, "expect": "女士"},
+  {"name": "ICU autoescape 块内 # 转义", "tpl": "<!--{autoescape html}-->{$h, plural, other {#}}<!--{/autoescape}-->", "vars": {"h": "<i>"}, "expect": "&lt;i&gt;"},
+  {"name": "plural 词形过滤器", "tpl": "{$w|plural}", "vars": {"w": "baby"}, "expect": "babies"},
+  {"name": "plural 不规则词", "tpl": "{$w|plural}", "vars": {"w": "person"}, "expect": "people"},
   {"name": "auto_escape 开启（默认转义）", "tpl": "{$s}", "vars": {"s": "<b>"}, "siteConf": {"auto_escape": true}, "expect": "&lt;b&gt;"},
   {"name": "auto_escape 开启 + raw 禁用", "tpl": "{$s|raw}", "vars": {"s": "<b>"}, "siteConf": {"auto_escape": true}, "expect": "<b>"},
   {"name": "set 赋值", "tpl": "<!--{set $v = 'S'}-->{$v}", "expect": "S"},
@@ -4889,6 +4946,9 @@ $a is array and is not empty （链式省略主语）
 ```html
 <!--{trans key="greet" name="$name" count="$n"}-->…<!--{/trans}-->
 <!--{trans key="apples" locale="ru" count="$n" one="…" few="…" many="…" other="…"}-->…<!--{/trans}-->
+{$count, plural, =0 {暂无} one {1 条} other {# 条}}   ICU 复数块（#=count；locale=siteConf tpl_default_locale）
+{$gender, select, male {先生} female {女士} other {保密}}  ICU 选择块（精确词匹配+other 兜底）
+{$w|plural}   英文词形复数过滤器（items/boxes/babies/people…）
 ```
 
 ## 组织结构

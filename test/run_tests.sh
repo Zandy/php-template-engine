@@ -283,6 +283,10 @@ run_test DeprecationSystemTest.php
 echo "0w. 运行组件与槽插件测试..."
 run_test ComponentPluginTest.php
 
+# 运行 ICU 复数块 + plural 过滤器测试（CLDR 六类/=N/#/select/校验/词形）
+echo "0x. 运行 ICU 复数块 + plural 过滤器测试..."
+run_test IcuPluralTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php

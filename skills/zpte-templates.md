@@ -1,6 +1,6 @@
 ---
 name: zpte-templates
-description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 模板——语法规则、27 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 27 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
+description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 模板——语法规则、28 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 28 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
 ---
 
 # ZPTE 模板编写指南
@@ -53,10 +53,10 @@ ZPTE（Zandy PHP Template Engine，类 `Zandy_Template`；实例/静态短入口
 <!--{* 模板注释，编译时移除 *}-->
 ```
 
-## 内置过滤器（27）
+## 内置过滤器（28）
 upper lower escape truncate default nl2br date raw capitalize title trim
 length number_format json slice first last reverse merge round abs url_encode
-map filter reduce sort column
+map filter reduce sort column plural
 
 - 参数：`{$v|truncate:50}`、`{$v|number_format:2}`、`{$v|slice:1,3}`
 - 链式：`{$v|trim|capitalize|escape}`；数组链 json：`{$arr|reverse|json}`

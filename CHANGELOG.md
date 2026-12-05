@@ -1,6 +1,37 @@
 # 更新日志
 
-## 未发布（集合管道过滤器 / 组件与槽 / 弃用通知 / 基准）
+## v1.19.0（2026-12-05）——ICU 复数块 / 组件与槽 / 转义审计 / 集合管道过滤器
+
+### ICU MessageFormat 复数块 / 选择块 + plural 词形过滤器
+
+- 新增 ICU 复数块：`{$count, plural, =0 {暂无} one {1 条} other {# 条}}`
+  ——数据驱动的内联消息格式化（输出表达式形态），与 `<!--{trans}-->`
+  （键查语言包的翻译工作流）互补共存、不合并；
+- CLDR 六类别（zero/one/two/few/many/other）判定复用内核
+  transPluralCategory（零外部依赖，不引入 intl/MessageFormatter）；
+  `=N` 精确档优先于类别；`#` 占位符编译为 count 表达式（可多次出现）；
+  locale 经 siteConf `tpl_default_locale` 运行时读取（默认英文式回落）；
+- 新增 select 选择块：精确词匹配 + other 兜底（成本低，按任务书授权
+  同版带上）；
+- 分支文本按普通文本编译（受阶段 13 静态转义同待遇）；autoescape 块内
+  `#` 输出走上下文转义；auto_escape 默认转义覆盖 `#` 输出；
+- 词法：`{$expr, plural|select, ...}` 前缀探测 + 大括号平衡扫描
+  （定界符感知，多字符定界符兼容）——既有 8 种输出形态零破坏
+  （{time}/{now}/{date}/{echo}/{const}/{LANG}/var/pipe 全回归）；
+- 非目标（v2 备忘）：`offset:`、分支内嵌套模板表达式（`{$var}` 按字面
+  输出）、intl 等外部依赖；
+- 结构校验：ICU 分支体未闭合给 `ZTE110`（规范码 `ZPTE110`）——
+  validate 与编译期 fail-fast 同源；
+- 新增 plural 词形过滤器（`{$noun|plural}`，内置 27 → 28）：英文规则
+  （-s/-es/-ies/-ves）+ 高频不规则词表（~50 组）+ 不可数清单（~27 词）；
+  仅英文规则（不做 locale 参数化，文档注明）；
+- 新增 IcuPluralTest（46 断言，0x 注册）：CLDR 六类别多 locale、`=N`
+  优先、`#` 多次替换、select、转义三口径、词法回归（含自定义定界符
+  BRACKET 矩阵回归）、5.6 产物兼容；
+- 文档：syntax 双语 ICU 章节 + 目录、cheatsheet 双语 i18n 节、内嵌
+  测试矩阵 7 条目（DocAsTest 自动执行）、skills 过滤器计数 28。
+
+### 转义审计（validate CLI `--audit`）
 
 ### 转义审计（validate CLI `--audit`）
 
