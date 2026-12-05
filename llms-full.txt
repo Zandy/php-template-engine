@@ -1450,6 +1450,11 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 
 ## 一、三个扩展点总览
 
+> 另有**错误消息语言包**注册 API：`Zandy_Template::registerErrorMessages($lang,
+> $messages, $suggestions)`（或经 `Zpte::registerErrorMessages(...)` 门面）——
+> 第三方语言以插件文件形态注册，不属于扩展协议版本化范围，契约见
+> [api.md](api.md#registererrormessages)。
+
 | 扩展点 | 注册方法 | 用途 | 挂点 |
 |---|---|---|---|
 | 指令插件 | `registerDirective($name, $handler, $position)` | 自定义 `<!--{name ...}-->` 语法 | before=核心编译前 / after=核心编译后（产物上） |

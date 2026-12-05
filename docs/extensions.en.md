@@ -8,6 +8,12 @@
 
 ## 1. The Three Extension Points
 
+> Additionally, an **error-message language pack** API exists:
+> `Zandy_Template::registerErrorMessages($lang, $messages, $suggestions)` (or via
+> the `Zpte::registerErrorMessages(...)` facade) — third-party languages register
+> as plugin files; this is outside the versioned extension protocol, contract in
+> [api.en.md](api.en.md#registererrormessages).
+
 | Extension point | Registration | Purpose | Hook |
 |---|---|---|---|
 | Directive plugin | `registerDirective($name, $handler, $position)` | Custom `<!--{name ...}-->` syntax | before = before core compilation / after = on the compiled output |

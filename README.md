@@ -107,6 +107,7 @@ $engine->setConfig('tpl_error_lang', 'en');
 - ✅ **运行时沙箱策略**（函数/方法/属性/静态四级白名单）
 - ✅ **默认转义开关**（`setDefaultEscape`——站点级输出转义策略）
 - ✅ **行号级结构诊断**（编译期拦截嵌套错误；validateDetailed 结构化诊断带错误码/建议/片段）
+- ✅ **错误体系现代化**：诊断码 ZPTE101-107（legacy_code 过渡）/ 错误文案中英双语（`tpl_error_lang`）/ 异常模式（`tpl_error_mode` → `Zandy_Template_Error` 进程内可捕获）
 - ✅ **运行时错误模板行映射**（tpl_error_map）+ **批量诊断 CLI**（scripts/validate.php，CI 闸门）
 - ✅ **实例化 API**（`Zandy_Template_Engine`，与静态 API 双轨）——品牌门面 **`Zpte::engine(...)`** 创建实例，**`Zpte::validate(...)`** 等静态诊断直达
 - ✅ **AI 友好**：llms.txt / llms-full.txt / 可执行语法表（DocAsTest）

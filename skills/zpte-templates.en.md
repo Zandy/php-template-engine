@@ -1,6 +1,6 @@
 ---
 name: zpte-templates
-description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls. Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
+description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 22 built-in filters, common patterns and pitfalls — engine class `Zandy_Template`, short entries `Zpte` / `ZpteEngine`) Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
 ---
 
 # ZPTE Template Authoring Guide
