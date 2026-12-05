@@ -9123,6 +9123,33 @@ class Zandy_Template_Engine
         return isset($this->config[$key]) ? $this->config[$key] : $default;
     }
 
+    /**
+     * 实例配置写入（实例通道的"单独设置"——对应静态通道的
+     * Zandy_Template::setSiteConfValue / clearSiteConfValue）
+     *
+     * 写入即对后续渲染生效（配置经叠加机制在渲染回调期合并进
+     * siteConf，与构造参数同通道）。$value 传 null = 从实例配置
+     * 移除该键（回退 siteConf / 引擎默认）——实例配置天然分层，
+     * 无"写 null 怪味"问题。
+     *
+     * @param string $key 配置键（与 siteConf 键同名，如 tpl_error_lang）
+     * @param mixed $value 值（null = 移除）
+     * @return $this
+     */
+    public function setConfig($key, $value)
+    {
+        $key = (string)$key;
+        if ($key === '') {
+            return $this;
+        }
+        if ($value === null) {
+            unset($this->config[$key]);
+        } else {
+            $this->config[$key] = $value;
+        }
+        return $this;
+    }
+
     /** 编译模板（token 编译内核，含结构校验） */
     public function parse($template)
     {

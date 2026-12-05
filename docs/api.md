@@ -296,6 +296,17 @@ foreach (Zandy_Template::validateDetailed($tpl) as $d) {
 }
 ```
 
+## setConfig() / getConfig()
+
+实例配置读写（与构造参数同键同名；渲染回调期叠加进 siteConf）：
+
+```php
+$engine->setConfig('tpl_error_lang', 'ja');   // 单独设置（构造后亦可）
+$engine->setConfig('tpl_error_lang', null);   // null = 从实例配置移除（回退 siteConf/默认）
+$lang = $engine->getConfig('tpl_error_lang'); // 读取
+$all  = $engine->getConfig();                 // 全量读取
+```
+
 ## registerErrorMessages()
 
 注册第三方错误消息语言包（插件式语言包：语言包文件 require 后调用即生效，
