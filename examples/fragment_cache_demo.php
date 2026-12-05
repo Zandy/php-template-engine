@@ -93,7 +93,7 @@ demo_check('嵌套缓存功能正常（渲染非空）', $html8 !== '');
 // 示例6：调试模式（可选）
 if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
     echo "6. 缓存统计信息\n";
-    $stats = zte_get_fragment_cache_stats();
+    $stats = zpte_get_fragment_cache_stats();
     echo "   命中数: " . $stats['hit'] . "\n";
     echo "   未命中数: " . $stats['miss'] . "\n";
     echo "   跳过数: " . $stats['skip'] . "\n";

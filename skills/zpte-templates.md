@@ -78,7 +78,7 @@ length number_format json slice first last reverse merge round abs url_encode
 `tpl_lock_timeout`（编译锁超时）/ `tpl_include_max_depth`（包含深度上限）
 
 ## 调试工具
-- `Zandy_Template::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZTE101-107/行号/修复建议/源码片段）
+- `Zandy_Template::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZPTE101-107（历史码 ZTE1xx 由 legacy_code 过渡）/行号/修复建议/源码片段）
 - `Zandy_Template::audit($tpl)` → 未转义输出点审计（XSS 风险面）
 - `Zandy_Template::getLastSourceMap()` → 产物行→模板行映射
 - `Zandy_Template::mapCompiledLine($line)` → 运行时异常行号反查模板行
@@ -90,11 +90,11 @@ length number_format json slice first last reverse merge round abs url_encode
 写完模板后用这套命令自证（全部零依赖）：
 
 ```bash
-php scripts/validate.php ./templates          # 结构诊断：ZTE1xx 码/行号/建议（非零 exit = 有缺陷）
+php scripts/validate.php ./templates          # 结构诊断：ZPTE1xx 码/行号/建议（非零 exit = 有缺陷）
 php scripts/map.php --tpl-dir ./templates --orphans   # 无人引用的模板（死模板排查）
 php scripts/dev-server.php --tpl-dir ./templates      # 本地服务器 + 热刷新（保存即自动 reload）
 ```
 
 调试输出用 `<!--{debug-bar}-->`（可视化栏，tpl_debug 开启才输出，生产零泄露面）；
 条目内嵌进页面底部，引擎/请求/模板/变量快照分段折叠。
-
+- 错误文案语言：`tpl_error_lang`（`'zh'` 默认 | `'en'`；第三方语言经 `registerErrorMessages()` 注册）

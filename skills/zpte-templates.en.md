@@ -79,7 +79,7 @@ length number_format json slice first last reverse merge round abs url_encode
 `tpl_lock_timeout` (compile lock timeout) / `tpl_include_max_depth` (include depth limit)
 
 ## Debugging Tools
-- `Zandy_Template::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZTE101-107 / line / fix suggestion / snippet)
+- `Zandy_Template::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZPTE101-107 (legacy ZTE1xx in legacy_code) / line / fix suggestion / snippet)
 - `Zandy_Template::audit($tpl)` → unescaped-output audit (XSS surface)
 - `Zandy_Template::getLastSourceMap()` → compiled-line → template-line mapping
 - `Zandy_Template::mapCompiledLine($line)` → runtime-error line lookup back to template line
@@ -91,7 +91,7 @@ length number_format json slice first last reverse merge round abs url_encode
 After writing templates, self-verify with these zero-dependency commands:
 
 ```bash
-php scripts/validate.php ./templates          # structure diagnostics: ZTE1xx code/line/fix (non-zero exit = defects)
+php scripts/validate.php ./templates          # structure diagnostics: ZPTE1xx code/line/fix (non-zero exit = defects)
 php scripts/map.php --tpl-dir ./templates --orphans   # unreferenced templates (dead-template hunt)
 php scripts/dev-server.php --tpl-dir ./templates      # local server + hot reload (browser auto-reloads on save)
 ```
@@ -99,4 +99,4 @@ php scripts/dev-server.php --tpl-dir ./templates      # local server + hot reloa
 For debug output use `<!--{debug-bar}-->` (visual bar; only renders when tpl_debug is on — zero
 disclosure surface in production). It docks at the page bottom with collapsible sections:
 engine / request / template / vars snapshot.
-
+- Error message language: `tpl_error_lang` (`'zh'` default | `'en'`; third-party languages via `registerErrorMessages()`)

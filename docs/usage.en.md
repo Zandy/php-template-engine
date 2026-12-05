@@ -588,6 +588,25 @@ php scripts/map.php --tpl-dir ./templates --orphans       # list unreferenced te
 php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz reference graph
 ```
 
+### Error message language & exception mode (error-system modernization)
+
+```php
+// Language: 'zh' default | 'en'; third-party packs via registerErrorMessages(), activated by key
+Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
+// Mode: 'halt' default | 'exception' (compile diagnostics throw Zandy_Template_Error, catchable in-process)
+Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
+// Restore default
+Zandy_Template::clearSiteConfValue('tpl_error_lang');
+
+// Instance API: constructor options are equivalent; set anytime afterwards
+$engine = new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));
+$engine->setConfig('tpl_error_lang', 'en'); // runtime switch (null = fall back)
+```
+
+- Diagnostic codes: `ZPTE101-107` canonical (legacy `ZTE101-107` kept in the `legacy_code` field);
+- Deployment-fixed language: `define('ZPTE_ERROR_LANG', 'en')`;
+- Language-pack registration & full semantics: [api.en.md](api.en.md#registererrormessages).
+
 ### Version matrix check (scripts/check-versions.php)
 
 ```bash

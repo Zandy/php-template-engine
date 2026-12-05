@@ -28,7 +28,10 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 文档大纲 | 块指令层级符号 |
 | 代码折叠 | 块区间 + literal 保护区 |
 | semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现） |
+| completion | 指令/过滤器/is 测试补全 + `name="` 值上下文补全（block 继承链祖先块名、macro/call tplDir 宏名，0.5.0） |
 | documentLink | include/include_once/template/extends 路径可点击（tplDir + 自动补 .htm + 越界防护） |
+| documentLink.resolve | 大 tplDir（>300 文件）惰性解析：初始响应只带 rawPath，目标经 documentLink/resolve 补齐（0.5.0） |
+| diagnostic（pull） | LSP 3.17 拉取诊断——opt-in（`initializationOptions.zpte.pullDiagnostics`，默认关，防与 push 重复展示）（0.5.0） |
 | references | block 名（继承链内）/ 宏名（全局）/ include 路径引用查找（tplDir 全量，literal 保护区跳过） |
 | documentHighlight | 块指令同族高亮（开/闭/分支标记名字跨度） |
 | codeAction（quickfix） | 未闭合块 → 末尾补闭合；多余闭合标签 → 删除（独占一行连行删）；literal 保护区跳过 |
@@ -45,7 +48,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 层 | 负责 | 实现 |
 |---|---|---|
 | 语法层 | 开箱着色（无需 LSP） | TextMate（VSCode / JetBrains）、tree-sitter（Zed）、Vim syntax、OpenIDEA HTML 基础模式 |
-| 语义层 | 跨端一致性（权威） | zpte-language-server `semanticTokens`：directive / output / filter / string / keyword |
+| 语义层 | 跨端一致性（权威） | zpte-language-server `semanticTokens`：directive / directiveClose / output / filter / string / comment-literal / keyword（修饰符 `declaration`：块/宏定义名，0.5.0；`range` 行区间子集） |
 
 - `as` / `with`：TextMate 与 Vim 语法层直接着色；Zed 默认 tree-sitter
   不单独着色，开启 `"semantic_tokens": "combined"` 后由 LSP `keyword` token 补齐。

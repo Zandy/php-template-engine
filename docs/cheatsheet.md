@@ -86,5 +86,5 @@ php scripts/benchmark.php [sizeKB]               # 性能基准
 
 ## 安全
 
-- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZTE100-107 结构诊断）
+- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 规范码，历史码 ZTE1xx 由 legacy_code 过渡）
 - 开发期校验默认开启；`setValidationEnabled(false)` 关闭

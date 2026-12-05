@@ -286,7 +286,7 @@ array - 诊断列表，每项字段：
 | ZPTE105 | 循环空态挂靠 |
 | ZPTE106 | switch 子块位置 |
 | ZPTE107 | 重复 default |
-| ZTE100 | 其他结构错误 |
+| ZPTE100 | 其他结构错误（历史码 ZTE100，`legacy_code` 过渡保留） |
 
 ### 使用示例
 

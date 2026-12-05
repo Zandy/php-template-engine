@@ -29,7 +29,10 @@ A PHP stdIO JSON-RPC 2.0 server (zero Composer dependencies, PHP 5.6+).
 | Document symbols | block-directive hierarchy |
 | Folding | block ranges + literal regions |
 | semanticTokens | **delimiter-aware semantic highlighting** (shared implementation of the engine v1.14.0 configurable-delimiters feature) |
+| completion | directives/filters/is-tests + `name="` value-context completion (block inheritance-chain ancestors, macro/call tplDir macros, 0.5.0) |
 | documentLink | include/include_once/template/extends paths clickable (tplDir + auto .htm + boundary guards) |
+| documentLink.resolve | large tplDir (>300 files) lazy resolution: initial response carries rawPath only, targets filled via documentLink/resolve (0.5.0) |
+| diagnostic (pull) | LSP 3.17 pull diagnostics — opt-in (`initializationOptions.zpte.pullDiagnostics`, default off, avoids push duplication) (0.5.0) |
 | references | block name (inheritance chain) / macro name (global) / include path reference lookup (tplDir-wide, literal regions skipped) |
 | documentHighlight | same-family block highlighting (open / close / branch markers) |
 | codeAction (quickfix) | unclosed block → append close; stray close → delete (whole-line when alone); literal regions skipped |
@@ -47,7 +50,7 @@ the engine's constant-guard semantics).
 | Layer | Responsibility | Implementation |
 |---|---|---|
 | Syntax layer | Out-of-the-box coloring (no LSP) | TextMate (VSCode / JetBrains), tree-sitter (Zed), Vim syntax, OpenIDEA HTML base mode |
-| Semantic layer | Cross-editor consistency (authoritative) | zpte-language-server `semanticTokens`: directive / output / filter / string / keyword |
+| Semantic layer | Cross-editor consistency (authoritative) | zpte-language-server `semanticTokens`: directive / directiveClose / output / filter / string / comment-literal / keyword (modifier `declaration`: block/macro definition names, 0.5.0; `range` line-subset requests) |
 
 - `as` / `with`: colored directly by the TextMate and Vim syntax layers; Zed's
   tree-sitter does not color them separately by default — enable

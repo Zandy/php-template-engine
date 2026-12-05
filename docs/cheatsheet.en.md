@@ -86,5 +86,5 @@ php scripts/benchmark.php [sizeKB]               # benchmark
 
 ## Security
 
-- API: `Zandy_Template::validate($tpl)` / `validateDetailed($tpl)` (ZTE100-107 structural diagnostics)
+- API: `Zandy_Template::validate($tpl)` / `validateDetailed($tpl)` (ZPTE100-107 canonical codes; legacy ZTE1xx kept in legacy_code)
 - Development-time validation is on by default; `setValidationEnabled(false)` disables it
