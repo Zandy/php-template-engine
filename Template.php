@@ -656,6 +656,24 @@ private static function escapeHaltHtml($value)
     }
 
     /**
+     * 清除单个站点配置项（恢复默认语义——比"写 null"更清晰）
+     *
+     * 配置读取走 isset 两态：键不存在 = 引擎默认值。本方法把键从
+     * siteConf 中移除（真正"没有"），与 setSiteConfValue 组成写/清对。
+     *
+     * @param string $key 配置键
+     * @return void
+     * @access public
+     * @static
+     */
+    public static function clearSiteConfValue($key)
+    {
+        if (isset($GLOBALS['siteConf']) && is_array($GLOBALS['siteConf'])) {
+            unset($GLOBALS['siteConf'][$key]);
+        }
+    }
+
+    /**
      * 批量写入站点配置（键级合并，不覆盖未列出的键）
      *
      * @param array $conf 键值对

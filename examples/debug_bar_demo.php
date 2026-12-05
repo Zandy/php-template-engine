@@ -44,6 +44,6 @@ $out = Zandy_Template::outString('debug_bar_full.htm', $tplDir, $cacheDir);
 echo "③ full 形态（tpl_debug_full）：变量快照段输出（", (strpos($out, '变量快照') !== false ? '是' : '否'), "），password 值被掩码（", (strpos($out, 'S3cret') === false ? '是' : '否'), "）\n";
 unset($GLOBALS['app'], $GLOBALS['password']);
 
-Zandy_Template::setSiteConfValue('tpl_debug', null);
-Zandy_Template::setSiteConfValue('tpl_debug_full', null);
+Zandy_Template::clearSiteConfValue('tpl_debug');
+Zandy_Template::clearSiteConfValue('tpl_debug_full');
 echo "\n注意：生产环境保持 tpl_debug 关闭（调试栏 fail-closed 设计为零泄露面）。\n";
