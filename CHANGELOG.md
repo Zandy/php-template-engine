@@ -26,6 +26,9 @@
   suggestion/snippet），进程内可捕获——halt/exit 时代的编译错误测试必须
   走子进程，异常模式让错误处理回归 PHP 异常体系（对齐主流模板引擎；
   默认行为逐字不变，默认翻转列入 v2.0 翻转清单）。
+- **品牌短别名**：`Zpte`（= `Zandy_Template_Engine`）/ `ZpteError`
+  （= `Zandy_Template_Error`）——`new Zpte(array(...))` 即实例 API，
+  class_alias 双向成立；用户自定义同名类时引擎让位。
 - **公共 API 正名（别名兼容）**：`ZPTE_EXTENSION_PROTOCOL_VERSION`
   规范常量（旧 `ZTE_EXTENSION_PROTOCOL_VERSION` 等值保留）；
   `zpte_fragment_cache_stats` / `zpte_get_fragment_cache_stats` 规范函数

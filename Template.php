@@ -9341,3 +9341,14 @@ class Zandy_Template_Engine
 if (!class_exists('Engine', false)) {
     class_alias('Zandy_Template_Engine', 'Engine');
 }
+
+// 品牌正名短别名（ZPTE 正名批）：Zpte = Zandy_Template_Engine 同义、
+// ZpteError = Zandy_Template_Error 同义——class_alias 零开销，
+// instanceof / 类型标注双向成立。class_exists 守卫：用户项目自定义
+// 同名类时引擎让位（别名缺席仅影响便捷书写，不影响能力）。
+if (!class_exists('Zpte', false)) {
+    class_alias('Zandy_Template_Engine', 'Zpte');
+}
+if (!class_exists('ZpteError', false)) {
+    class_alias('Zandy_Template_Error', 'ZpteError');
+}

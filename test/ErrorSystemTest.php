@@ -176,6 +176,25 @@ class ErrorSystemTest extends TestKit
         $this->assertTrue(strpos($d4[0]['message'], '模板语法错误') === 0, '实例 null 移除 → 回退');
     }
 
+    /** 契约 5c：品牌正名短别名 Zpte / ZpteError（class_alias 双向成立 + 用户类让位守卫） */
+    public function testShortAliases()
+    {
+        $this->assertTrue(class_exists('Zpte', false), 'Zpte 别名随引擎加载即存在');
+        $this->assertTrue(class_exists('ZpteError', false), 'ZpteError 别名存在');
+        $engine = new Zpte(array('tplDir' => $this->tplDir, 'tplCacheBaseDir' => $this->cacheDir));
+        $this->assertTrue($engine instanceof Zandy_Template_Engine, 'Zpte instanceof 引擎类（双向）');
+        Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
+        $thrown = null;
+        try {
+            $engine->parse('<!--{if $x}-->未闭合');
+        } catch (ZpteError $e) {
+            $thrown = $e;
+        }
+        $this->assertTrue($thrown instanceof Zandy_Template_Error, 'ZpteError 类型标注可捕获');
+        $this->assertEquals('ZPTE101', $thrown->zpteCode, '别名异常载荷完整');
+        Zandy_Template::clearSiteConfValue('tpl_error_mode');
+    }
+
     /** 契约 6：插件式语言包（registerErrorMessages）——第三方语言文件形态 */
     public function testLangPackRegistration()
     {
@@ -220,6 +239,7 @@ class ErrorSystemTest extends TestKit
         $this->testExceptionModePayload();
         $this->testProtocolVersionAlias();
         $this->testFragmentCacheAliasFunctions();
+        $this->testShortAliases();
         $this->testInstanceSetConfigChannel();
         $this->testLangPackRegistration();
 

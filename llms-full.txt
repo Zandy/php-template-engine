@@ -2725,6 +2725,9 @@ Zandy_Template::loadBuiltinPlugins();
 
 ### Engine 委托方法清单
 
+> 短别名：`Zpte`（= `Zandy_Template_Engine`）与 `ZpteError`（= `Zandy_Template_Error`），
+> `class_alias` 实现——instanceof/类型标注双向成立；用户项目自定义同名类时引擎让位。
+
 实例 API 与静态 API 方法对齐（v1.14.0 补齐）：渲染 `out/outString/outHTML/outCache/
 outEval/includeTemplate/includeCompiledWithVars`；编译 `parse/validate/validateDetailed/
 check_syntax`；诊断 `audit/mapCompiledLine/getLastSourceMap`；插件 `registerDirective/
