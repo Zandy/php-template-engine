@@ -56,51 +56,51 @@ class StructureMessageGoldenTest extends TestKit
         $n = 0;
         // ---------- 15 条消息金样（顺序 = validateBlockStack 源码顺序） ----------
         $golden = array(
-            // 1. 多余闭合（ZTE102）
+            // 1. 多余闭合（ZPTE102）
             array('<!--{/if}-->',
                 "模板语法错误：多余的 '/if' 指令（第 1 行），没有对应的开启指令"),
-            // 2. 交错嵌套（ZTE103）
+            // 2. 交错嵌套（ZPTE103）
             array('<!--{if $a}--><!--{/loop}-->',
                 "模板语法错误：交错嵌套——'/loop'（第 1 行）与最近未闭合的 'if'（第 1 行）不匹配，块嵌套必须后开先闭"),
-            // 3. elseif/else 空栈（ZTE104 系）
+            // 3. elseif/else 空栈（ZPTE104 系）
             array('<!--{else}-->',
                 "模板语法错误：'else' 指令（第 1 行）必须在 'if' 块内"),
-            // 4. else 落在循环栈顶（ZTE105）
+            // 4. else 落在循环栈顶（ZPTE105）
             array('<!--{loop $a AS $b}--><!--{else}--><!--{/loop}-->',
                 "模板语法错误：'else' 指令（第 1 行）位于 'loop'（第 1 行）内——循环的空态分支应使用专用标记 loop-else/foreach-else/for-else；条件分支必须放在 'if' 块内"),
-            // 5. else 挂非循环非 if 栈顶（ZTE104 系）
+            // 5. else 挂非循环非 if 栈顶（ZPTE104 系）
             array('<!--{switch $a}--><!--{else}--><!--{/switch}-->',
                 "模板语法错误：'else' 指令（第 1 行）必须在 'if' 块内（最近未闭合的是 'switch'，第 1 行）"),
-            // 6. 同一 if 块重复 else（ZTE104 系）
+            // 6. 同一 if 块重复 else（ZPTE104 系）
             array('<!--{if $a}--><!--{else}--><!--{else}--><!--{/if}-->',
                 "模板语法错误：同一 if 块内重复的 'else'（第 1 行）"),
-            // 7. elseif 在 else 之后（ZTE104 系）
+            // 7. elseif 在 else 之后（ZPTE104 系）
             array('<!--{if $a}--><!--{else}--><!--{elseif $b}--><!--{/if}-->',
                 "模板语法错误：'elseif'（第 1 行）不得出现在 'else' 之后"),
-            // 8. switch 中间指令空栈（ZTE106 系）
+            // 8. switch 中间指令空栈（ZPTE106 系）
             array('<!--{case 1}-->',
                 "模板语法错误：'case' 指令（第 1 行）必须直接位于 'switch' 块内"),
-            // 9. switch 中间指令非直接子块（ZTE106 系）
+            // 9. switch 中间指令非直接子块（ZPTE106 系）
             array('<!--{if $a}--><!--{case 1}--><!--{/if}-->',
                 "模板语法错误：'case' 指令（第 1 行）必须是 'switch' 的直接子块（最近未闭合的是 'if'，第 1 行）"),
-            // 10. 重复 default（ZTE107）
+            // 10. 重复 default（ZPTE107）
             array('<!--{switch $a}--><!--{default}--><!--{default}--><!--{/switch}-->',
                 "模板语法错误：同一 switch 块内重复的 'default'（第 1 行）"),
-            // 11. break/continue 块外（ZTE106 承载——F-06 仅校验 body===name 形态）
+            // 11. break/continue 块外（ZPTE106 承载——F-06 仅校验 body===name 形态）
             array('<!--{break}-->',
                 "模板语法错误：'break' 指令（第 1 行）必须位于 loop/foreach/for/switch 块内"),
             array('<!--{continue}-->',
                 "模板语法错误：'continue' 指令（第 1 行）必须位于 loop/foreach/for/switch 块内"),
-            // 12. 循环空态标记空栈（ZTE100 系）
+            // 12. 循环空态标记空栈（ZPTE100 系）
             array('<!--{loop-else}-->',
                 "模板语法错误：'loop-else' 指令（第 1 行）必须直接位于 'loop' 块内"),
-            // 13. 循环空态标记家族错（ZTE100 系）
+            // 13. 循环空态标记家族错（ZPTE100 系）
             array('<!--{if $a}--><!--{loop-else}--><!--{/if}-->',
                 "模板语法错误：'loop-else' 指令（第 1 行）必须直接位于 'loop' 块内（最近未闭合的是 'if'，第 1 行）"),
-            // 14. 同块重复 loop-else（ZTE100 真身）
+            // 14. 同块重复 loop-else（ZPTE100 真身）
             array('<!--{loop $a AS $b}--><!--{loop-else}--><!--{loop-else}--><!--{/loop}-->',
                 "模板语法错误：同一 'loop' 块内重复的 'loop-else'（第 1 行）"),
-            // 15. EOF 未闭合（ZTE101）单块
+            // 15. EOF 未闭合（ZPTE101）单块
             array('<!--{if $a}-->',
                 "模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：'if'（第 1 行，缺少 /if）"),
             // 15b. EOF 未闭合多块聚合（列序 = 开启序）
