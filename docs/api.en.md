@@ -294,6 +294,28 @@ foreach (Zandy_Template::validateDetailed($tpl) as $d) {
 }
 ```
 
+## registerErrorMessages()
+
+Register a third-party error-message language pack (plugin-style: require the
+pack file then call — the engine core does zero I/O and scans no directories).
+
+```php
+Zandy_Template::registerErrorMessages('ja', array(
+    'ZTE101' => 'テンプレート構文エラー：閉じられていないブロック指令があります：{parts}',
+), array(
+    'ZPTE101' => '対応する閉じタグを追加してください（例：<!--{/if}-->）',
+));
+
+$GLOBALS['siteConf']['tpl_error_lang'] = 'ja'; // activate
+```
+
+Semantics:
+
+- Missing keys fall back to the built-in zh messages (packs need not be complete);
+- Same-key overwrite — you may also rebrand the built-in `zh` / `en` wording;
+- Works together with `tpl_error_lang` / `ZPTE_ERROR_LANG`; unknown language keys fall back to zh.
+
+
 ## getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()
 
 Extension-protocol introspection APIs (v1.11.0): read the plugin tables

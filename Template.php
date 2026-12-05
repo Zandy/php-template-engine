@@ -876,7 +876,75 @@ private static function escapeHaltHtml($value)
         ),
     );
 
-    /** 错误文案语言（'zh' 默认 | 'en'；非法值回退 zh，口径见方法注释） */
+    /** @var array 第三方语言包（lang => array('messages' => {目录码: 模板}, 'suggestions' => {规范码: 文案})） */
+    private static $structLangPacks = array();
+
+    /**
+     * 注册第三方错误消息语言包（插件式语言包，ZPTE 正名批）
+     *
+     * 语言包 = 独立文件/独立包，require 后调用本方法即生效——引擎核心
+     * 零 I/O（不扫描任何目录），与扩展协议的插件形态同构。
+     *
+     * 结构：
+     *   $messages    目录码（含变体后缀，如 'ZTE101' / 'ZTE104A'）→ 模板
+     *                （{占位符} 与内置目录一致：{name}/{line}/{top}/
+     *                {topline}/{need}/{parts}）
+     *   $suggestions 规范族码（'ZPTE101'…）→ 文案
+     *
+     * 语义：
+     *   - 同键覆盖（可对 zh/en 内置文案做品牌化改写）；
+     *   - 缺键回退链：语言包缺项 → 内置 zh（建议同理）；
+     *   - 'zh' / 'en' 也可注册（合并内置）。
+     *
+     * @param string $lang 语言键（如 'ja' / 'ko' / 'de'；空串拒绝）
+     * @param array $messages 消息模板（目录码 → 模板）
+     * @param array $suggestions 修复建议（规范码 → 文案）
+     * @return bool true = 注册成功
+     */
+    public static function registerErrorMessages($lang, array $messages = array(), array $suggestions = array())
+    {
+        $lang = trim((string)$lang);
+        if ($lang === '') {
+            return false;
+        }
+        if (!isset(self::$structLangPacks[$lang])) {
+            self::$structLangPacks[$lang] = array('messages' => array(), 'suggestions' => array());
+        }
+        foreach ((array)$messages as $code => $tpl) {
+            self::$structLangPacks[$lang]['messages'][(string)$code] = (string)$tpl;
+        }
+        foreach ((array)$suggestions as $code => $text) {
+            self::$structLangPacks[$lang]['suggestions'][(string)$code] = (string)$text;
+        }
+        return true;
+    }
+
+    /** 语言包消息取值（当前语言包命中优先，缺键回退内置目录的 zh） */
+    private static function packOrCatalogMessage($lang, $catalogCode)
+    {
+        if (isset(self::$structLangPacks[$lang]['messages'][$catalogCode])) {
+            return self::$structLangPacks[$lang]['messages'][$catalogCode];
+        }
+        return isset(self::$structMessageCatalog[$catalogCode][$lang])
+            ? self::$structMessageCatalog[$catalogCode][$lang]
+            : self::$structMessageCatalog[$catalogCode]['zh'];
+    }
+
+    /** 语言包建议取值（规范族码；缺键回退内置 zh） */
+    private static function suggestionText($sugKey, $lang)
+    {
+        if (isset(self::$structLangPacks[$lang]['suggestions'][$sugKey])) {
+            return self::$structLangPacks[$lang]['suggestions'][$sugKey];
+        }
+        if (isset(self::$structSuggestionCatalog[$sugKey])) {
+            return isset(self::$structSuggestionCatalog[$sugKey][$lang])
+                ? self::$structSuggestionCatalog[$sugKey][$lang]
+                : self::$structSuggestionCatalog[$sugKey]['zh'];
+        }
+        return '';
+    }
+
+    /** 错误文案语言（'zh' 默认 | 'en' | 已注册语言包键；非法值回退 zh） */
     private static function errorLang()
     {
         $lang = self::siteConfValue('tpl_error_lang');
@@ -884,7 +952,12 @@ private static function escapeHaltHtml($value)
             // 常量覆盖形态（define('ZPTE_ERROR_LANG', 'en')）——部署期固定语言
             $lang = defined('ZPTE_ERROR_LANG') ? ZPTE_ERROR_LANG : null;
         }
-        return ($lang === 'en') ? 'en' : 'zh';
+        $lang = ($lang === null) ? 'zh' : (string)$lang;
+        // 合法值：内置 en / 注册语言包键；其余回退 zh（fail-closed）
+        if ($lang === 'zh' || $lang === 'en' || isset(self::$structLangPacks[$lang])) {
+            return $lang;
+        }
+        return 'zh';
     }
 
     /** 错误处理模式（'halt' 默认 | 'exception'；非法值回退 halt） */
@@ -905,7 +978,7 @@ private static function escapeHaltHtml($value)
         if ($catalog === null) {
             return (string)$catalogCode; // 目录缺口兜底（不应发生）
         }
-        $tpl = isset($catalog[$lang]) ? $catalog[$lang] : $catalog['zh'];
+        $tpl = self::packOrCatalogMessage($lang, $catalogCode);
         $filled = array();
         foreach ((array)$params as $k => $v) {
             $filled['{' . $k . '}'] = (string)$v;
@@ -921,9 +994,7 @@ private static function escapeHaltHtml($value)
         $legacyCode = $entry['code'];
         $line = isset($entry['line']) ? (int)$entry['line'] : 0;
         $sugKey = isset($entry['suggestionCode']) ? $entry['suggestionCode'] : 'ZPTE' . substr($entry['code'], 3);
-        $suggestion = isset(self::$structSuggestionCatalog[$sugKey])
-            ? (isset(self::$structSuggestionCatalog[$sugKey][self::errorLang()]) ? self::$structSuggestionCatalog[$sugKey][self::errorLang()] : self::$structSuggestionCatalog[$sugKey]['zh'])
-            : '';
+        $suggestion = self::suggestionText($sugKey, self::errorLang());
         if (self::errorMode() === 'exception') {
             throw new Zandy_Template_Error($message, $zpteCode, $legacyCode, $line, $suggestion, isset($entry['snippet']) ? $entry['snippet'] : '');
         }
@@ -7858,12 +7929,7 @@ private static function escapeHaltHtml($value)
             $seen[$dedupKey] = true;
             // 修复建议：目录按语言取（条目可携带 suggestionCode 覆盖默认映射）
             $sugKey = isset($entry['suggestionCode']) ? (string)$entry['suggestionCode'] : $zpteCode;
-            $suggestion = '';
-            if (isset(self::$structSuggestionCatalog[$sugKey])) {
-                $suggestion = isset(self::$structSuggestionCatalog[$sugKey][$lang])
-                    ? self::$structSuggestionCatalog[$sugKey][$lang]
-                    : self::$structSuggestionCatalog[$sugKey]['zh'];
-            }
+            $suggestion = self::suggestionText($sugKey, $lang);
             $snippet = '';
             if ($line > 0 && isset($lines[$line - 1])) {
                 $snippet = trim($lines[$line - 1]);
