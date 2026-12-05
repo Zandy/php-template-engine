@@ -65,32 +65,26 @@ require_once 'vendor/autoload.php';
 // 如果手动安装
 require_once 'Template.php';
 
-// 配置
-$GLOBALS['siteConf'] = array(
+// 实例化 API（推荐；短别名 Zpte = Zandy_Template_Engine，全局唯一入口、无 $GLOBALS）
+$engine = new Zpte(array(
     'tplBaseDir' => '/path/to/templates/base',
     'tplCacheBaseDir' => '/path/to/cache',           // 缓存基础目录（HTML 缓存缺省也写入此目录；带不带尾斜杠均可）
     'cacheHTMLDir' => '/path/to/cache/html',         // 可选：HTML 缓存专用目录，未配置时回退到 tplCacheBaseDir
     'tplDir' => '/path/to/templates',
-);
+));
 
-// 返回填充数据后的纯 HTML 字符串（推荐）
-echo Zandy_Template::outString('goods.htm', $siteConf['tplDir'], $siteConf['tplCacheBaseDir']);
+// 返回填充数据后的纯 HTML 字符串
+echo $engine->outString('goods.htm', array('name' => 'ZPTE'));
 
-// 直接显示结果
-include Zandy_Template::outCache('goods.htm', $siteConf['tplDir'], $siteConf['tplCacheBaseDir']);
+// 运行中调整（如错误文案语言、异常模式）
+$engine->setConfig('tpl_error_lang', 'en');
 ```
 
 ### 配置要求
 
-需要设置 `$GLOBALS['siteConf']` 配置：
-
-```php
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => '/path/to/templates/base',      // 模板基础目录
-    'tplCacheBaseDir' => '/path/to/cache',          // 缓存基础目录
-    'tplDir' => '/path/to/templates',               // 当前模板目录
-);
-```
+实例 API 在构造参数里给全 `tplDir` / `tplCacheBaseDir` 即可（如上）——
+零 `$GLOBALS`。静态 API（`Zandy_Template::outString` + `$GLOBALS['siteConf']`）
+保留双轨至 v2.0，迁移期写法见 [docs/usage.md](docs/usage.md)「变量传递方式」。
 
 ## 主要特性
 

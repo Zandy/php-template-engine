@@ -59,24 +59,27 @@ require_once 'vendor/autoload.php';
 // Manual installation
 require_once 'Template.php';
 
-// Configuration
-$GLOBALS['siteConf'] = array(
+// Instance API (recommended; short alias Zpte = Zandy_Template_Engine — single entry, no $GLOBALS)
+$engine = new Zpte(array(
     'tplBaseDir' => '/path/to/templates/base',
     'tplCacheBaseDir' => '/path/to/cache',           // cache base dir (HTML cache also writes here by default; trailing slash optional)
     'cacheHTMLDir' => '/path/to/cache/html',         // optional: dedicated HTML cache dir, falls back to tplCacheBaseDir
     'tplDir' => '/path/to/templates',
-);
+));
 
-// Return rendered HTML as a string (recommended)
-echo Zandy_Template::outString('goods.htm', $siteConf['tplDir'], $siteConf['tplCacheBaseDir']);
+// Return rendered HTML as a string
+echo $engine->outString('goods.htm', array('name' => 'ZPTE'));
 
-// Output directly
-include Zandy_Template::outCache('goods.htm', $siteConf['tplDir'], $siteConf['tplCacheBaseDir']);
+// Runtime adjustments (e.g. error language, exception mode)
+$engine->setConfig('tpl_error_lang', 'en');
 ```
 
 ### Configuration
 
-Set `$GLOBALS['siteConf']`:
+The instance API just needs `tplDir` / `tplCacheBaseDir` in the constructor options (as
+above) — zero `$GLOBALS`. The static API (`Zandy_Template::outString` +
+`$GLOBALS['siteConf']`) remains dual-tracked until v2.0; migration-period usage is
+documented in [docs/usage.md](docs/usage.md).
 
 ```php
 $GLOBALS['siteConf'] = array(
