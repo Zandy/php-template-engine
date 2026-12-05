@@ -75,7 +75,7 @@ Zandy_Template::registerFunction('nav_active', function ($value, $params = '') {
         if ($p[0] === '$') return $p;
         return "'" . addslashes(trim($p, "'\"")) . "'";
     };
-    $parts = !empty($params) ? explode(',', $params) : array();
+    $parts = !empty($params) ? zpte_filter_split_top($params) : array(); // 顶层逗号分割（感知引号/括号——与 filters.php 同款）
     $hit = isset($parts[0]) && trim($parts[0]) !== '' ? $wrap($parts[0]) : "'active'";
     $uri = isset($parts[1]) && trim($parts[1]) !== '' ? $wrap($parts[1]) : 'null';
     return "zte_nav_active($value, $hit, $uri)";

@@ -5,7 +5,8 @@
  * 锁定契约：
  * 1. 注册级：registerDirective/registerFunction 第 4 参 options['deprecated']
  *    → 编译使用时触发 E_USER_DEPRECATED + 计入 getDeprecations()；
- * 2. 核心级：for-else（历史语义=循环结束标记）→ 编译使用即通知；
+ * 2. 核心级：{time}/{now}/{date}/{CONST_NAME} 输出形态（v1.19 由 {| 函数输出}
+ *    取代）→ 编译使用即通知；for-else 语义已修正为空态分支，不弃用；
  * 3. 去重：同键每进程只触发一次；
  * 4. 清理：clearDeprecations() 后归零；
  * 5. 静默：渲染产物不受弃用影响（通知零副作用）。
@@ -98,27 +99,44 @@ class DeprecationSystemTest extends TestKit
         $this->assertTrue($found, '过滤器弃用收集（function:dep_upper_test）');
     }
 
-    /** 契约 2：核心 for-else 弃用（历史语义=循环结束标记） */
-    public function testCoreForElseDeprecation()
+    /** 契约 2：核心级弃用——{time}/{now}/{date}/{CONST_NAME} 输出形态（v1.19 由 {| 函数输出} 取代）→ 编译使用即通知 */
+    public function testCoreOutputDeprecation()
     {
         Zandy_Template::clearDeprecations();
-        file_put_contents($this->tplDir . 'fe.htm', '<!--{for $i = 0; $i < 1; $i++}-->X<!--{for-else}-->尾<!--{/for}-->');
+        file_put_contents($this->tplDir . 'od.htm', '{time}{now}{date "Y-m-d"}{PHP_EOL}');
         ob_start();
-        Zandy_Template::outString('fe.htm', $this->tplDir, $this->cacheDir);
+        Zandy_Template::outString('od.htm', $this->tplDir, $this->cacheDir);
         ob_end_clean();
         $deps = Zandy_Template::getDeprecations();
-        $found = false;
+        $keys = array();
         foreach ($deps as $dep) {
-            if ($dep['key'] === 'directive:for-else') {
-                $found = true;
+            $keys[] = $dep['key'];
+        }
+        $this->assertTrue(in_array('output:time', $keys, true) && in_array('output:now', $keys, true)
+            && in_array('output:date', $keys, true) && in_array('output:const', $keys, true),
+            '核心弃用 key（output:time / output:now / output:date / output:const）', var_export($keys, true));
+        foreach ($deps as $dep) {
+            if ($dep['key'] === 'output:time') {
+                $this->assertTrue(strpos($dep['message'], '{|time}') !== false, '弃用消息含替代写法');
             }
         }
-        $this->assertTrue($found, '核心弃用 key（directive:for-else）');
-        foreach ($deps as $dep) {
-            if ($dep['key'] === 'directive:for-else') {
-                $this->assertTrue(strpos($dep['message'], '循环结束标记') !== false, '弃用消息含语义说明');
-            }
+
+        // for-else：v1.19.0 语义修正为空态分支（与 loop-else / foreach-else 统一），
+        // 不再是误导形态——不触发弃用；渲染按空态分支语义输出
+        //（断言"不含 for-else 键"而非列表为空：上一用例注册的弃用插件在每次
+        // 编译都会重新触发自身通知——注册级弃用的既有语义）
+        Zandy_Template::clearDeprecations();
+        file_put_contents($this->tplDir . 'fe.htm', '<!--{for $i = 0; $i < 0; $i++}-->X<!--{for-else}-->尾<!--{/for}-->');
+        ob_start();
+        $out = Zandy_Template::outString('fe.htm', $this->tplDir, $this->cacheDir);
+        ob_end_clean();
+        $keys = array();
+        foreach (Zandy_Template::getDeprecations() as $dep) {
+            $keys[] = $dep['key'];
         }
+        $this->assertTrue(!in_array('directive:for-else', $keys, true), 'for-else 语义已修正：不再触发 directive:for-else 弃用',
+            '实际 ' . var_export($keys, true));
+        $this->assertTrue($out === '尾', 'for-else 空态分支：零次迭代输出 else 体', var_export($out, true));
     }
 
     /** 契约 4：clearDeprecations 归零 */
@@ -136,7 +154,7 @@ class DeprecationSystemTest extends TestKit
 
         $this->testDirectiveDeprecation();
         $this->testFunctionDeprecation();
-        $this->testCoreForElseDeprecation();
+        $this->testCoreOutputDeprecation();
         $this->testClearDeprecations();
 
         $ok = $this->summary('弃用通知系统');

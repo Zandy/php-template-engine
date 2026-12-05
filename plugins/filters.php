@@ -11,6 +11,10 @@
  *
  * 过滤器链执行顺序：从左到右依次执行，每个过滤器的输出作为下一个过滤器的输入。
  *
+ * 常量输出（v1.19.0）：{'PHP_VERSION'|constant}——字符串字面量常量名在编译期
+ * 已定义时内联常量值；编译期未定义 / 动态常量名（{$name|constant}）走运行时
+ * constant() 解析。与 {|constant:'PHP_VERSION'} 函数通道并存（不同语法入口）。
+ *
  * 使用方式：
  *   require_once 'plugins/filters.php';
  *
@@ -89,54 +93,6 @@ if (!function_exists('zpte_filter_split_top')) {
     }
 }
 
-if (!function_exists('zpte_filter_split_top')) {
-    /** 顶层逗号分割（感知 ()/[]/{}/引号——reduce "fn($a, $b) => $a + $b, 10" 场景） */
-    function zpte_filter_split_top($s)
-    {
-        $parts = array();
-        $depth = 0;
-        $quote = null;
-        $buf = '';
-        $len = strlen($s);
-        for ($i = 0; $i < $len; $i++) {
-            $ch = $s[$i];
-            if ($quote !== null) {
-                $buf .= $ch;
-                if ($ch === '\\' && $i + 1 < $len) {
-                    $buf .= $s[++$i];
-                    continue;
-                }
-                if ($ch === $quote) {
-                    $quote = null;
-                }
-                continue;
-            }
-            if ($ch === '"' || $ch === "'") {
-                $quote = $ch;
-                $buf .= $ch;
-                continue;
-            }
-            if ($ch === '(' || $ch === '[' || $ch === '{') {
-                $depth++;
-                $buf .= $ch;
-                continue;
-            }
-            if ($ch === ')' || $ch === ']' || $ch === '}') {
-                $depth--;
-                $buf .= $ch;
-                continue;
-            }
-            if ($ch === ',' && $depth === 0) {
-                $parts[] = $buf;
-                $buf = '';
-                continue;
-            }
-            $buf .= $ch;
-        }
-        $parts[] = $buf;
-        return array_map('trim', $parts);
-    }
-}
 
 if (!function_exists('zpte_filter_resolve_callable')) {
     /** 参数表达式 → callable（函数名/方法串快路径；闭包表达式求值） */
@@ -278,10 +234,13 @@ Zandy_Template::registerFunction('length', function ($value, $params = '') {
 
 // number_format：数字格式化，参数 "小数位[,小数点,千分位]"
 Zandy_Template::registerFunction('number_format', function ($value, $params = '') {
-    $parts = !empty($params) ? explode(',', $params) : array();
-    $dec = isset($parts[0]) && trim($parts[0]) !== '' ? (int)$parts[0] : 2;
-    $point = isset($parts[1]) && trim($parts[1]) !== '' ? "'" . addslashes(trim(trim($parts[1]), "'\"")) . "'" : "'.'";
-    $sep = isset($parts[2]) && trim($parts[2]) !== '' ? "'" . addslashes(trim(trim($parts[2]), "'\"")) . "'" : "','";
+    // v1.19.0：顶层逗号分割（感知引号/括号）——千分位 "," 等引号包裹的实参不再被
+    // explode 误拆成空串（{$v|number_format:2,".",","} 曾丢失千分位）。判空用 !== ''：
+    // '0' 是合法的小数位实参（empty('0') 为真，曾使 number_format:0 被当成无参数）
+    $parts = $params !== '' ? zpte_filter_split_top($params) : array();
+    $dec = isset($parts[0]) && $parts[0] !== '' ? (int)$parts[0] : 2;
+    $point = isset($parts[1]) && $parts[1] !== '' ? "'" . addslashes(trim($parts[1], "'\"")) . "'" : "'.'";
+    $sep = isset($parts[2]) && $parts[2] !== '' ? "'" . addslashes(trim($parts[2], "'\"")) . "'" : "','";
     return "number_format((float)$value, $dec, $point, $sep)";
 }, 'after');
 
@@ -292,7 +251,8 @@ Zandy_Template::registerFunction('json', function ($value, $params = '') {
 
 // slice：切片，参数 "偏移[,长度]"——数组 array_slice / 字符串 UTF-8 字符切片
 Zandy_Template::registerFunction('slice', function ($value, $params = '') {
-    $parts = !empty($params) ? explode(',', $params) : array('0');
+    // v1.19.0：顶层逗号分割（感知引号/括号），与 number_format / reduce 同口径
+    $parts = $params !== '' ? zpte_filter_split_top($params) : array('0');
     // v1.14.0：各项 $ 开头按表达式直通，其余按整数；表达式模式运行时拼接进正则
     $offExpr = trim($parts[0]) !== '' && trim($parts[0])[0] === '$';
     $offCode = $offExpr ? trim($parts[0]) : (string)(int)$parts[0];
@@ -494,4 +454,63 @@ Zandy_Template::registerFunction('plural', function ($value, $params = '') {
     // 编译期 codegen：返回运行时词形表达式串（$value=链值表达式串——
     // 契约同集合管道过滤器，勿按运行时值范式写）
     return 'zpte_filter_plural(' . $value . ')';
+});
+
+if (!function_exists('zpte_filter_constant_inlinable')) {
+    /**
+     * 常量值是否可安全内联进产物（constant 过滤器的编译期 codegen 辅助）
+     *
+     * 仅 null / 标量 / 纯标量数组：对象的 var_export 产物依赖类实现
+     * __set_state（未实现即运行期致命）、资源/闭包不可导出——这类值一律
+     * 退回运行时 constant() 解析（输出等价，仅产物形态不同）。
+     *
+     * @param mixed $v 常量值
+     * @return bool
+     */
+    function zpte_filter_constant_inlinable($v)
+    {
+        if ($v === null || is_scalar($v)) {
+            return true;
+        }
+        if (!is_array($v)) {
+            return false;
+        }
+        foreach ($v as $item) {
+            if (!zpte_filter_constant_inlinable($item)) {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+// 注册 constant 过滤器（v1.19.0，内置 28 → 29）：过滤器通道的常量输出
+// {'PHP_VERSION'|constant}——语法已符合既有管道规则（F-10：变量段以引号开头，
+// {"path"|asset} 先例），无需新词法。与 {|constant:'PHP_VERSION'} 函数通道并存。
+Zandy_Template::registerFunction('constant', function ($value, $params = '') {
+    // 编译期 codegen（契约同集合管道过滤器 / plural）——$value 是链值表达式串：
+    //   {'PHP_VERSION'|constant}   字面量常量名（单/双引号）
+    //   {$name|constant}           动态常量名
+    if (!is_string($value)) {
+        $value = (string)$value;
+    }
+    $value = trim($value);
+    $name = trim($value, "'\"");
+    if ($name !== '' && $name !== $value && defined($name)) {
+        // a. 字面量 + 编译期已定义 → 内联常量值：编译期已知、PHP 常量不可
+        //    重定义、零运行时调用（最快）。内联值位于产物代码段，且本替换发生在
+        //    产物级 after 插件通道的最后一步（functions），不会被二次匹配
+        $constVal = constant($name);
+        if (zpte_filter_constant_inlinable($constVal)) {
+            return var_export($constVal, true);
+        }
+    }
+    // b/c. 编译期未定义的字面量（常量可能渲染前才 define）、动态常量名与不可
+    //      内联的值（对象等）→ 运行时 constant() 解析（内部调用 PHP 内置
+    //      constant()）；运行时仍未定义则遵循 PHP 语义（PHP 8+ 抛 Error，
+    //      7.x 及以下告警并返回 null），不在编译期拦截（与 {echo} 同哲学）。运行时
+    //      形态引入 constant() 调用面——沙箱策略口径与 {echo constant(…)} 一致
+    //      （插件边界：模板表达式进产物前复用核心安全门）
+    Zandy_Template::checkExpressionAllowed('constant(' . $value . ')');
+    return 'constant(' . $value . ')';
 });

@@ -15,6 +15,7 @@ This document is the complete syntax reference for the Zandy_Template template e
 - [Components and Slots (component / slot / embed)](#components-and-slots-component--slot--embed)
 - [File Inclusion](#file-inclusion)
 - [Expressions and PHP Code](#expressions-and-php-code)
+- [Function Output ({|func})](#function-output-func)
 - [Time Functions](#time-functions)
 - [PHP Constants](#php-constants)
 - [Language Packs](#language-packs)
@@ -45,13 +46,15 @@ Use `{ }` (concise, does not break the structure)
 
 **Applies to**:
 - `{$var}`, `{$array['key']}`
-- `{time}`, `{now}`, `{date}`
+- `{|func}`, `{|func:'arg'}`, `{|Class::method}` (function output, v1.19.0)
+- `{time}`, `{now}`, `{date}` (deprecated since v1.19.0 — use `{|func}`)
 - `{echo}`, `{LANG}`
 
 **Example**:
 ```html
 {$user['name']}
 {echo date('Y-m-d')}
+{|date:'Y-m-d'}
 {time}
 ```
 
@@ -76,7 +79,7 @@ require_once 'Template.php';
 | Relationship | Shape | Example | Disambiguation |
 |------|------|------|----------|
 | Separate | No overlap | `<!--{ }-->` + `{ }` | Pure position: earliest candidate wins |
-| Same-position | Identical, or one is a prefix of the other | `{ }` + `{ }`, `[[ ]]` + `[[ ]]` | **Output form first**: `{$v}` / `{time}` / `{CONST}` / `{echo ...}` / `{LANG ...}` / pipe recognized → output; otherwise → logic tag (`{if $x}` is logic, CSS `{color:red}` is static text) |
+| Same-position | Identical, or one is a prefix of the other | `{ }` + `{ }`, `[[ ]]` + `[[ ]]` | **Output form first**: `{$v}` / `{time}` / `{CONST}` / `{echo ...}` / `{LANG ...}` / `{|func}` / pipe recognized → output; otherwise → logic tag (`{if $x}` is logic, CSS `{color:red}` is static text) |
 | Containment | LOGIC_LEFT ends with VAR_LEFT | `<!--{ }-->` + `{ }`, `[[{ }]]` + `{ }` | **LOGIC first**: complete pairing AND first word is a known directive name → logic tag; else if an output form is recognized → treated as VAR (`[[{$v}]]` → `[[` static + output + `]]` static); otherwise → directive kept verbatim |
 
 **Compile-time validation** (on first use): any delimiter that is an empty string or contains a NUL byte → clear error and halt. Containment/same-position shapes are allowed (fallback disambiguation above).
@@ -113,7 +116,7 @@ Template comments, whitespace control modifiers and literal blocks all follow th
 
 **Known limitations**:
 - When LOGIC and VAR share the same shape (e.g. both `{ }`), braces in static text must be balanced (an unbalanced `{` is treated as a broken tag; balanced braces that are neither a directive name nor an output form — CSS/JS — stay static and are unaffected)
-- When a logic tag body's first word looks exactly like an output form (starts with `$`, `time`/`now`/`date`/`echo`/`LANG`, or an ALL-UPPERCASE constant), it takes effect as output — avoid these shapes when naming plugin directives
+- When a logic tag body's first word looks exactly like an output form (starts with `$`, `|` right after the left delimiter, `time`/`now`/`date`/`echo`/`LANG`, or an ALL-UPPERCASE constant), it takes effect as output — avoid these shapes when naming plugin directives
 - The chained expression / trailing condition of the `is` test syntax must not contain the first character of the right delimiter (default `}` — same as the historical behavior of the default combo)
 
 ## Variable Output
@@ -475,6 +478,13 @@ Zandy_Template supports several loop formats, matched in the following order (fr
 <!-- for loop -->
 <!--{for $i = 0; $i < 100; $i++}-->
     <span>{$i}</span>
+<!--{/for}-->
+
+<!-- for-else (runs on zero iterations — unified with loop-else / foreach-else, v1.19.0) -->
+<!--{for $i = 0; $i < count($items); $i++}-->
+    <span>{$items[$i]}</span>
+<!--{for-else}-->
+    <p>No data</p>
 <!--{/for}-->
 
 <!-- nested loop -->
@@ -1178,41 +1188,194 @@ and outer slots never cross frames.
 <!--{set $count = count($items)}-->
 ```
 
+## Function Output ({|func})
+
+> New in v1.19.0. Outputs the return value of a PHP function / static method directly — `|`
+> right after `{` is a zero-ambiguity marker (disjoint from every existing output-form
+> prefix), and the call can head a filter chain.
+
+### Syntax
+
+```html
+{|func[:arg|(args)]|filter[:arg]...}
+```
+
+- **No-argument function**: `{|getcwd}` → `echo getcwd();`
+- **Colon arguments**: `{|date:'Y-m-d'}` → `echo date('Y-m-d');`
+- **Parenthesized arguments**: `{|trim("  abc  ")}` → `echo trim("  abc  ");`
+- **Static method**: `{|Helper::shout:'hi'|upper}` → `echo strtoupper(Helper::shout('hi'));`
+- **Filter chain**: `{|getcwd|upper|lower}` → `echo strtolower(strtoupper(getcwd()));`
+
+**Callable forms**: a function name (`getcwd` / `time` / `date` / `memory_get_usage` …) or a
+static method `Class::method` — the class name may be namespaced (`App\Support\Str::upper`)
+and may carry a leading `\`.
+
+**Two argument forms** (the products are equivalent: `{|date:'Y-m-d'}` ≡ `{|date('Y-m-d')}`):
+
+- Colon arguments: the filter-argument syntax; the arguments are a native PHP argument list —
+  literals / expressions / comma-separated multiple arguments, e.g. `{|date:'Y-m-d', $ts}`,
+  `{|round:3.14159, 2}`
+- Parenthesized arguments: the function's native parentheses, kept verbatim —
+  `{|trim("  abc  ")}`, `{|round(sqrt(16), 1)}`
+
+**Filter chain**: `{|getcwd|upper|lower}` is fully isomorphic to `{$var|filter}` — built-in
+filters and filters registered with `registerFunction` both work, with the same argument
+syntax (`{|str_repeat:'a', 5|truncate:3}`). Leading/trailing whitespace inside the tag and
+around chain segments is tolerated: `{| getcwd | upper }`.
+
+### Tag-body boundary (balanced scan)
+
+The tag body is scanned up to the right delimiter with quote awareness and bracket
+balancing, so a `}` or `|` **inside an argument literal never truncates the tag**:
+
+```html
+{|str_replace('}', '', $s)}      <!-- } inside a literal does not truncate -->
+{|str_replace('|', '-', $s)}     <!-- | inside a literal does not split the chain -->
+{|round($x|1, 2)}                <!-- bitwise | inside parentheses does not split -->
+```
+
+Only a **top-level** `|` (outside quotes and brackets) separates filter-chain segments.
+An unclosed tag (scan reaches end of file) or mismatched brackets → compile-time halt (with
+line number); `validate()` / `validateDetailed()` report the same diagnostics (`ZPTE100`
+family).
+
+> Known boundary (shared with `set`/`if` directive bodies): a string literal argument that
+> itself contains a complete template tag shape (e.g. `{|str_replace('{$v|upper}', '', $src)}`)
+> is re-matched by the product-level plugin regexes and corrupts the product — use a
+> `<!--{literal}-->` block or string concatenation instead.
+
+### Escaping semantics
+
+`{|func}` is on exactly the same level as `{echo func();}`; with a filter chain it is
+isomorphic to `{$var|filter}`:
+
+- **No chain**: raw output; inside an `autoescape` block / the default escaping context
+  (`setDefaultEscape`) it is escaped per context (same as `{echo}`; the legacy
+  `auto_escape` does not apply to the chain-less form — consistent with `{echo}`)
+- **With a chain**: `auto_escape` appends escaping, `|raw` exempts per output, `|escape`
+  escapes explicitly, `autoescape` contexts apply — identical to the pipe form item by item
+
+Escape user data explicitly with `|escape`, or output it inside an escaping context.
+
+### Security
+
+- The whole call expression (function name + arguments) goes through
+  `checkExpressionAllowed()` — the same security gate as `{echo}`: superglobals / dangerous
+  language constructs (rejected whenever the sandbox is on) and the policy whitelist
+  (`tpl_sandbox_policy`: every function / static call is checked; anything not listed is
+  rejected at compile time)
+- **Sandbox fail-closed**: with `tpl_sandbox=true` but no `tpl_sandbox_policy` configured,
+  every function / static call in `{|…}` is rejected (`{|}` is a pure call surface;
+  configure a whitelist when you need it)
+- The engine does **not** pre-check whether the function / class / method exists: anything
+  syntactically valid compiles, and runtime errors belong to the user (same philosophy as
+  `{echo}`)
+- An unregistered filter in the chain → compile-time halt (same diagnostic as
+  `{$var|filter}`)
+
+### Relation to existing forms (deprecation migration)
+
+| Old form | Status (v1.19.0) | Replacement |
+|---|---|---|
+| `{time}` | Deprecated (policy ②: compile-time notice + feature kept for now, removed next MINOR) | `{`\|time}` |
+| `{now}` | Deprecated | `{`\|date:'Y-m-d H:i:s'}` |
+| `{date "Y-m-d"}` | Deprecated | `{`\|date:'Y-m-d'}` |
+| `{CONST_NAME}` | Deprecated | `{`\|constant:'CONST_NAME'}` / `{'CONST_NAME'\|constant}` / `{echo constant('CONST_NAME')}` |
+| `{echo expr}` | Kept | — |
+| `{LANG key}` | Kept | — |
+
+Compiling a deprecated form calls `addDeprecation()`, which raises `E_USER_DEPRECATED`
+(suppressed with `@`, silent by default) and records it in `Zandy_Template::getDeprecations()`
+(keys `output:time` / `output:now` / `output:date` / `output:const`, once per key per
+process) — consumable programmatically by the debug bar and CI.
+
+> **Compatibility note**: `{|` used to be plain text and becomes a syntax marker after the
+> upgrade — to output `{|…}` literally, put it inside a `<!--{literal}-->` block or a code
+> fence, or switch to custom delimiters.
+
 ## Time Functions
+
+> ⚠️ **Deprecated since v1.19.0** (compile-time deprecation notice; the feature is kept for
+> now and removed in the next MINOR): `{time}` / `{now}` / `{date "format"}` are replaced by
+> [Function Output ({|func})](#function-output-func) — `{`|time}`, `{`|date:'Y-m-d H:i:s'}`,
+> `{`|date:'format'}`.
 
 ### time
 
-Outputs the current timestamp:
+Outputs the current timestamp (deprecated, use `{|time}`):
 
 ```html
 {time}
+{|time}                 <!-- v1.19.0 replacement -->
 ```
 
 ### now
 
-Outputs the current date and time (format: Y-m-d H:i:s):
+Outputs the current date and time (format: Y-m-d H:i:s; deprecated, use `{|date:'Y-m-d H:i:s'}`):
 
 ```html
 {now}
+{|date:'Y-m-d H:i:s'}   <!-- v1.19.0 replacement -->
 ```
 
 ### date
 
-Outputs a formatted date:
+Outputs a formatted date (deprecated, use `{|date:'format'}`):
 
 ```html
 {date "Y-m-d"}
-{date 'Y-m-d H:i:s'}  <!-- single quotes supported -->
+{date 'Y-m-d H:i:s'}    <!-- single quotes supported -->
+{|date:'Y-m-d'}         <!-- v1.19.0 replacement -->
 ```
 
 ## PHP Constants
 
-Outputs PHP constants (all caps with underscores):
+Outputs PHP constants (all caps with underscores) — **deprecated since v1.19.0**
+(compile-time deprecation notice; the feature is kept for now and removed in the next MINOR):
 
 ```html
 {PHP_VERSION}       <!-- outputs the PHP version -->
 {CONSTANT_NAME}     <!-- outputs any PHP constant -->
 ```
+
+**Replacements** (all three coexist and output the same value):
+
+```html
+{|constant:'PHP_VERSION'}         <!-- function channel: see "Function Output ({|func})" -->
+{'PHP_VERSION'|constant}          <!-- filter channel: constant filter -->
+{echo constant('PHP_VERSION')}    <!-- expression form -->
+```
+
+> Undefined constants differ: `{CONST_NAME}` outputs an empty string (guarded by
+> `defined()`); the three replacements follow PHP semantics (an undefined constant throws
+> on PHP 8+; a warning and empty output on PHP 7.x and below).
+
+### constant filter
+
+`{'NAME'|constant}` — constant output through the filter channel (v1.19.0, built-in filters
+28 → 29). The syntax already fits the existing pipe rules (quote-initial pipe form, the
+`{"path"|asset}` precedent) and takes a filter chain (`{'PHP_VERSION'|constant|upper}`).
+Compile-time codegen with two layers:
+
+- **String literal + defined at compile time** (`defined()` is true) → **inline the constant
+  value** (`var_export`): known at compile time, PHP constants cannot be redefined, zero
+  runtime calls (fastest) — `{'PHP_VERSION'|constant}` → `echo '8.x.x';`
+- **String literal undefined at compile time** → resolved at runtime by `constant('NAME')`:
+  the constant may only be `define()`d before rendering (app bootstrap / deploy-time
+  precompile); if it is still undefined at runtime PHP semantics apply (Error on PHP 8+;
+  a warning and empty output on PHP 7.x and below), not intercepted at compile time
+- **Dynamic constant name** (`{$name|constant}`) → resolved at runtime by `constant($name)`
+- Object constants are not inlined (`var_export` depends on the class implementing
+  `__set_state`) → resolved at runtime as well
+- Sandbox: the runtime forms introduce a `constant()` call surface; the policy whitelist
+  treats it exactly like `{echo constant(…)}` (needs `allowFunction('constant')`); the
+  inlined form has no call surface
+
+> The inlined value is taken **at compile time**. If deploy-time precompilation
+> (`scripts/precompile.php`) and the runtime environment disagree on a constant's value
+> (environment-dependent constants), use the dynamic form `{$name|constant}` or
+> `{echo constant('NAME')}`; constants that are undefined at precompile time fall back to
+> runtime resolution automatically and are unaffected.
 
 ## Language Packs
 
@@ -1298,13 +1461,22 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 
 ### Loop else Semantics
 
-- `<!--{loop-else}-->` / `<!--{foreach-else}-->`: the else branch runs when the array is empty (classic semantics).
+- `<!--{loop-else}-->` / `<!--{foreach-else}-->` / `<!--{for-else}-->`: the loop empty-state branch
+  — the else body runs when the array is empty / there are zero iterations (classic semantics, unified across the three).
   The empty state is judged by **zero iterations**: both empty arrays and empty Traversables (iterators with zero
-  elements) take the else branch. In deep nesting, each else belongs to the nearest unclosed loop of the same family
+  elements) take the else branch; for a `for` loop it means the loop condition is false from the start
+  (the body never executes).
+  In deep nesting, each else belongs to the nearest unclosed loop of the same family
   (stack pairing; wrong attachment is rejected at compile time as ZPTE105). The by-reference form `as &$v` shares the
   same empty-state semantics as the regular form.
-- `<!--{for-else}-->`: for loops have no else semantics — the tag is treated as the **end of the loop**,
-  and whatever follows is output after the loop finishes (earlier versions failed to compile; the form is supported now)
+- **Breaking out early is not an empty state**: once the body has executed (even if the first iteration ends with
+  `<!--{break}-->`) the else body is skipped; early exit has dedicated forms — the `<!--{break}-->` /
+  `<!--{continue}-->` directives, or `break;` inside a php block.
+- `<!--{for-else}-->` uses the same iteration flag as foreach-else to detect the empty state:
+  `$had=false; for(…){ $had=true; …body… } if(!$had){ …else body… }`
+  (v1.19.0 semantic fix: the historical implementation treated the tag as an "end-of-loop marker" —
+  the else body was output unconditionally after the loop, contradicting its two siblings; that was an
+  implementation defect and has been corrected)
 
 ### Display Context (Markdown Code Fences)
 
@@ -1423,6 +1595,9 @@ silent error)**:
   {"name": "循环索引 $_zte_loop", "tpl": "<!--{loop $rows AS $r}-->{$_zte_loop->index}:{$r} <!--{/loop}-->", "vars": {"rows": ["a", "b"]}, "expect": "0:a 1:b "},
   {"name": "loop-else 空态分支", "tpl": "<!--{loop $rows AS $r}-->{$r}<!--{loop-else}-->空<!--{/loop}-->", "vars": {"rows": []}, "expect": "空"},
   {"name": "foreach + else", "tpl": "<!--{foreach $rows as $r}-->{$r}<!--{foreach-else}-->空<!--{/foreach}-->", "vars": {"rows": ["p"]}, "expect": "p"},
+  {"name": "for-else 空态分支（零次迭代）", "tpl": "<!--{for $i = 0; $i < 0; $i++}-->B{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "E"},
+  {"name": "for-else 非空不输出 else 体", "tpl": "<!--{for $i = 0; $i < 2; $i++}-->{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "01"},
+  {"name": "循环空态三兄弟一致", "tpl": "<!--{loop $rows AS $v}-->L<!--{loop-else}-->LE<!--{/loop}-->|<!--{foreach $rows as $v}-->F<!--{foreach-else}-->FE<!--{/foreach}-->|<!--{for $i = 0; $i < count($rows); $i++}-->O<!--{for-else}-->OE<!--{/for}-->", "vars": {"rows": []}, "expect": "LE|FE|OE"},
   {"name": "for 循环", "tpl": "<!--{for $i = 0; $i < 3; $i++}-->{$i}<!--{/for}-->", "expect": "012"},
   {"name": "嵌套循环", "tpl": "<!--{loop $grid AS $row}--><!--{loop $row AS $c}-->{$c}<!--{/loop}-->;<!--{/loop}-->", "vars": {"grid": [["a", "b"], ["c"]]}, "expect": "ab;c;"},
   {"name": "switch/case/break-case/default", "tpl": "<!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->", "vars": {"x": "b"}, "expect": "BD"},
@@ -1453,6 +1628,18 @@ silent error)**:
   {"name": "过滤器 length 字符串", "tpl": "{$s|length}", "vars": {"s": "你好ab"}, "expect": "4"},
   {"name": "过滤器 length 数组", "tpl": "{$a|length}", "vars": {"a": [1, 2, 3]}, "expect": "3"},
   {"name": "过滤器 number_format", "tpl": "{$n|number_format:2}", "vars": {"n": 1234.567}, "expect": "1,234.57"},
+  {"name": "过滤器 number_format 多参数含引号逗号", "tpl": "{$n|number_format:2,\".\",\",\"}", "vars": {"n": 1234.567}, "expect": "1,234.57"},
+  {"name": "过滤器 number_format 千分位显式空", "tpl": "{$n|number_format:2,\".\",\"\"}", "vars": {"n": 1234.567}, "expect": "1234.57"},
+  {"name": "过滤器 number_format 零小数位", "tpl": "{$n|number_format:0}", "vars": {"n": 1234.567}, "expect": "1,235"},
+  {"name": "过滤器 constant（编译期内联）", "tpl": "{'PHP_VERSION'|constant}", "expect_pattern": "^\\d+\\.\\d+"},
+  {"name": "过滤器 constant（动态名运行时解析）", "tpl": "{$c|constant|upper}", "vars": {"c": "PHP_VERSION"}, "expect_pattern": "^\\d+\\.\\d+"},
+  {"name": "函数输出 {|函数} 无参数", "tpl": "[{|trim('  abc  ')}]", "expect": "[abc]"},
+  {"name": "函数输出 {|函数:参数}", "tpl": "{|str_repeat:'ab', 2}", "expect": "abab"},
+  {"name": "函数输出 {|函数(参数)}", "tpl": "{|round(3.14159, 2)}", "expect": "3.14"},
+  {"name": "函数输出 过滤器链", "tpl": "{|str_repeat:'a', 3|upper|truncate:2}", "expect": "AA"},
+  {"name": "函数输出 常量两通道一致", "tpl": "{|constant:'PHP_VERSION'}|{'PHP_VERSION'|constant}", "expect_pattern": "^(\\d+(?:\\.\\d+)+)\\|\\1$"},
+  {"name": "函数输出 字面量含 | 不切分", "tpl": "{|str_replace('|', '-', 'a|b')}", "expect": "a-b"},
+  {"name": "函数输出 替代 {date}", "tpl": "{|date:'Y'}", "expect_pattern": "^\\d{4}$"},
   {"name": "过滤器 json", "tpl": "{$a|json}", "vars": {"a": {"k": "v"}}, "expect": "{\"k\":\"v\"}"},
   {"name": "过滤器 slice 字符串", "tpl": "{$s|slice:1,2}", "vars": {"s": "abcdef"}, "expect": "bc"},
   {"name": "过滤器 first 数组", "tpl": "{$a|first}", "vars": {"a": ["f", "s"]}, "expect": "f"},

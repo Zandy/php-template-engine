@@ -291,6 +291,14 @@ run_test IcuPluralTest.php
 echo "0y. 运行产物语法开关测试..."
 run_test ProductSyntaxTest.php
 
+# 运行 {| 函数输出} 语法测试（v1.19.0：函数/静态方法/参数双形态/过滤器链/沙箱/弃用通知/定界符矩阵）
+echo "0z. 运行 {| 函数输出} 语法测试..."
+run_test PipeFuncTest.php
+
+# 运行 for-else 空态分支语义测试（v1.19.0 语义修正：与 loop-else/foreach-else 统一）
+echo "0aa. 运行 for-else 空态分支语义测试..."
+run_test ForElseSemanticsTest.php
+
 # 运行性能测试
 echo "10. 运行性能测试..."
 run_test PerformanceTest.php

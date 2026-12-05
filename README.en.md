@@ -102,7 +102,7 @@ $GLOBALS['siteConf'] = array(
 - ✅ **Template inheritance** — extends / block / parent
 - ✅ **Macros** — reusable template blocks
 - ✅ **Fragment cache** — per-block caching for performance (storage delegable via `setFragmentCacheStore` to any backend)
-- ✅ **is-test syntax** (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar) and 22 built-in filters, with and/or chains and interleaved combinations
+- ✅ **is-test syntax** (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar) and 29 built-in filters, with and/or chains and interleaved combinations
 - ✅ **Display context** (line-leading ``` / ~~~ code fences: directives inside fences are output verbatim without executing — embed syntax examples in documentation-style templates without literal wrapping)
 - ✅ **i18n pluralization** (trans directive + named placeholders; the `locale` attribute switches to ICU six-category plurals zero/one/two/few/many/other)
 - ✅ **Default output escaping** (`setDefaultEscape('html')` — every output form escapes by default, `|raw` exempts per output)

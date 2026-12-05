@@ -95,7 +95,7 @@ Zandy_Template::registerFunction('excerpt', function ($value, $params = '') {
 
 // mask：打码，参数 "头部保留,尾部保留"（默认 3,4）
 Zandy_Template::registerFunction('mask', function ($value, $params = '') {
-    $parts = !empty($params) ? explode(',', $params) : array();
+    $parts = !empty($params) ? zpte_filter_split_top($params) : array(); // 顶层逗号分割（感知引号/括号——与 filters.php 同款）
     $head = isset($parts[0]) && trim($parts[0]) !== '' ? (int)$parts[0] : 3;
     $tail = isset($parts[1]) && trim($parts[1]) !== '' ? (int)$parts[1] : 4;
     return "zte_text_mask($value, $head, $tail)";

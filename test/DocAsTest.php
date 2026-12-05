@@ -148,7 +148,7 @@ class DocAsTest extends TestKit
      * skill 中英双语版结构同步（面向全球：双版本手工维护，结构漂移即红灯）
      *
      * 跨语言可机械比对的项：章节数/子章节数/代码块数/陷阱条目数/
-     * 28 个内置过滤器清单（英文标识符两版必须完全一致）
+     * 29 个内置过滤器清单（英文标识符两版必须完全一致）
      */
     private function testSkillBilingualSync()
     {
@@ -168,7 +168,7 @@ class DocAsTest extends TestKit
         $this->assertTrue($count($zh, '/^### /m') === $count($en, '/^### /m'), 'skill 双语版子章节数一致（### 级别）');
         $this->assertTrue(substr_count($zh, "```") === substr_count($en, "```"), 'skill 双语版代码块数一致');
         $this->assertTrue($count($zh, '/^\d+\. /m') === $count($en, '/^\d+\. /m'), 'skill 双语版陷阱条目数一致');
-        // 28 个内置过滤器清单（英文标识符，两版必须逐一相同）
+        // 29 个内置过滤器清单（英文标识符，两版必须逐一相同）
         $extractFilters = function ($s) {
             if (preg_match('/^upper lower escape truncate.*$/m', $s, $m1) && preg_match('/^length number_format.*$/m', $s, $m2) && preg_match('/^map filter reduce sort column.*$/m', $s, $m3)) {
                 $names = preg_split('/\s+/', trim($m1[0] . ' ' . $m2[0] . ' ' . $m3[0]));
@@ -179,7 +179,7 @@ class DocAsTest extends TestKit
         };
         $zhFilters = $extractFilters($zh);
         $enFilters = $extractFilters($en);
-        $this->assertTrue(count($zhFilters) === 28 && $zhFilters === $enFilters, 'skill 双语版 28 个内置过滤器清单逐一相同（实际 ' . count($zhFilters) . '/' . count($enFilters) . '）');
+        $this->assertTrue(count($zhFilters) === 29 && $zhFilters === $enFilters, 'skill 双语版 29 个内置过滤器清单逐一相同（实际 ' . count($zhFilters) . '/' . count($enFilters) . '）');
     }
 }
 

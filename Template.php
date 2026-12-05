@@ -24,8 +24,9 @@
  *    块级语法：<!--{php}-->...<!--{/php}-->
  *
  * 2. 变量输出使用 { } (简洁，不破坏结构)
- *    适用于：{$var}, {$array['key']}, {time}, {now}, {date}, {echo}, {LANG} 等
- *    示例：{$user['name']}, {echo date('Y-m-d')}, {time}
+ *    适用于：{$var}, {$array['key']}, {|函数}, {time}, {now}, {date}, {echo}, {LANG} 等
+ *    示例：{$user['name']}, {echo date('Y-m-d')}, {|date:'Y-m-d'}, {time}
+ *    （{time}/{now}/{date}/{CONST_NAME} 自 v1.19.0 弃用——改用 {| 函数输出}，见 syntax.md）
  *
  * 模板示例：
  *
@@ -69,7 +70,7 @@ defined('ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS') || define('ZANDY_TEMPLATE_CACH
  *   适用于：if, for, foreach, loop, switch, template, include, php, set 等
  *   块级语法：<!--{php}-->...<!--{/php}-->
  * - 变量输出使用 { } (简洁，不破坏结构)
- *   适用于：{$var}, {$array['key']}, {time}, {now}, {date}, {LANG} 等
+ *   适用于：{$var}, {$array['key']}, {|函数}, {time}, {now}, {date}, {LANG} 等
  */
 // define 守卫：允许用户在 require 本文件之前预定义覆盖（定界符任意可配置）。
 // 注意：覆盖值在首次编译时经 validateDelimiterConfig() 校验（空串/NUL 拒绝）
@@ -84,7 +85,9 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // 值采用 Unix 时间戳（秒）：bump 时取当前秒（date +%s）写入，同一天多次
 // 变更也不会撞值，且严格递增。首个时间戳世代涵盖本轮评审批次全部编译修复
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796385984');
+// v1.19.0 bump：{| 函数输出} 新语法（原按字面输出的 {|…} 改编译为 echo 调用）
+// + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796489911');
 
 /**
  * ZPTE 结构化错误异常（tpl_error_mode = 'exception' 时替代 halt/exit）
@@ -200,7 +203,7 @@ class Zandy_Template
      * error_reporting/自设 handler；② 内部收集器
      * getDeprecations() 供 debug-bar/CI 程序化消费。同键去重（每进程一次）。
      *
-     * @param string $key 去重键（如 'directive:for-else'）
+     * @param string $key 去重键（如 'output:time'、'directive:指令名'）
      * @param string $message 弃用文案（含 since/替代写法）
      * @return void
      * @access public
@@ -241,34 +244,63 @@ class Zandy_Template
     }
 
     /**
-     * 核心指令弃用映射（引擎内置指令的弃用标记）
+     * 核心弃用映射（引擎内置语法——指令与输出形态——的弃用标记）
      *
-     * for-else：历史语义为「循环结束标记」而非空态分支——空态请用
-     * loop-else / foreach-else（for 循环无空态语义）。
+     * 键即 getDeprecations() 的去重键：'directive:指令名' / 'output:输出形态'。
+     * 当前条目：{time}/{now}/{date "格式"} 三个散装时间输出形态与 {CONST_NAME}
+     * 常量输出形态，自 v1.19.0 由 {| 函数输出} 取代——当前版本保留功能 +
+     * 编译期通知，下一个 MINOR 移除：
+     * - time → {|time}
+     * - now  → {|date:'Y-m-d H:i:s'}（PHP 无 now() 函数，{now} 是引擎自造词）
+     * - date → {|date:'格式'}
+     * - const → {|constant:'NAME'}（函数通道）/ {'NAME'|constant}（过滤器通道）
+     *   / {echo constant('NAME')}（表达式形态）——三种写法并存
      *
-     * @var array 指令名 → array('since','use','message')
+     * for-else 不在映射内：v1.19.0 其语义已修正为循环空态分支（与
+     * loop-else / foreach-else 统一），不再是误导形态，不弃用。
+     *
+     * @var array 去重键 → array('since','use','form','message')
      */
     private static $coreDeprecations = array(
-        'for-else' => array(
-            'since' => '1.18.0',
-            'use' => 'loop-else / foreach-else',
-            'message' => 'for-else 的历史语义是「循环结束标记」而非空态分支；循环空态请使用 loop-else / foreach-else（for 循环无空态语义）。',
+        'output:time' => array(
+            'since' => '1.19.0',
+            'use' => '{|time}',
+            'form' => '{time}',
+            'message' => '将在下一个 MINOR 版本移除，请改用函数输出语法 {|time}。',
+        ),
+        'output:now' => array(
+            'since' => '1.19.0',
+            'use' => "{|date:'Y-m-d H:i:s'}",
+            'form' => '{now}',
+            'message' => '{now} 是引擎自造词（PHP 无 now() 函数），将在下一个 MINOR 版本移除，请改用 {|date:\'Y-m-d H:i:s\'}。',
+        ),
+        'output:date' => array(
+            'since' => '1.19.0',
+            'use' => "{|date:'Y-m-d'}",
+            'form' => '{date "格式"}',
+            'message' => '将在下一个 MINOR 版本移除，请改用函数输出语法 {|date:\'格式\'}。',
+        ),
+        'output:const' => array(
+            'since' => '1.19.0',
+            'use' => "{|constant:'NAME'} / {'NAME'|constant} / {echo constant('NAME')}",
+            'form' => '{CONST_NAME}',
+            'message' => '将在下一个 MINOR 版本移除，请改用 {|constant:\'常量名\'}（函数通道）、{\'常量名\'|constant}（过滤器通道）或 {echo constant(\'常量名\')}。',
         ),
     );
 
     /**
-     * 核心指令弃用检查（编译期使用到弃用指令时触发）
-     * @param string $name 指令名（已小写）
+     * 核心弃用检查（编译期使用到弃用的内置语法时触发）
+     * @param string $key 弃用键（'directive:指令名' / 'output:输出形态'）
      * @return void
      * @access private
      * @static
      */
-    private static function noticeCoreDeprecation($name)
+    private static function noticeCoreDeprecation($key)
     {
-        if (isset(self::$coreDeprecations[$name])) {
-            $meta = self::$coreDeprecations[$name];
-            $msg = '指令 ' . $name . '（自 ' . $meta['since'] . ' 弃用，改用 ' . $meta['use'] . '）：' . $meta['message'];
-            self::addDeprecation('directive:' . $name, $msg);
+        if (isset(self::$coreDeprecations[$key])) {
+            $meta = self::$coreDeprecations[$key];
+            $msg = '语法 ' . $meta['form'] . '（自 ' . $meta['since'] . ' 弃用，改用 ' . $meta['use'] . '）：' . $meta['message'];
+            self::addDeprecation($key, $msg);
         }
     }
 
@@ -4188,6 +4220,11 @@ private static function escapeHaltHtml($value)
      * 8 种输出形态的 \G 锚定正则，全部由 VAR_LEFT/VAR_RIGHT 派生。
      * 默认定界符（{ }）下与历史硬编码正则匹配语义逐字符等价（含修饰符）。
      *
+     * 另有 2 种前缀探测形态不进本表（正则无法表达嵌套平衡，由
+     * classifyOutputAt 探测前缀 + 手写平衡扫描取完整体）：ICU 复数/选择块
+     * （{$expr, plural|select, ...}）与 {| 函数输出}（{|callee[:参数|(参数)]|过滤器}，
+     * v1.19.0——`{` 后紧跟 `|` 是零歧义标记，与本表 8 种形态前缀互斥）。
+     *
      * 表达式体采用 tempered 点号（(?:(?!右定界符).)）：表达式内可以出现
      * 右定界符的"首字符"——如 VAR_RIGHT=$} 时 {$echo strtoupper($v)$} 的
      * $v 不被截断（历史字符类 [^X] 在多字符定界符下会误排除首字符）；
@@ -4270,6 +4307,11 @@ private static function escapeHaltHtml($value)
      * const / LANG / pipe。正则来自 initCompiledPatterns 的
      * output_patterns 缓存（由 VAR_LEFT/VAR_RIGHT 派生）。
      *
+     * 前缀探测形态（正则之前，前缀与 8 种正则形态互斥）：
+     *   - func / func_unclosed：{| 函数输出}——VAR_LEFT 后紧跟 `|`，平衡扫描
+     *     取完整体（m[1]=标签体，m[2]=null|unclosed|unbalanced）；
+     *   - icu / icu_unclosed：ICU 复数/选择块——{$expr, plural|select, …}。
+     *
      * @param string $s 模板内容
      * @param int $pos 候选位置（VAR_LEFT 起点）
      * @return array|null null=非输出形态；否则 array(kind, m, raw)
@@ -4282,6 +4324,24 @@ private static function escapeHaltHtml($value)
         self::initCompiledPatterns();
         $lq = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
         $rq = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+        // {| 函数输出（v1.19.0）：VAR_LEFT 后紧跟 `|` 是零歧义标记（与下方 8 种
+        // 正则形态前缀互斥，无需 function_exists 启发式）。体内可含字符串字面量
+        // 与嵌套括号（参数里的 } / | 不得截断标签）——引号感知 + 括号栈平衡扫描
+        // 取完整体。m[1] 存标签体、m[2] 存扫描错误码（null / unclosed /
+        // unbalanced）——同位/包含消歧的 preClassified 路径同样经 m 取字段
+        //（不经局部变量传递：主循环两条分类路径只有 m 是共有载体）
+        $lLen = strlen($lq);
+        if ($pos + $lLen < strlen($s) && substr($s, $pos, $lLen) === $lq && $s[$pos + $lLen] === '|') {
+            $bodyStart = $pos + $lLen + 1;
+            $fScan = self::scanFuncOutputEnd($s, $bodyStart, $rq);
+            $bodyLen = $fScan['end'] - $bodyStart - ($fScan['err'] === null ? strlen($rq) : 0);
+            $fm = array(substr($s, $pos, $fScan['end'] - $pos), substr($s, $bodyStart, $bodyLen), $fScan['err']);
+            return array(
+                'kind' => $fScan['err'] === null ? 'func' : 'func_unclosed',
+                'm' => $fm,
+                'raw' => $fm[0],
+            );
+        }
         // ICU 复数/选择块（{$expr, plural|select, selector {text} ...}）——嵌套
         // 大括号形态正则无法平衡匹配：前缀探测 + 手写平衡扫描取完整体。
         // 前置于 var/pipe 分类（{$n, plural, ...} 会被 var 正则在分支体
@@ -4362,6 +4422,233 @@ private static function escapeHaltHtml($value)
             $i = $nextR + $rLen;
         }
         return -1;
+    }
+
+    /**
+     * {| 函数输出} 标签体平衡扫描（引号感知 + 括号栈，定界符感知）
+     *
+     * 从 `{|` 之后扫描到「栈空且位于引号外」的右定界符（含）为止。与 ICU 的
+     * scanIcuBodyEnd（只数定界符花括号）不同：函数参数是 PHP 表达式——字符串
+     * 字面量里的 } / | 必须跳过，() [] {} 三类括号必须成对参与平衡
+     * （{|str_replace('}', '', $s)} / {|round($x|1, 2)} / 闭包实参）。
+     *
+     * @param string $s 模板内容
+     * @param int $offset 标签体起点（`{|` 之后）
+     * @param string $rq VAR 右定界符（原始形态）
+     * @return array array('end' => 结束偏移, 'err' => null|'unclosed'|'unbalanced')
+     *               err=null：end 含右定界符；unclosed：扫描到 EOF，end=文长；
+     *               unbalanced：end=首个失配右括号之后
+     * @access private
+     * @static
+     */
+    private static function scanFuncOutputEnd($s, $offset, $rq)
+    {
+        $len = strlen($s);
+        $rLen = strlen($rq);
+        $rFirst = $rLen > 0 ? $rq[0] : '';
+        $stack = array();
+        $quote = null;
+        $i = $offset;
+        while ($i < $len) {
+            $ch = $s[$i];
+            if ($quote !== null) {
+                if ($ch === '\\') {
+                    $i += 2; // 转义序列：引号内的 \x 整体跳过（' 与 " 两种字面量通用）
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = null;
+                }
+                $i++;
+                continue;
+            }
+            // 栈空（顶层）且位于引号外的右定界符 = 标签结束；多字符定界符按
+            // 子串匹配（右定界符首字符不限于括号：如 {$ … $} 组合）
+            if (empty($stack) && $ch === $rFirst && substr($s, $i, $rLen) === $rq) {
+                return array('end' => $i + $rLen, 'err' => null);
+            }
+            if ($ch === "'" || $ch === '"') {
+                $quote = $ch;
+                $i++;
+                continue;
+            }
+            if ($ch === '(' || $ch === '[' || $ch === '{') {
+                $stack[] = $ch;
+                $i++;
+                continue;
+            }
+            if ($ch === ')' || $ch === ']' || $ch === '}') {
+                $top = array_pop($stack);
+                if ($top === null || $top !== self::funcOutputOpener($ch)) {
+                    return array('end' => $i + 1, 'err' => 'unbalanced');
+                }
+            }
+            $i++;
+        }
+        return array('end' => $len, 'err' => 'unclosed');
+    }
+
+    /** 右括号 → 对应左括号（{| 函数输出} 平衡扫描 / 顶层切分共用） */
+    private static function funcOutputOpener($closer)
+    {
+        if ($closer === ')') {
+            return '(';
+        }
+        if ($closer === ']') {
+            return '[';
+        }
+        return '{';
+    }
+
+    /**
+     * {| 函数输出} 体的顶层 | 切分（引号感知 + 括号栈感知）
+     *
+     * 首段是调用头，其余是过滤器段。引号内与括号内的 | 不是分隔符
+     * （{|str_replace('|', '-', $s)} / {|round($x|1, 2)}）。
+     *
+     * @param string $body 标签体（已 trim）
+     * @return array|null 段列表（原文，未 trim）；null = 引号/括号失配
+     * @access private
+     * @static
+     */
+    private static function splitFuncOutputTop($body)
+    {
+        $parts = array();
+        $buf = '';
+        $stack = array();
+        $quote = null;
+        $len = strlen($body);
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $body[$i];
+            if ($quote !== null) {
+                $buf .= $ch;
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $buf .= $body[++$i];
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = null;
+                }
+                continue;
+            }
+            if ($ch === "'" || $ch === '"') {
+                $quote = $ch;
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === '(' || $ch === '[' || $ch === '{') {
+                $stack[] = $ch;
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === ')' || $ch === ']' || $ch === '}') {
+                $top = array_pop($stack);
+                if ($top === null || $top !== self::funcOutputOpener($ch)) {
+                    return null;
+                }
+                $buf .= $ch;
+                continue;
+            }
+            if ($ch === '|' && empty($stack)) {
+                $parts[] = $buf;
+                $buf = '';
+                continue;
+            }
+            $buf .= $ch;
+        }
+        if ($quote !== null || !empty($stack)) {
+            return null;
+        }
+        $parts[] = $buf;
+        return $parts;
+    }
+
+    /**
+     * {| 函数输出} 体解析（编译与 validate 共用——同一判定，两条路径不漂移）
+     *
+     * 文法：callee [( 实参 ) | : 实参] [ | 过滤器 [: 参数]]*
+     *   callee := [\]name([\name])* [::method]
+     *   —— 函数名 / 命名空间函数名 / 静态方法（类名可含命名空间，可带前导 \）
+     * - 顶层 | 切分（引号感知 + 括号栈感知）：首段是调用头，其余是过滤器链；
+     * - 括号参数原样保留；冒号参数 = 原生 PHP 实参表（字面量/表达式/多实参
+     *   逗号分隔），包一层括号即调用。两种形态产物同构：
+     *   {|date:'Y-m-d', $ts} ≡ {|date('Y-m-d', $ts)} → date('Y-m-d', $ts)；
+     * - 引擎不预检函数/类/方法是否存在（语法合法即编译，运行时错误归用户）。
+     *
+     * @param string $body {| 与右定界符之间的原文
+     * @return array|null array(call, chain, filters)；null = 不符合文法
+     * @access private
+     * @static
+     */
+    private static function parseFuncOutputBody($body)
+    {
+        $body = trim((string)$body);
+        if ($body === '') {
+            return null;
+        }
+        $segments = self::splitFuncOutputTop($body);
+        if ($segments === null) {
+            return null;
+        }
+        $head = trim($segments[0]);
+        if (!preg_match('/^(\\\\?[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*(?:\\\\[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*)*(?:::[A-Za-z_\x80-\xff][A-Za-z0-9_\x80-\xff]*)?)(?:\s*(?::(.+)|(\(.*\))))?$/s', $head, $hm)) {
+            return null;
+        }
+        if (isset($hm[3]) && $hm[3] !== '') {
+            // 括号参数：函数原生括号原样保留
+            $call = $hm[1] . $hm[3];
+        } elseif (isset($hm[2]) && $hm[2] !== '') {
+            // 冒号参数：实参表包一层括号即调用
+            $call = $hm[1] . '(' . trim($hm[2]) . ')';
+        } else {
+            $call = $hm[1] . '()';
+        }
+        $chain = '';
+        $filters = array();
+        $count = count($segments);
+        for ($i = 1; $i < $count; $i++) {
+            $seg = trim($segments[$i]);
+            // 过滤器名 = 首个冒号之前的片段（引号参数内的冒号在其后，不影响）
+            $colon = strpos($seg, ':');
+            $fname = trim($colon === false ? $seg : substr($seg, 0, $colon));
+            if ($fname === '') {
+                return null; // 空过滤器段（|| 或尾随 |）
+            }
+            $filters[] = $fname;
+            $chain .= ($chain === '' ? '' : '|') . $seg;
+        }
+        return array('call' => $call, 'chain' => $chain, 'filters' => $filters);
+    }
+
+    /** {| 函数输出} 诊断用片段（截断到 60 个字符，防超长标签体刷屏） */
+    private static function funcOutputSnippet($body)
+    {
+        $body = (string)$body;
+        if (preg_match_all('/./us', $body) > 60) {
+            $body = preg_replace('/^(.{0,60}).*$/su', '\\1…', $body);
+        }
+        return self::escapeHaltHtml($body);
+    }
+
+    /** {| 函数输出} 未闭合 / 括号失配诊断文案（编译 halt 与 validate 同源） */
+    private static function funcOutputUnclosedMessage($t)
+    {
+        $line = $t['line'];
+        $snippet = self::funcOutputSnippet($t['func_body']);
+        if ($t['func_err'] === 'unbalanced') {
+            return '模板语法错误：\'{| 函数输出}\'（第 ' . $line . ' 行）括号不配对——( [ { 与 ) ] } 必须成对、字符串字面量必须闭合；实际：{|' . $snippet;
+        }
+        return '模板语法错误：\'{| 函数输出}\'（第 ' . $line . ' 行）未闭合——\'{|\' 之后缺少配对的右定界符 '
+            . self::escapeHaltHtml(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT)
+            . '（字符串字面量未闭合或括号未配对会使标签体延伸至文末）；实际：{|' . $snippet;
+    }
+
+    /** {| 函数输出} 文法错误诊断文案（编译 halt 与 validate 同源） */
+    private static function funcOutputGrammarMessage($body, $line)
+    {
+        return '模板语法错误：\'{| 函数输出}\' 语法非法（第 ' . $line . ' 行）——正确形态 {|函数[:参数|(参数)]|过滤器[:参数]}，'
+            . '如 {|getcwd}、{|date:\'Y-m-d\'}、{|trim("  abc  ")}、{|Helper::shout:\'hi\'}；实际：{|'
+            . self::funcOutputSnippet($body) . '}';
     }
 
     /**
@@ -5741,7 +6028,9 @@ private static function escapeHaltHtml($value)
      *     php 块体原始捕获（内部语法不 token 化，与旧流水线 (.*?) 语义一致）
      *   - output：输出语法 var/pipe/time/now/date/echo/const/lang——分类
      *     优先级与大小写语义同旧流水线阶段 8/9（time/now/date/echo 不分
-     *     大小写，CONSTANT 仅大写，{$var} 不含管道、管道形态单独分类）
+     *     大小写，CONSTANT 仅大写，{$var} 不含管道、管道形态单独分类）；
+     *     另有前缀探测形态 func/func_unclosed（{| 函数输出}，v1.19.0）与
+     *     icu/icu_unclosed（ICU 复数/选择块）——平衡扫描取完整体
      *
      * 输出形态用 \G 锚定正则在候选位置直接判定，全程 O(n)。
      * 未闭合指令标签/注释的 halt 诊断与 2a 行为逐字一致。
@@ -5788,7 +6077,7 @@ private static function escapeHaltHtml($value)
             // —— 候选归属消歧（定界符任意组合支持，v1.14.x）——
             // 三种形态：
             //   同位（LOGIC_LEFT === VAR_LEFT 或互为前缀，lPos === vPos）：
-            //     输出形态优先探测——{$v}/{time}/{CONST} 等识别成功 → 输出 token；
+            //     输出形态优先探测——{$v}/{time}/{CONST}/{|函数} 等识别成功 → 输出 token；
             //     全部不匹配 → LOGIC（{if $x} 走逻辑、CSS {color:red} 走文本）
             //   包含（LOGIC_LEFT 以 VAR_LEFT 结尾，vPos 嵌在 LOGIC_LEFT 内部，如
             //     [[{ 含 {、<!--{ 含 {）：LOGIC 先试——完整配对 + 已知指令名才
@@ -5982,6 +6271,9 @@ private static function escapeHaltHtml($value)
             if ($preClassified !== null) {
                 $kind = $preClassified['kind'];
                 $m = $preClassified['m'];
+                // ICU 分支经 $hit 取 expr/op/bodyStart/bodyEnd——preClassified
+                // 路径下 $hit 未定义（同位形态 ICU 块编译失败，复核发现）
+                $hit = $preClassified;
             } else {
                 $hit = self::classifyOutputAt($s, $vPos);
                 if ($hit === null) {
@@ -6024,6 +6316,11 @@ private static function escapeHaltHtml($value)
                 $tok['name'] = $m[1];
             } elseif ($kind === 'lang') {
                 $tok['key'] = $m[1];
+            } elseif ($kind === 'func' || $kind === 'func_unclosed') {
+                // {| 函数输出}：字段取自 $m（classifyOutputAt 的 fm 数组）——
+                // 同位/包含消歧的 preClassified 路径与直接分类路径共有载体只有 $m
+                $tok['func_body'] = $m[1];
+                $tok['func_err'] = $m[2];
             }
             yield $tok;
             // v1.14.0：兼容纯 CR 行尾（历史只数 \n，纯 \r 文件行号全为 1）
@@ -6575,23 +6872,34 @@ private static function escapeHaltHtml($value)
                     continue;
                 }
                 if ($t['name'] === 'for') {
-                    $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
-                    $loopStack[] = array('family' => 'for', 'elseSeen' => false, 'closed' => false);
+                    // for-else 空态分支（v1.19.0 语义修正）：迭代标志与 foreach-else
+                    // 同机制——标志在循环体首置真，for-else 据「零次迭代」判定空态
+                    $forHadVar = '__zte_for_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+                    $emit(self::compileForOpen($t, $EOB, $forHadVar), $t['line']);
+                    $loopStack[] = array('family' => 'for', 'elseSeen' => false, 'closed' => false, 'hadVar' => $forHadVar);
                     continue;
                 }
                 if ($t['name'] === 'for-else') {
-                    // 弃用通知（业界通行弃用通道）：for-else 历史语义为循环结束标记
-                    self::noticeCoreDeprecation('for-else');
-                    // 旧 1636：for-else 视为循环结束（历史语义），立即闭合，其后内容循环后输出
-                    $emit(self::getHeredocEnd($EOB) . "\r\n}" . self::getHeredocStart($EOB), $t['line']);
-                    $loopStack[count($loopStack) - 1]['closed'] = true;
+                    // 空态分支（与 loop-else / foreach-else 统一）：闭循环体，按迭代
+                    // 标志判定零次迭代。历史实现（旧 1636）把该标签当「循环结束
+                    // 标记」——else 体在循环后无条件输出，与另两个兄弟语义相悖，
+                    // 属实现偏差；提前跳出有专门方式（{break} 指令 / php 块 break）
+                    $forTop = end($loopStack);
+                    if ($forTop !== false && isset($forTop['hadVar']) && $forTop['hadVar'] !== null) {
+                        $emit(self::wrapCodeBlock($EOB, '}if(!$' . $forTop['hadVar'] . '){'), $t['line']);
+                    } else {
+                        // 防御位（验证关闭时的孤立 for-else）：无迭代标志可依，
+                        // 仅闭合当前块——退化为历史「循环结束标记」行为
+                        $emit(self::wrapCodeBlock($EOB, '}'), $t['line']);
+                    }
+                    if (!empty($loopStack)) {
+                        $loopStack[count($loopStack) - 1]['elseSeen'] = true;
+                    }
                     continue;
                 }
                 if ($t['name'] === '/for') {
-                    $top = array_pop($loopStack);
-                    if ($top !== null && $top['closed']) {
-                        continue; // for-else 已闭合，旧 1636 的替换串吞掉了 /for
-                    }
+                    // 空态与否闭合形态相同：闭 for{ 或闭 if(!$had){
+                    array_pop($loopStack);
                     $emit(self::wrapCodeBlock($EOB, '}'), $t['line']);
                     continue;
                 }
@@ -6851,6 +7159,39 @@ private static function escapeHaltHtml($value)
     }
 
     /**
+     * for 开标签编译（F-07/F-08 诊断文案与历史实现逐字一致）
+     *
+     * $hadVar 非 null 时引入迭代标志——for-else 空态分支的判定依据，与
+     * foreach-else 的 hadVar 同机制：
+     *   $had=false; for(表达式){ $had=true; …循环体… } if(!$had){ …else 体… }
+     * 标志在循环体首置真 → 「零次迭代」即空态（首迭代即 {break} 不算空态——
+     * 提前跳出不走 else）。
+     *
+     * @param array $t directive token
+     * @param string $EOB End Of Block 标识符
+     * @param string|null $hadVar 迭代标志变量名（不含 $）；null = 不带标志
+     * @return string 编译产物 PHP 代码
+     * @access private
+     * @static
+     */
+    private static function compileForOpen($t, $EOB, $hadVar)
+    {
+        $body = $t['body'];
+        if (!preg_match('/^for\s/i', $body)) {
+            // F-07：开标签缺参数不得静默原样
+            self::halt('模板语法错误：\'for\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）——用法 <!--{for $i = 0; $i < $n; $i++}-->...<!--{/for}-->', true);
+        }
+        $forExpr = substr($body, 4);
+        // F-08：for 三段式表达式编译期语法校验
+        self::assertExpressionSyntax('for (' . $forExpr . '){}', $t['line'], "'for' 循环表达式");
+        if ($hadVar !== null) {
+            $had = '$' . $hadVar;
+            return self::wrapCodeBlock($EOB, $had . '=false;for(' . $forExpr . '){' . $had . '=true;');
+        }
+        return self::wrapCodeBlock($EOB, 'for(' . $forExpr . '){');
+    }
+
+    /**
      * foreach 开标签编译（M2/M4/M5）
      *
      * - 数据源表达式只求值一次（历史实现守卫里出现 3 次 + foreach 1 次）；
@@ -7066,15 +7407,9 @@ private static function escapeHaltHtml($value)
             case '/if':
                 return self::wrapCodeBlock($EOB, '}');
             case 'for':
-                if (preg_match('/^for\s/i', $body)) {
-                    $forExpr = substr($body, 4);
-                    // F-08：for 三段式表达式编译期语法校验
-                    self::assertExpressionSyntax('for (' . $forExpr . '){}', $t['line'], "'for' 循环表达式");
-                    return self::wrapCodeBlock($EOB, 'for(' . $forExpr . '){');
-                }
-                // F-07：开标签缺参数不得静默原样
-                self::halt('模板语法错误：\'for\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）——用法 <!--{for $i = 0; $i < $n; $i++}-->...<!--{/for}-->', true);
-                break;
+                // 通用形态（无迭代标志）；编译主循环的 for 走 compileForOpen($hadVar)
+                // ——for-else 空态分支依据同一实现的带标志形态
+                return self::compileForOpen($t, $EOB, null);
             case '/for':
                 return self::wrapCodeBlock($EOB, '}');
             case 'foreach':
@@ -7496,6 +7831,98 @@ private static function escapeHaltHtml($value)
         return $branches;
     }
 
+    /**
+     * {| 函数输出} token 编译（v1.19.0）
+     *
+     * 产物语义：
+     *   - 无过滤器链：与 {echo 调用;} 完全同级——echo 直出；autoescape 块 /
+     *     默认转义上下文内按上下文转义（与 echo 分支同一出口 contextEscapedExpr）；
+     *   - 带过滤器链：与 {$var|filter} 完全同构——委托 compileFilterMatch
+     *    （管道两条编译路径共用的链式内核：引号感知链拆分 / handler 变换 /
+     *     raw·escape 语义 / auto_escape / 上下文转义 / 过滤器参数沙箱复检 /
+     *     产物语法断言），调用表达式即链首的"值"。
+     *
+     * 安全（与 {echo} 同一安全门，由外到内）：
+     *   1. 调用表达式（函数名 + 参数）整体经 checkExpressionAllowed——超全局 /
+     *      危险语言构造（沙箱开启即拒绝）+ 策略白名单（函数/静态调用逐项校验）；
+     *   2. fail-closed：沙箱开启但未配置策略时，{|} 的调用面无白名单可依，整体
+     *      拒绝（{echo} 是通用表达式形态，布尔沙箱下放行函数调用属历史行为、
+     *      不在本次改动面；{|} 是纯调用面且无历史包袱——新语法不复制宽松面）；
+     *   3. 引擎不预检函数/类/方法是否存在：语法合法即编译，运行时错误归用户。
+     *
+     * 链上未注册的过滤器 → 编译期 halt（与管道形态阶段 13 收尾同一诊断——
+     * compileFilterMatch 对未注册名静默跳过，此处前置点名，不得静默丢过滤器）。
+     *
+     * @param array $t 词法 token（func / func_unclosed）
+     * @param string $EOB heredoc 标识符
+     * @param string|null $escCtx autoescape 块上下文（null/空=无）
+     * @return string 产物代码
+     * @access private
+     * @static
+     */
+    private static function compileFuncOutputToken($t, $EOB, $escCtx)
+    {
+        $line = $t['line'];
+        if ($t['kind'] === 'func_unclosed') {
+            // fail-fast：未闭合 / 括号失配明确诊断（validate 同源，见 scanDirectiveStructure）
+            self::halt(self::funcOutputUnclosedMessage($t), true);
+        }
+        $parsed = self::parseFuncOutputBody($t['func_body']);
+        if ($parsed === null) {
+            self::halt(self::funcOutputGrammarMessage($t['func_body'], $line), true);
+        }
+        $call = $parsed['call'];
+        // 安全门 1+2：调用表达式整体送检（沙箱 / 策略白名单；沙箱无策略 fail-closed）
+        self::checkExpressionAllowed($call, $line);
+        self::enforceFuncOutputSandboxPolicy($call, $line);
+        if ($parsed['chain'] !== '') {
+            $functions = self::$plugins['functions_after'];
+            foreach ($parsed['filters'] as $fname) {
+                // 查表口径同 compileFilterMatch（原名 → 小写名回退）
+                if (!isset($functions[$fname]) && !isset($functions[strtolower($fname)])) {
+                    self::halt('未注册的过滤器: "' . self::escapeHaltHtml($fname) . '"——需要加载 plugins/filters.php 或注册对应函数插件', true);
+                }
+            }
+            return self::compileFilterMatch($call, $parsed['chain'], $EOB, array('functions' => $functions), $escCtx, $line);
+        }
+        // F-09 同款：调用表达式编译期语法校验（{|foo(bar baz)} 等不进产物）
+        self::assertExpressionSyntax('echo ' . $call . ';', $line, "'{| 函数输出} 调用表达式");
+        if ($escCtx !== null && $escCtx !== '') {
+            return self::wrapCodeBlock($EOB, 'echo ' . self::contextEscapedExpr($call, $escCtx) . ';');
+        }
+        return self::wrapCodeBlock($EOB, 'echo ' . $call . ';');
+    }
+
+    /**
+     * {| 函数输出} 的沙箱 fail-closed 规则
+     *
+     * checkExpressionAllowed 已完成超全局/危险构造 + 策略白名单校验；本方法只
+     * 补一条：沙箱开启但未配置 tpl_sandbox_policy 时，{|} 的函数/静态调用
+     * 整体拒绝（布尔沙箱不拦截函数调用是 {echo} 的历史行为，不为新语法沿用）。
+     *
+     * @param string $call 调用表达式（诊断用）
+     * @param int $line 模板行号
+     * @return void
+     * @access private
+     * @static
+     */
+    private static function enforceFuncOutputSandboxPolicy($call, $line)
+    {
+        $siteConf = self::getSiteConf();
+        if (empty($siteConf['tpl_sandbox'])) {
+            return;
+        }
+        if (isset($siteConf['tpl_sandbox_policy'])) {
+            $policyConfig = $siteConf['tpl_sandbox_policy'];
+            if ($policyConfig instanceof Zandy_Template_SandboxPolicy || is_array($policyConfig)) {
+                return; // 策略已配置：白名单逐项校验已在 checkExpressionAllowed 内完成
+            }
+        }
+        self::halt('沙箱模式：\'{| 函数输出}\' 的函数/静态调用必须经策略白名单授权（第 ' . $line . ' 行）'
+            . '——已开启 tpl_sandbox 但未配置 tpl_sandbox_policy，调用面默认全部拒绝：'
+            . self::escapeHaltHtml($call) . '；请配置 tpl_sandbox_policy（allowFunction / allowStatic）白名单', true);
+    }
+
     private static function compileOutputToken($t, $EOB, $escCtx = null)
     {
         $kind = $t['kind'];
@@ -7564,13 +7991,23 @@ private static function escapeHaltHtml($value)
             // 同源给 ZTE110/ZPTE110 结构码）
             self::halt('模板语法错误：ICU ' . $t['icu_op'] . ' 块（第 ' . $t['line'] . ' 行）分支体未闭合——缺少配对的右花括号', true);
         }
+        if ($kind === 'func' || $kind === 'func_unclosed') {
+            // {| 函数输出}（v1.19.0）：函数调用组装 + 沙箱门 + 链式
+            return self::compileFuncOutputToken($t, $EOB, $escCtx);
+        }
         if ($kind === 'time') {
+            // v1.19.0 弃用通知（当前版本保留功能，下一个 MINOR 移除）：改用 {|time}
+            self::noticeCoreDeprecation('output:time');
             return self::wrapCodeBlock($EOB, 'echo time();');
         }
         if ($kind === 'now') {
+            // v1.19.0 弃用通知：改用 {|date:'Y-m-d H:i:s'}
+            self::noticeCoreDeprecation('output:now');
             return self::wrapCodeBlock($EOB, 'echo date("Y-m-d H:i:s");');
         }
         if ($kind === 'date') {
+            // v1.19.0 弃用通知：改用 {|date:'格式'}
+            self::noticeCoreDeprecation('output:date');
             // v1.14.0：强制单引号 + 转义——格式串中的 $ 不得被 PHP 插值；单引号内单引号/反斜杠转义
             $formatSafe = addcslashes($t['format'], "\\'");
             return self::wrapCodeBlock($EOB, "echo date('" . $formatSafe . "');");
@@ -7585,6 +8022,9 @@ private static function escapeHaltHtml($value)
             return self::wrapCodeBlock($EOB, 'echo ' . $t['expr'] . ';');
         }
         if ($kind === 'const') {
+            // v1.19.0 弃用通知（策略②：当前版本保留功能，下一个 MINOR 移除）：
+            // 改用 {|constant:'NAME'} / {'NAME'|constant} / {echo constant('NAME')}
+            self::noticeCoreDeprecation('output:const');
             return self::wrapCodeBlock($EOB, "echo defined('" . $t['name'] . "') ? constant('" . $t['name'] . "') : '';");
         }
         if ($kind === 'lang') {
@@ -8159,6 +8599,18 @@ private static function escapeHaltHtml($value)
                 }
                 continue;
             }
+            // {| 函数输出} 未闭合 / 括号失配（平衡扫描到 EOF 或首个失配右括号）
+            // ——诊断路径收集 ZTE100 族（raw 文案透传）；编译路径由
+            // compileFuncOutputToken fail-fast halt（与编译期同一文案）
+            if ($t['type'] === 'output' && $t['kind'] === 'func_unclosed') {
+                $entry = array('family' => 'param', 'code' => 'ZTE100', 'line' => $t['line'], 'raw' => self::funcOutputUnclosedMessage($t));
+                if ($diagnostics !== null) {
+                    $diagnostics[] = $entry;
+                } else {
+                    self::haltStructured($entry, true);
+                }
+                continue;
+            }
             if ($t['type'] === 'directive') {
                 // body 一并下传：break/continue 仅在校验"会被编译的形态"
                 //（body 恰为指令名）时才做上下文检查（F-06）
@@ -8241,6 +8693,11 @@ private static function escapeHaltHtml($value)
             // F-09：输出表达式语法（与 compileOutputToken 同一校验；
             // 守卫形态（$$ 变量变量、含 =/; 的互污染形态）按字面保留不校验）
             if ($t['type'] === 'output') {
+                if ($t['kind'] === 'func') {
+                    // {| 函数输出}：文法错误恒报（编译期亦先于沙箱门 halt）；
+                    // 调用表达式的 PHP 语法校验与 echo 同口径（沙箱开启时跳过）
+                    return self::funcOutputParamMessages($t, $sandboxActive);
+                }
                 if ($sandboxActive) {
                     return $messages;
                 }
@@ -8337,6 +8794,34 @@ private static function escapeHaltHtml($value)
                     $messages[] = '模板语法错误：\'set\' 赋值表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                 return $messages;
             }
+        }
+        return $messages;
+    }
+
+    /**
+     * {| 函数输出} token 的参数级诊断（validate 路径）
+     *
+     * 与编译期 halt 同一判定（parseFuncOutputBody）、同一文案（文法错误经
+     * funcOutputGrammarMessage；调用表达式的 PHP 语法错误与 assertExpressionSyntax
+     * 同措辞）——两条路径不漂移。
+     *
+     * @param array $t output token（kind=func）
+     * @param bool $sandboxActive 沙箱/策略开启（跳过表达式语法诊断）
+     * @return array 诊断消息列表
+     * @access private
+     * @static
+     */
+    private static function funcOutputParamMessages($t, $sandboxActive)
+    {
+        $messages = array();
+        $parsed = self::parseFuncOutputBody($t['func_body']);
+        if ($parsed === null) {
+            $messages[] = self::funcOutputGrammarMessage($t['func_body'], $t['line']);
+            return $messages;
+        }
+        if (!$sandboxActive && !self::isPhpStatementSyntaxValid('echo ' . $parsed['call'] . ';')) {
+            $messages[] = '模板语法错误：\'{| 函数输出}\' 调用表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）'
+                . '——请检查括号/引号配对与表达式完整性。';
         }
         return $messages;
     }
@@ -8464,6 +8949,7 @@ private static function escapeHaltHtml($value)
      * 词法走查统计未经转义直出的数据输出点：
      *   - 默认上下文（auto_escape 关闭）的 {$expr} 变量输出 → off态未转义
      *   - {echo expr} 直出 → echo直出
+     *   - {|函数} 调用返回值直出（v1.19.0，转义口径同 echo / 管道）→ 函数直出
      *   - raw 过滤器管道 → raw管道
      *   - 守卫形态原样保留 → 守卫原样
      * autoescape 上下文块（js/url/css/html）与 auto_escape 开启的输出已转义，
@@ -8516,6 +9002,20 @@ private static function escapeHaltHtml($value)
                 }
             } elseif ($t['kind'] === 'echo') {
                 $report[] = array('line' => $line, 'type' => 'echo直出', 'snippet' => isset($t['raw']) ? $t['raw'] : '');
+            } elseif ($t['kind'] === 'func') {
+                // {| 函数输出}（v1.19.0）：无链 ≈ {echo} 直出（仅上下文转义时已转义）；
+                // 带链按管道口径（escape / auto_escape / 上下文 → 已转义不计；
+                // raw → raw管道；其余 → 函数直出）
+                $parsed = self::parseFuncOutputBody($t['func_body']);
+                $lower = is_array($parsed) ? array_map('strtolower', $parsed['filters']) : array();
+                $hasRaw = in_array('raw', $lower, true);
+                $hasEscape = in_array('escape', $lower, true);
+                $escaped = empty($lower)
+                    ? !empty($escCtx)
+                    : ($hasEscape || (!$hasRaw && ($autoEscape || !empty($escCtx))));
+                if (!$escaped) {
+                    $report[] = array('line' => $line, 'type' => $hasRaw ? 'raw管道' : '函数直出', 'snippet' => isset($t['raw']) ? $t['raw'] : '');
+                }
             }
         }
         return $report;
@@ -8614,7 +9114,7 @@ private static function escapeHaltHtml($value)
         static $loopFamilies = array('loop', 'foreach', 'for');
         static $switchMid = array('case', 'default', 'break-case', 'break-default');
         // 循环空态分支的专用标记 => 所属循环家族
-        //（for-else 为历史遗留：产物语义是"循环结束标记"而非 else，挂靠规则相同）
+        //（for-else 自 v1.19.0 起为空态分支——与两个兄弟同语义、同挂靠规则）
         static $loopElseMap = array('loop-else' => 'loop', 'foreach-else' => 'foreach', 'for-else' => 'for');
         $stack = &$state['stack'];
         $name = $tok['name'];

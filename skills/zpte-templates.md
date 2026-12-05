@@ -1,6 +1,6 @@
 ---
 name: zpte-templates
-description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 模板——语法规则、28 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 28 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
+description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 模板——语法规则、29 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 29 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
 ---
 
 # ZPTE 模板编写指南
@@ -16,10 +16,11 @@ ZPTE（Zandy PHP Template Engine，类 `Zandy_Template`；实例/静态短入口
 {$arr['key']}             数组访问
 {$a+1} {strtoupper($s)}   任意 PHP 表达式（直通 PHP）
 {$v|upper|escape}         过滤器链（从左到右）
+{|func} {|date:'Y-m-d'} {|Class::m:'x'}   函数输出：PHP 函数/静态方法，可接过滤器链（{|getcwd|upper}，v1.19）
 {echo expr}               表达式直出（不转义）
 {LANG key}                语言包
-{CONSTANT_NAME}           PHP 常量
-{date "Y-m-d"}            日期
+{'CONSTANT_NAME'|constant}  PHP 常量（v1.19 过滤器通道；{|constant:'NAME'} 同效；{CONST_NAME} 已弃用）
+{|date:'Y-m-d'}           日期（v1.19；{time}/{now}/{date "…"} 已弃用，改 {|time}/{|date:'…'}）
 ```
 
 ### 控制结构（HTML 注释定界）
@@ -30,7 +31,7 @@ ZPTE（Zandy PHP Template Engine，类 `Zandy_Template`；实例/静态短入口
 <!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     六种格式（AS/键值/仅值）
 <!--{loop $rows $r}-->...<!--{loop-else}-->空<!--{/loop}-->   空态分支
 <!--{foreach $rows as $r}-->...<!--{foreach-else}-->空<!--{/foreach}-->
-<!--{for $i=0; $i<3; $i++}-->...<!--{/for}-->
+<!--{for $i=0; $i<3; $i++}-->...<!--{/for}-->     for-else 空态分支同款：...<!--{for-else}-->空<!--{/for}-->（零次迭代时执行，v1.19）
 <!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->
 ```
 循环内 `$_zte_loop` 对象：`index/iteration/first/last/length/even/odd/remaining/parent`
@@ -55,13 +56,14 @@ ZPTE（Zandy PHP Template Engine，类 `Zandy_Template`；实例/静态短入口
 <!--{* 模板注释，编译时移除 *}-->
 ```
 
-## 内置过滤器（28）
+## 内置过滤器（29）
 upper lower escape truncate default nl2br date raw capitalize title trim
 length number_format json slice first last reverse merge round abs url_encode
-map filter reduce sort column plural
+map filter reduce sort column plural constant
 
 - 参数：`{$v|truncate:50}`、`{$v|number_format:2}`、`{$v|slice:1,3}`
 - 链式：`{$v|trim|capitalize|escape}`；数组链 json：`{$arr|reverse|json}`
+- constant：`{'PHP_VERSION'|constant}`——字面量已定义则编译期内联，否则运行时 constant() 解析
 - 按需插件（显式 require plugins/<名>.php）：pagination 分页 / asset 资源版本 /
   text（slug/excerpt/mask）/ number（filesize/money/percent）/ nav / seo
 - 插件参数约定：`$` 开头表达式直通，其余按字符串字面量；多参数逗号分隔

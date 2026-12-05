@@ -1,6 +1,6 @@
 ---
 name: zpte-templates
-description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 28 built-in filters, common patterns and pitfalls — engine class `Zandy_Template`, short entries `Zpte` / `ZpteEngine`) Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
+description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 29 built-in filters, common patterns and pitfalls — engine class `Zandy_Template`, short entries `Zpte` / `ZpteEngine`) Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
 ---
 
 # ZPTE Template Authoring Guide
@@ -16,10 +16,11 @@ logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`)
 {$arr['key']}             array access
 {$a+1} {strtoupper($s)}   any PHP expression (pass-through PHP)
 {$v|upper|escape}         filter chain (left to right)
+{|func} {|date:'Y-m-d'} {|Class::m:'x'}   function output: PHP function / static method, chainable ({|getcwd|upper}, v1.19)
 {echo expr}               raw expression output (not escaped)
 {LANG key}                language pack
-{CONSTANT_NAME}           PHP constant
-{date "Y-m-d"}            date
+{'CONSTANT_NAME'|constant}  PHP constant (v1.19 filter channel; same as {|constant:'NAME'}; {CONST_NAME} deprecated)
+{|date:'Y-m-d'}           date (v1.19; {time}/{now}/{date "…"} deprecated — use {|time}/{|date:'…'})
 ```
 
 ### Control Structures (HTML-comment delimited)
@@ -30,7 +31,7 @@ line-leading ``` fence: display context — directives inside fences are output 
 <!--{loop $rows AS $k => $v}-->...<!--{/loop}-->     six formats (AS / key-value / value-only)
 <!--{loop $rows $r}-->...<!--{loop-else}-->empty<!--{/loop}-->   empty-state branch
 <!--{foreach $rows as $r}-->...<!--{foreach-else}-->empty<!--{/foreach}-->
-<!--{for $i=0; $i<3; $i++}-->...<!--{/for}-->
+<!--{for $i=0; $i<3; $i++}-->...<!--{/for}-->     for-else shares the empty-state form: ...<!--{for-else}-->empty<!--{/for}--> (runs on zero iterations, v1.19)
 <!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->
 ```
 Inside loops, the `$_zte_loop` object: `index/iteration/first/last/length/even/odd/remaining/parent`
@@ -55,13 +56,14 @@ Inside loops, the `$_zte_loop` object: `index/iteration/first/last/length/even/o
 <!--{* template comment, removed at compile time *}-->
 ```
 
-## Built-in Filters (28)
+## Built-in Filters (29)
 upper lower escape truncate default nl2br date raw capitalize title trim
 length number_format json slice first last reverse merge round abs url_encode
-map filter reduce sort column plural
+map filter reduce sort column plural constant
 
 - Arguments: `{$v|truncate:50}`, `{$v|number_format:2}`, `{$v|slice:1,3}`
 - Chaining: `{$v|trim|capitalize|escape}`; arrays chain into json: `{$arr|reverse|json}`
+- constant: `{'PHP_VERSION'|constant}` — defined literals are inlined at compile time, otherwise resolved by constant() at runtime
 - On-demand plugins (explicitly require plugins/<name>.php): pagination / asset versioning /
   text (slug/excerpt/mask) / number (filesize/money/percent) / nav / seo
 - Plugin argument convention: `$`-prefixed values pass through as expressions, everything

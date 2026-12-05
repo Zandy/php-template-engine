@@ -176,9 +176,9 @@ php examples/time_and_constants_demo.php
 ```
 
 展示：
-- 使用 `{time}` 输出时间戳
-- 使用 `{now}` 输出当前日期时间
-- 使用 `{date "format"}` 输出格式化日期
+- 使用 `{|time}` 输出时间戳（`{time}` 已弃用）
+- 使用 `{|date:'Y-m-d H:i:s'}` 输出当前日期时间（`{now}` 已弃用）
+- 使用 `{|date:'format'}` 输出格式化日期（`{date "format"}` 已弃用）
 - 使用 `{CONSTANT_NAME}` 输出 PHP 常量
 
 ### 12. 模板注释示例
@@ -404,9 +404,9 @@ $cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZAND
 
 ### 时间函数
 ```html
-{time}              <!-- 输出当前时间戳 -->
-{now}               <!-- 输出当前日期时间：Y-m-d H:i:s -->
-{date "Y-m-d"}      <!-- 输出格式化日期 -->
+{|time}             <!-- 输出当前时间戳（{time} 已弃用） -->
+{|date:'Y-m-d H:i:s'}  <!-- 输出当前日期时间（{now} 已弃用） -->
+{|date:'Y-m-d'}      <!-- 输出格式化日期（{date "Y-m-d"} 已弃用） -->
 ```
 
 ### PHP 常量

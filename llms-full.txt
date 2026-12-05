@@ -113,6 +113,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 - [组件与槽（component / slot / embed）](#组件与槽component--slot--embed)
 - [文件包含](#文件包含)
 - [表达式和 PHP 代码](#表达式和-php-代码)
+- [函数输出（{|…}）](#函数输出)
 - [时间函数](#时间函数)
 - [PHP 常量](#php-常量)
 - [语言包](#语言包)
@@ -143,13 +144,15 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 
 **适用于**：
 - `{$var}`, `{$array['key']}`
-- `{time}`, `{now}`, `{date}`
+- `{|函数}`, `{|函数:'参数'}`, `{|Class::method}`（v1.19.0 函数输出）
+- `{time}`, `{now}`, `{date}`（v1.19.0 起弃用——改用 `{|函数}`）
 - `{echo}`, `{LANG}`
 
 **示例**：
 ```html
 {$user['name']}
 {echo date('Y-m-d')}
+{|date:'Y-m-d'}
 {time}
 ```
 
@@ -173,7 +176,7 @@ require_once 'Template.php';
 | 关系 | 形态 | 示例 | 消歧规则 |
 |------|------|------|----------|
 | 分离 | 两者互不重叠 | `<!--{ }-->` + `{ }` | 纯位置判定：更靠前的候选获胜 |
-| 同位 | 两者相同或互为前缀 | `{ }` + `{ }`、`[[ ]]` + `[[ ]]` | **输出形态优先**：`{$v}`/`{time}`/`{CONST}`/`{echo ...}`/`{LANG ...}`/管道识别成功 → 输出；否则 → 逻辑标签（`{if $x}` 走逻辑，CSS `{color:red}` 非指令名走文本） |
+| 同位 | 两者相同或互为前缀 | `{ }` + `{ }`、`[[ ]]` + `[[ ]]` | **输出形态优先**：`{$v}`/`{time}`/`{CONST}`/`{echo ...}`/`{LANG ...}`/`{|函数}`/管道识别成功 → 输出；否则 → 逻辑标签（`{if $x}` 走逻辑，CSS `{color:red}` 非指令名走文本） |
 | 包含 | LOGIC_LEFT 以 VAR_LEFT 结尾 | `<!--{ }-->` + `{ }`、`[[{ }]]` + `{ }` | **LOGIC 先试**：完整配对且 body 首词是已知指令名 → 逻辑标签；否则若输出形态识别成功 → 按 VAR 处理（`[[{$v}]]` → `[[` 静态 + 输出 + `]]` 静态）；其余 → 指令字面保留 |
 
 **编译期校验**（首次使用时）：任一定界符为空字符串或含 NUL 字节 → 明确报错终止。包含/同位形态允许配置（上表消歧兜底）。
@@ -210,7 +213,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 
 **已知限制**：
 - LOGIC 与 VAR 同形（如都为 `{ }`）时，静态文本中的花括号必须配平（未配平的 `{` 会被当作残缺标签；配平但非指令名/输出形态的花括号——CSS/JS——保持静态字面，不受影响）
-- 逻辑标签的 body 首词恰为输出形态（`$` 开头、`time`/`now`/`date`/`echo`/`LANG`、全大写常量）时按输出生效——插件指令命名应避开这些形态
+- 逻辑标签的 body 首词恰为输出形态（`$` 开头、`|` 紧跟左定界符、`time`/`now`/`date`/`echo`/`LANG`、全大写常量）时按输出生效——插件指令命名应避开这些形态
 - is 测试语法的链式表达式/尾部条件不得包含右定界符首字符（默认 `}`——与默认组合历史行为一致）
 
 ## 变量输出
@@ -557,6 +560,13 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 <!-- for 循环 -->
 <!--{for $i = 0; $i < 100; $i++}-->
     <span>{$i}</span>
+<!--{/for}-->
+
+<!-- for-else（零次迭代时执行——与 loop-else / foreach-else 统一，v1.19.0） -->
+<!--{for $i = 0; $i < count($items); $i++}-->
+    <span>{$items[$i]}</span>
+<!--{for-else}-->
+    <p>没有数据</p>
 <!--{/for}-->
 
 <!-- 嵌套循环 -->
@@ -1254,41 +1264,171 @@ index/
 <!--{set $count = count($items)}-->
 ```
 
+## 函数输出（{|…}）
+
+> v1.19.0 新增。把 PHP 函数 / 静态方法的返回值直接输出——`{` 后紧跟 `|` 是零歧义
+> 标记（与既有输出形态前缀互斥），并可作为过滤器链的链首。
+
+### 语法
+
+```html
+{|函数[:参数|(参数)]|过滤器[:参数]...}
+```
+
+- **无参数函数**：`{|getcwd}` → `echo getcwd();`
+- **冒号参数**：`{|date:'Y-m-d'}` → `echo date('Y-m-d');`
+- **括号参数**：`{|trim("  abc  ")}` → `echo trim("  abc  ");`
+- **静态方法**：`{|Helper::shout:'hi'|upper}` → `echo strtoupper(Helper::shout('hi'));`
+- **过滤器链**：`{|getcwd|upper|lower}` → `echo strtolower(strtoupper(getcwd()));`
+
+**函数形态**：函数名（`getcwd` / `time` / `date` / `memory_get_usage` …）或静态方法
+`Class::method`——类名可含命名空间（`App\Support\Str::upper`），可带前导 `\`。
+
+**参数双形态**（产物同构：`{|date:'Y-m-d'}` ≡ `{|date('Y-m-d')}`）：
+
+- 冒号参数：沿用过滤器参数语法，参数是原生 PHP 实参表——字面量 / 表达式 /
+  逗号分隔多实参，如 `{|date:'Y-m-d', $ts}`、`{|round:3.14159, 2}`
+- 括号参数：函数原生括号，原样保留——`{|trim("  abc  ")}`、`{|round(sqrt(16), 1)}`
+
+**过滤器链**：`{|getcwd|upper|lower}` 与 `{$var|filter}` 完全同构——内置过滤器与
+`registerFunction` 注册的过滤器都可用，带参数写法相同（`{|str_repeat:'a', 5|truncate:3}`）。
+体内与链段首尾空白容忍：`{| getcwd | upper }`。
+
+### 标签体边界（平衡扫描）
+
+标签体按「引号感知 + 括号成对」扫描到右定界符，**参数字面量里的 `}` 与 `|` 不会
+截断标签**：
+
+```html
+{|str_replace('}', '', $s)}      <!-- 字面量里的 } 不截断标签 -->
+{|str_replace('|', '-', $s)}     <!-- 字面量里的 | 不切分过滤器链 -->
+{|round($x|1, 2)}                <!-- 括号内的位运算 | 不切分 -->
+```
+
+只有**顶层**（引号外、括号外）的 `|` 是过滤器链分隔符。未闭合（扫描到文末）或
+括号不配对 → 编译期 halt（含行号）；`validate()` / `validateDetailed()` 同源诊断
+（`ZPTE100` 族）。
+
+> 已知边界（与 `set` / `if` 指令体相同）：实参的字符串字面量里若出现完整的模板
+> 标签形态（如 `{|str_replace('{$v|upper}', '', $src)}`），会被产物级插件正则二次
+> 匹配而破坏产物——请用 `<!--{literal}-->` 块或字符串拼接规避。
+
+### 转义语义
+
+`{|函数}` 与 `{echo 函数();}` 完全同级；带过滤器链时与 `{$var|filter}` 同构：
+
+- **无链**：直出；`autoescape` 块 / 默认转义（`setDefaultEscape`）上下文内按上下文
+  转义（同 `{echo}`；legacy `auto_escape` 不作用于无链形态——与 `{echo}` 一致）
+- **带链**：`auto_escape` 追加转义、`|raw` 逐输出豁免、`|escape` 显式转义、
+  `autoescape` 上下文生效——与管道形态逐条相同
+
+输出用户数据请显式加 `|escape` 或处于转义上下文内。
+
+### 安全
+
+- 调用表达式（函数名 + 参数）整体经 `checkExpressionAllowed()`——与 `{echo}` 同一
+  安全门：超全局 / 危险语言构造（沙箱开启即拒绝）、策略白名单
+  （`tpl_sandbox_policy`：函数 / 静态调用逐项校验，未列出即编译期拒绝）
+- **沙箱 fail-closed**：`tpl_sandbox=true` 但未配置 `tpl_sandbox_policy` 时，
+  `{|…}` 的函数 / 静态调用整体拒绝（`{|}` 是纯调用面；需要时请配置白名单）
+- 引擎**不预检**函数 / 类 / 方法是否存在：语法合法即编译，运行时错误归用户
+  （与 `{echo}` 同哲学）
+- 链上未注册的过滤器 → 编译期 halt（与 `{$var|filter}` 同款诊断）
+
+### 与既有写法的关系（弃用迁移）
+
+| 旧写法 | 状态（v1.19.0） | 替代写法 |
+|---|---|---|
+| `{time}` | 弃用（策略②：编译期通知 + 当前版本功能保留，下个 MINOR 移除） | `{`\|time}` |
+| `{now}` | 弃用 | `{`\|date:'Y-m-d H:i:s'}` |
+| `{date "Y-m-d"}` | 弃用 | `{`\|date:'Y-m-d'}` |
+| `{CONST_NAME}` | 弃用 | `{`\|constant:'CONST_NAME'}` / `{'CONST_NAME'\|constant}` / `{echo constant('CONST_NAME')}` |
+| `{echo expr}` | 保留 | — |
+| `{LANG key}` | 保留 | — |
+
+弃用形态编译时经 `addDeprecation()` 触发 `E_USER_DEPRECATED`（`@` 抑制，默认
+静默），并计入 `Zandy_Template::getDeprecations()`（键 `output:time` /
+`output:now` / `output:date` / `output:const`，同键每进程一次）——debug-bar 与
+CI 可程序化消费。
+
+> **兼容性提示**：`{|` 此前是普通文本，升级后成为语法标记——模板里需要字面输出
+> `{|…}` 时请放入 `<!--{literal}-->` 块或代码栅栏，或改用自定义定界符。
+
 ## 时间函数
+
+> ⚠️ **v1.19.0 起弃用**（编译时触发弃用通知；当前版本功能保留，下一个 MINOR 版本
+> 移除）：`{time}` / `{now}` / `{date "格式"}` 由 [函数输出（{|…}）](#函数输出)
+> 取代——`{`|time}`、`{`|date:'Y-m-d H:i:s'}`、`{`|date:'格式'}`。
 
 ### time
 
-输出当前时间戳：
+输出当前时间戳（弃用，改用 `{|time}`）：
 
 ```html
 {time}
+{|time}                 <!-- v1.19.0 替代写法 -->
 ```
 
 ### now
 
-输出当前日期时间（格式：Y-m-d H:i:s）：
+输出当前日期时间（格式：Y-m-d H:i:s；弃用，改用 `{|date:'Y-m-d H:i:s'}`）：
 
 ```html
 {now}
+{|date:'Y-m-d H:i:s'}   <!-- v1.19.0 替代写法 -->
 ```
 
 ### date
 
-输出格式化日期：
+输出格式化日期（弃用，改用 `{|date:'格式'}`）：
 
 ```html
 {date "Y-m-d"}
-{date 'Y-m-d H:i:s'}  <!-- 支持单引号 -->
+{date 'Y-m-d H:i:s'}    <!-- 支持单引号 -->
+{|date:'Y-m-d'}         <!-- v1.19.0 替代写法 -->
 ```
 
 ## PHP 常量
 
-输出 PHP 常量（全大写+下划线）：
+输出 PHP 常量（全大写+下划线）——**v1.19.0 起弃用**（编译时触发弃用通知；当前版本
+功能保留，下一个 MINOR 版本移除）：
 
 ```html
 {PHP_VERSION}       <!-- 输出 PHP 版本 -->
 {CONSTANT_NAME}     <!-- 输出任何 PHP 常量 -->
 ```
+
+**替代写法**（三种并存，输出一致）：
+
+```html
+{|constant:'PHP_VERSION'}         <!-- 函数通道：见「函数输出（{|…}）」 -->
+{'PHP_VERSION'|constant}          <!-- 过滤器通道：constant 过滤器 -->
+{echo constant('PHP_VERSION')}    <!-- 表达式形态 -->
+```
+
+> 未定义常量的差异：`{CONST_NAME}` 输出空串（`defined()` 防御）；三种替代写法
+> 遵循 PHP 语义（PHP 8+ 抛 Error；PHP 7.x 及以下告警并输出空）。
+
+### constant 过滤器
+
+`{'常量名'|constant}`——过滤器通道的常量输出（v1.19.0，内置过滤器 28 → 29）。
+语法已符合既有管道规则（引号字符串开头的管道形态，`{"path"|asset}` 先例），可接
+过滤器链（`{'PHP_VERSION'|constant|upper}`）。编译期 codegen，双层语义：
+
+- **字面量 + 编译期已定义**（`defined()` 为真）→ **内联常量值**（`var_export`）：
+  编译期已知、PHP 常量不可重定义、零运行时调用（最快）——
+  `{'PHP_VERSION'|constant}` → `echo '8.x.x';`
+- **编译期未定义的字面量** → 运行时 `constant('NAME')` 解析：常量可能在渲染前
+  才 `define()`（应用 bootstrap / 部署期预编译场景）；运行时仍未定义则遵循 PHP
+  语义（PHP 8+ 抛 Error，7.x 及以下告警并输出空），不在编译期拦截
+- **动态常量名**（`{$name|constant}`）→ 运行时 `constant($name)` 解析
+- 对象常量不内联（`var_export` 依赖类实现 `__set_state`）→ 同样走运行时解析
+- 沙箱：运行时形态引入 `constant()` 调用面，策略白名单口径与
+  `{echo constant(…)}` 一致（需 `allowFunction('constant')`）；内联形态无调用面
+
+> 内联值取自**编译时**。部署期预编译（`scripts/precompile.php`）与运行环境的常量
+> 取值不一致时（环境相关常量），请改用动态形态 `{$name|constant}` 或
+> `{echo constant('NAME')}`；预编译时尚未定义的常量自动走运行时解析，不受影响。
 
 ## 语言包
 
@@ -1368,12 +1508,19 @@ v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `cus
 
 ### 循环 else 语义说明
 
-- `<!--{loop-else}-->` / `<!--{foreach-else}-->`：数组为空时执行 else 分支（经典语义）。
+- `<!--{loop-else}-->` / `<!--{foreach-else}-->` / `<!--{for-else}-->`：循环空态分支
+  ——数组为空 / 零次迭代时执行 else 体（经典语义，三者统一）。
   空态判定按**零次迭代**：空数组与空 Traversable（迭代器零元素）均走 else；
+  for 循环即 for 条件初始不满足（循环体一次都没执行）；
   深嵌套时 else 归属于最近未闭合的同家族循环（栈式配对，错误挂靠编译期
   ZPTE105 拦截）。引用遍历形态 `as &$v` 与常规形态空态语义一致。
-- `<!--{for-else}-->`：for 循环无 else 语义——该标签视为**循环结束**，
-  其后的内容在循环结束后输出（历史版本编译失败，现已支持此写法）
+- **提前跳出不属于空态**：循环体执行过（含首迭代即 `<!--{break}-->`）不走
+  else 体；提前跳出有专门方式——`<!--{break}-->` / `<!--{continue}-->` 指令，
+  或 php 块写 `break;`。
+- `<!--{for-else}-->` 的空态判定与 foreach-else 同款迭代标志：
+  `$had=false; for(…){ $had=true; …循环体… } if(!$had){ …else 体… }`
+  （v1.19.0 语义修正：历史实现把该标签当「循环结束标记」——else 体在循环后
+  无条件输出，与另两个兄弟相悖，属实现偏差，已修正）
 
 ### 展示上下文（markdown 代码栅栏）
 
@@ -1488,6 +1635,9 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "循环索引 $_zte_loop", "tpl": "<!--{loop $rows AS $r}-->{$_zte_loop->index}:{$r} <!--{/loop}-->", "vars": {"rows": ["a", "b"]}, "expect": "0:a 1:b "},
   {"name": "loop-else 空态分支", "tpl": "<!--{loop $rows AS $r}-->{$r}<!--{loop-else}-->空<!--{/loop}-->", "vars": {"rows": []}, "expect": "空"},
   {"name": "foreach + else", "tpl": "<!--{foreach $rows as $r}-->{$r}<!--{foreach-else}-->空<!--{/foreach}-->", "vars": {"rows": ["p"]}, "expect": "p"},
+  {"name": "for-else 空态分支（零次迭代）", "tpl": "<!--{for $i = 0; $i < 0; $i++}-->B{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "E"},
+  {"name": "for-else 非空不输出 else 体", "tpl": "<!--{for $i = 0; $i < 2; $i++}-->{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "01"},
+  {"name": "循环空态三兄弟一致", "tpl": "<!--{loop $rows AS $v}-->L<!--{loop-else}-->LE<!--{/loop}-->|<!--{foreach $rows as $v}-->F<!--{foreach-else}-->FE<!--{/foreach}-->|<!--{for $i = 0; $i < count($rows); $i++}-->O<!--{for-else}-->OE<!--{/for}-->", "vars": {"rows": []}, "expect": "LE|FE|OE"},
   {"name": "for 循环", "tpl": "<!--{for $i = 0; $i < 3; $i++}-->{$i}<!--{/for}-->", "expect": "012"},
   {"name": "嵌套循环", "tpl": "<!--{loop $grid AS $row}--><!--{loop $row AS $c}-->{$c}<!--{/loop}-->;<!--{/loop}-->", "vars": {"grid": [["a", "b"], ["c"]]}, "expect": "ab;c;"},
   {"name": "switch/case/break-case/default", "tpl": "<!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->", "vars": {"x": "b"}, "expect": "BD"},
@@ -1525,6 +1675,18 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "过滤器 length 字符串", "tpl": "{$s|length}", "vars": {"s": "你好ab"}, "expect": "4"},
   {"name": "过滤器 length 数组", "tpl": "{$a|length}", "vars": {"a": [1, 2, 3]}, "expect": "3"},
   {"name": "过滤器 number_format", "tpl": "{$n|number_format:2}", "vars": {"n": 1234.567}, "expect": "1,234.57"},
+  {"name": "过滤器 number_format 多参数含引号逗号", "tpl": "{$n|number_format:2,\".\",\",\"}", "vars": {"n": 1234.567}, "expect": "1,234.57"},
+  {"name": "过滤器 number_format 千分位显式空", "tpl": "{$n|number_format:2,\".\",\"\"}", "vars": {"n": 1234.567}, "expect": "1234.57"},
+  {"name": "过滤器 number_format 零小数位", "tpl": "{$n|number_format:0}", "vars": {"n": 1234.567}, "expect": "1,235"},
+  {"name": "过滤器 constant（编译期内联）", "tpl": "{'PHP_VERSION'|constant}", "expect_pattern": "^\\d+\\.\\d+"},
+  {"name": "过滤器 constant（动态名运行时解析）", "tpl": "{$c|constant|upper}", "vars": {"c": "PHP_VERSION"}, "expect_pattern": "^\\d+\\.\\d+"},
+  {"name": "函数输出 {|函数} 无参数", "tpl": "[{|trim('  abc  ')}]", "expect": "[abc]"},
+  {"name": "函数输出 {|函数:参数}", "tpl": "{|str_repeat:'ab', 2}", "expect": "abab"},
+  {"name": "函数输出 {|函数(参数)}", "tpl": "{|round(3.14159, 2)}", "expect": "3.14"},
+  {"name": "函数输出 过滤器链", "tpl": "{|str_repeat:'a', 3|upper|truncate:2}", "expect": "AA"},
+  {"name": "函数输出 常量两通道一致", "tpl": "{|constant:'PHP_VERSION'}|{'PHP_VERSION'|constant}", "expect_pattern": "^(\\d+(?:\\.\\d+)+)\\|\\1$"},
+  {"name": "函数输出 字面量含 | 不切分", "tpl": "{|str_replace('|', '-', 'a|b')}", "expect": "a-b"},
+  {"name": "函数输出 替代 {date}", "tpl": "{|date:'Y'}", "expect_pattern": "^\\d{4}$"},
   {"name": "过滤器 json", "tpl": "{$a|json}", "vars": {"a": {"k": "v"}}, "expect": "{\"k\":\"v\"}"},
   {"name": "过滤器 slice 字符串", "tpl": "{$s|slice:1,2}", "vars": {"s": "abcdef"}, "expect": "bc"},
   {"name": "过滤器 first 数组", "tpl": "{$a|first}", "vars": {"a": ["f", "s"]}, "expect": "f"},
@@ -3698,6 +3860,20 @@ $GLOBALS['siteConf']['tpl_sandbox_policy'] = $policy;
 不在白名单内的调用面在**编译期**即被拒绝（带模板行号的诊断），
 不会进入产物。
 
+**`{| 函数输出}` 的沙箱口径**（v1.19.0）：调用表达式（函数名 + 参数）与 `{echo}` 走同一
+安全门（超全局 / 危险构造 / 策略白名单）；此外 **fail-closed**——沙箱开启但未配置
+`tpl_sandbox_policy` 时，`{|…}` 的函数 / 静态调用整体拒绝（`{echo}` 是通用表达式形态，
+布尔沙箱下放行函数调用属历史行为、保持不变；`{|}` 是纯调用面且无历史包袱，新语法
+不复制宽松面）。需要在沙箱模板里使用时，把函数 / 静态调用加入白名单：
+
+```php
+$policy->allowFunction('date')->allowStatic('Helper::shout');
+```
+
+常量输出的运行时形态——`{|constant:'NAME'}` 与过滤器通道 `{'NAME'|constant}` 的动态
+常量名 / 编译期未定义字面量——同样产生 `constant()` 调用面，策略模式下需
+`allowFunction('constant')`（`{'NAME'|constant}` 的已定义字面量在编译期内联，无调用面）。
+
 ### 沙箱与插件边界（v1.14.x）
 
 **沙箱只审计模板原文，不审计插件生成的代码。** 编译期沙箱（`tpl_sandbox`）
@@ -4905,8 +5081,12 @@ $_zte_loop = (object) array(
 |---|---|
 | `{$var}` | 变量输出（原生 PHP 表达式；开启默认转义时自动转义） |
 | `{$var\|escape}` / `{$var\|raw}` | 手动转义 / 逐输出豁免转义 |
-| `{$var\|upper\|truncate:10}` | 过滤器链（27 内置 + registerFunction 扩展） |
+| `{$var\|upper\|truncate:10}` | 过滤器链（29 内置 + registerFunction 扩展） |
 | `{$var\|json}` | 数据转 JSON（HEX 全套，防 `</script>` 逃逸，可入 JS 上下文） |
+| `{\|func}` / `{\|func:参数}` / `{\|func(参数)}` | 函数输出（v1.19）：PHP 函数/静态方法返回值直出；`{\|Class::method:'x'}` 支持命名空间 |
+| `{\|func\|upper\|truncate:10}` | 函数输出 + 过滤器链（与 `{$var\|过滤器}` 同构）；安全与 `{echo}` 同级，沙箱下须白名单 |
+| `{'PHP_VERSION'\|constant}` | 常量输出过滤器（v1.19）：已定义字面量编译期内联，否则运行时 constant() |
+| `{time}` / `{now}` / `{date "格式"}` / `{CONST_NAME}` | v1.19 起弃用——改 `{\|time}` / `{\|date:'Y-m-d H:i:s'}` / `{\|date:'格式'}` / `{\|constant:'NAME'}` |
 | `[%* 注释 *%]` | 模板注释（不出现在产物；跟随定界符适配） |
 | `<!--{set $v = 表达式}-->` | 变量赋值 |
 
@@ -4916,12 +5096,12 @@ $_zte_loop = (object) array(
 <!--{if 条件}-->…<!--{elseif 条件}-->…<!--{else}-->…<!--{/if}-->
 <!--{loop $arr AS $v}-->…<!--{loop-else}-->…<!--{/loop}-->
 <!--{foreach $arr AS $k => $v}-->…<!--{foreach-else}-->…<!--{/foreach}-->
-<!--{for $i = 0; $i < 10; $i++}-->…<!--{/for}-->
+<!--{for $i = 0; $i < 10; $i++}-->…<!--{for-else}-->…<!--{/for}-->   for-else = 空态分支（零次迭代时执行，与上两者统一，v1.19）
 ```
 
 - 循环元数据：`$_zte_loop->index/iteration/first/last/even/odd/remaining/length`
 - 嵌套访问父循环：`$_zte_loop->parent->index`
-- 循环体内 `break` / `continue`
+- 循环体内 `break` / `continue`（提前跳出不属于空态，不走 else 体）
 
 ## is 测试语法（可组合进任意表达式位置）
 

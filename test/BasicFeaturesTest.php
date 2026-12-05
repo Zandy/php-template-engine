@@ -203,15 +203,22 @@ class BasicFeaturesTest extends TestKit
     /**
      * 测试 for-else
      *
-     * for 循环无 else 语义：<!--{for-else}--> 视为循环结束，
-     * 其后内容在循环结束后输出（历史版本生成多余右花括号导致编译失败）。
+     * v1.19.0 语义修正：<!--{for-else}--> 是 for 循环的空态分支（与
+     * loop-else / foreach-else 统一）——for 条件初始不满足（零次迭代）时执行
+     * else 体；循环至少迭代一次则 else 体不输出（提前跳出用 {break} 指令）。
+     * 历史实现把该标签当「循环结束标记」（else 体在循环后无条件输出），属实现偏差。
      */
     public function testForElse()
     {
+        // 循环非空：else 体不输出
         $template = '<!--{for $i = 0; $i < 2; $i++}-->N{$i}<!--{for-else}-->E<!--{/for}-->';
         $result = $this->parseTemplate($template);
+        $this->assertTrue($result === 'N0N1', 'for-else 测试（循环非空：else 体不输出）；实际: ' . var_export($result, true));
 
-        $this->assertTrue($result === 'N0N1E', 'for-else 测试（循环体执行后输出 for-else 后的内容）；实际: ' . var_export($result, true));
+        // 循环空态（零次迭代）：输出 else 体
+        $template = '<!--{for $i = 0; $i < 0; $i++}-->N{$i}<!--{for-else}-->E<!--{/for}-->';
+        $result = $this->parseTemplate($template);
+        $this->assertTrue($result === 'E', 'for-else 测试（循环空态：输出 else 体）；实际: ' . var_export($result, true));
     }
 
     /**

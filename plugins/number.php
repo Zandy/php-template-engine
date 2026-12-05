@@ -45,7 +45,7 @@ Zandy_Template::registerFunction('filesize', function ($value, $params = '') {
 
 // money：货币格式，参数 "符号[,小数位]"（默认符号 $、2 位小数）
 Zandy_Template::registerFunction('money', function ($value, $params = '') {
-    $parts = !empty($params) ? explode(',', $params) : array();
+    $parts = !empty($params) ? zpte_filter_split_top($params) : array(); // 顶层逗号分割（感知引号/括号——与 filters.php 同款）
     $symbol = isset($parts[0]) && trim($parts[0]) !== '' ? trim(trim($parts[0]), "'\"") : '$';
     $dec = isset($parts[1]) && trim($parts[1]) !== '' ? (int)$parts[1] : 2;
     return "('" . addslashes($symbol) . "' . number_format((float)$value, $dec, '.', ','))";

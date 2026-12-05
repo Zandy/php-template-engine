@@ -8,8 +8,12 @@
 |---|---|
 | `{$var}` | 变量输出（原生 PHP 表达式；开启默认转义时自动转义） |
 | `{$var\|escape}` / `{$var\|raw}` | 手动转义 / 逐输出豁免转义 |
-| `{$var\|upper\|truncate:10}` | 过滤器链（27 内置 + registerFunction 扩展） |
+| `{$var\|upper\|truncate:10}` | 过滤器链（29 内置 + registerFunction 扩展） |
 | `{$var\|json}` | 数据转 JSON（HEX 全套，防 `</script>` 逃逸，可入 JS 上下文） |
+| `{\|func}` / `{\|func:参数}` / `{\|func(参数)}` | 函数输出（v1.19）：PHP 函数/静态方法返回值直出；`{\|Class::method:'x'}` 支持命名空间 |
+| `{\|func\|upper\|truncate:10}` | 函数输出 + 过滤器链（与 `{$var\|过滤器}` 同构）；安全与 `{echo}` 同级，沙箱下须白名单 |
+| `{'PHP_VERSION'\|constant}` | 常量输出过滤器（v1.19）：已定义字面量编译期内联，否则运行时 constant() |
+| `{time}` / `{now}` / `{date "格式"}` / `{CONST_NAME}` | v1.19 起弃用——改 `{\|time}` / `{\|date:'Y-m-d H:i:s'}` / `{\|date:'格式'}` / `{\|constant:'NAME'}` |
 | `[%* 注释 *%]` | 模板注释（不出现在产物；跟随定界符适配） |
 | `<!--{set $v = 表达式}-->` | 变量赋值 |
 
@@ -19,12 +23,12 @@
 <!--{if 条件}-->…<!--{elseif 条件}-->…<!--{else}-->…<!--{/if}-->
 <!--{loop $arr AS $v}-->…<!--{loop-else}-->…<!--{/loop}-->
 <!--{foreach $arr AS $k => $v}-->…<!--{foreach-else}-->…<!--{/foreach}-->
-<!--{for $i = 0; $i < 10; $i++}-->…<!--{/for}-->
+<!--{for $i = 0; $i < 10; $i++}-->…<!--{for-else}-->…<!--{/for}-->   for-else = 空态分支（零次迭代时执行，与上两者统一，v1.19）
 ```
 
 - 循环元数据：`$_zte_loop->index/iteration/first/last/even/odd/remaining/length`
 - 嵌套访问父循环：`$_zte_loop->parent->index`
-- 循环体内 `break` / `continue`
+- 循环体内 `break` / `continue`（提前跳出不属于空态，不走 else 体）
 
 ## is 测试语法（可组合进任意表达式位置）
 

@@ -308,7 +308,7 @@ class TokenCompileTest extends TestKit
         $this->shadowCase('foreach-else 非空', '<!--{foreach $rows as $r}-->F<!--{foreach-else}-->FE<!--{/foreach}-->', array('rows' => $rows));
         // for 家族
         $this->shadowCase('for 基础', '<!--{for $i = 0; $i < 3; $i++}-->[{$i}]<!--{/for}-->');
-        $this->shadowCase('for-else 循环结束语义', '<!--{for $i = 0; $i < 2; $i++}-->a<!--{for-else}-->b<!--{/for}-->');
+        $this->shadowCase('for-else 空态分支语义', '<!--{for $i = 0; $i < 2; $i++}-->a<!--{for-else}-->b<!--{/for}-->');
         // 复杂下标表达式（extractLoopExpression 路径）
         $this->shadowCase('loop 下标表达式', '<!--{loop $data["rows"] AS $row}-->{{$row}}<!--{/loop}-->', array('data' => array('rows' => array('d1', 'd2'))));
     }

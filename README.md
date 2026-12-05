@@ -108,7 +108,7 @@ php scripts/validate.php ./templates --audit
 - ✅ **模板继承**，支持 extends、block、parent 等语法
 - ✅ **宏定义**，支持定义可重复使用的代码块
 - ✅ **片段缓存**，支持模板片段缓存，提高性能（存储可外置委托：`setFragmentCacheStore` 接任意后端）
-- ✅ **is 测试语法**（11 类型：empty/null/array/object/int/string/bool/float/numeric/callable/scalar）与 22 个内置过滤器，支持 and/or 链式与交错组合
+- ✅ **is 测试语法**（11 类型：empty/null/array/object/int/string/bool/float/numeric/callable/scalar）与 29 个内置过滤器，支持 and/or 链式与交错组合
 - ✅ **展示上下文**（行首 ``` / ~~~ 代码栅栏：栅栏内指令逐字输出不执行——文档类模板内嵌语法示例免 literal 包裹）
 - ✅ **i18n 复数化**（trans 指令 + 命名占位符；`locale` 属性启用 ICU 六档复数 zero/one/two/few/many/other）
 - ✅ **空白控制修饰符**（`<!--{- -}-->`）

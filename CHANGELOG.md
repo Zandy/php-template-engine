@@ -1,6 +1,75 @@
 # 更新日志
 
-## v1.19.0（2026-12-05）——ICU 复数块 / 组件与槽 / 转义审计 / 集合管道过滤器
+## v1.19.0（2026-12-05）——ICU 复数块 / 组件与槽 / 转义审计 / 集合管道过滤器 / {| 函数输出} / for-else 空态分支
+
+### {| 函数输出} 语法 + 时间/常量输出形态弃用
+
+- 新增输出形态 `{|callee[:参数|(参数)]|过滤器[:参数]...}`：`{` 后紧跟 `|` 是零歧义
+  标记（与既有 8 种形态前缀互斥，不需要 function_exists 启发式）——
+  `{`|getcwd}` → `echo getcwd();`、`{`|date:'Y-m-d'}` → `echo date('Y-m-d');`、
+  `{`|trim("  abc  ")}` → `echo trim("  abc  ");`；
+- 函数形态：函数名 / 静态方法 `Class::method`（类名可含命名空间、可带前导 `\`）；
+- 参数双形态：冒号参数（沿用过滤器参数语法，实参是原生 PHP 实参表——字面量 /
+  表达式 / 逗号分隔多实参）与括号参数（函数原生括号原样保留），产物同构；
+- 过滤器链：`{`|getcwd|upper|lower}` → `echo strtolower(strtoupper(getcwd()));`
+  ——委托 compileFilterMatch（`{$var|filter}` 两条编译路径共用的链式内核），与
+  管道形态完全同构（auto_escape / raw / escape / 上下文转义逐条相同）；
+- 词法：前缀探测 + 引号感知 / 括号栈平衡扫描（参数字面量里的 `}` 与 `|` 不截断
+  标签；未闭合 / 括号失配编译期 halt，validate 同源 ZPTE100 族诊断）；既有 8 种
+  输出形态零破坏（定界符矩阵抽样回归）；
+- 安全：与 `{echo}` 同一安全门（调用表达式整体经 checkExpressionAllowed——超全局 /
+  危险构造 + 策略白名单函数 / 静态调用逐项校验）；沙箱开启但未配置
+  tpl_sandbox_policy 时 fail-closed（`{|}` 纯调用面整体拒绝；`{echo}` 在布尔沙箱
+  下放行函数调用属历史行为、未改动）；不预检函数 / 类 / 方法存在性；
+- 转义语义：无链 ≡ `{echo}`（autoescape 块 / 默认转义上下文内按上下文转义），
+  带链 ≡ `{$var|filter}`；audit() 新增「函数直出」类别；
+- 弃用（策略②：编译期 addDeprecation 通知 + getDeprecations 收集，键 `output:*`，
+  同键每进程一次；当前版本功能保留，下个 MINOR 移除）：`{time}` → `{`|time}`、
+  `{now}` → `{`|date:'Y-m-d H:i:s'}`、`{date "格式"}` → `{`|date:'格式'}`、
+  `{CONST_NAME}` → `{`|constant:'NAME'}` / `{'NAME'|constant}` /
+  `{echo constant('NAME')}`；`{echo}` / `{LANG key}` 保留；核心弃用映射改为按
+  去重键索引（`directive:*` / `output:*`）；
+- 新增 PipeFuncTest（0z 注册）：裸函数 / 冒号与括号参数 / 静态方法 / 链式 / 与
+  {echo} 输出一致 / 转义语义 / 沙箱矩阵 / 弃用通知与功能保留 / 静态文本安全 /
+  编译期诊断 / validate / 定界符矩阵抽样 / 词法契约 / 产物语义 / 5.6 产物兼容 /
+  审计 / constant 过滤器 / 多参数过滤器；
+- 兼容性：`{|` 此前为普通文本，升级后成为语法标记（字面输出请用 literal 块或
+  代码栅栏）；编译产物世代号 bump（同模板产物变化，旧键缓存失效）。
+
+### constant 过滤器（内置 28 → 29）
+
+- 新增 `{'PHP_VERSION'|constant}`：过滤器通道的常量输出——语法已符合既有管道
+  规则（引号字符串开头，`{"path"|asset}` 先例），无需新词法；可接过滤器链；
+- 编译期 codegen 双层语义：字面量 + 编译期已定义 → 内联常量值（var_export，零
+  运行时调用）；编译期未定义的字面量 / 动态常量名 `{$name|constant}` / 对象常量
+  → 运行时 `constant()` 解析（运行时仍未定义则遵循 PHP 语义：PHP 8+ 抛 Error，
+  7.x 及以下告警并输出空；不在编译期拦截）；
+  运行时形态的 constant() 调用面经 checkExpressionAllowed（策略白名单口径与
+  `{echo constant(…)}` 一致）；
+- 与 `{`|constant:'PHP_VERSION'}` 函数通道并存（不同语法入口，互不冲突），与
+  `{echo constant('PHP_VERSION')}` 三种写法输出一致；
+- skills 双语过滤器计数 29（description / 清单行）+ DocAsTest 断言同步。
+
+### number_format / slice 多参数解析修复
+
+- `{$v|number_format:2,".",","}` 的千分位实参 `","` 被 `explode(',')` 误拆成空串
+  → 千分位丢失（输出 `1234.57`）；改用 zpte_filter_split_top（顶层逗号分割，感知
+  引号 / 括号），修复后输出 `1,234.57`；`slice` 同款改用（既有形态行为不变）；
+- 顺带修复既有 bug：`{$v|number_format:0}` 被 `!empty($params)` 当成无参数
+  （字符串 `'0'` 为 empty）→ 回落 2 位小数；改用 `!== ''` 判空后输出 `1,235`。
+
+### for-else 语义修正：循环空态分支（取消弃用）
+
+- `<!--{for-else}-->` 从「循环结束标记」（else 体在循环后无条件输出）修正为
+  **循环空态分支**——for 条件初始不满足（零次迭代）时执行 else 体；循环至少迭代
+  一次（含首迭代即 `{break}`）不输出 else 体。与 loop-else / foreach-else 三兄弟
+  统一；提前跳出用 `<!--{break}-->` / `<!--{continue}-->` 指令或 php 块 `break;`；
+- 编译形态与 foreach-else 同款迭代标志：`$had=false; for(…){ $had=true; 循环体 }
+  if(!$had){ else 体 }`（compileForOpen 抽取，F-07/F-08 诊断文案逐字不变）；挂靠
+  规则不变（必须直接位于 for 内、至多一个，违例仍 ZPTE105）；
+- 取消同一未发布版本加上的 for-else 弃用标记（语义已修正，不再是误导形态）；
+- 新增 ForElseSemanticsTest（0aa 注册）：空态 / 非空 / 三兄弟一致性 / {break} 与
+  {continue} 不属空态 / 嵌套归属 / 取消弃用 / 产物形态 / 挂靠校验 / 普通 for 回归。
 
 ### 产物语法开关（tpl_product_syntax：heredoc 默认 / nowdoc 可选）
 
