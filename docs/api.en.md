@@ -2,6 +2,11 @@
 
 This document provides the complete API reference for the Zandy_Template template engine.
 
+> **API shape**: `Zandy_Template::` static calls are the compatibility dual-track
+> (@deprecated, removed at v2.0) — **new code should use the instance API**:
+> `new Zpte(array('tplDir' => ...))` (`Zpte` is the short alias of
+> `Zandy_Template_Engine`), same method names and signatures.
+
 > **Signature convention**: PHP signatures in this document are **typed illustrative
 > forms** (documenting parameter/return contracts) — the engine's actual code uses
 > untyped signatures (PHP 5.6 compatibility), so callers do not need PHP 7+. Refer
@@ -319,7 +324,7 @@ Zandy_Template::registerErrorMessages('ja', array(
 ));
 
 Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // activate (converged setter)
-// Instance API: new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', ...)) is equivalent
+// Instance API: new Zpte(array('tpl_error_lang' => 'ja', ...)) is equivalent (Zpte = short alias of Zandy_Template_Engine)
 ```
 
 Semantics:

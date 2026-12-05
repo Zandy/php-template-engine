@@ -372,7 +372,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
 
 ```php
-$engine = new Zandy_Template_Engine(array(
+$engine = new Zpte(array(
     'tplDir' => './templates/',
     'cacheDir' => './cache/',
     'auto_escape' => true,
@@ -1631,6 +1631,10 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 
 本文档提供 Zandy_Template 模板引擎的完整 API 参考。
 
+> **API 形态**：`Zandy_Template::` 静态调用为兼容双轨（@deprecated 至 v2.0 移除），
+> **新代码推荐实例 API**——`new Zpte(array('tplDir' => ...))`（`Zpte` 为
+> `Zandy_Template_Engine` 短别名），方法同名同参。
+
 > **签名约定**：文中 PHP 签名为**类型化示意形态**（标注参数/返回契约）——
 > 引擎实际代码为无类型签名（PHP 5.6 兼容约束），调用方无需 PHP 7+。
 > 类型以各方法的参数/返回值说明为准。
@@ -1950,7 +1954,7 @@ Zandy_Template::registerErrorMessages('ja', array(
 ));
 
 Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // 激活（收敛写入口）
-// 实例 API 用户：new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', ...)) 构造参数等价
+// 实例 API 用户：new Zpte(array('tpl_error_lang' => 'ja', ...)) 构造参数等价（Zpte = Zandy_Template_Engine 短别名）
 ```
 
 语义：
@@ -3355,7 +3359,7 @@ Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
 Zandy_Template::clearSiteConfValue('tpl_error_lang');
 
 // 实例 API：构造参数等价，构造后可单独设置
-$engine = new Zandy_Template_Engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));
+$engine = new Zpte(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception')); // Zpte = Zandy_Template_Engine 短别名
 $engine->setConfig('tpl_error_lang', 'en'); // 运行中切换（null = 回退）
 ```
 
