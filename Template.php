@@ -4162,7 +4162,7 @@ private static function escapeHaltHtml($value)
         // 开定界符属静态文本，误匹配会把非法表达式送进编译期校验致 halt）
         $gNoBoth = '(?:(?!' . $rq . '|' . $lq . ').)';
         return array(
-            // {$expr}（无管道）
+            // {$expr}（无管道）——引擎语法：$ 必须紧贴左定界符
             'var' => '/\G' . $lq . '(\$' . $gNoPipe . '+)' . $rq . '/s',
             'time' => '/\G' . $lq . 'time' . $rq . '/i',
             'now' => '/\G' . $lq . 'now' . $rq . '/i',
@@ -5183,7 +5183,16 @@ private static function escapeHaltHtml($value)
      */
     public static function mkdir($pathname, $mode = 0755, $recursive = null, $context = null)
     {
+        // 进程内目录存在性 memo（热路径首次确认后跳过 file_exists/递归
+        // 检查的 4-5 次 stat/调用——渲染热路径实测 36µs 中此链占大头；
+        // 目录被外部删除属部署操作，进程重启即恢复，与 cachePathMemo
+        // 同款语义）
+        static $verified = array();
+        if (isset($verified[$pathname])) {
+            return true;
+        }
         if (file_exists($pathname)) {
+            $verified[$pathname] = true;
             return true;
         }
         $pathname = Zandy_Template::adjustDir($pathname);
@@ -5194,6 +5203,7 @@ private static function escapeHaltHtml($value)
             if (!$m && !is_dir($pathname)) {
                 return false;
             }
+            $verified[$pathname] = true;
             @chmod($pathname, $mode);
         } else {
             if ($recursive) {
