@@ -40,9 +40,40 @@
 - for 家族同口径（独立复核 L1）：预扫描与 P3 同一循环，无
   for-else 时 `compileForOpen` 收 `hadVar=null` 发裸 `for(...){`——
   迭代标志不再无条件物化；
+- **行为变化**：裸形态对 null / 标量数据源按 PHP 原生行为产生
+  `foreach() argument must be of type array|object` 警告（有 else 的
+  循环走守卫形态静默走 else）——数据源可能为 null / 标量时加
+  `foreach-else` 或 `(array)` 强转（loop.md 已注明）；
 - 回归锁：LoopWrapperSlimTest 13 断言（裸形态产物结构 / else 保留完整
   包装 / 嵌套混合深度归属 / 引用遍历 / 渲染零变化）+ StructureMessageGoldenTest
   32 例（P3 物化词法错误延迟——诊断顺序保持）。
+
+### 四形态复验修复（交叉复验 2 高/2 中/3 低）
+
+- **H1**：native 形态模板以换行开头丢首换行——产物头/eval 前缀的
+  PHP 闭标签恒吞噬其后第一个换行；编译起始 `$nativeLastClose` 置
+  true，nativeEmitHtml 既有换行补偿覆盖首静态段（outString/outHTML
+  两路径同愈）；
+- **H2**：产物级插件替换（staticIsland 契约 + fragment-cache 标记替换）
+  插入的闭标签系统性吞噬后续换行——`staticIslandOpen` native 分支
+  与 fragment-cache native 通道的闭标签后无条件补 `\n`（补的被 PHP
+  吞噬、原换行保住；when/debug-info/date-format/component/seo/
+  custom-loop/fragment-cache 全愈）；
+- **M1**：env 钩子 `ZPTE_PRODUCT_SYNTAX` 纳入编译缓存键
+  （compileConfigSignature 改用 `productSyntaxMode()` 生效值）——
+  env 切换形态旧产物不再静默复用；顺带消除 siteConf 值大小写
+  签名噪音（'Quote' 与 'quote' 同键）；
+- **M2**：P3 裸 foreach 对 null/标量源新增 PHP 警告——行为变化
+  文档化（loop.md 双语 + 本节注明）；
+- **L1**：syntax 双语示例旧名改规范名（`zpte_clear_cache_by_tag` /
+  `zpte_clear_all_fragment_cache`）；
+- **L2**：fragment-cache 生成代码改调 `zpte_fragment_cache_stats`
+  （`@deprecated` 旧名转发器保留）；
+- **L3**：fragment-cache 外层守卫名实相符（`zpte_fragment_memo_get`——
+  外部先定义旧名时 memo 函数不再整块跳过）；
+- 测试补盲：ThreeFormConsistencyTest 新增 6 场景（模板换行开头 ×4 /
+  插件标签后跟换行 ×2 + fragment-cache 闭合尾随），144 断言四形态
+  + native 矩阵全绿。
 
 ### ZPTE 正名批（zte_ → zpte_）
 

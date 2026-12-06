@@ -102,6 +102,11 @@
   ```
 - **提前跳出不属于空态**：循环体执行过（含首迭代即 `<!--{break}-->`）不走
   else 体——提前跳出用 `<!--{break}-->` / `<!--{continue}-->` 指令或 php 块 `break;`
+- **裸形态对非可迭代源的告警（v1.19.0 P3 行为变化）**：无 `foreach-else` /
+  `for-else` 的循环编译为裸形态（跳过空态簿记）——数据源为 null / 标量时
+  按 PHP 原生行为产生 `foreach() argument must be of type array|object`
+  警告（有 else 的循环走守卫形态，静默走 else 不告警）。数据源可能为
+  null / 标量时请加 `foreach-else`（空态语义）或对表达式 `(array)` 强转
 
 ### 6. continue 控制
 - 跳过当前迭代，继续下一次循环

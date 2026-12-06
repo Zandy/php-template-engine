@@ -878,7 +878,11 @@ if (!function_exists('zpte_postprocess_fragment_cache')) {
                         }
                     }
                     $cacheCode = zpte_generate_fragment_cache_code($block, $parsedContent);
-                    $content = str_replace($marker, '<?php ' . $cacheCode . ' ?>', $content);
+                    // H2 复核修复（复验）：native 通道闭标签后无条件补 \n——
+                    // PHP 恒吞噬闭标签后第一个换行（补的被吞噬、原换行保住）；
+                    // 否则缓存块标记后跟换行时丢一个换行（与 staticIslandOpen
+                    // native 分支同一修复原则，1121 行既有正确代码同款手法）
+                    $content = str_replace($marker, '<?php ' . $cacheCode . ' ?>' . "\n", $content);
                     $processed[$marker] = true;
                     $processedAny = true;
                 }
@@ -1275,8 +1279,8 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
                 "    // 条件不满足，直接执行内容，不缓存\n";
             // 添加统计（如果启用了调试模式）
             if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
-                $phpCode .= "    if (function_exists('zte_fragment_cache_stats')) {\n" .
-                    "        zte_fragment_cache_stats('skip', " . $cacheKeyExpr . ");\n" .
+                $phpCode .= "    if (function_exists('zpte_fragment_cache_stats')) {\n" .
+                    "        zpte_fragment_cache_stats('skip', " . $cacheKeyExpr . ");\n" .
                     "    }\n";
             }
             // P0-6：跳过分支同样 try/finally——条件不满足直接执行内容时
@@ -1324,8 +1328,8 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
         // 添加缓存命中统计（如果启用了调试模式）
         if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
             $phpCode .= "        // 统计缓存命中\n" .
-                "        if (function_exists('zte_fragment_cache_stats')) {\n" .
-                "            zte_fragment_cache_stats('hit', " . $cacheKeyExpr . ");\n" .
+                "        if (function_exists('zpte_fragment_cache_stats')) {\n" .
+                "            zpte_fragment_cache_stats('hit', " . $cacheKeyExpr . ");\n" .
                 "        }\n";
         }
 
@@ -1336,8 +1340,8 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
         // 添加缓存未命中统计（如果启用了调试模式）
         if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
             $phpCode .= "// 统计缓存未命中\n" .
-                "if (!\$fragmentCacheValid && function_exists('zte_fragment_cache_stats')) {\n" .
-                "    zte_fragment_cache_stats('miss', " . $cacheKeyExpr . ");\n" .
+                "if (!\$fragmentCacheValid && function_exists('zpte_fragment_cache_stats')) {\n" .
+                "    zpte_fragment_cache_stats('miss', " . $cacheKeyExpr . ");\n" .
                 "}\n";
         }
 
@@ -1482,7 +1486,11 @@ if (!function_exists('zpte_clear_all_fragment_cache')) {
  * @param string $type 统计类型：'hit'（命中）、'miss'（未命中）、'skip'（跳过）
  * @param string $key 缓存键
  */
-if (!function_exists('zte_fragment_cache_stats')) {
+// L3 复核修复（复验）：守卫名与块内容名实相符——块内含
+// zpte_fragment_memo_get/set/flush 与 zpte_fragment_cache_stats；原守卫
+// 旧名（L2 前 zte_fragment_cache_stats）在外部先定义该名时整块跳过，
+// memo 函数未定义致产物运行期致命
+if (!function_exists('zpte_fragment_memo_get')) {
     /**
      * 片段缓存进程内 memo 读取（B2 复活版，v1.15.0）
      *
@@ -1729,7 +1737,7 @@ if (!function_exists('zpte_fragment_cache')) {
 
                 // 统计
                 if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
-                    zte_fragment_cache_stats('hit', $key);
+                    zpte_fragment_cache_stats('hit', $key);
                 }
                 return;
             }
@@ -1784,7 +1792,7 @@ if (!function_exists('zpte_fragment_cache')) {
 
         // 统计
         if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
-            zte_fragment_cache_stats('miss', $key);
+            zpte_fragment_cache_stats('miss', $key);
         }
     }
 }

@@ -48,6 +48,18 @@ class ThreeFormConsistencyTest extends TestKit
             'lt-guard' => '<p>价格 $100 与 {$v} 与 </?php 字样与 <?= 与 <?xml 声明</p>',
             'newline-after-directive' => "<!--{if \$n}-->\n换行起始段 {\$v}\n<!--{/if}-->\n尾部",
             'crlf-content' => "<div>段落一</div>\r\n<!--{if \$n}-->条件<!--{/if}-->\r\n<div>段落二</div>",
+            // H1 盲区（复验）：模板以换行开头——产物头/eval 前缀
+            // 闭标签吞噬首换行（编译起始 $nativeLastClose=true 修复锁定）
+            'leading-newline' => "\nHello {\$v}",
+            'leading-crlf' => "\r\nHello {\$v}",
+            'only-newline' => "\n",
+            'leading-double-newline' => "\n\nHello",
+            // H2 盲区（复验）：产物级插件替换插入的闭标签吞噬
+            // 后续换行（staticIslandOpen native 分支补 \n 修复锁定）——
+            // 插件标签独占一行是主流写法
+            'plugin-tag-trailing-newline' => "<!--{when \$n > 2}-->优秀<!--{end-when}-->\n尾部 {\$v}",
+            'plugin-content-leading-newline' => "<!--{when \$n > 2}-->\n优秀<!--{end-when}-->",
+            'fragment-cache-trailing' => "头\n<!--{cache key=\"fc2\" time=\"60\"}-->缓存段 {\$v}<!--{/cache}-->\n尾 {\$v}",
         );
     }
 

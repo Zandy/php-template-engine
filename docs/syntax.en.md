@@ -1026,12 +1026,12 @@ define('ZPTE_FRAGMENT_CACHE_DEBUG', true);
 **Clear the cache by tag**:
 ```php
 require_once 'plugins/fragment-cache.php';
-zte_clear_cache_by_tag('product'); // clear every cache entry tagged 'product'
+zpte_clear_cache_by_tag('product'); // clear every cache entry tagged 'product'
 ```
 
 **Clear all fragment caches**:
 ```php
-zte_clear_all_fragment_cache();
+zpte_clear_all_fragment_cache();
 ```
 
 **Get cache statistics** (debug mode required; `zpte_get_fragment_cache_stats()` is the v1.18.0 canonical name — the legacy `zte_get_fragment_cache_stats()` is an @deprecated compatibility wrapper):

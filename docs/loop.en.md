@@ -101,6 +101,12 @@
   <!-- with empty $rows all three print "empty"; with data the else body is not emitted -->
   ```
 - **Breaking out early is not an empty state**: once the body has run (even when the first iteration hits `<!--{break}-->`) the else body is skipped — use the `<!--{break}-->` / `<!--{continue}-->` directives or `break;` in a php block to leave early
+- **Bare-form warning on non-iterable sources (v1.19.0 P3 behavior change)**: loops without
+  `foreach-else` / `for-else` compile to the bare form (empty-state bookkeeping skipped) — a null
+  or scalar source now raises PHP's native `foreach() argument must be of type array|object`
+  warning (loops with an else use the guarded form and silently take the else branch). Add
+  `foreach-else` (empty-state semantics) or cast the expression with `(array)` when the source
+  may be null / scalar
 
 ### 6. continue control
 - Skips the current iteration and continues with the next

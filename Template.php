@@ -1351,10 +1351,16 @@ private static function escapeHaltHtml($value)
         // M13 复核修复：tpl_default_escape 纳入签名——开启默认转义后旧产物
         // 不得复用（安全开关被缓存抵消）；setDefaultEscape() 静态值经
         // siteConfValue 读取（与 tpl_default_escape 同通道）
-        $keys = array('auto_escape', 'tpl_strict_variables', 'tpl_sandbox', 'template_vars_mode', 'tpl_eval_fallback', 'tpl_product_syntax', 'tpl_default_escape');
+        $keys = array('auto_escape', 'tpl_strict_variables', 'tpl_sandbox', 'template_vars_mode', 'tpl_eval_fallback', 'tpl_default_escape');
         foreach ($keys as $k) {
             $parts[$k] = isset($siteConf[$k]) ? $siteConf[$k] : null;
         }
+        // M1 复核修复（复验）：产物语法键改用 productSyntaxMode()
+        // 生效值（解析 ZPTE_PRODUCT_SYNTAX env 后）——原读 siteConf 原始值，
+        // env 切换形态时签名相同、旧形态产物静默复用（形态 bug 经缓存跨
+        // 模式泄漏）；顺带消除 siteConf 值未小写化/未校验的签名噪音
+        //（'Quote' 与 'quote' 同形态不同键）
+        $parts['tpl_product_syntax'] = self::productSyntaxMode();
         $parts['tpl_sandbox_policy'] = self::sandboxPolicySignature(
             isset($siteConf['tpl_sandbox_policy']) ? $siteConf['tpl_sandbox_policy'] : null
         );
@@ -5183,9 +5189,13 @@ private static function escapeHaltHtml($value)
         if (self::productSyntaxQuote()) {
             return "echo '";
         }
-        // native 形态：「重开静态上下文」= 退出 PHP 岛回到 HTML 模式
+        // native 形态：「重开静态上下文」= 退出 PHP 岛回到 HTML 模式。
+        // H2 复核修复（复验）：闭标签后无条件补 \n——PHP 恒吞噬
+        // 闭标签后第一个换行（补的被吞噬、原换行保住），无条件补恒字节安全；
+        // 否则插件标签后跟换行时丢一个换行（when/debug-info/fragment-cache
+        // 等全中招，插件标签独占一行是主流写法）
         if (self::productSyntaxNative()) {
-            return ' ?>';
+            return ' ?>' . "\n";
         }
         return self::getHeredocStart($EOB);
     }
@@ -6910,7 +6920,13 @@ private static function escapeHaltHtml($value)
         // 开启时 <? 空格形态也可执行，统一按 <? 切分最稳）。
         $nativeMode = self::productSyntaxNative();
         $nativeInPhp = false;
-        $nativeLastClose = false;
+        // H1 复核修复（复验）：起始置 true——产物头（compileAndPersistArtifact
+        // 的 PHP 闭标签前缀）与 eval 前缀（evalTemplateScope 的 eval 闭标签前缀）均以
+        // 闭标签结束，PHP 恒吞噬闭标签后第一个换行；起始不置 true 时模板以换行
+        // 开头会丢首换行（四形态字节不一致）。置 true 后 nativeEmitHtml 的既有
+        // 换行补偿覆盖首静态段（补的被吞噬、原文换行保住），outString/outHTML
+        // 两路径共享同一 parse 产物，同时生效
+        $nativeLastClose = true;
         // PHP 代码发射：不在岛内先开岛（<?php ），代码追加，保持岛内
         $nativeEmitPhp = function ($code, $tplLine = null) use ($emitRaw, &$nativeInPhp, &$nativeLastClose) {
             if (!$nativeInPhp) {

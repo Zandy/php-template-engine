@@ -1018,12 +1018,12 @@ define('ZPTE_FRAGMENT_CACHE_DEBUG', true);
 **按标签清除缓存**：
 ```php
 require_once 'plugins/fragment-cache.php';
-zte_clear_cache_by_tag('product'); // 清除所有带 'product' 标签的缓存
+zpte_clear_cache_by_tag('product'); // 清除所有带 'product' 标签的缓存
 ```
 
 **清除所有片段缓存**：
 ```php
-zte_clear_all_fragment_cache();
+zpte_clear_all_fragment_cache();
 ```
 
 **获取缓存统计**（需要启用调试模式；`zpte_get_fragment_cache_stats()` 为 v1.18.0 规范名，旧名 `zte_get_fragment_cache_stats()` 为 @deprecated 兼容包装）：
