@@ -867,7 +867,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
     /**
      * 测试 error handler 收敛（Phase 1）——warning 不再被吞
      *
-     * 历史行为：zte_error_handler 无返回值（隐式 null = "已处理"），
+     * 历史行为：zpte_error_handler（旧名 zte_error_handler 兼容）无返回值（隐式 null = "已处理"），
      * error_level 范围内的 warning 被完全吞掉（只进引擎私有日志），
      * 与框架将 warning 转异常的做法直接冲突。
      * 收敛后：handler 返回 false，标准错误处理继续（display_errors/error_log
@@ -883,7 +883,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
             'tplDir' => $tmpTplDir,
         );
 
-        // 先触发一次编译：zte_error_handler 是 outCache 编译分支内的条件函数定义，
+        // 先触发一次编译：zpte_error_handler 是 outCache 编译分支内的条件函数定义，
         // 只有编译分支执行过才存在
         file_put_contents($tmpTplDir . 'warmup.htm', 'warmup');
         Zandy_Template::outCache('warmup.htm', $tmpTplDir, $this->cacheDir, true);
@@ -929,7 +929,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
             . var_export(substr($out, 0, 80), true));
 
         // 叠加断言：引擎私有日志仍写入（告警功能保留）
-        $engineLog = sys_get_temp_dir() . '/zte_error_handler.' . date('Ymd') . '.log';
+        $engineLog = sys_get_temp_dir() . '/zpte_error_handler.' . date('Ymd') . '.log';
         $this->assertTrue(file_exists($engineLog), '引擎私有错误日志应仍被写入（叠加告警保留）');
 
         // 恢复 siteConf（本测试覆盖了 tplDir 等，避免污染后续测试）

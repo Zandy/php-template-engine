@@ -250,7 +250,7 @@ class PerfRegressionTest extends TestKit
             $this->assert(false, 'D4 错误处理器已定义（前置条件）');
             return;
         }
-        $log = sys_get_temp_dir() . '/zte_error_handler.' . date('Ymd') . '.log';
+        $log = sys_get_temp_dir() . '/zpte_error_handler.' . date('Ymd') . '.log';
         $before = @filesize($log);
         $before = $before === false ? 0 : $before;
 

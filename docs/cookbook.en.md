@@ -327,7 +327,7 @@ $html = Zandy_Template::outString('dashboard.htm', $tplDir, $cacheDir, false, $v
 
 ```php
 define('ZPTE_FRAGMENT_CACHE_DEBUG', true); // stats gate (canonical name)
-define('ZTE_FRAGMENT_CACHE_DEBUG', true);  // legacy name: only this one embeds the
+define('ZPTE_FRAGMENT_CACHE_DEBUG', true);  // canonical name (legacy ZTE_FRAGMENT_CACHE_DEBUG also works)
                                            // stats calls into the compiled product
 require_once 'plugins/fragment-cache.php';
 
@@ -359,7 +359,7 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 **Notes**:
 
 - Fragment files live under `cacheDir/fragments/*.cache`; switching a `depends` version leaves the previous version's files behind (no auto-cleanup) — `zpte_clear_all_fragment_cache()` sweeps them;
-- `zpte_get_fragment_cache_stats()` needs `ZTE_FRAGMENT_CACHE_DEBUG` defined at compile time (the legacy name is what embeds stats calls into the compiled product; the canonical `ZPTE_FRAGMENT_CACHE_DEBUG` gates the function at runtime) — define both to be safe;
+- `zpte_get_fragment_cache_stats()` accepts both names at compile time and runtime (canonical `ZPTE_FRAGMENT_CACHE_DEBUG`, legacy `ZTE_FRAGMENT_CACHE_DEBUG` compatible) — either set to true enables it;
 - Key design convention: a stable prefix plus a scope (`hot:sidebar`, `guest:panel`), data dimensions via a variable key or `depends`, event invalidation via `tags`.
 
 ## Recipe 7: Empty States and Fallbacks

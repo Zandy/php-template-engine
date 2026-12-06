@@ -1248,7 +1248,7 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
 
         // 生成调试信息（如果启用了调试模式）
         $debugInfo = '';
-        if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
+        if ((defined('ZPTE_FRAGMENT_CACHE_DEBUG') && ZPTE_FRAGMENT_CACHE_DEBUG) || (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG)) {
             $debugInfo = "/* Fragment Cache Debug: key=" . $commentSafe($cacheKey) .
                 ", time=" . $commentSafe($cacheTime) .
                 (!empty($cacheIf) ? ", if=" . $commentSafe($cacheIf) : '') .
@@ -1278,7 +1278,7 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
                 "if (!\$fragmentCacheCondition) {\n" .
                 "    // 条件不满足，直接执行内容，不缓存\n";
             // 添加统计（如果启用了调试模式）
-            if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
+            if ((defined('ZPTE_FRAGMENT_CACHE_DEBUG') && ZPTE_FRAGMENT_CACHE_DEBUG) || (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG)) {
                 $phpCode .= "    if (function_exists('zpte_fragment_cache_stats')) {\n" .
                     "        zpte_fragment_cache_stats('skip', " . $cacheKeyExpr . ");\n" .
                     "    }\n";
@@ -1326,7 +1326,7 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
         }
 
         // 添加缓存命中统计（如果启用了调试模式）
-        if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
+        if ((defined('ZPTE_FRAGMENT_CACHE_DEBUG') && ZPTE_FRAGMENT_CACHE_DEBUG) || (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG)) {
             $phpCode .= "        // 统计缓存命中\n" .
                 "        if (function_exists('zpte_fragment_cache_stats')) {\n" .
                 "            zpte_fragment_cache_stats('hit', " . $cacheKeyExpr . ");\n" .
@@ -1338,7 +1338,7 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
             "\n";
 
         // 添加缓存未命中统计（如果启用了调试模式）
-        if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
+        if ((defined('ZPTE_FRAGMENT_CACHE_DEBUG') && ZPTE_FRAGMENT_CACHE_DEBUG) || (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG)) {
             $phpCode .= "// 统计缓存未命中\n" .
                 "if (!\$fragmentCacheValid && function_exists('zpte_fragment_cache_stats')) {\n" .
                 "    zpte_fragment_cache_stats('miss', " . $cacheKeyExpr . ");\n" .
@@ -1736,7 +1736,7 @@ if (!function_exists('zpte_fragment_cache')) {
                 echo $content;
 
                 // 统计
-                if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
+                if ((defined('ZPTE_FRAGMENT_CACHE_DEBUG') && ZPTE_FRAGMENT_CACHE_DEBUG) || (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG)) {
                     zpte_fragment_cache_stats('hit', $key);
                 }
                 return;
@@ -1791,7 +1791,7 @@ if (!function_exists('zpte_fragment_cache')) {
         }
 
         // 统计
-        if (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG) {
+        if ((defined('ZPTE_FRAGMENT_CACHE_DEBUG') && ZPTE_FRAGMENT_CACHE_DEBUG) || (defined('ZTE_FRAGMENT_CACHE_DEBUG') && ZTE_FRAGMENT_CACHE_DEBUG)) {
             zpte_fragment_cache_stats('miss', $key);
         }
     }

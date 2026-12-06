@@ -49,7 +49,7 @@ class DeprecationSystemTest extends TestKit
     }
 
     /** 契约 1a：注册级指令弃用——收集器记录 + 渲染零副作用
-     * （E_USER_DEPRECATED 经引擎 zte_error_handler 叠加日志通道，静默设计） */
+     * （E_USER_DEPRECATED 经引擎 zpte_error_handler 叠加日志通道，静默设计） */
     public function testDirectiveDeprecation()
     {
         Zandy_Template::clearDeprecations();

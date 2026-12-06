@@ -704,7 +704,6 @@ class ConcurrencyP1Test extends TestKit
     {
         $base = dirname(__DIR__);
         $readme = (string)file_get_contents($base . '/README.md');
-        $readmeEn = (string)file_get_contents($base . '/README.en.md');
         $usage = (string)file_get_contents($base . '/docs/usage.md');
         $extensions = (string)file_get_contents($base . '/docs/extensions.md');
 
@@ -712,9 +711,11 @@ class ConcurrencyP1Test extends TestKit
             strpos($readme, 'autoload.files') !== false,
             'B-9 README.md 说明 composer 安装时插件随 autoload.files 加载'
         );
+        // README 双语单文件化（4c33a60）：README.en.md 并入 README.md
+        //（上英下中）——英文区断言改为单文件内英文区说明存在
         $this->assertTrue(
-            strpos($readmeEn, 'autoload.files') !== false,
-            'B-9 README.en.md 说明 composer autoload.files 加载插件'
+            strpos($readme, '**Plugin loading difference**: with Composer, `autoload.files` loads') !== false,
+            'B-9 README.md 英文区说明 composer autoload.files 加载插件'
         );
         $this->assertTrue(
             strpos($usage, 'autoload.files') !== false,
