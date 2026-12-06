@@ -29,10 +29,17 @@ if ($tplDir === '' || $cacheDir === '' || !is_dir($tplDir)) {
 }
 
 require_once dirname(__DIR__) . '/Template.php';
-// 插件语法（继承/宏/片段缓存等）需要插件已加载
+// 插件语法（继承/宏/片段缓存等）需要插件已加载：builtin 聚合（引擎内置
+// 指令与常用过滤器）+ builtin 之外的扩展插件（pagination/asset/seo 等）——
+// 预编译渲染校验需覆盖用户模板可能用到的全部官方过滤器注册
 $builtinPlugins = dirname(__DIR__) . '/plugins/builtin.php';
 if (is_file($builtinPlugins)) {
     require_once $builtinPlugins;
+}
+foreach (glob(dirname(__DIR__) . '/plugins/*.php') as $pf) {
+    if (basename($pf) !== 'builtin.php') {
+        require_once $pf;
+    }
 }
 
 Zandy_Template::setSiteConf(array(
