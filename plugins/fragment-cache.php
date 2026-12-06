@@ -1137,11 +1137,11 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
         }
 
         // 检查是否使用辅助函数（如果定义了 ZTE_FRAGMENT_CACHE_USE_HELPER）
-        $useHelper = defined('ZTE_FRAGMENT_CACHE_USE_HELPER') && ZTE_FRAGMENT_CACHE_USE_HELPER;
+        $useHelper = (defined('ZPTE_FRAGMENT_CACHE_USE_HELPER') && ZPTE_FRAGMENT_CACHE_USE_HELPER) || (defined('ZTE_FRAGMENT_CACHE_USE_HELPER') && ZTE_FRAGMENT_CACHE_USE_HELPER);
 
         // 检查是否启用压缩（如果定义了 ZTE_FRAGMENT_CACHE_COMPRESS）
-        $enableCompress = defined('ZTE_FRAGMENT_CACHE_COMPRESS') && ZTE_FRAGMENT_CACHE_COMPRESS;
-        $compressThreshold = defined('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD') ? ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD : 10240; // 默认 10KB
+        $enableCompress = (defined('ZPTE_FRAGMENT_CACHE_COMPRESS') && ZPTE_FRAGMENT_CACHE_COMPRESS) || (defined('ZTE_FRAGMENT_CACHE_COMPRESS') && ZTE_FRAGMENT_CACHE_COMPRESS);
+        $compressThreshold = (defined('ZPTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD') ? ZPTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD : (defined('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD') ? ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD : 10240)); // 默认 10KB
 
         if ($useHelper) {
             // 使用辅助函数（简洁的调用代码）
@@ -1748,8 +1748,8 @@ if (!function_exists('zpte_fragment_cache')) {
 
         // 检查是否需要压缩
         $compressed = false;
-        if (defined('ZTE_FRAGMENT_CACHE_COMPRESS') && ZTE_FRAGMENT_CACHE_COMPRESS) {
-            $compressThreshold = defined('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD') ? ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD : 10240;
+        if ((defined('ZPTE_FRAGMENT_CACHE_COMPRESS') && ZPTE_FRAGMENT_CACHE_COMPRESS) || (defined('ZTE_FRAGMENT_CACHE_COMPRESS') && ZTE_FRAGMENT_CACHE_COMPRESS)) {
+            $compressThreshold = (defined('ZPTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD') ? ZPTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD : (defined('ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD') ? ZTE_FRAGMENT_CACHE_COMPRESS_THRESHOLD : 10240));
             if (strlen($fragmentCacheContent) > $compressThreshold) {
                 $compressedContent = @gzcompress($fragmentCacheContent);
                 if ($compressedContent !== false) {

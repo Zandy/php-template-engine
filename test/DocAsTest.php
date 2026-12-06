@@ -54,8 +54,8 @@ class DocAsTest extends TestKit
 
     public function run()
     {
-        if (!defined('ZTE_DOC_CONST')) {
-            define('ZTE_DOC_CONST', 'DOCV');
+        if (!defined('ZPTE_DOC_CONST')) {
+            define('ZPTE_DOC_CONST', 'DOCV');
         }
         $spec = self::extractSpec();
         $this->assertTrue($spec !== null, 'syntax.md 存在可执行的 tpl-spec JSON 块（文档即测试的规范载体）');

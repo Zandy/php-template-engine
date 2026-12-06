@@ -268,7 +268,7 @@ class TokenCompileTest extends TestKit
         $this->shadowCase('互污染守卫形态原样', 'G={$a=b};', array('a' => 1), null, true, null, array(), false);
         $this->shadowCase('互污染守卫 $_zte 形态', 'Z={$_zte_x};');
         $this->shadowCase('date 输出', 'Y={date "Y"};');
-        $this->shadowCase('常量输出', 'C={ZTE_SHADOW_CONST};');
+        $this->shadowCase('常量输出', 'C={ZPTE_SHADOW_CONST};');
         $this->shadowCase('echo 表达式', 'E={echo strtoupper($w)};', array('w' => 'up'));
         $this->shadowCase('set 赋值后输出', '<!--{set $sv = "SETV"}-->[{$sv}]');
         $this->shadowCase('php 块', '<!--{php}-->$ppv = 9<!--{/php}-->p={$ppv}');
@@ -708,8 +708,8 @@ class TokenCompileTest extends TestKit
 
     public function runShadowComparison()
     {
-        if (!defined('ZTE_SHADOW_CONST')) {
-            define('ZTE_SHADOW_CONST', 'CV77');
+        if (!defined('ZPTE_SHADOW_CONST')) {
+            define('ZPTE_SHADOW_CONST', 'CV77');
         }
         $this->shadowCorpusA();
         $this->shadowCorpusB();

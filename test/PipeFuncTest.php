@@ -673,11 +673,11 @@ EOP
         $this->assertTrue(strpos($code, 'echo constant($c);') !== false, '动态产物：echo constant($c)', var_export($code, true));
 
         // b. 字面量但编译期未定义 → 运行时 constant()（渲染前 define 即可取到）
-        $code = Zandy_Template::parse("{'ZTE_PF_RT_CONST'|constant}", $this->tplDir, $this->cacheDir);
-        $this->assertTrue(strpos($code, "echo constant('ZTE_PF_RT_CONST');") !== false,
+        $code = Zandy_Template::parse("{'ZPTE_PF_RT_CONST'|constant}", $this->tplDir, $this->cacheDir);
+        $this->assertTrue(strpos($code, "echo constant('ZPTE_PF_RT_CONST');") !== false,
             '编译期未定义字面量产物：constant(\'NAME\')（运行时解析）', var_export($code, true));
-        $this->expectOutput("{'ZTE_PF_RT_CONST'|constant}", 'RT', '编译期未定义字面量：渲染前 define 后运行时取到',
-            array(), array(), "define('ZTE_PF_RT_CONST', 'RT');\n");
+        $this->expectOutput("{'ZPTE_PF_RT_CONST'|constant}", 'RT', '编译期未定义字面量：渲染前 define 后运行时取到',
+            array(), array(), "define('ZPTE_PF_RT_CONST', 'RT');\n");
 
         // 未定义常量兜底：不在编译期拦截，遵循 PHP 语义——constant('未定义') 在
         // PHP 8+ 抛 Error（"Undefined constant"）；PHP 5.6–7.x 仅告警
@@ -695,26 +695,26 @@ EOP
 
         // 数组常量内联（var_export）后接过滤器链（数组常量依赖 define() 的数组值——PHP 7.0+）
         if (PHP_VERSION_ID >= 70000) {
-            $this->expectOutput("{'ZTE_PF_ARR'|constant|json}", '{"k":"v"}', '数组常量内联 + 过滤器链',
-                array(), array(), "define('ZTE_PF_ARR', array('k' => 'v'));\n");
+            $this->expectOutput("{'ZPTE_PF_ARR'|constant|json}", '{"k":"v"}', '数组常量内联 + 过滤器链',
+                array(), array(), "define('ZPTE_PF_ARR', array('k' => 'v'));\n");
         } else {
             echo "○ [跳过] 数组常量内联（PHP 5.6 的 define() 不支持数组值）\n";
         }
 
         // 内联值可含花括号（位于产物代码段；替换发生在 after 插件通道最后一步，不被二次匹配），输出不变
-        define('ZTE_PF_BRACE', '{x}');
-        $code = Zandy_Template::parse("{'ZTE_PF_BRACE'|constant}", $this->tplDir, $this->cacheDir);
+        define('ZPTE_PF_BRACE', '{x}');
+        $code = Zandy_Template::parse("{'ZPTE_PF_BRACE'|constant}", $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, "echo '{x}';") !== false, '内联值含 { 仍内联（defined() 为真即内联）', var_export($code, true));
-        $this->expectOutput("{'ZTE_PF_BRACE'|constant}", '{x}', '内联值含 { 输出不变',
-            array(), array(), "define('ZTE_PF_BRACE', '{x}');\n");
+        $this->expectOutput("{'ZPTE_PF_BRACE'|constant}", '{x}', '内联值含 { 输出不变',
+            array(), array(), "define('ZPTE_PF_BRACE', '{x}');\n");
 
         // 对象常量不可内联（var_export 依赖类实现 __set_state）→ 退回运行时 constant()，输出等价
         // define() 第二参行为分版本实测：7.0-7.4 Warning（scalar only，未定义）、
         // 8.0 TypeError、**8.1+ 允许对象**——对象常量用例仅在 8.1+ 执行
         if (PHP_VERSION_ID >= 80100) {
-            define('ZTE_PF_OBJ', (object) array('k' => 'v'));
-            $code = Zandy_Template::parse("{'ZTE_PF_OBJ'|constant|json}", $this->tplDir, $this->cacheDir);
-            $this->assertTrue(strpos($code, "constant('ZTE_PF_OBJ')") !== false && strpos($code, '__set_state') === false,
+            define('ZPTE_PF_OBJ', (object) array('k' => 'v'));
+            $code = Zandy_Template::parse("{'ZPTE_PF_OBJ'|constant|json}", $this->tplDir, $this->cacheDir);
+            $this->assertTrue(strpos($code, "constant('ZPTE_PF_OBJ')") !== false && strpos($code, '__set_state') === false,
                 '对象常量不内联（运行时 constant() 解析）', var_export($code, true));
         }
     }
