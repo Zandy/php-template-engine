@@ -238,7 +238,7 @@ $okConst = constant("ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT") === "[["
 $v = "hello";
 $code = Zandy_Template::parse("[[\$v]]", $tplDir, $cache);
 ob_start();
-eval($code);
+eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $code : $code);
 $out = ob_get_clean();
 echo ($okConst && $out === "hello") ? "GUARD_OK" : "GUARD_FAIL:" . $out;
 ';
@@ -355,7 +355,7 @@ foreach ($cases as $name => $tpl) {
     $code = Zandy_Template::parse($tpl, $tplDir, $cache);
     ob_end_clean();
     ob_start();
-    eval($code);
+    eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $code : $code);
     $out = ob_get_clean();
     echo "RESULT\t" . $name . "\tOK\t" . base64_encode($out) . "\n";
 }
@@ -409,7 +409,7 @@ $GLOBALS["siteConf"] = array(
 $v = "hello";
 $code = Zandy_Template::parse(' . var_export($renderTpl, true) . ', $tplDir, $cache);
 ob_start();
-eval($code);
+eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $code : $code);
 $out = ob_get_clean();
 echo ($out === ' . var_export($expect, true) . ') ? "OK" : "RENDER_FAIL:" . $out;
 ';
@@ -466,7 +466,7 @@ foreach (array(1, 2) as $round) {
     @mkdir($cache, 0777, true);
     $code = Zandy_Template::parse($tpl, $tplDir, $cache);
     ob_start();
-    eval($code);
+    eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $code : $code);
     $out = ob_get_clean();
     echo "R1\t" . base64_encode($code) . "\t" . base64_encode($out) . "\n";
 }
@@ -538,7 +538,7 @@ $GLOBALS["__mtx_cache"] = ' . var_export(sys_get_temp_dir() . '/zte_mtx_cache_' 
     private function lintProduct($code)
     {
         $f = sys_get_temp_dir() . '/zte_mtx_lint_' . uniqid() . '.php';
-        file_put_contents($f, '<?php ' . $code);
+        file_put_contents($f, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         $output = array();
         $rc = 0;
         exec('php -l ' . escapeshellarg($f) . ' 2>&1', $output, $rc);

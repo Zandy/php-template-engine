@@ -213,7 +213,7 @@ class TokenCompileTest extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $code : $code);
             $out = ob_get_clean();
         } catch (ParseError $e) {
             ob_end_clean();
@@ -243,7 +243,8 @@ class TokenCompileTest extends TestKit
     private static function lintProduct($code)
     {
         $f = sys_get_temp_dir() . '/zte_shadow_lint_' . uniqid() . '.php';
-        file_put_contents($f, '<?php ' . $code);
+        // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
+        file_put_contents($f, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         $output = array();
         $rc = 0;
         exec('php -l ' . escapeshellarg($f) . ' 2>&1', $output, $rc);
@@ -596,14 +597,16 @@ class TokenCompileTest extends TestKit
                 . '$_c = $_rm->invoke(null, $content, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n";
         }
         $code .= '$_lw = sys_get_temp_dir() . "/zte_sf_lint_" . uniqid() . ".php";' . "\n"
-            . 'file_put_contents($_lw, "<?php " . $_c);' . "\n"
+            // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落
+            // HTML 模式（纯开标签前缀会把 HTML 当 PHP 解析）
+            . 'file_put_contents($_lw, (Zandy_Template::productSyntaxMode() === "native" ? "<?php ?>" : "<?php ") . $_c);' . "\n"
             . 'exec("php -l " . escapeshellarg($_lw) . " 2>&1", $_lo, $_lr);' . "\n"
             . '@unlink($_lw);' . "\n"
             // LINT 先行输出：渲染期不可捕获致命错（PHP 5.6/7.0）杀死进程时
             // 编译结论已落盘——运行期 Fatal 属数据依赖，不等于编译失败
             . 'echo "LINT:" . ($_lr === 0 ? "ok" : "fail") . "\n";' . "\n"
             . 'ob_start();' . "\n"
-            . 'try { extract($GLOBALS, EXTR_SKIP); eval($_c); $_o = ob_get_clean(); }' . "\n"
+            . 'try { extract($GLOBALS, EXTR_SKIP); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $_c : $_c); $_o = ob_get_clean(); }' . "\n"
             . 'catch (ParseError $e) { ob_end_clean(); echo "R|ParseError:" . base64_encode($e->getMessage()); exit; }' . "\n"
             . 'catch (Throwable $e) { ob_end_clean(); echo "R|" . base64_encode(get_class($e) . ": " . $e->getMessage()); exit; }' . "\n"
             . 'catch (Exception $e) { ob_end_clean(); echo "R|" . base64_encode(get_class($e) . ": " . $e->getMessage()); exit; }' . "\n"

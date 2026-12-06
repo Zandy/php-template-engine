@@ -37,7 +37,7 @@ class DocAsTest extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();

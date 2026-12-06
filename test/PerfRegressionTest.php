@@ -93,7 +93,7 @@ class PerfRegressionTest extends TestKit
     {
         extract($vars, EXTR_SKIP);
         ob_start();
-        $ok = eval($code);
+        $ok = eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out = ob_get_clean();
         return $ok === false ? false : $out;
     }
@@ -222,8 +222,9 @@ class PerfRegressionTest extends TestKit
         $this->assert(substr_count($code, '__FRAGMENT_CACHE_MARKER_') === 0, 'D3 1000 片段块：产物无标记残留');
 
         // 产物必须能通过 php -l（历史缺陷在此处报 Parse error）
+        // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
         $file = sys_get_temp_dir() . '/zte_perf3_product_' . getmypid() . '.php';
-        file_put_contents($file, "<?php\n" . $code);
+        file_put_contents($file, (Zandy_Template::productSyntaxMode() === 'native' ? "<?php ?>\n" : "<?php\n") . $code);
         $lines = array();
         $status = 0;
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file) . ' 2>&1', $lines, $status);

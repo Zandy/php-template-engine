@@ -53,7 +53,7 @@ class FragmentStoreTest extends TestKit
 
         /* 1. 首次渲染：miss → 渲染 → store_write 回填 */
         ob_start();
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out1 = ob_get_clean();
         $this->assertTrue(strpos($out1, 'S1') !== false, '首次渲染输出正确');
         $this->assertTrue($store['puts'] >= 1 && count($store['data']) >= 1, 'store_write 回填发生');
@@ -65,7 +65,7 @@ class FragmentStoreTest extends TestKit
             @unlink($f);
         }
         ob_start();
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out2 = ob_get_clean();
         $this->assertTrue(strpos($out2, 'S1') !== false, '文件缺失后存储独占服务');
         $n++;
@@ -76,7 +76,7 @@ class FragmentStoreTest extends TestKit
         $data['expire'] = time() - 1;
         $store['data'][$keys[0]] = serialize($data);
         ob_start();
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out3 = ob_get_clean();
         $this->assertTrue(strpos($out3, 'S1') !== false, '过期后失效重渲染输出正确');
         $fresh = unserialize($store['data'][$keys[0]]);
@@ -87,7 +87,7 @@ class FragmentStoreTest extends TestKit
         Zandy_Template::setFragmentCacheStore(null);
         $code2 = Zandy_Template::parse($template, dirname(__DIR__) . '/', $cacheDir);
         ob_start();
-        eval($code2);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code2 : $code2);
         ob_get_clean();
         $fragFiles2 = glob($cacheDir . 'fragments/*.cache');
         $this->assertTrue(!empty($fragFiles2), '默认文件形态回归：fragments/*.cache 生成');

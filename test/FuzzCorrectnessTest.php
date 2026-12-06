@@ -103,7 +103,7 @@ class FuzzCorrectnessTest extends TestKit
             . 'ob_start();' . "\n"
             . '$code = Zandy_Template::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n"
             . 'extract($vars);' . "\n"
-            . 'eval($code);' . "\n"
+            . 'eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $code : $code);' . "\n"
             . '$out = ob_get_clean();' . "\n"
             . 'echo "RENDER_OK\n" . base64_encode($out) . "\n";' . "\n";
         $out = $this->runScript($code);
@@ -137,7 +137,7 @@ class FuzzCorrectnessTest extends TestKit
     private function lintProduct($code)
     {
         $f = sys_get_temp_dir() . '/zte_fuzzfix_lint_' . uniqid() . '.php';
-        file_put_contents($f, '<?php ' . $code);
+        file_put_contents($f, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         $output = array();
         $rc = 0;
         exec('php -l ' . escapeshellarg($f) . ' 2>&1', $output, $rc);

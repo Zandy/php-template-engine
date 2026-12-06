@@ -125,9 +125,9 @@ class SecurityPathInfoTest extends TestKit
             . '$t1 = ' . var_export('<!--{cache key="shared_key" time="60"}-->FIRST<!--{/cache}-->', true) . ";\n"
             . '$t2 = ' . var_export('<!--{cache key="shared_key" time="60"}-->SECOND<!--{/cache}-->', true) . ";\n"
             . '$c1 = Zandy_Template::parse($t1, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
-            . "ob_start(); eval(\$c1); \$o1 = ob_get_clean();\n"
+            . "ob_start(); eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$c1 : \$c1); \$o1 = ob_get_clean();\n"
             . '$c2 = Zandy_Template::parse($t2, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
-            . "ob_start(); eval(\$c2); \$o2 = ob_get_clean();\n"
+            . "ob_start(); eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$c2 : \$c2); \$o2 = ob_get_clean();\n"
             . "echo 'R1[' . \$o1 . ']R2[' . \$o2 . ']';\n";
         $out = self::runPhp($body);
         $ok = strpos($out, 'R1[FIRST]R2[SECOND]') !== false;
@@ -381,7 +381,7 @@ class SecurityPathInfoTest extends TestKit
             . self::siteConfCode($root) . "\n"
             . '$tpl = ' . var_export('<!--{template a' . "\0" . 'b.htm}-->', true) . ";\n"
             . '$code = Zandy_Template::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
-            . "ob_start(); eval(\$code); echo ob_get_clean();\n"
+            . "ob_start(); eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$code : \$code); echo ob_get_clean();\n"
             . "echo 'NO_HALT';\n";
         $dirErr = null;
         $dirOut = self::runPhp($dirBody, $dirErr);

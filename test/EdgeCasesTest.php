@@ -316,7 +316,7 @@ class EdgeCasesTest extends TestKit
 
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $result = ob_get_clean();
 
         unlink($tempFile);

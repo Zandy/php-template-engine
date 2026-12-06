@@ -123,6 +123,16 @@ class ProductSyntaxTest extends TestKit
             }
         }
         $this->assertTrue($hasQ, 'quote 模式产物为单引号 echo 形态（无 heredoc 标签）');
+
+        $this->render('shape.htm', array('tpl_product_syntax' => 'native'));
+        $hasN = false;
+        foreach ($this->productOf('shape.htm') as $src) {
+            // native 形态：内联 HTML + PHP 岛，产物无 heredoc 标签、无单引号 echo 包装
+            if (strpos($src, '<?php') !== false && strpos($src, 'echo <<<') === false && strpos($src, "echo '") === false) {
+                $hasN = true;
+            }
+        }
+        $this->assertTrue($hasN, 'native 模式产物为内联 HTML + PHP 岛形态（无 heredoc 标签）');
         unset($GLOBALS['v']);
     }
 

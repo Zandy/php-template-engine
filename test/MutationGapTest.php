@@ -111,7 +111,8 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         $GLOBALS['_LANG'] = array("a'b" => '你好');
         $code = Zandy_Template::parse('{LANG a\'b}', $this->tplDir, $this->cacheDir);
         $lintFile = sys_get_temp_dir() . '/zte_mgap_lint_' . uniqid() . '.php';
-        file_put_contents($lintFile, '<?php ' . $code);
+        // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
+        file_put_contents($lintFile, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
         unlink($lintFile);
         $this->assertTrue($lintCode === 0, 'lang 键含单引号产物 lint 通过');
@@ -137,7 +138,7 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         $bad = '<!--{if $x}-->no close';
         $code = Zandy_Template::parse($bad, $this->tplDir, $this->cacheDir);
         $lintFile = sys_get_temp_dir() . '/zte_mgap_voff_' . uniqid() . '.php';
-        file_put_contents($lintFile, '<?php ' . $code);
+        file_put_contents($lintFile, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
         unlink($lintFile);
         $this->assertTrue($lintCode !== 0, '验证关闭时畸形模板由 lint 兜底（产物仍非法）');

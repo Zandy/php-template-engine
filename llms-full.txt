@@ -418,7 +418,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
 | 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
-| 产物语法 | `tpl_product_syntax => 'heredoc'`（默认）/ `'nowdoc'` | v1.19.0：编译产物静态块形态——heredoc 与历史产物逐字节一致；nowdoc 为字面形态（静态文本零转义、含 `$` 的文本更可读）。**运行时性能两形态完全一致**；开关值纳入缓存键签名，切换后不复用旧形态产物 |
+| 产物语法 | `tpl_product_syntax => 'heredoc'`（默认）/ `'nowdoc'` / `'quote'` / `'native'` | 编译产物静态块形态（四形态渲染输出逐字节一致）——heredoc 与历史产物逐字节一致；nowdoc 字面形态（零转义）；quote 单引号 echo 合并形态；native PHP 原生内联 HTML + `<?php ?>` 岛形态（最快、零转义）。渲染性能（text-page 静态页实测）：heredoc 0.91 / nowdoc 0.65 / quote 0.45 / native 0.39ms；开关值纳入缓存键签名，切换后不复用旧形态产物 |
 | 错误语言 / 错误模式 | `tpl_error_lang => 'zh'`（默认）/ `'en'`；`tpl_error_mode => 'halt'`（默认）/ `'exception'` | v1.18.0：结构诊断文案语言（第三方语言包经 `registerErrorMessages()` 注册）；exception 模式下结构诊断改抛 `Zandy_Template_Error`（进程内可捕获），halt 默认行为不变 |
 | ICU 复数 locale | `tpl_default_locale => 'ru'` | v1.19.0：ICU 复数块（`{$n, plural, …}`）的 CLDR 类别判定语言，渲染时读取；未配置按英文式规则（n=1 → one） |
 | 转义审计 | `php scripts/validate.php <目录> --audit [--json]` | v1.19.0：`{$…}` 输出点三分类（escaped / raw / unannotated）的信息性报告，退出码不受审计点影响；API `Zandy_Template::audit()` 另覆盖 `{echo}` / `{\|…}` 直出面——详见 security.md |
@@ -3523,14 +3523,16 @@ $GLOBALS['siteConf'] = array(
 - `tpl_lock_timeout` - 可选，编译锁等待总超时（秒），默认 30。持有者卡死
   （调试器冻结、`php -l`  hang、NFS 卡顿）时，等待方超时后降级为无锁编译并
   `error_log` 告警，不再无限期排队
-- `tpl_product_syntax` - 可选，产物静态块语法：`'heredoc'`（默认，
-  产物 `echo <<<EOB` 形态，与历史版本逐字节一致）或 `'nowdoc'`
-  （产物 `echo <<<'EOB'` 字面形态，静态文本零转义、含 `$` 的文本更
-  可读）。**运行时性能两形态完全一致**（nowdoc 是单引号串的多行语法
-  糖；生产 opcache 命中后均 ≈ 微秒级），差异尽在编译期转义集与产物
-  形态；插值语义自 v1.14.0 起已退役（`{$var}` 全部经词法编译为独立
-  echo 语句），nowdoc 无插值损失。切换开关经编译配置摘要隔离缓存
-  键——不会命中旧形态产物。
+- `tpl_product_syntax` - 可选，产物静态块语法四形态：`'heredoc'`（默认，
+  产物 `echo <<<EOB` 形态，与历史版本逐字节一致）、`'nowdoc'`
+  （产物 `echo <<<'EOB'` 字面形态，静态文本零转义）、`'quote'`
+  （静态文本单引号 echo 合并形态）与 `'native'`（PHP 原生内联 HTML +
+  `<?php ?>` 岛形态）。四形态渲染输出**逐字节一致**，差异在产物形态与
+  渲染性能——实测 text-page（静态为主）渲染：heredoc 0.91ms / nowdoc
+  0.65ms / quote 0.45ms / native 0.39ms（静态越多差距越大；循环/数据
+  主导的场景四形态同量级）。静态文本含 `$` 时 nowdoc/quote/native 均
+  零转义可读；含 `<?` 时 native 自动切出回退 echo 岛。切换开关经编译
+  配置摘要隔离缓存键——不会命中旧形态产物。
 - `tpl_include_max_depth` - 可选，`template` 指令嵌套包含深度上限，默认 32。
   超过上限或检测到包含环（同一模板在包含栈中重复出现）即 halt 明确诊断，
   不再无界递归耗尽内存

@@ -53,7 +53,7 @@ class IcuPluralTest extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -245,7 +245,7 @@ class IcuPluralTest extends TestKit
             $this->root . 'cache/'
         );
         $tmp = tempnam(sys_get_temp_dir(), 'zte_icu_prod_') . '.php';
-        file_put_contents($tmp, '<?php ' . $code);
+        file_put_contents($tmp, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
         @unlink($tmp);
         $this->assertTrue($c === 0, 'ICU 产物 php -l 通过（5.6 兼容语法形态）');

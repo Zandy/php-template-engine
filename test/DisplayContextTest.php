@@ -49,7 +49,7 @@ class DisplayContextTest extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             return ob_get_clean();
         } catch (ParseError $e) {
             ob_end_clean();

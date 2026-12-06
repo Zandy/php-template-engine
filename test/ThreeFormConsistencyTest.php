@@ -1,6 +1,6 @@
 <?php
 /**
- * 三形态产物语法一致性测试（heredoc / nowdoc / quote）
+ * 四形态产物语法一致性测试（heredoc / nowdoc / quote / native）
  *
  * 锁定契约：
  * 1. 同一模板在三种产物语法形态下渲染输出**逐字节一致**——形态是
@@ -44,6 +44,10 @@ class ThreeFormConsistencyTest extends TestKit
             'unknown-directive' => '<!--{my-custom-tag attr="1"}-->内容<!--{/my-custom-tag}-->',
             'autoescape' => '<!--{autoescape "html"}-->{$html}<!--{/autoescape}-->',
             'set-nesting' => '<!--{set $x = 1}--><!--{foreach $items as $it}--><!--{if $it > "a"}-->{$it}<!--{/if}--><!--{/foreach}-->',
+            // native 专属行为面（四形态字节一致约束下尤其要锁定）：
+            'lt-guard' => '<p>价格 $100 与 {$v} 与 </?php 字样与 <?= 与 <?xml 声明</p>',
+            'newline-after-directive' => "<!--{if \$n}-->\n换行起始段 {\$v}\n<!--{/if}-->\n尾部",
+            'crlf-content' => "<div>段落一</div>\r\n<!--{if \$n}-->条件<!--{/if}-->\r\n<div>段落二</div>",
         );
     }
 
@@ -101,13 +105,14 @@ class ThreeFormConsistencyTest extends TestKit
         $data = $this->scenarioData();
         foreach ($scenarios as $name => $tpl) {
             $outs = array();
-            foreach (array('heredoc', 'nowdoc', 'quote') as $mode) {
+            foreach (array('heredoc', 'nowdoc', 'quote', 'native') as $mode) {
                 list($out1, $out2) = $this->renderMode($tpl, $mode, $data);
                 $this->assertEquals($out1, $out2, "场景 {$name}（{$mode}）：片段缓存 MISS/HIT 输出一致");
                 $outs[$mode] = $out1;
             }
             $this->assertEquals($outs['heredoc'], $outs['nowdoc'], "场景 {$name}：heredoc ≡ nowdoc 输出一致");
             $this->assertEquals($outs['heredoc'], $outs['quote'], "场景 {$name}：heredoc ≡ quote 输出一致");
+            $this->assertEquals($outs['heredoc'], $outs['native'], "场景 {$name}：heredoc ≡ native 输出一致");
         }
     }
 
@@ -116,7 +121,7 @@ class ThreeFormConsistencyTest extends TestKit
     public function testDebugBarRenders()
     {
         $tpl = '<p>页面</p><!--{debug-bar}-->';
-        foreach (array('heredoc', 'nowdoc', 'quote') as $mode) {
+        foreach (array('heredoc', 'nowdoc', 'quote', 'native') as $mode) {
             list($out1) = $this->renderMode($tpl, $mode, array());
             $this->assertTrue(strlen($out1) > 20 && strpos($out1, '<p>页面</p>') === 0, "debug-bar（{$mode}）：渲染出调试栏且页面内容在前");
         }

@@ -30,7 +30,7 @@ class V19Test extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -219,7 +219,9 @@ class V19Test extends TestKit
         $ok = $ok && $rendered === 'D=DV';
         // getLastSourceMap 委托
         $engine->parse("<!--{if \$a}-->X<!--{/if}-->");
-        $ok = $ok && count($engine->getLastSourceMap()) >= 2;
+        // native 产物行紧凑（多指令共享产物行，映射首中即记）——阈值按形态调整
+        $smMin = Zandy_Template::productSyntaxMode() === 'native' ? 1 : 2;
+        $ok = $ok && count($engine->getLastSourceMap()) >= $smMin;
         // registerDirective/registerFunction 委托（注册后在 parse 中生效）
         $engine->registerDirective('mytag', function ($content, $params, $ctx) {
             return 'MYTAG[' . $params . ']';

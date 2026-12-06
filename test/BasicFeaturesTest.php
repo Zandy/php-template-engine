@@ -361,7 +361,7 @@ class BasicFeaturesTest extends TestKit
 
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $result = ob_get_clean();
 
         unlink($tempPhpFile);
@@ -400,7 +400,7 @@ class BasicFeaturesTest extends TestKit
 
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $result = ob_get_clean();
 
         unlink($tempPhpFile);
@@ -761,7 +761,7 @@ class BasicFeaturesTest extends TestKit
 
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $result = ob_get_clean();
 
         unlink($tempFile);
@@ -1005,7 +1005,7 @@ class BasicFeaturesTest extends TestKit
 
         // 首次渲染：miss，写入缓存
         ob_start();
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
 
         // 找到片段缓存文件
@@ -1024,7 +1024,7 @@ class BasicFeaturesTest extends TestKit
 
         // 二次渲染：世代匹配，正常命中
         ob_start();
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
 
         // 断言 2：模拟引擎升级（世代改为旧值）→ 应失效重渲染并写入当前世代
@@ -1032,7 +1032,7 @@ class BasicFeaturesTest extends TestKit
         $data['compiler_version'] = '0.0.0-legacy';
         file_put_contents($fragFile, serialize($data));
         ob_start();
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out = ob_get_clean();
         $this->assertTrue(strpos($out, 'G1') !== false, '世代不匹配时应失效重渲染（输出正确内容）');
         $data2 = zte_fragment_unserialize(file_get_contents($fragFile));
@@ -1044,7 +1044,7 @@ class BasicFeaturesTest extends TestKit
         unset($data3['compiler_version']);
         file_put_contents($fragFile, serialize($data3));
         ob_start();
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
         $data4 = zte_fragment_unserialize(file_get_contents($fragFile));
         $this->assertTrue(isset($data4['compiler_version']) && $data4['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
@@ -1086,7 +1086,7 @@ class BasicFeaturesTest extends TestKit
         $out = '';
         try {
             ob_start();
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             $parseOk = false;
@@ -1138,7 +1138,7 @@ class BasicFeaturesTest extends TestKit
         $code1 = Zandy_Template::parse($template, $tplDir, $testCacheDir);
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval($code1);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code1 : $code1);
         $result1 = ob_get_clean();
         unlink($tempFile);
         $this->assertTrue(strpos($result1, 'Cache Content: Value1') !== false, '片段缓存：基本功能（第一次执行）');
@@ -1151,7 +1151,7 @@ class BasicFeaturesTest extends TestKit
         $code2 = Zandy_Template::parse($template, $tplDir2, $testCacheDir);
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval($code2);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code2 : $code2);
         $result2 = ob_get_clean();
         unlink($tempFile2);
         // 应该还是 Value1（从缓存读取）
@@ -1221,7 +1221,7 @@ class BasicFeaturesTest extends TestKit
         $code = Zandy_Template::parse($template, $tplDir, $testCacheDir5);
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
         unlink($tempFile);
 
@@ -1272,7 +1272,7 @@ class BasicFeaturesTest extends TestKit
             $GLOBALS['siteConf']['tplBaseDir'] = dirname($tplDir);
             $code = Zandy_Template::parse($tpl, $tplDir, $testCacheDir, basename($tempFile));
             ob_start();
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
             unlink($tempFile);
             return $out;
@@ -1323,7 +1323,7 @@ class BasicFeaturesTest extends TestKit
         $out = '';
         try {
             ob_start();
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -1378,7 +1378,7 @@ class BasicFeaturesTest extends TestKit
         try {
             ob_start();
             extract($this->extractTemplateVarsForTest());
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             $parseOk = false;

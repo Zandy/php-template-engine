@@ -35,7 +35,7 @@ class Phase3Test extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -96,7 +96,10 @@ class Phase3Test extends TestKit
         $t = '<!--{if $a}-->X<!--{/if}-->' . "\n" . '<!--{if $b}-->Y<!--{/if}-->';
         self::invokePrivate('compileViaTokens', $t);
         $map = Zandy_Template::getLastSourceMap();
-        $ok = is_array($map) && count($map) >= 4;
+        // native 产物行紧凑（多指令共享产物行，映射首中即记）——计数阈值
+        // 按形态调整；heredoc/nowdoc/quote 每指令独立产物行（>=4）
+        $min = Zandy_Template::productSyntaxMode() === 'native' ? 2 : 4;
+        $ok = is_array($map) && count($map) >= $min;
         // 四个指令 token（2 if + 2 /if）都应登记映射
         $this->assertTrue($ok, 'source map 收集指令 token 的 产物行→模板行 映射');
     }

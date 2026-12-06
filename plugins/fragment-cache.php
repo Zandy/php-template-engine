@@ -509,9 +509,25 @@ if (!function_exists('zpte_fragment_quote_product')) {
             return false;
         }
         // 与引擎同一判定（env 矩阵钩子 > siteConf > 默认）——插件自读
-        // siteConf 会漏掉 ZTE_PRODUCT_SYNTAX 环境覆盖（矩阵测试下
+        // siteConf 会漏掉 ZPTE_PRODUCT_SYNTAX 环境覆盖（矩阵测试下
         // quote 产物落入 heredoc 通道，缓存 PHP 被 str_replace 进单引号串）
         return Zandy_Template::productSyntaxMode() === 'quote';
+    }
+}
+
+/**
+ * 是否 native 产物语法形态（tpl_product_syntax='native'）
+ *
+ * native 产物中标记在 HTML 游程（PHP 岛外）——缓存代码须岛包裹
+ *（<?php ... ?>）替换，与 quote 通道（语句级拆分）不同构。
+ */
+if (!function_exists('zpte_fragment_native_product')) {
+    function zpte_fragment_native_product()
+    {
+        if (!class_exists('Zandy_Template') || !method_exists('Zandy_Template', 'productSyntaxMode')) {
+            return false;
+        }
+        return Zandy_Template::productSyntaxMode() === 'native';
     }
 }
 
@@ -842,7 +858,31 @@ if (!function_exists('zpte_postprocess_fragment_cache')) {
             $processed = array();  // 已处理的标记
             $occIndex = 0;
             $occCount = count($occurrences);
-            if (zpte_fragment_quote_product()) {
+            if (zpte_fragment_native_product()) {
+                // native 产物语法形态：标记在 HTML 游程（PHP 岛外）——
+                // 缓存代码岛包裹（开标签+代码+闭合标签）直接 str_replace；
+                // 标记是静态文本不可能位于 PHP 岛内，无需 quote 通道的语句拆分。
+                // 处理后落入下方统一的「移除已处理标记」清理（不得 continue 跳过）
+                foreach ($occurrences as $item) {
+                    $marker = $item[1];
+                    if (isset($processed[$marker])) {
+                        continue;
+                    }
+                    $block = $blocks[$marker];
+                    $parsedContent = isset($block['parsedContent']) ? $block['parsedContent'] : '';
+                    if (empty($parsedContent)) {
+                        $parsedContent = zpte_fragment_extract_between($content, $marker, $item[0]);
+                        if ($parsedContent === false) {
+                            error_log('Fragment cache: 标记内容提取失败（' . $marker . '），保留原标记以免产物损坏');
+                            continue;
+                        }
+                    }
+                    $cacheCode = zpte_generate_fragment_cache_code($block, $parsedContent);
+                    $content = str_replace($marker, '<?php ' . $cacheCode . ' ?>', $content);
+                    $processed[$marker] = true;
+                    $processedAny = true;
+                }
+            } elseif (zpte_fragment_quote_product()) {
                 // quote 产物语法形态：产物无 heredoc 岛（静态文本在单引号
                 // echo 串中）——走语句级拆分通道，产出同形 $edits/$processed，
                 // 由下方统一的 rebuild 与 outside 兜底收尾
@@ -1068,8 +1108,17 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
         // 混合块剥离外层 heredoc 后再用状态机猜框架——块首为指令时剥离正则
         // 会吃掉指令前缀，框架化又丢弃首段，导致 Parse error 或静默空输出。
         $contentCode = $parsedContent;
-        if ($contentCode !== '' && substr($contentCode, -1) !== "\n") {
+        // 尾部换行补齐仅对 PHP 代码形态（heredoc/nowdoc/quote）有意义——
+        // native 的内容是 HTML+岛，追加的换行会成为字面输出（缓存内容
+        // 多一个 \n，渲染字节不一致）
+        if ($contentCode !== '' && substr($contentCode, -1) !== "\n" && !zpte_fragment_native_product()) {
             $contentCode .= "\n";
+        }
+        // native 产物语法形态：内容 = HTML+岛（PHP 岛外序列）——嵌入点
+        // 位于下方生成的 PHP 代码串内，闭岛/开岛包裹使内容落回 HTML
+        // 上下文（ob_start 捕获语义不变；岛嵌套平衡由生成代码保证）
+        if (zpte_fragment_native_product()) {
+            $contentCode = ' ?>' . "\n" . $contentCode . '<?php ';
         }
 
         // 生成标签数组（如果提供了 tags 属性）

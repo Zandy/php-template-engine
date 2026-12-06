@@ -624,7 +624,7 @@ EOP
             $this->cacheDir
         );
         $tmp = tempnam(sys_get_temp_dir(), 'zte_pf_prod_') . '.php';
-        file_put_contents($tmp, '<?php ' . $code);
+        file_put_contents($tmp, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
         @unlink($tmp);
         $this->assertTrue($c === 0, '产物 php -l 通过（5.6 兼容语法形态）', implode("\n", $o));

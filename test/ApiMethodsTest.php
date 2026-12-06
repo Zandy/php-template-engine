@@ -1763,7 +1763,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $code = Zandy_Template::outEval('basic.htm', $this->tplDir);
 
         ob_start();
-        eval($code);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $output = ob_get_clean();
 
         $this->assertTrue(!empty($output), 'outEval() 执行结果');

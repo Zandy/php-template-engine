@@ -60,7 +60,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
         $this->assertTrue(strpos($output, 'YES') !== false, '显式指定变量的链式语法（and）：所有条件满足');
@@ -69,7 +69,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var2'] = 'not empty';
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, '显式指定变量的链式语法（and）：条件不满足');
 
@@ -90,7 +90,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
         $this->assertTrue(strpos($output, 'YES') !== false, '显式指定变量的链式语法（&&）：所有条件满足');
@@ -112,7 +112,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
         // var1 不为空，var2 为空，var3 不为 null，所以条件不满足
@@ -122,7 +122,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var2'] = 'not empty';
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'YES') !== false, '显式指定变量的链式语法（or）：至少一个条件满足');
 
@@ -141,7 +141,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
         $this->assertTrue(strpos($output, 'YES') !== false, '省略变量的链式语法（and）：数组且不为空');
@@ -150,7 +150,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var'] = array();
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, '省略变量的链式语法（and）：空数组不满足条件');
 
@@ -158,7 +158,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var'] = 'string';
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, '省略变量的链式语法（and）：非数组不满足条件');
 
@@ -184,7 +184,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'YES') !== false && strpos($output, 'NO') === false, "非空字符串应输出 YES；实际: " . var_export($output, true));
 
@@ -192,7 +192,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var'] = null;
         ob_start();
         extract($GLOBALS);
-        eval($result);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, 'null 应输出 NO；实际: ' . var_export($output, true));
 
@@ -200,7 +200,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var'] = '0';
         ob_start();
         extract($GLOBALS);
-        eval($result);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, "'0' 应输出 NO（empty('0') 为 true）；实际: " . var_export($output, true));
 
@@ -208,7 +208,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var'] = 0;
         ob_start();
         extract($GLOBALS);
-        eval($result);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, '整数 0 应输出 NO；实际: ' . var_export($output, true));
 
@@ -216,7 +216,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var'] = '';
         ob_start();
         extract($GLOBALS);
-        eval($result);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, '空字符串应输出 NO；实际: ' . var_export($output, true));
 
@@ -239,7 +239,7 @@ class ChainedTestSyntaxTest extends TestKit
             $GLOBALS['var'] = $case[0];
             ob_start();
             extract($GLOBALS);
-            eval($result);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
             $output = ob_get_clean();
             $want = $case[1] ? 'YES' : 'NO';
             $this->assertTrue(strpos($output, $want) !== false, var_export($case[0], true) . " is empty or is null 应输出 {$want}；实际: " . var_export($output, true));
@@ -252,7 +252,7 @@ class ChainedTestSyntaxTest extends TestKit
             $GLOBALS['var'] = $case[0];
             ob_start();
             extract($GLOBALS);
-            eval($result);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
             $output = ob_get_clean();
             $want = $case[1] ? 'YES' : 'NO';
             $this->assertTrue(strpos($output, $want) !== false, var_export($case[0], true) . " is empty and is null 应输出 {$want}；实际: " . var_export($output, true));
@@ -265,7 +265,7 @@ class ChainedTestSyntaxTest extends TestKit
             $GLOBALS['var'] = $val;
             ob_start();
             extract($GLOBALS);
-            eval($result);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
             $output = ob_get_clean();
             $this->assertTrue(strpos($output, 'YES') !== false, var_export($val, true) . " is empty or is not empty 应恒输出 YES；实际: " . var_export($output, true));
         }
@@ -277,7 +277,7 @@ class ChainedTestSyntaxTest extends TestKit
             $GLOBALS['var'] = $case[0];
             ob_start();
             extract($GLOBALS);
-            eval($result);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
             $output = ob_get_clean();
             $want = $case[1] ? 'YES' : 'NO';
             $this->assertTrue(strpos($output, $want) !== false, var_export($case[0], true) . " is not null and is empty 应输出 {$want}；实际: " . var_export($output, true));
@@ -314,7 +314,7 @@ class ChainedTestSyntaxTest extends TestKit
             $output = '';
             try {
                 extract($GLOBALS);
-                eval($result);
+                eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
                 $output = ob_get_clean();
             } catch (ParseError $e) {
                 ob_end_clean();
@@ -405,7 +405,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
         $this->assertTrue(strpos($output, 'YES') !== false, '省略变量的链式语法（or）：空字符串满足条件');
@@ -413,14 +413,14 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var'] = null;
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'YES') !== false, '省略变量的链式语法（or）：null 满足条件');
 
         $GLOBALS['var'] = 'hello';
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, '省略变量的链式语法（or）：非空非 null 不满足条件');
 
@@ -441,7 +441,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
         $this->assertTrue(strpos($output, 'YES') !== false, '混合语法：显式变量 + 省略变量，所有条件满足');
@@ -450,7 +450,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['var3'] = '';
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'NO') !== false, '混合语法：var3 为空不满足条件');
 
@@ -468,7 +468,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'YES') !== false, '测试类型组合：array 和 not empty');
 
@@ -479,7 +479,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'YES') !== false, '测试类型组合：null 和 empty');
 
@@ -489,7 +489,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'YES') !== false, '测试类型组合：object 和 not null');
 
@@ -511,7 +511,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
         $this->assertTrue(strpos($output, 'YES') !== false, '复杂链式语法：多个变量和测试类型，所有条件满足');
@@ -534,7 +534,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS); // 编译产物引用全局变量（如 $var），extract 使其在 eval 作用域可见
-        eval($result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result); // 真实执行编译产物（勿用 PHP 结束标签作前缀——产物无开标签，结束标签后全按 HTML 回显，断言会空转）
         $output = ob_get_clean();
 
         $this->assertTrue(strpos($output, 'YES') !== false, '数组访问的链式语法：正确解析数组键');
@@ -555,7 +555,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS);
-        eval($result);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
         $output = ob_get_clean();
         $this->assertTrue(strpos($output, 'F') !== false, "全大写 IS NOT EMPTY + 空串应走假分支（实际 {$output}）");
 
@@ -565,7 +565,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result2 = Zandy_Template::parse($tpl2, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS);
-        eval($result2);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result2 : $result2);
         $output2 = ob_get_clean();
         $this->assertTrue(strpos($output2, 'F') !== false, "混合大小写 Is Not Null + null 应走假分支（实际 {$output2}）");
 
@@ -575,7 +575,7 @@ class ChainedTestSyntaxTest extends TestKit
         $result3 = Zandy_Template::parse($tpl3, $this->tplDir, $this->cacheDir);
         ob_start();
         extract($GLOBALS);
-        eval($result3);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result3 : $result3);
         $output3 = ob_get_clean();
         $this->assertTrue(strpos($output3, 'T') !== false, "省略主语 NOT 大写：空串 is empty AND is NOT null 应为真（实际 {$output3}）");
 
@@ -583,7 +583,7 @@ class ChainedTestSyntaxTest extends TestKit
         $GLOBALS['v'] = 'x';
         ob_start();
         extract($GLOBALS);
-        eval($result);
+        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $result : $result);
         $output4 = ob_get_clean();
         $this->assertTrue(strpos($output4, 'T') !== false, "全大写 IS NOT EMPTY + 非空应走真分支（实际 {$output4}）");
 

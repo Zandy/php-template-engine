@@ -2059,6 +2059,12 @@ private static function escapeHaltHtml($value)
         if (is_array($vars)) {
             extract($vars, EXTR_SKIP);
         }
+        // native 产物为 HTML+岛（无开标签的纯 PHP 形态假设不成立）——
+        // 以闭合标签前缀切入 HTML 模式再 eval
+        if (self::productSyntaxNative()) {
+            eval('?>' . $code);
+            return;
+        }
         eval($code);
     }
 
@@ -2527,8 +2533,15 @@ private static function escapeHaltHtml($value)
         // 同时登记本产物的 source map 供异常行号反查
         $nameTag = str_replace(array('*/', '<?', '?>'), array('* /', '< ?', '? >'), (string)$tplFileName);
         self::$sourceMapRegistry[$cacheRealFilename] = self::$lastSourceMap;
-        $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZTE-TPL-NAME: ' . $nameTag
-            . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
+        if (self::productSyntaxNative()) {
+            // native 形态：产物头闭岛——内容为 HTML+岛自包含序列，
+            // 尾部不得再挂闭合标签（HTML 模式下会成字面输出，破坏字节一致）
+            $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZTE-TPL-NAME: ' . $nameTag
+                . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\'); ?>' . $r;
+        } else {
+            $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZTE-TPL-NAME: ' . $nameTag
+                . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
+        }
 
         // V2-11 + D-01：tempnam 临时文件写入 → 先对临时产物做语法
         // 检查 → 通过后再 rename 原子替换。历史顺序（先 rename 后
@@ -5021,21 +5034,21 @@ private static function escapeHaltHtml($value)
      * 编译期消费（产物发射路径）+ 插件产物后处理（fragment-cache 等
      * 需按形态选择扫描/重建通道）——public 供插件读取，与引擎判定一致。
      *
-     * @return string 'heredoc' | 'nowdoc' | 'quote'
+     * @return string 'heredoc' | 'nowdoc' | 'quote' | 'native'
      */
     public static function productSyntaxMode()
     {
         $e = getenv('ZPTE_PRODUCT_SYNTAX');
         if (is_string($e)) {
             $e = strtolower(trim($e));
-            if ($e === 'nowdoc' || $e === 'quote' || $e === 'heredoc') {
+            if ($e === 'nowdoc' || $e === 'quote' || $e === 'heredoc' || $e === 'native') {
                 return $e;
             }
         }
         $v = self::siteConfValue('tpl_product_syntax');
         if (is_string($v)) {
             $v = strtolower($v);
-            if ($v === 'nowdoc' || $v === 'quote') {
+            if ($v === 'nowdoc' || $v === 'quote' || $v === 'native') {
                 return $v;
             }
         }
@@ -5062,11 +5075,26 @@ private static function escapeHaltHtml($value)
         return self::productSyntaxMode() === 'quote';
     }
 
+    /**
+     * native 产物语法形态（四形态之一）
+     *
+     * tpl_product_syntax = 'native' 时启用：静态文本以 PHP 原生内联 HTML
+     * 发射（‹php› 标签岛外——Zend 将内联 HTML 编译为常量 echo，与同
+     * 字节引号串 echo 相比快 ~23%），指令/输出为 ‹php…› 岛。
+     * 静态文本零转义（$ 与 ' 均字面）；含 <? 的内容段切出回退 echo 岛
+     * （防被当 PHP 开标签）；岛闭合后的首个换行被 PHP 吞噬——发射层
+     * 补一个换行保字节一致。四形态渲染输出逐字节一致。
+     */
+    private static function productSyntaxNative()
+    {
+        return self::productSyntaxMode() === 'native';
+    }
+
     public static function getHeredocStart($EOB)
     {
-        // quote 形态：无 heredoc 状态机——静态文本走 echo 参数累加器，
-        // 本函数返回空串（遗留调用点自然退化为无操作）
-        if (self::productSyntaxQuote()) {
+        // quote/native 形态：无 heredoc 状态机——本函数返回空串
+        //（遗留调用点自然退化为无操作）
+        if (self::productSyntaxQuote() || self::productSyntaxNative()) {
             return '';
         }
         if (self::productSyntaxNowdoc()) {
@@ -5087,8 +5115,8 @@ private static function escapeHaltHtml($value)
      */
     public static function getHeredocEnd($EOB)
     {
-        // quote 形态：无 heredoc 状态机——返回空串
-        if (self::productSyntaxQuote()) {
+        // quote/native 形态：无 heredoc 状态机——返回空串
+        if (self::productSyntaxQuote() || self::productSyntaxNative()) {
             return '';
         }
         return "\r\n$EOB;";
@@ -5108,7 +5136,9 @@ private static function escapeHaltHtml($value)
      */
     private static function staticEchoStatement($text, $EOB)
     {
-        if (self::productSyntaxQuote()) {
+        // quote/native 形态：单引号 echo 语句（native 的 ICU 分支文本位于
+        // PHP 代码岛内部，同样以 echo 语句发射——不走路径 HTML 内联）
+        if (self::productSyntaxQuote() || self::productSyntaxNative()) {
             return "echo '" . str_replace(array('\\', "'"), array('\\\\', "\\'"), $text) . "';\r\n";
         }
         return self::getHeredocStart($EOB) . $text . self::getHeredocEnd($EOB);
@@ -5134,6 +5164,11 @@ private static function escapeHaltHtml($value)
         if (self::productSyntaxQuote()) {
             return "';";
         }
+        // native 形态：静态上下文 = HTML 模式（PHP 岛外）——「关闭静态
+        // 上下文」= 进入 PHP 岛；与 staticIslandOpen 配对成 ‹php…›
+        if (self::productSyntaxNative()) {
+            return '<?php ';
+        }
         return self::getHeredocEnd($EOB);
     }
 
@@ -5147,6 +5182,10 @@ private static function escapeHaltHtml($value)
     {
         if (self::productSyntaxQuote()) {
             return "echo '";
+        }
+        // native 形态：「重开静态上下文」= 退出 PHP 岛回到 HTML 模式
+        if (self::productSyntaxNative()) {
+            return ' ?>';
         }
         return self::getHeredocStart($EOB);
     }
@@ -5191,8 +5230,9 @@ private static function escapeHaltHtml($value)
      */
     private static function wrapCodeBlock($EOB, $phpCode = '')
     {
-        // quote 形态：无 heredoc 状态机——指令 PHP 代码岛直接发射（恒等）
-        if (self::productSyntaxQuote()) {
+        // quote/native 形态：无 heredoc 状态机——指令 PHP 代码岛直接发射
+        //（恒等；native 由编译主循环的岛发射层补 ‹php› 标签）
+        if (self::productSyntaxQuote() || self::productSyntaxNative()) {
             return $phpCode;
         }
         $end = self::getHeredocEnd($EOB);
@@ -6814,7 +6854,7 @@ private static function escapeHaltHtml($value)
         $lastWasStatic = false;
         $lastStaticStart = -1;
         $pendingRightTrim = false;
-        $emit = function ($chunk, $tplLine = null) use (&$out, &$prodLine, &$sourceMap) {
+        $emitRaw = function ($chunk, $tplLine = null) use (&$out, &$prodLine, &$sourceMap) {
             if ($tplLine !== null) {
                 $codeLine = (strncmp($chunk, "\r\n", 2) === 0) ? $prodLine + 1 : $prodLine;
                 if (!isset($sourceMap[$codeLine])) {
@@ -6824,6 +6864,9 @@ private static function escapeHaltHtml($value)
             $out .= $chunk;
             $prodLine += substr_count($chunk, "\n");
         };
+        // $emitRaw 为基础发射（产物拼接/行号/映射）；$emit 在 native 形态下
+        // 包装为 PHP 岛发射（见下方 nativeMode 定义后）——编译主循环的所有
+        // PHP 代码发射点零改动获得岛包装；静态 HTML 走 nativeEmitHtml 专用道
         // quote 产物语法形态（三形态之一，tpl_product_syntax='quote'）：
         // 静态文本与输出表达式进 echo 参数累加器，指令/复杂语句前 flush
         // 为单条多参数 echo——产物无 heredoc 状态机；静态文本单引号串
@@ -6832,7 +6875,7 @@ private static function escapeHaltHtml($value)
         // 累加器条目：array('s', 原始静态文本, 模板行) | array('e', PHP 表达式, 模板行)
         $quoteMode = self::productSyntaxQuote();
         $echoArgs = array();
-        $flushEcho = function () use (&$echoArgs, $emit) {
+        $flushEcho = function () use (&$echoArgs, $emitRaw) {
             if (empty($echoArgs)) {
                 return;
             }
@@ -6853,7 +6896,71 @@ private static function escapeHaltHtml($value)
                 }
             }
             $echoArgs = array();
-            $emit('echo ' . implode(',', $parts) . ';' . "\n", $firstExprLine !== null ? $firstExprLine : $firstLine);
+            $emitRaw('echo ' . implode(',', $parts) . ';' . "\n", $firstExprLine !== null ? $firstExprLine : $firstLine);
+        };
+        // native 产物语法形态（四形态之一，tpl_product_syntax='native'）：
+        // 静态文本以 PHP 原生内联 HTML 发射（岛外，零转义），指令/输出为
+        // ‹php…› 岛。两个发射闭包共享模式状态：
+        //   $nativeInPhp     —— 当前是否在 PHP 岛内（连续 PHP 共用一个岛，
+        //                      避免每语句 ‹php› 往返）
+        //   $nativeLastClose —— 上一发射是否为岛闭合——PHP 会吞噬
+        //                      闭合标签后第一个换行，静态段以换行开头时
+        //                      须补一个（被吞噬，保住原文换行）
+        // 静态段的 <? 序列切出回退 echo 岛（防被当 PHP 开标签——short_open_tag
+        // 开启时 <? 空格形态也可执行，统一按 <? 切分最稳）。
+        $nativeMode = self::productSyntaxNative();
+        $nativeInPhp = false;
+        $nativeLastClose = false;
+        // PHP 代码发射：不在岛内先开岛（<?php ），代码追加，保持岛内
+        $nativeEmitPhp = function ($code, $tplLine = null) use ($emitRaw, &$nativeInPhp, &$nativeLastClose) {
+            if (!$nativeInPhp) {
+                $emitRaw('<?php ', $tplLine);
+                $nativeInPhp = true;
+            }
+            $emitRaw($code, $tplLine);
+            $nativeLastClose = false;
+        };
+        // 静态 HTML 发射：在岛内先闭岛，换行补偿，<? 切分守护。
+        // $lastStaticStart 由本闭包维护（指向最后一个 HTML 游程起点）——
+        // 左修剪只裁 HTML 游程尾空白，不得触及岛闭合/补偿换行/echo 岛
+        $nativeEmitHtml = function ($text, $tplLine = null) use ($emitRaw, &$nativeInPhp, &$nativeLastClose, &$out, &$lastStaticStart) {
+            if ($text === '') {
+                return;
+            }
+            if ($nativeInPhp) {
+                $emitRaw(' ?>', null);
+                $nativeInPhp = false;
+                $nativeLastClose = true;
+            }
+            if ($nativeLastClose && ($text[0] === "\n" || $text[0] === "\r")) {
+                // 岛闭合后首个换行被 PHP 吞噬——补一个（被吞噬，原文保住）
+                $emitRaw("\n", null);
+            }
+            $nativeLastClose = false;
+            // <? 守护：切分 HTML 游程，<? 字面量走 echo 岛
+            $parts = explode('<?', $text);
+            $lastStaticStart = strlen($out);
+            $emitRaw(array_shift($parts), $tplLine);
+            foreach ($parts as $p) {
+                $emitRaw("<?php echo '<'.'?'; ?>", null);
+                if ($p !== '' && ($p[0] === "\n" || $p[0] === "\r")) {
+                    $emitRaw("\n", null); // echo 岛闭合后的换行补偿（同理）
+                }
+                $lastStaticStart = strlen($out);
+                $emitRaw($p, $tplLine);
+            }
+        };
+        // $emit：编译主循环的统一发射口——native 形态下包装为 PHP 岛发射
+        //（空串跳过，防 heredocStart 等空发射点开荒岛）；其余形态即 emitRaw。
+        // 静态 HTML 不经此口（走 nativeEmitHtml 专用道）
+        $emit = function ($chunk, $tplLine = null) use ($emitRaw, $nativeMode, $nativeEmitPhp) {
+            if ($nativeMode) {
+                if ($chunk !== '') {
+                    $nativeEmitPhp($chunk, $tplLine);
+                }
+                return;
+            }
+            $emitRaw($chunk, $tplLine);
         };
         // switch 开标签之后、首个 case/default 之前：空白杂质删除语义（旧阶段 7 清理正则）。
         // M6：用栈记录每个 switch 是否仍在等待首个 case——空 switch 合法化、
@@ -6916,9 +7023,12 @@ private static function escapeHaltHtml($value)
                     $staticText = ltrim($staticText);
                     $pendingRightTrim = false;
                 }
+                // native 形态：静态文本内联 HTML 发射（零转义，<? 守护）；
                 // quote 形态：静态文本进 echo 参数累加器（flush 时单引号化）；
                 // heredoc/nowdoc 形态：原始文本直出进 heredoc（转义在阶段 13 收尾）
-                if ($quoteMode) {
+                if ($nativeMode) {
+                    $nativeEmitHtml($staticText, $t['line']);
+                } elseif ($quoteMode) {
                     $echoArgs[] = array('s', $staticText, $t['line']);
                 } else {
                     $lastStaticStart = strlen($out);
@@ -6940,13 +7050,40 @@ private static function escapeHaltHtml($value)
                     );
                 }
                 $topCtx = !empty($escCtx) ? $escCtx[count($escCtx) - 1] : null;
+                // native 形态：输出为 ‹php echo EXPR;› 岛（可合并表达式）；
+                // 复杂语句（icu/func/strict/pipe 已注册链/lang）整段 PHP 岛；
+                // 原始透传（守卫形态/未注册过滤器标签）按静态 HTML 发射。
                 // quote 形态（P1 合并）：可合并输出（var/time/now/date/echo/
                 // const）的表达式进累加器——与相邻静态合并为单条多参数 echo；
                 // 复杂语句（icu/func/strict/lang）flush 后独立发射。
                 // pipe 特例：已注册链独立发射；未注册过滤器原始标签进累加器
                 //（静态透传——阶段 13 在字符串字面量内点名，不得裸发 PHP）。
                 // heredoc/nowdoc 形态：保持 compileOutputToken 独立发射
-                if ($quoteMode) {
+                if ($nativeMode) {
+                    if ($t['kind'] === 'pipe') {
+                        list($pipeMatched, $pipeCode) = self::compileFilterPipe($t['raw'], $EOB, $topCtx, $t['line']);
+                        if ($pipeMatched) {
+                            $nativeEmitPhp($pipeCode, $t['line']);
+                            $lastWasStatic = false;
+                        } else {
+                            $nativeEmitHtml($t['raw'], $t['line']);
+                            $lastWasStatic = true;
+                        }
+                    } else {
+                        $outExpr = self::compileOutputExpr($t, $EOB, $topCtx);
+                        if ($outExpr !== null && $outExpr[0] === 'e') {
+                            $nativeEmitPhp('echo ' . $outExpr[1] . ';', $t['line']);
+                            $lastWasStatic = false;
+                        } elseif ($outExpr !== null) {
+                            // 's' 守卫透传：原始标签按静态 HTML 发射
+                            $nativeEmitHtml($outExpr[1], $t['line']);
+                            $lastWasStatic = true;
+                        } else {
+                            $nativeEmitPhp(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
+                            $lastWasStatic = false;
+                        }
+                    }
+                } elseif ($quoteMode) {
                     if ($t['kind'] === 'pipe') {
                         list($pipeMatched, $pipeCode) = self::compileFilterPipe($t['raw'], $EOB, $topCtx, $t['line']);
                         if ($pipeMatched) {
@@ -7190,7 +7327,12 @@ private static function escapeHaltHtml($value)
                     $hadVar = '__zpte_fe_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
                     $code = self::compileForeachOpen($t, $EOB, $hadVar, $hasElse);
                     if ($code === null) {
-                        $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
+                        $feCode = self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
+                        if ($nativeMode && $feCode === $t['raw']) {
+                            $nativeEmitHtml($feCode, $t['line']); // native 透传按静态 HTML
+                        } else {
+                            $emit($feCode, $t['line']);
+                        }
                         $loopStack[] = array('family' => 'foreach', 'elseSeen' => false, 'closed' => false, 'hadVar' => null, 'bare' => false);
                         continue;
                     }
@@ -7264,7 +7406,15 @@ private static function escapeHaltHtml($value)
                         continue;
                     }
                 }
-                $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
+                $dirCode = self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir);
+                if ($nativeMode && $dirCode === $t['raw']) {
+                    // native 形态未知指令透传：原始标签按静态 HTML 发射
+                    //（岛包装会把 HTML 当 PHP 解析）——parsePlugins 的插件
+                    // 处理器按 staticIsland 契约（‹php›）在产物上接管
+                    $nativeEmitHtml($dirCode, $t['line']);
+                } else {
+                    $emit($dirCode, $t['line']);
+                }
             }
         }
         // v1.17.0 融合 EOF 检查：词法流消费完毕后栈非空 = 未闭合块——
@@ -7280,11 +7430,19 @@ private static function escapeHaltHtml($value)
         // lastSourceMap 赋值：flush 发射的 echo 语句携带映射条目，
         // 先赋值会丢掉尾部映射（source map 空/行号缺失）
         $flushEcho();
+        // native 形态：尾部闭岛——产物不得停在 PHP 岛内（尾部静态 HTML
+        // 需要岛外上下文；且未闭合岛会让插件产物处理/运行时 include 错位）
+        if ($nativeMode && $nativeInPhp) {
+            $emitRaw(' ?>', null);
+            $nativeInPhp = false;
+        }
         self::$lastSourceMap = $sourceMap;
         // 产物收尾（旧 wrapContentWithHeredoc 尾部结束标记——终止最后一段 heredoc，
         // 且旧路径在阶段 12/13 之前它已存在于产物；quote 形态无 heredoc，
-        // getHeredocEnd 返回空串，此行仅追加一个换行）
-        $out .= self::getHeredocEnd($EOB) . "\r\n";
+        // getHeredocEnd 返回空串，此行仅追加一个换行）。
+        // native 形态：产物为 HTML+岛自包含序列，尾部换行在 HTML 模式下
+        // 会成为字面输出（破坏字节一致）——不追加
+        $out .= self::getHeredocEnd($EOB) . (self::productSyntaxNative() ? '' : "\r\n");
         $prodLine += 1;
         // 阶段 12: after 插件（产物字符串级编译，与旧流水线同一 parsePlugins 代码
         // 路径；未知指令 verbatim 后由插件处理器在产物上接管——插件 validators
@@ -7303,6 +7461,68 @@ private static function escapeHaltHtml($value)
         // 透传形态——raw 文本现位于单引号 echo 串内，正则同样命中）
         $heredocEndMarker = self::getHeredocEnd($EOB);
         $heredocStartMarker = self::getHeredocStart($EOB);
+        if (self::productSyntaxNative()) {
+            // native 形态：无 heredoc 状态机——静态 HTML 零转义，转义步骤
+            // 整体跳过；未注册过滤器诊断保留。诊断范围 = HTML 区域
+            //（‹php› 岛外）——岛内的 PHP 表达式（位或 |、数组 {} 等）
+            // 不得参与匹配。按 ‹php› 朴素切分 HTML 游程（岛串内的
+            // 定界符序列属病态模板，诊断宁可漏报不误报）
+            $stage13Lq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
+            $stage13Rq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
+            $stage13NoDelim = '[^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
+            $strPat = '/' . $stage13Lq . '\$' . $stage13NoDelim . '\|(' . $stage13NoDelim . '+)' . $stage13Rq . '/';
+            // HTML 游程切分：开标签进岛、闭合标签出岛（产物由编译器机器生成，
+            // 岛标签形态已知；echo 守护岛字符串内无闭合标签序列）
+            $nPos = 0;
+            $nLen = strlen($out);
+            $inPhp = false;
+            $htmlStart = 0;
+            while ($nPos < $nLen) {
+                if (!$inPhp && substr($out, $nPos, 5) === '<?php') {
+                    // 结算 HTML 游程 [htmlStart, nPos)
+                    $html = substr($out, $htmlStart, $nPos - $htmlStart);
+                    if ($html !== '' && preg_match_all($strPat, $html, $fm)) {
+                        foreach ($fm[1] as $fchain) {
+                            foreach (explode('|', $fchain) as $fname) {
+                                $fname = trim($fname);
+                                if ($fname !== '') {
+                                    $unknownFilters[$fname] = true;
+                                }
+                            }
+                        }
+                    }
+                    $inPhp = true;
+                    $nPos += 5;
+                    continue;
+                }
+                if ($inPhp && substr($out, $nPos, 2) === '?>') {
+                    $inPhp = false;
+                    $htmlStart = $nPos + 2;
+                    $nPos += 2;
+                    continue;
+                }
+                $nPos++;
+            }
+            if (!$inPhp && $htmlStart < $nLen) {
+                $html = substr($out, $htmlStart);
+                if (preg_match_all($strPat, $html, $fm)) {
+                    foreach ($fm[1] as $fchain) {
+                        foreach (explode('|', $fchain) as $fname) {
+                            $fname = trim($fname);
+                            if ($fname !== '') {
+                                $unknownFilters[$fname] = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if (!empty($unknownFilters)) {
+                $firstName = self::escapeHaltHtml((string)key($unknownFilters));
+                self::halt('未注册的过滤器: "' . $firstName . '"——需要加载 plugins/filters.php 或注册对应函数插件', true);
+            }
+            // 片段缓存后处理由调用方编排（applyPostStages），此处返回核心产物
+            return $out;
+        }
         if ($heredocEndMarker === '' && $heredocStartMarker === '') {
             // quote 形态：跳过 heredoc 拆分转义，仅做未注册过滤器诊断。
             // 诊断范围 = 单引号字符串字面量内容（静态文本所在）——编译

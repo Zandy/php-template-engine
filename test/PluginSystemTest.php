@@ -276,9 +276,16 @@ class PluginSystemTest extends TestKit
                 // quote 产物语法形态无 heredoc 标签——静态经单引号 echo 发射
                 $firstEchoPos = strpos($result, "echo '");
             }
+            if ($firstEchoPos === false) {
+                // native 产物语法形态——PHP 岛标签
+                $firstEchoPos = strpos($result, '<?php');
+            }
 
-            // 验证两个插件都被执行了，且都在 heredoc 内容中
-            if ($beforePos === false || $afterPos === false || $firstEchoPos === false) {
+            // 验证两个插件都被执行了，且都在产物内容中
+            //（native 形态产物可为纯 HTML 序列——无 echo/heredoc/岛标签，
+            // firstEchoPos 检查仅对非 native 形态有意义）
+            $isNative = Zandy_Template::productSyntaxMode() === 'native';
+            if ($beforePos === false || $afterPos === false || (!$isNative && $firstEchoPos === false)) {
                 return false;
             }
 
@@ -705,7 +712,7 @@ PHP;
             unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full']);
             $code1 = Zandy_Template::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
             ob_start();
-            eval($code1);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code1 : $code1);
             $html1 = ob_get_clean();
             // fail-closed：门禁关闭时运行时零输出（编译产物含生成代码属正常，断言运行时行为）
             $test1 = ($html1 === '');
@@ -721,7 +728,7 @@ PHP;
             $GLOBALS['siteConf']['tpl_debug'] = true;
             $code3 = Zandy_Template::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
             ob_start();
-            eval($code3);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code3 : $code3);
             $html3 = ob_get_clean();
             $test3 = (strpos($html3, 'test_value') !== false
                 && strpos($html3, 'super-secret') === false
@@ -740,7 +747,7 @@ PHP;
             unset($GLOBALS['siteConf']['tpl_debug_full']);
             $code4 = Zandy_Template::parse('<!--{debug-info full}-->', '/test/tpl', '/test/cache', 'test.htm');
             ob_start();
-            eval($code4);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code4 : $code4);
             $html4 = ob_get_clean();
             $test4 = (strpos($html4, 'test_value') === false && strpos($html4, '调用堆栈') === false);
             $details[] = 't4降级=' . var_export($test4, true) . ' 输出=' . substr($html4, 0, 200);

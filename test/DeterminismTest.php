@@ -51,8 +51,8 @@ class DeterminismTest extends TestKit
         $this->assertTrue($compile($tpl) !== $compile($tpl . 'x'), '不同内容产物不同');
 
         // ── 产物无随机标识符残留（无 microtime 派生的不可复现成分） ──
-        // quote 形态无 heredoc 状态机（产物无 Z_ 标识符）——形态专属断言按形态门控
-        if (Zandy_Template::productSyntaxMode() !== 'quote') {
+        // quote/native 形态无 heredoc 状态机（产物无 Z_ 标识符）——形态专属断言按形态门控
+        if (Zandy_Template::productSyntaxMode() !== 'quote' && Zandy_Template::productSyntaxMode() !== 'native') {
             $this->assertTrue(preg_match('/Z_[a-f0-9]{32}_Y/', $a) === 1, 'heredoc 标识符为 32 位哈希形态');
         }
 

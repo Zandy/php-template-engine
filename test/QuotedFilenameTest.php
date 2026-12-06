@@ -59,6 +59,8 @@ class QuotedFilenameTest extends TestKit
             . '$GLOBALS["siteConf"] = array("tplDir" => $root."tpl/", "tplBaseDir" => $root, "tplCacheBaseDir" => $root."cache/");'
             . 'Zandy_Template::outString("trav.htm", $root."tpl/", $root."cache/", true, array(), null);';
         $tFile = sys_get_temp_dir() . '/zte_qf_trav_' . uniqid() . '.php';
+        // 本文件是完整 PHP 脚本（chdir+require+outString），非模板产物——
+        // 恒以开标签前缀进 PHP 模式（不做产物形态模式化）
         file_put_contents($tFile, '<?php ' . $code);
         $travOut = shell_exec('php ' . escapeshellarg($tFile) . ' 2>&1');
         @unlink($tFile);

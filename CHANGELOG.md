@@ -2,22 +2,31 @@
 
 ## 未发布
 
-### 三形态产物语法（heredoc / nowdoc / quote）
+### 四形态产物语法（heredoc / nowdoc / quote / native）
 
-- `tpl_product_syntax` 扩展为三值：`heredoc`（默认，BC 不变）/ `nowdoc` /
-  `quote`（新增）——形态是产物编译策略，三形态渲染输出**逐字节一致**；
+- `tpl_product_syntax` 扩展为四值：`heredoc`（默认，BC 不变）/ `nowdoc` /
+  `quote` / `native`（新增）——形态是产物编译策略，四形态渲染输出
+  **逐字节一致**；
 - quote 形态：静态文本以单引号串发射进 echo 参数累加器（相邻静态 +
   输出表达式合并为单条多参数 echo），指令 PHP 代码岛直发，产物无
   heredoc 状态机——产物体积约 -44%，text-page 渲染实测 0.91 → 0.45ms
   （较 heredoc 形态 -50%）；
-- 插件产物处理契约三形态化：`Zandy_Template::staticIslandClose()` /
-  `staticIslandOpen()`（quote 形态闭合/重开单引号 echo 串）——片段缓存
-  （语句级拆分通道）、component / custom-loop / when / seo / date-format /
-  debug-bar / debug-info 已适配；产物级指令参数与过滤器链经
-  `unescapeQuoteProductText()` 反转义还原；
-- 测试基建：`ZPTE_PRODUCT_SYNTAX` 环境变量（heredoc/nowdoc/quote）支持
-  全套件 × 三形态矩阵；新增 EmitModelTest（quote 结构）与
-  ThreeFormConsistencyTest（10 场景 × 三形态 × 缓存 MISS/HIT 输出一致）；
+- **native 形态（最快）**：静态文本以 PHP 原生内联 HTML 发射（`<?php ?>`
+  标签岛外——Zend 将内联 HTML 编译为常量 echo，与同字节引号串 echo
+  相比快 ~23%），指令/输出为 PHP 岛；静态文本**零转义**（`$` 与 `'`
+  均字面）；含 `<?` 的内容段切出回退 echo 岛（防被当 PHP 开标签），
+  岛闭合后首个换行被 PHP 吞噬由发射层补偿——text-page 渲染实测
+  0.91 → **0.39ms**（较 heredoc -57%，较 quote 再 -15%）；
+- 插件产物处理契约四形态化：`Zandy_Template::staticIslandClose()` /
+  `staticIslandOpen()`（quote=闭合/重开单引号串，native=进入/退出 PHP
+  岛）——片段缓存（quote 语句级拆分通道 + native 岛包裹通道）、
+  component / custom-loop / when / seo / date-format / debug-bar /
+  debug-info 已适配；产物级指令参数与过滤器链经
+  `unescapeQuoteProductText()` 反转义还原（仅 quote 需要）；
+- 测试基建：`ZPTE_PRODUCT_SYNTAX` 环境变量（四值）支持全套件 × 四形态
+  矩阵；新增 EmitModelTest（quote 结构）与 ThreeFormConsistencyTest
+  （13 场景 × 四形态 × 缓存 MISS/HIT 输出一致，含 `<?` 守护/换行补偿/
+  CRLF 专属场景）；
 - 顺手修复：nowdoc 产物模式下 `protectNowdocLiteralSegments` 扫描/拼接
   游标混用导致主静态块 `echo <<<'` 前缀丢失（literal + 任意插件即触发）。
 

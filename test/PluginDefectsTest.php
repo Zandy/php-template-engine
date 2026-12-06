@@ -83,8 +83,8 @@ class PluginDefectsTest extends TestKit
         $code .= '$_cacheDir = ' . var_export($root . 'cache/', true) . ";\n";
         $code .= '$_compiled = Zandy_Template::parse($tpl, ' . var_export($root . 'tpl/', true) . ', $_cacheDir);' . "\n";
         $code .= 'extract(' . var_export($vars, true) . ", EXTR_SKIP);\n";
-        $code .= "ob_start();\neval(\$_compiled);\n\$o1 = ob_get_clean();\n";
-        $code .= "ob_start();\neval(\$_compiled);\n\$o2 = ob_get_clean();\n";
+        $code .= "ob_start();\neval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$_compiled : \$_compiled);\n\$o1 = ob_get_clean();\n";
+        $code .= "ob_start();\neval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$_compiled : \$_compiled);\n\$o2 = ob_get_clean();\n";
         $code .= 'echo "OUT1[" . $o1 . "]OUT2[" . $o2 . "]";' . "\n";
         $result = self::runScenario($code);
         $result['cacheFiles'] = glob($root . 'cache/fragments/*.cache');

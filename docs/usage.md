@@ -61,14 +61,16 @@ $GLOBALS['siteConf'] = array(
 - `tpl_lock_timeout` - 可选，编译锁等待总超时（秒），默认 30。持有者卡死
   （调试器冻结、`php -l`  hang、NFS 卡顿）时，等待方超时后降级为无锁编译并
   `error_log` 告警，不再无限期排队
-- `tpl_product_syntax` - 可选，产物静态块语法：`'heredoc'`（默认，
-  产物 `echo <<<EOB` 形态，与历史版本逐字节一致）或 `'nowdoc'`
-  （产物 `echo <<<'EOB'` 字面形态，静态文本零转义、含 `$` 的文本更
-  可读）。**运行时性能两形态完全一致**（nowdoc 是单引号串的多行语法
-  糖；生产 opcache 命中后均 ≈ 微秒级），差异尽在编译期转义集与产物
-  形态；插值语义自 v1.14.0 起已退役（`{$var}` 全部经词法编译为独立
-  echo 语句），nowdoc 无插值损失。切换开关经编译配置摘要隔离缓存
-  键——不会命中旧形态产物。
+- `tpl_product_syntax` - 可选，产物静态块语法四形态：`'heredoc'`（默认，
+  产物 `echo <<<EOB` 形态，与历史版本逐字节一致）、`'nowdoc'`
+  （产物 `echo <<<'EOB'` 字面形态，静态文本零转义）、`'quote'`
+  （静态文本单引号 echo 合并形态）与 `'native'`（PHP 原生内联 HTML +
+  `<?php ?>` 岛形态）。四形态渲染输出**逐字节一致**，差异在产物形态与
+  渲染性能——实测 text-page（静态为主）渲染：heredoc 0.91ms / nowdoc
+  0.65ms / quote 0.45ms / native 0.39ms（静态越多差距越大；循环/数据
+  主导的场景四形态同量级）。静态文本含 `$` 时 nowdoc/quote/native 均
+  零转义可读；含 `<?` 时 native 自动切出回退 echo 岛。切换开关经编译
+  配置摘要隔离缓存键——不会命中旧形态产物。
 - `tpl_include_max_depth` - 可选，`template` 指令嵌套包含深度上限，默认 32。
   超过上限或检测到包含环（同一模板在包含栈中重复出现）即 halt 明确诊断，
   不再无界递归耗尽内存

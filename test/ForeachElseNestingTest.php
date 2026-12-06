@@ -60,7 +60,7 @@ class ForeachElseNestingTest extends TestKit
         $ok = true;
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval($code);
+            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (ParseError $e) {
             ob_end_clean();
@@ -135,7 +135,7 @@ class ForeachElseNestingTest extends TestKit
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
             . "\$GLOBALS['arr'] = array('a', 'b');"
             . "\$code = Zandy_Template::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
-            . "eval(\$code);"
+            . "eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$code : \$code);"
             . "echo \$GLOBALS['arr'][0], ',', \$GLOBALS['arr'][1];"
         );
         $this->assertTrue(strpos($out, 'a!,b!') !== false, "引用写回契约：循环体内修改 \$v 写回调用方数组（实际 {$out}）");
@@ -153,7 +153,7 @@ class ForeachElseNestingTest extends TestKit
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
             . "\$GLOBALS['arr'] = array('a', 'b');"
             . "\$code = Zandy_Template::parse(" . var_export('<!--{foreach $arr as $k => &$v}--><!--{php}-->$v = $v . "!";<!--{/php}--><!--{/foreach}-->', true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
-            . "eval(\$code);"
+            . "eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$code : \$code);"
             . "echo \$GLOBALS['arr'][0], ',', \$GLOBALS['arr'][1];"
         );
         $this->assertTrue(strpos($out2, 'a!,b!') !== false, "键引用写回契约（实际 {$out2}）");

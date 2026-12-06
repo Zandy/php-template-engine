@@ -198,7 +198,7 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->A<!--{custom-loop \$x as \$y}-->B<!--{/custom-loop}-->C<!--{/literal}-->";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
-            . 'ob_start(); eval($compiled); $out = ob_get_clean();'
+            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'OUT[A<!--{custom-loop $x as $y}-->B<!--{/custom-loop}-->C]') !== false,
@@ -209,7 +209,7 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->L<!--{macro name=\"m\"}-->XX<!--{/macro}--><!--{call name=\"m\"}-->R<!--{/literal}-->";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
-            . 'ob_start(); eval($compiled); $out = ob_get_clean();'
+            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'OUT[L<!--{macro name="m"}-->XX<!--{/macro}--><!--{call name="m"}-->R]') !== false,
@@ -220,7 +220,7 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "<!--{macro name=\"m\"}-->XX<!--{/macro}-->[<!--{call name=\"m\"}-->]";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
-            . 'ob_start(); eval($compiled); $out = ob_get_clean();'
+            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'OUT[[XX]]') !== false, 'P0-3 literal 外 macro 正常展开（回归）——实际: ' . substr($out, 0, 200));
@@ -230,8 +230,8 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->P<!--{cache key=\"k1\" time=\"60\"}-->Q<!--{/cache}-->S<!--{/literal}-->";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
-            . 'ob_start(); eval($compiled); $out = ob_get_clean();'
-            . 'ob_start(); eval($compiled); $out2 = ob_get_clean();'
+            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
+            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out2 = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";'
             . 'echo "OUT2[" . $out2 . "]";'
             . 'echo "LEAK[" . ((strpos($out, "fragmentCache") !== false || strpos($out, "ob_start") !== false || strpos($out, ".cache") !== false) ? "YES" : "NO") . "]";';
@@ -247,8 +247,8 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"k2\" time=\"60\"}-->B<!--{/cache}-->C";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
-            . 'ob_start(); eval($compiled); $out = ob_get_clean();'
-            . 'ob_start(); eval($compiled); $out2 = ob_get_clean();'
+            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
+            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out2 = ob_get_clean();'
             . 'echo "OUT[" . $out . "]OUT2[" . $out2 . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'OUT[ABC]OUT2[ABC]') !== false, 'P0-3 literal 外 cache 块正常缓存渲染（回归）——实际: ' . substr($out, 0, 200));
@@ -366,7 +366,7 @@ class ArchitectureP0Test extends TestKit
             . '$tpl = "A<!--{cache key=\"ob1\" time=\"60\"}-->B<!--{php}-->throw new RuntimeException(\"boom\");<!--{/php}-->C<!--{/cache}-->D";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
             . '$lvl = ob_get_level();'
-            . 'try { eval($compiled); } catch (Exception $e) { echo "CAUGHT"; }'
+            . 'try { eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "LEAK[" . (ob_get_level() - $lvl) . "]";'
             . '$files = glob($zte_root . "/cache/fragments/*.cache");'
             . 'echo "FILES[" . count($files) . "]";';
@@ -381,7 +381,7 @@ class ArchitectureP0Test extends TestKit
             . '$tpl = "A<!--{cache key=\"ob2\" time=\"60\" if=\"0\"}-->B<!--{php}-->throw new RuntimeException(\"boom2\");<!--{/php}-->C<!--{/cache}-->D";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
             . '$lvl = ob_get_level();'
-            . 'try { eval($compiled); } catch (Exception $e) { echo "CAUGHT"; }'
+            . 'try { eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "LEAK[" . (ob_get_level() - $lvl) . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'CAUGHT') !== false && strpos($out, 'LEAK[0]') !== false,
@@ -392,8 +392,8 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"ob3\" time=\"60\"}-->B{\$v}C<!--{/cache}-->D";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
-            . '$v = "1"; ob_start(); eval($compiled); $o1 = ob_get_clean();'
-            . '$v = "2"; ob_start(); eval($compiled); $o2 = ob_get_clean();'
+            . '$v = "1"; ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $o1 = ob_get_clean();'
+            . '$v = "2"; ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $o2 = ob_get_clean();'
             . 'echo "O1[" . $o1 . "]O2[" . $o2 . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'O1[AB1CD]O2[AB1CD]') !== false,

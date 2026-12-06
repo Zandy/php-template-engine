@@ -98,7 +98,7 @@ class SecurityHardeningTest extends TestKit
             $vars = isset($opts['vars']) ? $opts['vars'] : array();
             $code .= "ob_start();\n";
             $code .= 'extract(' . var_export($vars, true) . ");\n";
-            $code .= "eval(\$compiled);\n";
+            $code .= "eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$compiled : \$compiled);\n";
             $code .= "\$rendered = ob_get_clean();\n";
             $code .= "echo \"OUT[\" . \$rendered . \"]\";\n";
         }
