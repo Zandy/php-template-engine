@@ -17,7 +17,7 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
-if (!function_exists('zte_nav_active')) {
+if (!function_exists('zpte_nav_active')) {
     /**
      * 当前路径命中判断（运行时函数）：REQUEST_URI 的路径部分与给定路径
      * 前缀匹配（首页精确匹配）则输出命中串，否则空串
@@ -27,7 +27,7 @@ if (!function_exists('zte_nav_active')) {
      * @param string|null $uri 显式 URI（测试用；null 取 REQUEST_URI）
      * @return string 命中输出或空串
      */
-    function zte_nav_active($path, $hit = 'active', $uri = null)
+    function zpte_nav_active($path, $hit = 'active', $uri = null)
     {
         $uri = $uri !== null ? $uri : (isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '');
         $currentPath = parse_url($uri, PHP_URL_PATH);
@@ -44,7 +44,7 @@ if (!function_exists('zte_nav_active')) {
     }
 }
 
-if (!function_exists('zte_query_merge')) {
+if (!function_exists('zpte_query_merge')) {
     /**
      * query 合并（运行时函数）：解析 base query 串，并入新参数
      *（同键覆盖），生成新 query 串（不含 ? 前缀）
@@ -53,7 +53,7 @@ if (!function_exists('zte_query_merge')) {
      * @param array $params 并入参数
      * @return string 合并后的 query 串
      */
-    function zte_query_merge($base, $params)
+    function zpte_query_merge($base, $params)
     {
         $query = array();
         parse_str((string)$base, $query);
@@ -78,11 +78,30 @@ Zandy_Template::registerFunction('nav_active', function ($value, $params = '') {
     $parts = !empty($params) ? zpte_filter_split_top($params) : array(); // 顶层逗号分割（感知引号/括号——与 filters.php 同款）
     $hit = isset($parts[0]) && trim($parts[0]) !== '' ? $wrap($parts[0]) : "'active'";
     $uri = isset($parts[1]) && trim($parts[1]) !== '' ? $wrap($parts[1]) : 'null';
-    return "zte_nav_active($value, $hit, $uri)";
+    return "zpte_nav_active($value, $hit, $uri)";
 }, 'after');
 
 // query_merge：query 合并，参数为并入数组表达式
 Zandy_Template::registerFunction('query_merge', function ($value, $params = '') {
     $with = !empty($params) ? $params : 'array()';
-    return "zte_query_merge($value, $with)";
+    return "zpte_query_merge($value, $with)";
 }, 'after');
+
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_nav_active')) {
+    function zte_nav_active($path, $hit = 'active', $uri = null)
+    {
+        return zpte_nav_active($path, $hit, $uri);
+    }
+}
+
+if (!function_exists('zte_query_merge')) {
+    function zte_query_merge($base, $params)
+    {
+        return zpte_query_merge($base, $params);
+    }
+}
+

@@ -892,7 +892,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
         // 注意：构造函数为降噪排除了 E_WARNING——标准错误处理（handler 返回
         // false 之后）受 error_reporting 影响，测试需临时恢复 E_ALL
         $prevER = error_reporting(E_ALL);
-        set_error_handler('zte_error_handler', E_ALL);
+        set_error_handler('zpte_error_handler', E_ALL);
         ini_set('display_errors', '1');
         $prevLog = ini_get('error_log');
         if ($prevLog !== '') {

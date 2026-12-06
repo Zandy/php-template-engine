@@ -2253,9 +2253,14 @@ private static function escapeHaltHtml($value)
      */
     private static function installZteErrorHandler()
     {
-        if (!function_exists('zte_error_handler')) {
+        // 旧扩展点 BC（ZPTE 正名批）：用户自定义 zte_error_handler 优先于
+        // 引擎默认——旧覆盖语义保留；无覆盖时引擎默认挂 zpte_ 规范名
+        if (function_exists('zte_error_handler') && !function_exists('zpte_error_handler')) {
+            $handlerName = 'zte_error_handler';
+        } else {
+            if (!function_exists('zpte_error_handler')) {
             // PHP 8.0+ 移除了 $errcontext 参数，需要兼容处理
-            function zte_error_handler($errno, $errstr, $errfile, $errline, $errcontext = null)
+            function zpte_error_handler($errno, $errstr, $errfile, $errline, $errcontext = null)
             {
                 // D4：尊重 error_reporting()——@ 抑制时 PHP 7/8 仍会调用 handler，
                 // 但 error_reporting() 返回 0；被抑制的告警不落盘、不发邮件
@@ -2286,6 +2291,8 @@ private static function escapeHaltHtml($value)
                 // 引擎的日志/邮件为叠加告警，不再替代 PHP 的标准错误可见性。
                 return false;
             }
+            }
+            $handlerName = 'zpte_error_handler';
         }
         // PHP 8.4+ 中 E_STRICT 已被废弃，需要兼容处理
         // 通过文件分离避免在 PHP 8.4+ 中访问 E_STRICT 常量
@@ -2296,7 +2303,7 @@ private static function escapeHaltHtml($value)
             // PHP 8.4 以下版本，包含配置文件（避免在 PHP 8.4+ 中解析时访问 E_STRICT）
             require __DIR__ . '/Template_error_reporting.php';
         }
-        set_error_handler("zte_error_handler", $error_level);
+        set_error_handler($handlerName, $error_level);
     }
 
     /**
@@ -9041,7 +9048,7 @@ private static function escapeHaltHtml($value)
         $delimiterLeft = self::getDelimiterPattern('logic_left');
         $delimiterRight = self::getDelimiterPattern('logic_right');
         $hasExtends = self::matchLeadingExtends($s) !== null;
-        if (!$hasExtends && function_exists('zte_preprocess_inheritance')
+        if (!$hasExtends && function_exists('zpte_preprocess_inheritance')
             && preg_match("/" . $delimiterLeft . "extends\\s+(.+?)" . $delimiterRight . "/is", $s, $extendsAny, PREG_OFFSET_CAPTURE)
         ) {
             // C2：越位检测不得命中 literal 保护区内的字面标签——literal 里的
@@ -9080,8 +9087,8 @@ private static function escapeHaltHtml($value)
         }
         if ($hasExtends) {
             // 检测是否有模板继承插件
-            if (function_exists('zte_preprocess_inheritance')) {
-                $s = zte_preprocess_inheritance($s, $tplDir, $cacheDir);
+            if (function_exists('zpte_preprocess_inheritance')) {
+                $s = zpte_preprocess_inheritance($s, $tplDir, $cacheDir);
                 // I5：父模板合入内容未经阶段 0——父布局内的栅栏示例同样
                 // 是展示文本。二道栅栏化幂等（已包裹栅栏落入 literal 保护区
                 // 被包含判定跳过，不双包裹）
@@ -9096,8 +9103,8 @@ private static function escapeHaltHtml($value)
         // 注意：函数插件（过滤器）在阶段 12 处理，直接生成最终 PHP 代码
 
         // 处理宏定义（如果宏定义插件已加载）
-        if (function_exists('zte_preprocess_macros')) {
-            $s = zte_preprocess_macros($s, $tplDir, $cacheDir);
+        if (function_exists('zpte_preprocess_macros')) {
+            $s = zpte_preprocess_macros($s, $tplDir, $cacheDir);
         }
 
         // 处理模板片段缓存（如果片段缓存插件已加载）
@@ -9106,7 +9113,7 @@ private static function escapeHaltHtml($value)
         // 所有权模型：仅提供文件名的 parse 层设置与恢复全局；
         // 块内容的递归 parse（无文件名）既不覆盖也不清理，继承外层标识
         $zteFragOwned = false;
-        if (function_exists('zte_preprocess_fragment_cache')) {
+        if (function_exists('zpte_preprocess_fragment_cache')) {
             if ('' !== $tplFileName) {
                 self::$fragmentTplFilePrev = self::$fragmentTplFile;
                 self::$fragmentTplFile = $tplFileName;
@@ -9120,7 +9127,7 @@ private static function escapeHaltHtml($value)
                 self::$fragmentTplFile = '@content:' . md5($s);
                 $zteFragOwned = true;
             }
-            $s = zte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
+            $s = zpte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
 
         // P0-7：校验器只在源模板上执行一次（前置阶段、before 插件之前）——
@@ -9165,9 +9172,9 @@ private static function escapeHaltHtml($value)
         // 说明：模板片段缓存在预处理阶段用标记包裹块内容，需要在模板解析完成后替换标记为运行时缓存检查代码
         // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
         // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
-        if (function_exists('zte_postprocess_fragment_cache') &&
+        if (function_exists('zpte_postprocess_fragment_cache') &&
             empty(self::$fragmentRuntimeState['__zte_skip_postprocess_fragment_cache'])) {
-            $s = zte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
+            $s = zpte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
         // }}}
 

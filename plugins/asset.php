@@ -19,7 +19,7 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
-if (!function_exists('zte_asset_url')) {
+if (!function_exists('zpte_asset_url')) {
     /**
      * 追加资源版本号（运行时函数）
      *
@@ -27,7 +27,7 @@ if (!function_exists('zte_asset_url')) {
      * @param string|null $docroot 文件系统根（null 时取 DOCUMENT_ROOT）
      * @return string 带版本号的 URL
      */
-    function zte_asset_url($path, $docroot = null)
+    function zpte_asset_url($path, $docroot = null)
     {
         static $mtimeCache = array();
         $path = (string)$path;
@@ -57,5 +57,17 @@ Zandy_Template::registerFunction('asset', function ($value, $params = '') {
     } elseif ($root[0] !== '$') {
         $root = "'" . addslashes(trim($root, "'\"")) . "'";
     }
-    return "zte_asset_url($value, $root)";
+    return "zpte_asset_url($value, $root)";
 }, 'after');
+
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_asset_url')) {
+    function zte_asset_url($path, $docroot = null)
+    {
+        return zpte_asset_url($path, $docroot);
+    }
+}
+

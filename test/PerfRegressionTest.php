@@ -242,10 +242,10 @@ class PerfRegressionTest extends TestKit
     private function testErrorLogSuppression()
     {
         $root = $this->makeEnv();
-        // 触发 outCache 以定义 zte_error_handler
+        // 触发 outCache 以定义 zpte_error_handler
         file_put_contents($root . 'tpl/quiet.htm', 'Q');
         Zandy_Template::outCache('quiet.htm', $root . 'tpl/', $root . 'cache/');
-        if (!function_exists('zte_error_handler')) {
+        if (!function_exists('zpte_error_handler')) {
             $this->assert(false, 'D4 错误处理器已定义（前置条件）');
             return;
         }
@@ -255,7 +255,7 @@ class PerfRegressionTest extends TestKit
 
         $oldLevel = error_reporting();
         error_reporting(E_ALL);
-        set_error_handler('zte_error_handler');
+        set_error_handler('zpte_error_handler');
         @trigger_error('zte_perf3 被 @ 抑制的告警', E_USER_WARNING);
         error_reporting(0);
         trigger_error('zte_perf3 error_reporting(0) 告警', E_USER_WARNING);
@@ -269,7 +269,7 @@ class PerfRegressionTest extends TestKit
         // 未被抑制的告警仍应记录（按 error_reporting 过滤后的正常路径）
         error_reporting(E_ALL);
         $displayErrors = ini_set('display_errors', '0');
-        set_error_handler('zte_error_handler');
+        set_error_handler('zpte_error_handler');
         trigger_error('zte_perf3 正常告警', E_USER_WARNING);
         restore_error_handler();
         ini_set('display_errors', $displayErrors);

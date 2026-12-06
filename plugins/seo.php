@@ -22,14 +22,14 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
-if (!function_exists('zte_seo_meta_tags')) {
+if (!function_exists('zpte_seo_meta_tags')) {
     /**
      * 生成 meta 标签组（运行时函数）
      *
      * @param array $attrs 名值对（title 生成 <title>，其余生成 <meta name>）
      * @return string HTML
      */
-    function zte_seo_meta_tags($attrs)
+    function zpte_seo_meta_tags($attrs)
     {
         $html = '';
         foreach ((array)$attrs as $name => $value) {
@@ -47,14 +47,14 @@ if (!function_exists('zte_seo_meta_tags')) {
     }
 }
 
-if (!function_exists('zte_seo_og_tags')) {
+if (!function_exists('zpte_seo_og_tags')) {
     /**
      * 生成 Open Graph 标签组（运行时函数）
      *
      * @param array $attrs og 属性名值对（自动加 og: 前缀）
      * @return string HTML
      */
-    function zte_seo_og_tags($attrs)
+    function zpte_seo_og_tags($attrs)
     {
         $html = '';
         foreach ((array)$attrs as $name => $value) {
@@ -68,14 +68,14 @@ if (!function_exists('zte_seo_og_tags')) {
     }
 }
 
-if (!function_exists('zte_seo_jsonld_tag')) {
+if (!function_exists('zpte_seo_jsonld_tag')) {
     /**
      * 生成 JSON-LD 结构化数据脚本（运行时函数）
      *
      * @param array $data 结构化数据
      * @return string script 标签 HTML
      */
-    function zte_seo_jsonld_tag($data)
+    function zpte_seo_jsonld_tag($data)
     {
         $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
         return '<script type="application/ld+json">' . $json . '</script>';
@@ -83,14 +83,14 @@ if (!function_exists('zte_seo_jsonld_tag')) {
 }
 
 // seo_meta / seo_og 指令：属性解析（key="字面量" 或 key="$expr" 表达式）
-if (!function_exists('zte_seo_parse_attrs')) {
+if (!function_exists('zpte_seo_parse_attrs')) {
     /**
      * 解析指令体属性为 PHP 数组表达式（编译期辅助）
      *
      * @param string $body 指令体（去掉指令名后的部分）
      * @return string PHP array(...) 表达式
      */
-    function zte_seo_parse_attrs($body)
+    function zpte_seo_parse_attrs($body)
     {
         $pairs = array();
         if (preg_match_all('/(\w+)\s*=\s*"([^"]*)"/', $body, $m, PREG_SET_ORDER)) {
@@ -112,12 +112,12 @@ if (!function_exists('zte_seo_parse_attrs')) {
 
 Zandy_Template::registerDirective('seo_meta', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zte_seo_meta_tags(" . zte_seo_parse_attrs($params) . "); " . Zandy_Template::staticIslandOpen($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zpte_seo_meta_tags(" . zpte_seo_parse_attrs($params) . "); " . Zandy_Template::staticIslandOpen($EOB);
 });
 
 Zandy_Template::registerDirective('seo_og', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zte_seo_og_tags(" . zte_seo_parse_attrs($params) . "); " . Zandy_Template::staticIslandOpen($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zpte_seo_og_tags(" . zpte_seo_parse_attrs($params) . "); " . Zandy_Template::staticIslandOpen($EOB);
 });
 
 Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $context) {
@@ -126,10 +126,43 @@ Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $co
     if ($expr === '') {
         $expr = 'array()';
     } else {
-        // P0-2：参数整体拼进产物 PHP（echo zte_seo_jsonld_tag(<expr>)），
+        // P0-2：参数整体拼进产物 PHP（echo zpte_seo_jsonld_tag(<expr>)），
         // 沙箱/策略下必须过核心表达式检查——历史实现未检查，
         // <!--{seo_jsonld $GLOBALS["siteConf"]["tplBaseDir"]}--> 可回显内部配置
         Zandy_Template::checkExpressionAllowed($expr);
     }
-    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zte_seo_jsonld_tag(" . $expr . "); " . Zandy_Template::staticIslandOpen($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zpte_seo_jsonld_tag(" . $expr . "); " . Zandy_Template::staticIslandOpen($EOB);
 });
+
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_seo_meta_tags')) {
+    function zte_seo_meta_tags($attrs)
+    {
+        return zpte_seo_meta_tags($attrs);
+    }
+}
+
+if (!function_exists('zte_seo_og_tags')) {
+    function zte_seo_og_tags($attrs)
+    {
+        return zpte_seo_og_tags($attrs);
+    }
+}
+
+if (!function_exists('zte_seo_jsonld_tag')) {
+    function zte_seo_jsonld_tag($data)
+    {
+        return zpte_seo_jsonld_tag($data);
+    }
+}
+
+if (!function_exists('zte_seo_parse_attrs')) {
+    function zte_seo_parse_attrs($body)
+    {
+        return zpte_seo_parse_attrs($body);
+    }
+}
+

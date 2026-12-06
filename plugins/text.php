@@ -19,7 +19,7 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
-if (!function_exists('zte_text_slug')) {
+if (!function_exists('zpte_text_slug')) {
     /**
      * URL 友好化（运行时函数）：小写、空白与特殊字符折叠为连字符；
      * 保留中日韩等 Unicode 字母（URL 编码后合法），连续连字符折叠
@@ -27,7 +27,7 @@ if (!function_exists('zte_text_slug')) {
      * @param string $s 原文
      * @return string slug
      */
-    function zte_text_slug($s)
+    function zpte_text_slug($s)
     {
         $s = trim((string)$s);
         $s = function_exists('mb_strtolower') ? mb_strtolower($s, 'UTF-8') : strtolower($s);
@@ -38,7 +38,7 @@ if (!function_exists('zte_text_slug')) {
     }
 }
 
-if (!function_exists('zte_text_excerpt')) {
+if (!function_exists('zpte_text_excerpt')) {
     /**
      * 摘要（运行时函数）：UTF-8 字符截断，超长追加省略号；空白折叠
      *
@@ -46,7 +46,7 @@ if (!function_exists('zte_text_excerpt')) {
      * @param int $length 最大字符数
      * @return string 摘要
      */
-    function zte_text_excerpt($s, $length = 100)
+    function zpte_text_excerpt($s, $length = 100)
     {
         $s = trim(preg_replace('/\s+/u', ' ', (string)$s));
         $length = max(1, (int)$length);
@@ -57,7 +57,7 @@ if (!function_exists('zte_text_excerpt')) {
     }
 }
 
-if (!function_exists('zte_text_mask')) {
+if (!function_exists('zpte_text_mask')) {
     /**
      * 打码（运行时函数）：保留前 $head 后 $tail 字符，中间以 **** 替代；
      * 长度不足时整体打码
@@ -67,7 +67,7 @@ if (!function_exists('zte_text_mask')) {
      * @param int $tail 尾部保留字符数
      * @return string 打码结果
      */
-    function zte_text_mask($s, $head = 3, $tail = 4)
+    function zpte_text_mask($s, $head = 3, $tail = 4)
     {
         $s = (string)$s;
         $head = max(0, (int)$head);
@@ -84,13 +84,13 @@ if (!function_exists('zte_text_mask')) {
 
 // slug：URL 友好化
 Zandy_Template::registerFunction('slug', function ($value, $params = '') {
-    return "zte_text_slug($value)";
+    return "zpte_text_slug($value)";
 }, 'after');
 
 // excerpt：摘要，参数 "长度"（默认 100）
 Zandy_Template::registerFunction('excerpt', function ($value, $params = '') {
     $len = !empty($params) ? (int)$params : 100;
-    return "zte_text_excerpt($value, $len)";
+    return "zpte_text_excerpt($value, $len)";
 }, 'after');
 
 // mask：打码，参数 "头部保留,尾部保留"（默认 3,4）
@@ -98,5 +98,31 @@ Zandy_Template::registerFunction('mask', function ($value, $params = '') {
     $parts = !empty($params) ? zpte_filter_split_top($params) : array(); // 顶层逗号分割（感知引号/括号——与 filters.php 同款）
     $head = isset($parts[0]) && trim($parts[0]) !== '' ? (int)$parts[0] : 3;
     $tail = isset($parts[1]) && trim($parts[1]) !== '' ? (int)$parts[1] : 4;
-    return "zte_text_mask($value, $head, $tail)";
+    return "zpte_text_mask($value, $head, $tail)";
 }, 'after');
+
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_text_slug')) {
+    function zte_text_slug($s)
+    {
+        return zpte_text_slug($s);
+    }
+}
+
+if (!function_exists('zte_text_excerpt')) {
+    function zte_text_excerpt($s, $length = 100)
+    {
+        return zpte_text_excerpt($s, $length);
+    }
+}
+
+if (!function_exists('zte_text_mask')) {
+    function zte_text_mask($s, $head = 3, $tail = 4)
+    {
+        return zpte_text_mask($s, $head, $tail);
+    }
+}
+

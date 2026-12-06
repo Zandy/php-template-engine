@@ -37,8 +37,8 @@ if (!class_exists('Zandy_Template')) {
  * 宏注册表（静态变量，每个模板文件独立）
  * 结构：['宏名称' => ['content' => '宏内容', 'params' => ['param1' => 'default1', ...]]]
  */
-if (!function_exists('zte_get_macros')) {
-    function zte_get_macros()
+if (!function_exists('zpte_get_macros')) {
+    function zpte_get_macros()
     {
         global $zte_macros_storage;
         if (!isset($GLOBALS['zte_macros_storage'])) {
@@ -47,13 +47,13 @@ if (!function_exists('zte_get_macros')) {
         return $GLOBALS['zte_macros_storage'];
     }
 
-    function zte_set_macros($macros)
+    function zpte_set_macros($macros)
     {
         $GLOBALS['zte_macros_storage'] = $macros;
         return $macros;
     }
 
-    function zte_clear_macros()
+    function zpte_clear_macros()
     {
         $GLOBALS['zte_macros_storage'] = array();
     }
@@ -71,8 +71,8 @@ if (!function_exists('zte_get_macros')) {
  * @param string $cacheDir 缓存目录
  * @return string 处理后的模板内容
  */
-if (!function_exists('zte_preprocess_macros')) {
-    function zte_preprocess_macros($content, $tplDir = '', $cacheDir = '')
+if (!function_exists('zpte_preprocess_macros')) {
+    function zpte_preprocess_macros($content, $tplDir = '', $cacheDir = '')
     {
         $delimiterLeft = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
         $delimiterRight = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
@@ -86,7 +86,7 @@ if (!function_exists('zte_preprocess_macros')) {
         $content = Zandy_Template::protectLiteralBlocks($content, $literalGuards);
 
         // 清空宏注册表（每个模板文件独立）
-        zte_clear_macros();
+        zpte_clear_macros();
         $macros = array();
 
         // {{{ 第一步：解析所有宏定义
@@ -133,7 +133,7 @@ if (!function_exists('zte_preprocess_macros')) {
         }
 
         // 保存宏注册表
-        zte_set_macros($macros);
+        zpte_set_macros($macros);
         // }}}
 
         // {{{ 第二步：替换所有宏调用
@@ -217,3 +217,36 @@ if (!function_exists('zte_preprocess_macros')) {
         return Zandy_Template::restoreLiteralBlocks($content, $literalGuards);
     }
 }
+
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_get_macros')) {
+    function zte_get_macros()
+    {
+        return zpte_get_macros();
+    }
+}
+
+if (!function_exists('zte_set_macros')) {
+    function zte_set_macros($macros)
+    {
+        return zpte_set_macros($macros);
+    }
+}
+
+if (!function_exists('zte_clear_macros')) {
+    function zte_clear_macros()
+    {
+        return zpte_clear_macros();
+    }
+}
+
+if (!function_exists('zte_preprocess_macros')) {
+    function zte_preprocess_macros($content, $tplDir = '', $cacheDir = '')
+    {
+        return zpte_preprocess_macros($content, $tplDir, $cacheDir);
+    }
+}
+

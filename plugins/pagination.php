@@ -19,7 +19,7 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
-if (!function_exists('zte_pagination_links')) {
+if (!function_exists('zpte_pagination_links')) {
     /**
      * 生成分页链接 HTML（运行时函数）
      *
@@ -29,7 +29,7 @@ if (!function_exists('zte_pagination_links')) {
      * @param int $window 当前页两侧页码半径
      * @return string 分页 HTML
      */
-    function zte_pagination_links($current, $totalPages, $urlPattern, $window = 2)
+    function zpte_pagination_links($current, $totalPages, $urlPattern, $window = 2)
     {
         $current = max(1, (int)$current);
         $totalPages = max(1, (int)$totalPages);
@@ -86,5 +86,17 @@ Zandy_Template::registerFunction('page_links', function ($value, $params = '') {
     } else {
         $pattern = "'" . addslashes(trim($pattern, "'\"")) . "'";
     }
-    return "zte_pagination_links($value, $total, $pattern, $window)";
+    return "zpte_pagination_links($value, $total, $pattern, $window)";
 }, 'after');
+
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_pagination_links')) {
+    function zte_pagination_links($current, $totalPages, $urlPattern, $window = 2)
+    {
+        return zpte_pagination_links($current, $totalPages, $urlPattern, $window);
+    }
+}
+

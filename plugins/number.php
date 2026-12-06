@@ -17,14 +17,14 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
-if (!function_exists('zte_number_filesize')) {
+if (!function_exists('zpte_number_filesize')) {
     /**
      * 字节数人性化（运行时函数）：B/KB/MB/GB/TB，保留 1 位小数（整数去尾零）
      *
      * @param mixed $bytes 字节数
      * @return string 人性化尺寸
      */
-    function zte_number_filesize($bytes)
+    function zpte_number_filesize($bytes)
     {
         $bytes = (float)$bytes;
         $units = array('B', 'KB', 'MB', 'GB', 'TB', 'PB');
@@ -40,7 +40,7 @@ if (!function_exists('zte_number_filesize')) {
 
 // filesize：字节人性化
 Zandy_Template::registerFunction('filesize', function ($value, $params = '') {
-    return "zte_number_filesize($value)";
+    return "zpte_number_filesize($value)";
 }, 'after');
 
 // money：货币格式，参数 "符号[,小数位]"（默认符号 $、2 位小数）
@@ -56,3 +56,15 @@ Zandy_Template::registerFunction('percent', function ($value, $params = '') {
     $dec = !empty($params) ? (int)$params : 1;
     return "(rtrim(rtrim(number_format((float)$value * 100, $dec, '.', ''), '0'), '.') . '%')";
 }, 'after');
+
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_number_filesize')) {
+    function zte_number_filesize($bytes)
+    {
+        return zpte_number_filesize($bytes);
+    }
+}
+

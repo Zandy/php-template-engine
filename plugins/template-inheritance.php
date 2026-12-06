@@ -58,8 +58,8 @@ if (!class_exists('Zandy_Template')) {
  * @param string $delimiterRight 右分隔符
  * @return array block 数组
  */
-if (!function_exists('zte_parse_blocks')) {
-    function zte_parse_blocks($content, $delimiterLeft, $delimiterRight)
+if (!function_exists('zpte_parse_blocks')) {
+    function zpte_parse_blocks($content, $delimiterLeft, $delimiterRight)
     {
         $blocks = array();
         $anyStartPattern = "/" . $delimiterLeft . "block\\s+name=[\"']([^\"']+)[\"'](?:\\s+(append|prepend))?" . $delimiterRight . "/is";
@@ -140,8 +140,8 @@ if (!function_exists('zte_parse_blocks')) {
  * @param string $delimiterRight 右分隔符
  * @return string 处理后的内容
  */
-if (!function_exists('zte_replace_block')) {
-    function zte_replace_block($content, $blockName, $replacement, $delimiterLeft, $delimiterRight)
+if (!function_exists('zpte_replace_block')) {
+    function zpte_replace_block($content, $blockName, $replacement, $delimiterLeft, $delimiterRight)
     {
         // 匹配特定名称的 block 开始标签
         $targetStartPattern = "/" . $delimiterLeft . "block\\s+name=[\"']" . preg_quote($blockName, '/') . "[\"'](?:\\s+(append|prepend))?" . $delimiterRight . "/is";
@@ -290,8 +290,8 @@ if (!function_exists('zte_replace_block')) {
  * @param array &$inheritGuards literal 保护区（跨递归累积，最终由调用方还原——C2，v1.15.0）
  * @return void
  */
-if (!function_exists('zte_collect_inheritance_chain')) {
-function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain, &$inheritGuards)
+if (!function_exists('zpte_collect_inheritance_chain')) {
+function zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain, &$inheritGuards)
 {
     // F-01：tplDir 统一规范化（补尾部分隔符）——与核心 parse() 同一约定，
     // 无尾斜杠时父模板路径曾拼成 "<dir>parent.htm" 报文件不存在
@@ -299,7 +299,7 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
     // C2：literal 保护区——extends/block 预处理不得穿透 literal 词法语义。
     // literal 内的字面 <!--{block ...}--> 不是可覆盖 block、字面 <!--{extends}-->
     // 不是继承指令（与 macros/fragment-cache/插件三路径同一保护形态）。
-    // guards 跨递归累积（每层模板各保护一次），由 zte_parse_inheritance 统一还原。
+    // guards 跨递归累积（每层模板各保护一次），由 zpte_parse_inheritance 统一还原。
     $template = Zandy_Template::protectLiteralBlocks($template, $inheritGuards);
     // 检测 extends 指令（必须在模板第一行，忽略空白和注释）
     // F-02：线性扫描判定（核心共享实现）——嵌套量词正则在 16+ 个 HTML
@@ -309,7 +309,7 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
         // 没有 extends 指令：继承链的顶层，内容中的 block 标记保持原样
         $chain[] = array(
             'content' => $template,
-            'blocks' => zte_parse_blocks($template, $delimiterLeft, $delimiterRight),
+            'blocks' => zpte_parse_blocks($template, $delimiterLeft, $delimiterRight),
         );
         return;
     }
@@ -395,10 +395,10 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
     $parentContent = Zandy_Template::displayFenceLiteralize($parentContent);
 
     // 先递归收集父模板一侧的继承链，再把自己追加到链尾（顶层父模板在前）
-    zte_collect_inheritance_chain($parentContent, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
+    zpte_collect_inheritance_chain($parentContent, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
     $chain[] = array(
         'content' => $template,
-        'blocks' => zte_parse_blocks($template, $delimiterLeft, $delimiterRight),
+        'blocks' => zpte_parse_blocks($template, $delimiterLeft, $delimiterRight),
     );
 }
 }
@@ -416,15 +416,15 @@ function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited,
  * @param array $visited 已访问的模板（用于检测循环继承）
  * @return string 处理后的模板内容
  */
-if (!function_exists('zte_parse_inheritance')) {
-function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array())
+if (!function_exists('zpte_parse_inheritance')) {
+function zpte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array())
 {
     $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
     $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
 
     $chain = array();
     $inheritGuards = array();
-    zte_collect_inheritance_chain($template, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
+    zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
 
     // 没有 extends 指令：继承链只有自身，原样返回（先还原 literal 保护区）
     if (count($chain) < 2) {
@@ -480,7 +480,7 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
     // 外层 block 的内容可能包含内层 block 标记，先外层后内层才能逐层落到最终内容
     $blockNames = array_keys($blocks);
     foreach ($blockNames as $blockName) {
-        $rootContent = zte_replace_block($rootContent, $blockName, $blocks[$blockName]['parent'], $delimiterLeft, $delimiterRight);
+        $rootContent = zpte_replace_block($rootContent, $blockName, $blocks[$blockName]['parent'], $delimiterLeft, $delimiterRight);
     }
 
     // C2：还原 literal 保护区（占位符 → 原始字面块）
@@ -497,11 +497,11 @@ function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array(
  * @param string $cacheDir 缓存目录
  * @return string 处理后的模板内容
  */
-if (!function_exists('zte_preprocess_inheritance')) {
-function zte_preprocess_inheritance($template, $tplDir, $cacheDir)
+if (!function_exists('zpte_preprocess_inheritance')) {
+function zpte_preprocess_inheritance($template, $tplDir, $cacheDir)
 {
     $visited = array();
-    return zte_parse_inheritance($template, $tplDir, $cacheDir, $visited);
+    return zpte_parse_inheritance($template, $tplDir, $cacheDir, $visited);
 }
 }
 
@@ -527,3 +527,43 @@ Zandy_Template::registerDirective('parent', function ($content, $params, $contex
     // 如果不在 block 内，应该被移除
     return '';
 }, 'before');
+
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_parse_blocks')) {
+    function zte_parse_blocks($content, $delimiterLeft, $delimiterRight)
+    {
+        return zpte_parse_blocks($content, $delimiterLeft, $delimiterRight);
+    }
+}
+
+if (!function_exists('zte_replace_block')) {
+    function zte_replace_block($content, $blockName, $replacement, $delimiterLeft, $delimiterRight)
+    {
+        return zpte_replace_block($content, $blockName, $replacement, $delimiterLeft, $delimiterRight);
+    }
+}
+
+if (!function_exists('zte_collect_inheritance_chain')) {
+    function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain, &$inheritGuards)
+    {
+        return zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
+    }
+}
+
+if (!function_exists('zte_parse_inheritance')) {
+    function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array())
+    {
+        return zpte_parse_inheritance($template, $tplDir, $cacheDir, $visited);
+    }
+}
+
+if (!function_exists('zte_preprocess_inheritance')) {
+    function zte_preprocess_inheritance($template, $tplDir, $cacheDir)
+    {
+        return zpte_preprocess_inheritance($template, $tplDir, $cacheDir);
+    }
+}
+

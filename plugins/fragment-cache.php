@@ -37,14 +37,14 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
-if (!function_exists('zte_fragment_unserialize')) {
+if (!function_exists('zpte_fragment_unserialize')) {
     /**
      * 反序列化片段缓存数据（PHP 7+ 禁止对象实例化，防反序列化对象注入）
      *
      * @param string $raw 序列化字符串
      * @return mixed|false
      */
-    function zte_fragment_unserialize($raw)
+    function zpte_fragment_unserialize($raw)
     {
         if (!is_string($raw)) {
             return false;
@@ -68,7 +68,7 @@ if (!function_exists('zte_fragment_unserialize')) {
  * @param string $cacheDir 缓存目录
  * @return string 处理后的模板内容
  */
-if (!function_exists('zte_fragment_store_exists')) {
+if (!function_exists('zpte_fragment_store_exists')) {
     /**
      * 片段缓存存储委托：存在性判定
      *
@@ -82,7 +82,7 @@ if (!function_exists('zte_fragment_store_exists')) {
      * @param string $file 片段缓存文件路径（委托键——适配器可自行映射）
      * @return bool
      */
-    function zte_fragment_store_exists($file)
+    function zpte_fragment_store_exists($file)
     {
         $hooks = Zandy_Template::fragmentStoreHooks();
         if ($hooks !== null) {
@@ -92,12 +92,12 @@ if (!function_exists('zte_fragment_store_exists')) {
     }
 }
 
-if (!function_exists('zte_fragment_store_read')) {
+if (!function_exists('zpte_fragment_store_read')) {
     /**
      * 片段缓存存储委托：读取原始串（serialize 形态）
      * 返回 false = 未命中（调用方按缓存 miss 处理）
      */
-    function zte_fragment_store_read($file)
+    function zpte_fragment_store_read($file)
     {
         $hooks = Zandy_Template::fragmentStoreHooks();
         if ($hooks !== null) {
@@ -107,7 +107,7 @@ if (!function_exists('zte_fragment_store_read')) {
     }
 }
 
-if (!function_exists('zte_fragment_store_write')) {
+if (!function_exists('zpte_fragment_store_write')) {
     /**
      * 片段缓存存储委托：写入原始串
      *
@@ -115,7 +115,7 @@ if (!function_exists('zte_fragment_store_write')) {
      * （防御性跳写）+ tempnam 随机临时文件（同目录）+ 0644 + rename
      * 原子替换。返回 false = 写失败（调用方按失败路径处理）。
      */
-    function zte_fragment_store_write($file, $raw)
+    function zpte_fragment_store_write($file, $raw)
     {
         $hooks = Zandy_Template::fragmentStoreHooks();
         if ($hooks !== null) {
@@ -138,7 +138,7 @@ if (!function_exists('zte_fragment_store_write')) {
     }
 }
 
-if (!function_exists('zte_fragment_literal_spans')) {
+if (!function_exists('zpte_fragment_literal_spans')) {
     /**
      * 提取内容中全部 literal 块的跨度（P0-3）
      *
@@ -150,7 +150,7 @@ if (!function_exists('zte_fragment_literal_spans')) {
      * @param string $content 模板内容
      * @return array 跨度列表，每项 array(起点, 终点[不含])，按起点升序
      */
-    function zte_fragment_literal_spans($content)
+    function zpte_fragment_literal_spans($content)
     {
         // literal 开/闭标签正则由 LOGIC 定界符常量驱动（与
         // Zandy_Template::protectLiteralBlocks 同构；-? 空白控制适配）
@@ -177,8 +177,8 @@ if (!function_exists('zte_fragment_literal_spans')) {
     }
 }
 
-if (!function_exists('zte_preprocess_fragment_cache')) {
-    function zte_preprocess_fragment_cache($content, $tplDir = '', $cacheDir = '', $skipNested = false)
+if (!function_exists('zpte_preprocess_fragment_cache')) {
+    function zpte_preprocess_fragment_cache($content, $tplDir = '', $cacheDir = '', $skipNested = false)
     {
         // 注意：不再跳过嵌套的缓存块，而是递归处理它们
         // 这样可以支持嵌套缓存
@@ -229,7 +229,7 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
         $stack = array(); // 栈：存储嵌套的缓存块信息
         // P0-3：literal 跨度表（入口一次扫描）——扫描指针前方的 cache 标签
         // 若位于 literal 块内，整个 literal 段按字面跳过
-        $literalSpans = zte_fragment_literal_spans($content);
+        $literalSpans = zpte_fragment_literal_spans($content);
         $literalSpanIdx = 0;
 
         while ($pos < $len) {
@@ -302,15 +302,15 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
                         // 更深层；历史实现让内外层各自生成标记，标记替换的
                         // heredoc 拆分会把静态文本拆到外层缓存分支之外，
                         // 导致每次渲染多输出一层 O/T（OOITT / OOOITTT 累积）。
-                        $result .= zte_preprocess_fragment_cache($cacheContent, $tplDir, $cacheDir, true);
+                        $result .= zpte_preprocess_fragment_cache($cacheContent, $tplDir, $cacheDir, true);
                         $pos = $endPos + $endLen;
                         continue;
                     }
 
                     // 递归处理块内容（包括内层的缓存块）
-                    // 注意：这里会递归调用 zte_preprocess_fragment_cache，处理内层的缓存块
+                    // 注意：这里会递归调用 zpte_preprocess_fragment_cache，处理内层的缓存块
                     // 内层缓存块会被替换为标记，然后外层缓存块的内容会包含这些标记
-                    $processedContent = zte_preprocess_fragment_cache($cacheContent, $tplDir, $cacheDir, true);
+                    $processedContent = zpte_preprocess_fragment_cache($cacheContent, $tplDir, $cacheDir, true);
 
                     // 然后解析为 PHP 代码（此时内层缓存块已经被替换为标记）
                     // 注意：需要跳过后处理阶段，避免内层标记被提前替换
@@ -384,8 +384,8 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
  * @param array $blocks 当前待处理的片段块表（标记 => 块信息）
  * @return array 形如 array(array(位置, 标记), ...)，按位置升序
  */
-if (!function_exists('zte_fragment_locate_markers')) {
-    function zte_fragment_locate_markers($content, $blocks)
+if (!function_exists('zpte_fragment_locate_markers')) {
+    function zpte_fragment_locate_markers($content, $blocks)
     {
         $prefix = '__FRAGMENT_CACHE_MARKER_';
         $prefixLen = strlen($prefix);
@@ -418,8 +418,8 @@ if (!function_exists('zte_fragment_locate_markers')) {
  * @return array 每项 array('start','body','close','end')：
  *               start=echo <<<ID 起点，body=块体起点，close=结束符起点，end=结束符之后
  */
-if (!function_exists('zte_fragment_locate_heredocs')) {
-    function zte_fragment_locate_heredocs($content)
+if (!function_exists('zpte_fragment_locate_heredocs')) {
+    function zpte_fragment_locate_heredocs($content)
     {
         $out = array();
         $pos = 0;
@@ -463,8 +463,8 @@ if (!function_exists('zte_fragment_locate_heredocs')) {
  * @return string|false 提取到的内容；PCRE 失败时返回 false（调用方必须报错，
  *                      不得降级为把代码塞进 heredoc）
  */
-if (!function_exists('zte_fragment_extract_between')) {
-    function zte_fragment_extract_between($content, $marker, $from = 0)
+if (!function_exists('zpte_fragment_extract_between')) {
+    function zpte_fragment_extract_between($content, $marker, $from = 0)
     {
         $first = strpos($content, $marker, $from);
         if ($first === false) {
@@ -498,12 +498,12 @@ if (!function_exists('zte_fragment_extract_between')) {
  * 是否 quote 产物语法形态（tpl_product_syntax='quote'）
  *
  * quote 产物无 heredoc/nowdoc 岛——静态文本在单引号 echo 串中，
- * 片段缓存标记后处理需走语句级拆分通道（zte_fragment_quote_edits），
+ * 片段缓存标记后处理需走语句级拆分通道（zpte_fragment_quote_edits），
  * 不得落入 outside 兜底（str_replace 会把缓存 PHP 嵌进单引号串，
  * 产物直接 Parse error）。
  */
-if (!function_exists('zte_fragment_quote_product')) {
-    function zte_fragment_quote_product()
+if (!function_exists('zpte_fragment_quote_product')) {
+    function zpte_fragment_quote_product()
     {
         if (!class_exists('Zandy_Template') || !method_exists('Zandy_Template', 'productSyntaxMode')) {
             return false;
@@ -521,8 +521,8 @@ if (!function_exists('zte_fragment_quote_product')) {
  * 仅 \\ 与 \' 为转义序列，其余 \ 原样保留——与引擎 echo 累加器的
  * 发射规则互逆（先逐字符扫描，不用 str_replace 链避免 \\' 序歧义）。
  */
-if (!function_exists('zte_fragment_sq_decode')) {
-    function zte_fragment_sq_decode($s)
+if (!function_exists('zpte_fragment_sq_decode')) {
+    function zpte_fragment_sq_decode($s)
     {
         $out = '';
         $l = strlen($s);
@@ -541,8 +541,8 @@ if (!function_exists('zte_fragment_sq_decode')) {
 /**
  * PHP 单引号串转义（quote 形态产物专用）——与引擎发射规则一致
  */
-if (!function_exists('zte_fragment_sq_encode')) {
-    function zte_fragment_sq_encode($s)
+if (!function_exists('zpte_fragment_sq_encode')) {
+    function zpte_fragment_sq_encode($s)
     {
         return str_replace(array('\\', "'"), array('\\\\', "\\'"), $s);
     }
@@ -559,8 +559,8 @@ if (!function_exists('zte_fragment_sq_encode')) {
  * @param string $content 产物 PHP
  * @return array 每项 array('start','end')：end 为配对 ; 之后位置
  */
-if (!function_exists('zte_fragment_locate_quote_echoes')) {
-    function zte_fragment_locate_quote_echoes($content)
+if (!function_exists('zpte_fragment_locate_quote_echoes')) {
+    function zpte_fragment_locate_quote_echoes($content)
     {
         $spans = array();
         $len = strlen($content);
@@ -661,8 +661,8 @@ if (!function_exists('zte_fragment_locate_quote_echoes')) {
  * @param array &$processed 已处理标记（累加输出）
  * @return string|null 重建文本；parsedContent 缺失返回 null（保留原语句）
  */
-if (!function_exists('zte_fragment_quote_split_stmt')) {
-    function zte_fragment_quote_split_stmt($stmt, $markersInStmt, $blocks, &$processed)
+if (!function_exists('zpte_fragment_quote_split_stmt')) {
+    function zpte_fragment_quote_split_stmt($stmt, $markersInStmt, $blocks, &$processed)
     {
         // 去 echo 前缀与 ; 后缀，按顶层逗号切参数（串/括号感知）
         $inner = substr($stmt, 5, -1);
@@ -708,7 +708,7 @@ if (!function_exists('zte_fragment_quote_split_stmt')) {
                 $pending[] = $arg; // 表达式参数原样保留
                 continue;
             }
-            $raw = zte_fragment_sq_decode(substr($arg, 1, -1));
+            $raw = zpte_fragment_sq_decode(substr($arg, 1, -1));
             // 该串参数内的标记（按串内位置升序；标记唯一哈希，全串至多一次）
             $hits = array();
             foreach ($markersInStmt as $marker) {
@@ -728,7 +728,7 @@ if (!function_exists('zte_fragment_quote_split_stmt')) {
             foreach ($hits as $h) {
                 $pre = substr($raw, $cur, $h[0] - $cur);
                 if ($pre !== '') {
-                    $pending[] = "'" . zte_fragment_sq_encode($pre) . "'";
+                    $pending[] = "'" . zpte_fragment_sq_encode($pre) . "'";
                 }
                 $flushPending();
                 $block = $blocks[$h[1]];
@@ -738,13 +738,13 @@ if (!function_exists('zte_fragment_quote_split_stmt')) {
                     error_log('Fragment cache: 标记内容提取失败（' . $h[1] . '），保留原标记以免产物损坏');
                     return null;
                 }
-                $outParts[] = zte_generate_fragment_cache_code($block, $parsedContent);
+                $outParts[] = zpte_generate_fragment_cache_code($block, $parsedContent);
                 $processed[$h[1]] = true;
                 $cur = $h[0] + strlen($h[1]);
             }
             $post = substr($raw, $cur);
             if ($post !== '') {
-                $pending[] = "'" . zte_fragment_sq_encode($post) . "'";
+                $pending[] = "'" . zpte_fragment_sq_encode($post) . "'";
             }
         }
         $flushPending();
@@ -761,14 +761,14 @@ if (!function_exists('zte_fragment_quote_split_stmt')) {
  * @param array &$processed 已处理标记（累加输出）
  * @return array edits：array(起点, 终点, 替换文本)，按起点升序互不重叠
  */
-if (!function_exists('zte_fragment_quote_edits')) {
-    function zte_fragment_quote_edits($content, $blocks, $occurrences, &$processed)
+if (!function_exists('zpte_fragment_quote_edits')) {
+    function zpte_fragment_quote_edits($content, $blocks, $occurrences, &$processed)
     {
         $edits = array();
         if (empty($occurrences)) {
             return $edits;
         }
-        $spans = zte_fragment_locate_quote_echoes($content);
+        $spans = zpte_fragment_locate_quote_echoes($content);
         // 标记 → 所属 echo 语句分组（occurrences 与 spans 均按位置升序，
         // 单调指针一趟分组；不属于任何 echo 语句的标记留 outside 兜底）
         $byStmt = array();
@@ -785,7 +785,7 @@ if (!function_exists('zte_fragment_quote_edits')) {
         foreach ($byStmt as $si => $markersInStmt) {
             $span = $spans[$si];
             $stmt = substr($content, $span['start'], $span['end'] - $span['start']);
-            $replacement = zte_fragment_quote_split_stmt($stmt, $markersInStmt, $blocks, $processed);
+            $replacement = zpte_fragment_quote_split_stmt($stmt, $markersInStmt, $blocks, $processed);
             if ($replacement === null) {
                 continue; // 保留原语句，标记留 outside 兜底
             }
@@ -809,8 +809,8 @@ if (!function_exists('zte_fragment_quote_edits')) {
  * @param string $cacheDir 缓存目录
  * @return string 处理后的模板内容（PHP 代码）
  */
-if (!function_exists('zte_postprocess_fragment_cache')) {
-    function zte_postprocess_fragment_cache($content, $tplDir = '', $cacheDir = '')
+if (!function_exists('zpte_postprocess_fragment_cache')) {
+    function zpte_postprocess_fragment_cache($content, $tplDir = '', $cacheDir = '')
     {
         if (empty(Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks'))) {
             return $content;
@@ -831,22 +831,22 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
 
             // D3：本轮的标记位置与 heredoc 边界各扫一遍（O(内容)），
             // 不再对每个标记重跑"嵌套负向断言"大正则（块数 × 产物大小，且会触发 JIT 栈上限）
-            $occurrences = zte_fragment_locate_markers($content, $blocks);
+            $occurrences = zpte_fragment_locate_markers($content, $blocks);
             if (empty($occurrences)) {
                 break;
             }
-            $heredocs = zte_fragment_locate_heredocs($content);
+            $heredocs = zpte_fragment_locate_heredocs($content);
 
             // 同一 heredoc 内的多个标记合并为一次重建：前置文本 heredoc + 各段缓存代码 + 后置文本 heredoc
             $edits = array();      // array(起点, 终点, 替换文本)
             $processed = array();  // 已处理的标记
             $occIndex = 0;
             $occCount = count($occurrences);
-            if (zte_fragment_quote_product()) {
+            if (zpte_fragment_quote_product()) {
                 // quote 产物语法形态：产物无 heredoc 岛（静态文本在单引号
                 // echo 串中）——走语句级拆分通道，产出同形 $edits/$processed，
                 // 由下方统一的 rebuild 与 outside 兜底收尾
-                $edits = zte_fragment_quote_edits($content, $blocks, $occurrences, $processed);
+                $edits = zpte_fragment_quote_edits($content, $blocks, $occurrences, $processed);
             } else {
             foreach ($heredocs as $hd) {
                 while ($occIndex < $occCount && $occurrences[$occIndex][0] < $hd['body']) {
@@ -870,7 +870,7 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                     $block = $blocks[$marker];
                     $parsedContent = isset($block['parsedContent']) ? $block['parsedContent'] : '';
                     if (empty($parsedContent)) {
-                        $parsedContent = zte_fragment_extract_between($content, $marker, $markerPos);
+                        $parsedContent = zpte_fragment_extract_between($content, $marker, $markerPos);
                         if ($parsedContent === false) {
                             // 明确报错而非静默降级：绝不把运行时代码塞进 heredoc（会毁掉产物语法）
                             error_log('Fragment cache: 标记内容提取失败（' . $marker . '），保留原标记以免产物损坏');
@@ -878,7 +878,7 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                             break;
                         }
                     }
-                    $cacheCode = zte_generate_fragment_cache_code($block, $parsedContent);
+                    $cacheCode = zpte_generate_fragment_cache_code($block, $parsedContent);
                     // 标记前的静态文本单独成块，避免缓存代码吞掉同一 heredoc 里的既有静态文本
                     $preText = substr($content, $cursor, $markerPos - $cursor);
                     if ('' !== $preText) {
@@ -934,13 +934,13 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                 $block = $blocks[$marker];
                 $parsedContent = isset($block['parsedContent']) ? $block['parsedContent'] : '';
                 if (empty($parsedContent)) {
-                    $parsedContent = zte_fragment_extract_between($content, $marker);
+                    $parsedContent = zpte_fragment_extract_between($content, $marker);
                     if ($parsedContent === false) {
                         error_log('Fragment cache: 标记内容提取失败（' . $marker . '），跳过该片段以免产物损坏');
                         continue;
                     }
                 }
-                $cacheCode = zte_generate_fragment_cache_code($block, $parsedContent);
+                $cacheCode = zpte_generate_fragment_cache_code($block, $parsedContent);
                 $content = str_replace($marker, $cacheCode, $content);
                 $processed[$marker] = true;
                 $processedAny = true;
@@ -977,8 +977,8 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
  * @param string $parsedContent 已解析的块内容（PHP 代码）
  * @return string 生成的 PHP 代码
  */
-if (!function_exists('zte_generate_fragment_cache_code')) {
-    function zte_generate_fragment_cache_code($block, $parsedContent)
+if (!function_exists('zpte_generate_fragment_cache_code')) {
+    function zpte_generate_fragment_cache_code($block, $parsedContent)
     {
         $cacheKey = $block['key'];
         $cacheTime = $block['time'];
@@ -1117,7 +1117,7 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
             // P0-6：ob_start 配 try/finally——块内容抛异常时 finally 清理
             // 输出缓冲（PHP 5.5+ 支持 finally），异常上抛但缓冲不泄漏
             $generateCacheCode = "        // 使用辅助函数生成缓存\n" .
-                "        zte_fragment_cache(" . $helperParamsStr . ", function() use (\$fragmentCacheDir) {\n" .
+                "        zpte_fragment_cache(" . $helperParamsStr . ", function() use (\$fragmentCacheDir) {\n" .
                 "            ob_start();\n" .
                 "            try {\n" .
                 $contentCode .
@@ -1174,8 +1174,8 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
                 "        );\n" .
                 "        // 存储委托：默认文件原子写（is_link 复核 + tempnam + rename 语义在委托内逐字保留）；\n" .
                 "        // 注册外部存储（setFragmentCacheStore）时走注册钩子\n" .
-                "        if (zte_fragment_store_write(\$fragmentCacheFile, serialize(\$fragmentCacheData))) {\n" .
-                "            zte_fragment_memo_set(\$fragmentCacheFile, serialize(\$fragmentCacheData));\n" .
+                "        if (zpte_fragment_store_write(\$fragmentCacheFile, serialize(\$fragmentCacheData))) {\n" .
+                "            zpte_fragment_memo_set(\$fragmentCacheFile, serialize(\$fragmentCacheData));\n" .
                 "        } else {\n" .
                 "            // 缓存写入失败，记录错误但继续执行\n" .
                 "            error_log('Fragment cache: Failed to write cache: ' . \$fragmentCacheFile);\n" .
@@ -1246,14 +1246,14 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
         $phpCode .= "// 检查缓存是否存在且未过期\n" .
             "\$fragmentCacheData = null;\n" .
             "\$fragmentCacheValid = false;\n" .
-            "if (zte_fragment_store_exists(\$fragmentCacheFile)) {\n" .
+            "if (zpte_fragment_store_exists(\$fragmentCacheFile)) {\n" .
             // D-04：file_get_contents 加 @——file_exists 与读取之间文件被并发删除时，
             // 告警文本（含缓存绝对路径）不得进入页面；读取失败按缓存 miss 处理
             // B2：进程内 memo 先查（mtime 失效键复核，外部修改自动回源）
-            "    \$fragmentCacheRaw = zte_fragment_memo_get(\$fragmentCacheFile);\n" .
+            "    \$fragmentCacheRaw = zpte_fragment_memo_get(\$fragmentCacheFile);\n" .
             "    if (\$fragmentCacheRaw === null) {\n" .
-            "        \$fragmentCacheRaw = zte_fragment_store_read(\$fragmentCacheFile);\n" .
-            "        zte_fragment_memo_set(\$fragmentCacheFile, \$fragmentCacheRaw);\n" .
+            "        \$fragmentCacheRaw = zpte_fragment_store_read(\$fragmentCacheFile);\n" .
+            "        zpte_fragment_memo_set(\$fragmentCacheFile, \$fragmentCacheRaw);\n" .
             "    }\n" .
             (PHP_VERSION_ID >= 70000
                 ? "    \$fragmentCacheData = \$fragmentCacheRaw === false ? false : @unserialize(\$fragmentCacheRaw, array('allowed_classes' => false));\n"
@@ -1329,8 +1329,8 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
  * @param string $cacheDir 缓存目录（可选，默认从全局配置获取）
  * @return int 清除的缓存文件数量
  */
-if (!function_exists('zte_clear_cache_by_tag')) {
-    function zte_clear_cache_by_tag($tags, $cacheDir = '')
+if (!function_exists('zpte_clear_cache_by_tag')) {
+    function zpte_clear_cache_by_tag($tags, $cacheDir = '')
     {
         // 获取缓存目录
         if (empty($cacheDir)) {
@@ -1357,8 +1357,8 @@ if (!function_exists('zte_clear_cache_by_tag')) {
 
         foreach ($files as $file) {
             // D-04：@ 抑制删除竞态告警（glob 与读取之间文件可能被并发清除）——
-            // zte_fragment_unserialize 对非字符串输入返回 false（按无标签跳过）
-            $cacheData = zte_fragment_unserialize(@file_get_contents($file));
+            // zpte_fragment_unserialize 对非字符串输入返回 false（按无标签跳过）
+            $cacheData = zpte_fragment_unserialize(@file_get_contents($file));
             if ($cacheData && is_array($cacheData) && isset($cacheData['tags']) && is_array($cacheData['tags'])) {
                 // 检查是否有匹配的标签
                 $hasMatch = false;
@@ -1378,8 +1378,8 @@ if (!function_exists('zte_clear_cache_by_tag')) {
 
         // B2：清缓存后同步失效进程内 memo（mtime 键的第二道防线之外
         // 的严格路径——被清片段的同请求后续渲染立即回源）
-        if ($clearedCount > 0 && function_exists('zte_fragment_memo_flush')) {
-            zte_fragment_memo_flush();
+        if ($clearedCount > 0 && function_exists('zpte_fragment_memo_flush')) {
+            zpte_fragment_memo_flush();
         }
 
         return $clearedCount;
@@ -1392,8 +1392,8 @@ if (!function_exists('zte_clear_cache_by_tag')) {
  * @param string $cacheDir 缓存目录（可选，默认从全局配置获取）
  * @return int 清除的缓存文件数量
  */
-if (!function_exists('zte_clear_all_fragment_cache')) {
-    function zte_clear_all_fragment_cache($cacheDir = '')
+if (!function_exists('zpte_clear_all_fragment_cache')) {
+    function zpte_clear_all_fragment_cache($cacheDir = '')
     {
         // 获取缓存目录
         if (empty($cacheDir)) {
@@ -1419,8 +1419,8 @@ if (!function_exists('zte_clear_all_fragment_cache')) {
         }
 
         // B2：清缓存后同步失效进程内 memo（严格路径，与 by_tag 版一致）
-        if ($clearedCount > 0 && function_exists('zte_fragment_memo_flush')) {
-            zte_fragment_memo_flush();
+        if ($clearedCount > 0 && function_exists('zpte_fragment_memo_flush')) {
+            zpte_fragment_memo_flush();
         }
 
         return $clearedCount;
@@ -1445,8 +1445,8 @@ if (!function_exists('zte_fragment_cache_stats')) {
      *     修改缓存文件（部署/手改/其他进程写盘）自动失效，与「失效重渲染」
      *     语义兼容；同秒修改窗口内 mtime 不变可能返回旧内容（与引擎
      *     outHTML 同秒边车指纹的处理哲学一致，边缘中的边缘）
-     *   - zte_fragment_memo_flush()：清缓存 API（zte_clear_cache_by_tag /
-     *     zte_clear_all_fragment_cache）显式批量失效——严格路径
+     *   - zpte_fragment_memo_flush()：清缓存 API（zpte_clear_cache_by_tag /
+     *     zpte_clear_all_fragment_cache）显式批量失效——严格路径
      *
      * miss（false）不 memo 化：miss 后的重渲染会写盘，回源保证一致性。
      * 容量上限 96 条，超限全清——长驻进程内存有界。
@@ -1454,8 +1454,8 @@ if (!function_exists('zte_fragment_cache_stats')) {
      * @param string $file 缓存文件绝对路径
      * @return string|null memo 命中的原文；null = 未命中
      */
-    if (!function_exists('zte_fragment_memo_get')) {
-        function zte_fragment_memo_get($file)
+    if (!function_exists('zpte_fragment_memo_get')) {
+        function zpte_fragment_memo_get($file)
         {
             $fragmentMemo = Zandy_Template::fragmentRuntimeGet('__zte_fragment_memo', array());
             if (!isset($fragmentMemo[$file])) {
@@ -1478,8 +1478,8 @@ if (!function_exists('zte_fragment_cache_stats')) {
         }
     }
 
-    if (!function_exists('zte_fragment_memo_set')) {
-        function zte_fragment_memo_set($file, $raw)
+    if (!function_exists('zpte_fragment_memo_set')) {
+        function zpte_fragment_memo_set($file, $raw)
         {
             if ($raw === false) {
                 return; // miss 不 memo 化（见上）
@@ -1507,8 +1507,8 @@ if (!function_exists('zte_fragment_cache_stats')) {
      *
      * @return void
      */
-    if (!function_exists('zte_fragment_memo_flush')) {
-        function zte_fragment_memo_flush()
+    if (!function_exists('zpte_fragment_memo_flush')) {
+        function zpte_fragment_memo_flush()
         {
             Zandy_Template::fragmentRuntimeSet('__zte_fragment_memo', array());
         }
@@ -1585,8 +1585,8 @@ if (!function_exists('zpte_get_fragment_cache_stats')) {
 /**
  * 重置缓存统计信息
  */
-if (!function_exists('zte_reset_fragment_cache_stats')) {
-    function zte_reset_fragment_cache_stats()
+if (!function_exists('zpte_reset_fragment_cache_stats')) {
+    function zpte_reset_fragment_cache_stats()
     {
         Zandy_Template::fragmentRuntimeUnset('__zte_fragment_cache_stats');
     }
@@ -1597,7 +1597,7 @@ if (!function_exists('zte_reset_fragment_cache_stats')) {
  *
  * 使用方式：
  * ```php
- * zte_fragment_cache('cache_key', 3600, function() {
+ * zpte_fragment_cache('cache_key', 3600, function() {
  *     // 生成缓存内容
  *     return '<div>Content</div>';
  * });
@@ -1605,7 +1605,7 @@ if (!function_exists('zte_reset_fragment_cache_stats')) {
  *
  * 或者带依赖和标签：
  * ```php
- * zte_fragment_cache('cache_key', 3600, $userVersion, array('user', 'profile'), function() {
+ * zpte_fragment_cache('cache_key', 3600, $userVersion, array('user', 'profile'), function() {
  *     return '<div>Content</div>';
  * });
  * ```
@@ -1617,10 +1617,10 @@ if (!function_exists('zte_reset_fragment_cache_stats')) {
  * @param callable $callback 生成缓存内容的回调函数
  * @return void
  */
-if (!function_exists('zte_fragment_cache')) {
-    function zte_fragment_cache($key, $time, $depends = null, $tags = null, $callback = null)
+if (!function_exists('zpte_fragment_cache')) {
+    function zpte_fragment_cache($key, $time, $depends = null, $tags = null, $callback = null)
     {
-        // 兼容旧版本调用方式：zte_fragment_cache($key, $time, $callback)
+        // 兼容旧版本调用方式：zpte_fragment_cache($key, $time, $callback)
         if (is_callable($depends)) {
             $callback = $depends;
             $depends = null;
@@ -1660,9 +1660,9 @@ if (!function_exists('zte_fragment_cache')) {
         $fragmentCacheExpire = time() + $time;
 
         // 检查缓存
-        if (zte_fragment_store_exists($fragmentCacheFile)) {
+        if (zpte_fragment_store_exists($fragmentCacheFile)) {
             // D-04：@ 抑制删除竞态告警——读取失败按缓存 miss 处理
-            $fragmentCacheData = zte_fragment_unserialize(zte_fragment_store_read($fragmentCacheFile));
+            $fragmentCacheData = zpte_fragment_unserialize(zpte_fragment_store_read($fragmentCacheFile));
             if ($fragmentCacheData && is_array($fragmentCacheData) &&
                 isset($fragmentCacheData['expire']) &&
                 $fragmentCacheData['expire'] > time()) {
@@ -1724,7 +1724,7 @@ if (!function_exists('zte_fragment_cache')) {
         }
 
         // 存储委托（默认文件原子写语义在委托内逐字保留；外部存储走注册钩子）
-        zte_fragment_store_write($fragmentCacheFile, serialize($fragmentCacheData));
+        zpte_fragment_store_write($fragmentCacheFile, serialize($fragmentCacheData));
 
         // 输出内容
         if ($compressed) {
@@ -1752,9 +1752,140 @@ if (!function_exists('zte_fragment_cache_stats')) {
     }
 }
 
+/**
+ * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——
+ * @deprecated 语义：移除时机另行公告
+ */
+if (!function_exists('zte_clear_all_fragment_cache')) {
+    function zte_clear_all_fragment_cache($cacheDir = '')
+    {
+        return zpte_clear_all_fragment_cache($cacheDir);
+    }
+}
+
+if (!function_exists('zte_clear_cache_by_tag')) {
+    function zte_clear_cache_by_tag($tags, $cacheDir = '')
+    {
+        return zpte_clear_cache_by_tag($tags, $cacheDir);
+    }
+}
+
+if (!function_exists('zte_fragment_cache')) {
+    function zte_fragment_cache($key, $time, $depends = null, $tags = null, $callback = null)
+    {
+        return zpte_fragment_cache($key, $time, $depends, $tags, $callback);
+    }
+}
+
+if (!function_exists('zte_fragment_extract_between')) {
+    function zte_fragment_extract_between($content, $marker, $from = 0)
+    {
+        return zpte_fragment_extract_between($content, $marker, $from);
+    }
+}
+
+if (!function_exists('zte_fragment_literal_spans')) {
+    function zte_fragment_literal_spans($content)
+    {
+        return zpte_fragment_literal_spans($content);
+    }
+}
+
+if (!function_exists('zte_fragment_locate_heredocs')) {
+    function zte_fragment_locate_heredocs($content)
+    {
+        return zpte_fragment_locate_heredocs($content);
+    }
+}
+
+if (!function_exists('zte_fragment_locate_markers')) {
+    function zte_fragment_locate_markers($content, $blocks)
+    {
+        return zpte_fragment_locate_markers($content, $blocks);
+    }
+}
+
+if (!function_exists('zte_fragment_memo_flush')) {
+    function zte_fragment_memo_flush()
+    {
+        return zpte_fragment_memo_flush();
+    }
+}
+
+if (!function_exists('zte_fragment_memo_get')) {
+    function zte_fragment_memo_get($file)
+    {
+        return zpte_fragment_memo_get($file);
+    }
+}
+
+if (!function_exists('zte_fragment_memo_set')) {
+    function zte_fragment_memo_set($file, $raw)
+    {
+        return zpte_fragment_memo_set($file, $raw);
+    }
+}
+
+if (!function_exists('zte_fragment_store_exists')) {
+    function zte_fragment_store_exists($file)
+    {
+        return zpte_fragment_store_exists($file);
+    }
+}
+
+if (!function_exists('zte_fragment_store_read')) {
+    function zte_fragment_store_read($file)
+    {
+        return zpte_fragment_store_read($file);
+    }
+}
+
+if (!function_exists('zte_fragment_store_write')) {
+    function zte_fragment_store_write($file, $raw)
+    {
+        return zpte_fragment_store_write($file, $raw);
+    }
+}
+
+if (!function_exists('zte_fragment_unserialize')) {
+    function zte_fragment_unserialize($raw)
+    {
+        return zpte_fragment_unserialize($raw);
+    }
+}
+
+if (!function_exists('zte_generate_fragment_cache_code')) {
+    function zte_generate_fragment_cache_code($block, $parsedContent)
+    {
+        return zpte_generate_fragment_cache_code($block, $parsedContent);
+    }
+}
+
 if (!function_exists('zte_get_fragment_cache_stats')) {
     function zte_get_fragment_cache_stats()
     {
         return zpte_get_fragment_cache_stats();
     }
 }
+
+if (!function_exists('zte_postprocess_fragment_cache')) {
+    function zte_postprocess_fragment_cache($content, $tplDir = '', $cacheDir = '')
+    {
+        return zpte_postprocess_fragment_cache($content, $tplDir, $cacheDir);
+    }
+}
+
+if (!function_exists('zte_preprocess_fragment_cache')) {
+    function zte_preprocess_fragment_cache($content, $tplDir = '', $cacheDir = '', $skipNested = false)
+    {
+        return zpte_preprocess_fragment_cache($content, $tplDir, $cacheDir, $skipNested);
+    }
+}
+
+if (!function_exists('zte_reset_fragment_cache_stats')) {
+    function zte_reset_fragment_cache_stats()
+    {
+        return zpte_reset_fragment_cache_stats();
+    }
+}
+
