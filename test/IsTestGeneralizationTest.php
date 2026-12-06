@@ -32,6 +32,23 @@ class IsTestGeneralizationTest extends TestKit
             . 'file_put_contents($root."tpl/c.htm", ' . var_export($tpl, true) . ');'
             . 'try { $html = Zandy_Template::outString("c.htm", $root."tpl/", $root."cache/", true, ' . var_export($data, true) . ', null); echo "[" . trim($html) . "]"; }'
             . 'catch (Throwable $e) { echo "HALT[" . mb_substr($e->getMessage(), 0, 40) . "]"; }';
+        // Windows 适配（CI run 2316/2318：Windows runner 16 用例渲染 NULL）：
+        // cmd 的 escapeshellarg/引号规则与 POSIX 差异导致子进程命令失败
+        // （shell_exec 返回 NULL）——Windows 改进程内渲染（8.x Throwable
+        // 可捕获，子进程隔离的 5.6 fatal 风险不适用）；其余平台维持子进程
+        if (PHP_OS_FAMILY === 'Windows') {
+            $root = sys_get_temp_dir() . '/zte_isg_' . uniqid() . '/';
+            mkdir($root . 'tpl', 0777, true);
+            mkdir($root . 'cache', 0777, true);
+            $GLOBALS['siteConf'] = array('tplDir' => $root . 'tpl/', 'tplBaseDir' => $root, 'tplCacheBaseDir' => $root . 'cache/');
+            file_put_contents($root . 'tpl/c.htm', $tpl);
+            try {
+                $html = Zandy_Template::outString('c.htm', $root . 'tpl/', $root . 'cache/', true, $data, null);
+                return '[' . trim($html) . ']';
+            } catch (Throwable $e) {
+                return 'HALT[' . mb_substr($e->getMessage(), 0, 40) . ']';
+            }
+        }
         $out = shell_exec('php -r ' . escapeshellarg($code) . ' 2>&1');
         return $out;
     }

@@ -99,6 +99,17 @@ jobs:
       - name: 运行全套测试
         run: bash test/run_tests.sh
 
+      - name: 上传测试日志（诊断用）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-log
+          path: |
+            /tmp/zte_*/**/*.log
+            /tmp/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
   docker-matrix:
     name: Docker 全版本矩阵（手动）
     runs-on: ubuntu-latest

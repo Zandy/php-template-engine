@@ -1,5 +1,23 @@
 # 更新日志
 
+## 未发布
+
+### v1.19.1 计划：Windows 跨平台兼容（CI GitHub Windows runner 首跑暴露 24 项）
+
+非 v1.19 回归（Linux/macOS 全绿；Windows job 一直 skipped、
+GitHub runner 首次真实执行暴露）。构成（修复时按此清单逐项）：
+
+- 路径分隔符：`\zptec\default\` vs 断言 `/zptec/default/`（P0-4/
+  ApiMethods 的路径断言与 glob 探针——`DirectorySeparator` 常量化）
+- 行尾：CRLF checkout 致「自写 PHP 文件格式合规」148 个违规
+  （合规检查的行尾归一）
+- 退出码：Windows 的 halt exit 255 → 实际 1（退出码语义/截断）
+- `C:\` 绝对路径的 include 穿越判定（PARSE_OK 应拒）
+- V2-10 错误页路径脱敏对 Windows 路径形态的匹配
+- Windows 下个别模板渲染返回 NULL（待逐例定位）
+- 测试期望的 getcwd 大小写已修（84dbea4）；其余期望值构造需
+  逐项跨平台核对
+
 ## v1.19.0（2026-12-06）——ICU 复数块 / 组件与槽 / 转义审计 / 集合管道过滤器 / {| 函数输出} / for-else 空态分支 / 产物语法四形态 / 循环按需生成 / ZPTE 正名批
 
 ### 四形态产物语法（heredoc / nowdoc / quote / native）

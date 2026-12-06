@@ -329,12 +329,18 @@ class PluginSystemTest extends TestKit
             // 验证上下文信息
             // F-01：tplDir 经 normalizeTplDir 统一补尾部分隔符（核心与插件同一约定），
             // 上下文收到的是规范化后的目录
+            // Windows 适配（CI run 2316）：normalizeTplDir 的分隔符按平台
+            // （Windows 输出 \）——归一后比对（语义不变）
+            $ctxTplDir = isset($contextReceived['tplDir']) ? str_replace('\\', '/', $contextReceived['tplDir']) : '';
             return $contextReceived !== null &&
                 isset($contextReceived['tplDir']) &&
                 isset($contextReceived['cacheDir']) &&
                 isset($contextReceived['EOB']) &&
-                $contextReceived['tplDir'] === '/test/templates/' &&
+                $ctxTplDir === '/test/templates/' &&
                 $contextReceived['cacheDir'] === $cacheDir;
+            if ($contextReceived === null || $ctxTplDir !== '/test/templates/') {
+                fwrite(STDERR, "[DIAG-CTX] context=" . var_export($contextReceived, true) . "\n");
+            }
         });
     }
 

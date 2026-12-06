@@ -22,10 +22,13 @@ class DocAsTest extends TestKit
     private static function extractSpec()
     {
         $doc = file_get_contents(dirname(__DIR__) . '/docs/syntax.md');
+        // Windows 适配（CI run 2316）：CRLF checkout 下 json 块的 \n``` 边界
+        // 与 json_decode 对 \r 的容忍度——归一 LF 后提取（内容语义不变）
+        $doc = str_replace("\r\n", "\n", $doc);
         if (!preg_match('/```json tpl-spec\n(.*?)\n```/s', $doc, $m)) {
             return null;
         }
-        $spec = json_decode($m[1], true);
+        $spec = json_decode(str_replace("\r\n", "\n", $m[1]), true);
         return is_array($spec) ? $spec : null;
     }
 
@@ -138,9 +141,15 @@ class DocAsTest extends TestKit
         $output = array();
         $rc = 0;
         exec('bash ' . escapeshellarg($root . '/scripts/build-llms-full.sh') . ' ' . escapeshellarg($tmp) . ' 2>&1', $output, $rc);
-        $generated = $rc === 0 && is_file($tmp) ? file_get_contents($tmp) : '';
+        $generated = $rc === 0 && is_file($tmp) ? str_replace("\r\n", "\n", file_get_contents($tmp)) : '';
         @unlink($tmp);
-        $committed = is_file($root . '/llms-full.txt') ? file_get_contents($root . '/llms-full.txt') : '';
+        $committed = is_file($root . '/llms-full.txt') ? str_replace("\r\n", "\n", file_get_contents($root . '/llms-full.txt')) : '';
+        if (!($rc === 0 && $generated !== '' && $generated === $committed)) {
+            // Windows 诊断（CI run 2318）：生成失败 rc/生成物长度/首尾差异现场
+            $genHead = substr($generated, 0, 80);
+            $comHead = substr($committed, 0, 80);
+            fwrite(STDERR, "[DIAG-LLMS] rc={$rc} genLen=" . strlen($generated) . " comLen=" . strlen($committed) . " genHead=" . var_export($genHead, true) . " comHead=" . var_export($comHead, true) . "\n");
+        }
         $this->assertTrue($rc === 0 && $generated !== '' && $generated === $committed, 'llms-full.txt 与源文档同步（文档变更后须重新生成）');
     }
 

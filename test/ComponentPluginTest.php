@@ -234,9 +234,30 @@ class ComponentPluginTest extends TestKit
             . "\$out = Zandy_Template::outString(" . var_export($name, true)
             . ", " . var_export($this->root . 'tpl/', true)
             . ", " . var_export($this->root . 'cache/', true) . ");\necho \$out;\n";
+        // Windows 适配（CI run 2316）：cmd 的 escapeshellarg/引号语义差异
+        // 致子进程渲染失败——Windows 改进程内渲染（8.x Throwable 可捕获，
+        // 子进程隔离的 5.6 fatal 风险不适用）；其余平台维持子进程
+        if (PHP_OS_FAMILY === 'Windows') {
+            $GLOBALS['siteConf'] = array(
+                'tplDir' => $this->root . 'tpl/',
+                'tplBaseDir' => $this->root,
+                'tplCacheBaseDir' => $this->root . 'cache/',
+            );
+            require_once self::baseDir() . '/plugins/component.php';
+            try {
+                $out = Zandy_Template::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
+                $this->assertTrue($out === '<b>已注入</b>', '惰性跳过后输出注入内容（进程内）——实际 ' . var_export($out, true));
+            } catch (Throwable $e) {
+                $this->assertTrue(false, '惰性跳过后输出注入内容（进程内异常）—— ' . $e->getMessage());
+            }
+            return;
+        }
         $lines = array();
         $code = 0;
-        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($body) . ' 2>/dev/null', $lines, $code);
+        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($body) . ' 2>&1', $lines, $code);
+        if ($code !== 0 || implode('', $lines) !== '<b>已注入</b>') {
+            fwrite(STDERR, "[DIAG-LAZY] code={$code} lines=" . var_export($lines, true) . "\n");
+        }
         $this->assertTrue($code === 0, '槽已注入时默认分支惰性跳过（不触发默认内容内的致命指令）');
         $this->assertTrue(implode('', $lines) === '<b>已注入</b>', '惰性跳过后输出注入内容');
     }

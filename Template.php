@@ -5476,8 +5476,14 @@ private static function escapeHaltHtml($value)
     {
         $path = str_replace('\\', '/', (string)$path);
         $baseDir = str_replace('\\', '/', (string)$baseDir);
-        if (substr($path, 0, 1) !== '/' || substr($baseDir, 0, 1) !== '/') {
-            return true;
+        // Windows 绝对路径（盘符 C:/... 与 UNC //server/...）支持——原
+        // 「首字符非 / 即 return true」对 Windows 绝对路径是词法盲区
+        //（CI run 2316 Windows runner：include C:\ 绝对穿越 PARSE_OK）。
+        // 盘符/UNC 路径与 POSIX 绝对路径同样按分量判定
+        $pathIsAbs = (bool)preg_match('#^([A-Za-z]:|/)#', $path);
+        $baseIsAbs = (bool)preg_match('#^([A-Za-z]:|/)#', $baseDir);
+        if (!$pathIsAbs || !$baseIsAbs) {
+            return true; // 相对路径：无法证明，交由 realpath 复核
         }
         $baseSegs = array();
         foreach (explode('/', $baseDir) as $seg) {

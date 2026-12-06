@@ -282,7 +282,10 @@ class ArchitectureP0Test extends TestKit
             $paths = explode('|', trim($pm[1]));
             $this->assertTrue(count($paths) === 3 && count(array_unique($paths)) === 3,
                 'P0-4 不同 Host 缓存键仍隔离（文件路径互不相同）——实际: ' . substr($out, 0, 300));
-            $this->assertTrue(strpos($paths[0], '/zptec/default/') !== false,
+            // Windows 适配（CI run 2316）：Windows 路径分隔符为 \——
+            // 归一为 / 后比对（POSIX 无影响）
+            $normalized = str_replace('\\', '/', $paths[0]);
+            $this->assertTrue(strpos($normalized, '/zptec/default/') !== false,
                 'P0-4 缓存文件位于 zptec/default 目录内——实际: ' . $paths[0]);
         } else {
             $this->assertTrue(false, 'P0-4 子进程未返回缓存路径——实际: ' . substr($out, 0, 300));

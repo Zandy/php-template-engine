@@ -46,6 +46,9 @@ class CodeStyleTest extends TestKit
         if ($raw === false) {
             return array('无法读取');
         }
+        // Windows 适配（CI run 2316）：checkout 为 CRLF 时归一为 LF 再检查
+        //（行尾空白判定会把 \r 误报为「行尾空白」；规则本体与平台无关）
+        $raw = str_replace("\r\n", "\n", $raw);
         if (substr($raw, -1) !== "\n") {
             $problems[] = '缺少文件末尾换行';
         }
