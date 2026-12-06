@@ -3626,10 +3626,20 @@ private static function escapeHaltHtml($value)
             }
         } else {
             // Unix/Linux/macOS 系统处理
-            if (strpos($path, 'php-fpm') !== false) {
-                $path = str_replace('php-fpm', 'php', $path);
-            } elseif (strpos($path, 'php-cgi') !== false) {
-                $path = str_replace('php-cgi', 'php', $path);
+            if (strpos($path, 'php-fpm') !== false || strpos($path, 'php-cgi') !== false) {
+                $candidate = str_replace(array('php-fpm', 'php-cgi'), 'php', $path);
+                // Homebrew 等布局：php-fpm 在 sbin/、CLI php 在 bin/——
+                // 直接替换得到 sbin/php（不存在），须回退到存在的 CLI 路径
+                //（FPM 下 lint 子进程曾因 sbin/php 不存在而编译失败）
+                if (!file_exists($candidate)) {
+                    $binCandidate = preg_replace('#/sbin/php$#', '/bin/php', $candidate);
+                    if (is_string($binCandidate) && file_exists($binCandidate)) {
+                        $candidate = $binCandidate;
+                    } elseif (defined('PHP_BINDIR') && file_exists(PHP_BINDIR . DIRECTORY_SEPARATOR . 'php')) {
+                        $candidate = PHP_BINDIR . DIRECTORY_SEPARATOR . 'php';
+                    }
+                }
+                $path = $candidate;
             }
         }
 
