@@ -709,10 +709,9 @@ EOP
             array(), array(), "define('ZTE_PF_BRACE', '{x}');\n");
 
         // 对象常量不可内联（var_export 依赖类实现 __set_state）→ 退回运行时 constant()，输出等价
-        // define() 第二参行为分版本：7.0-7.4 与 8.1+ 允许对象，**8.0 全系
-        // TypeError**（Argument #2 cannot be an object）——对象常量用例仅在
-        // 8.0 跳过，其余版本执行
-        if (PHP_VERSION_ID >= 70000 && (PHP_VERSION_ID < 80000 || PHP_VERSION_ID >= 80100)) {
+        // define() 第二参行为分版本实测：7.0-7.4 Warning（scalar only，未定义）、
+        // 8.0 TypeError、**8.1+ 允许对象**——对象常量用例仅在 8.1+ 执行
+        if (PHP_VERSION_ID >= 80100) {
             define('ZTE_PF_OBJ', (object) array('k' => 'v'));
             $code = Zandy_Template::parse("{'ZTE_PF_OBJ'|constant|json}", $this->tplDir, $this->cacheDir);
             $this->assertTrue(strpos($code, "constant('ZTE_PF_OBJ')") !== false && strpos($code, '__set_state') === false,
