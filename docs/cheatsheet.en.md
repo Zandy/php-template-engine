@@ -27,8 +27,8 @@ One-page lookup for all template syntax. Full semantics and edge cases: syntax.e
 <!--{for $i = 0; $i < 10; $i++}-->…<!--{for-else}-->…<!--{/for}-->   for-else = empty-state branch (runs on zero iterations, unified with the two above, v1.19)
 ```
 
-- Loop metadata: `$_zte_loop->index/iteration/first/last/even/odd/remaining/length`
-- Parent loop: `$_zte_loop->parent->index`
+- Loop metadata: `$_zpte_loop->index/iteration/first/last/even/odd/remaining/length`
+- Parent loop: `$_zpte_loop->parent->index`
 - `break` / `continue` inside loops (breaking out early is not an empty state — the else body is skipped)
 
 ## is Tests (composable anywhere in an expression)

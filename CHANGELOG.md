@@ -1,5 +1,38 @@
 # 更新日志
 
+## 未发布
+
+### 三形态产物语法（heredoc / nowdoc / quote）
+
+- `tpl_product_syntax` 扩展为三值：`heredoc`（默认，BC 不变）/ `nowdoc` /
+  `quote`（新增）——形态是产物编译策略，三形态渲染输出**逐字节一致**；
+- quote 形态：静态文本以单引号串发射进 echo 参数累加器（相邻静态 +
+  输出表达式合并为单条多参数 echo），指令 PHP 代码岛直发，产物无
+  heredoc 状态机——产物体积约 -44%，text-page 渲染实测 0.91 → 0.45ms
+  （较 heredoc 形态 -50%）；
+- 插件产物处理契约三形态化：`Zandy_Template::staticIslandClose()` /
+  `staticIslandOpen()`（quote 形态闭合/重开单引号 echo 串）——片段缓存
+  （语句级拆分通道）、component / custom-loop / when / seo / date-format /
+  debug-bar / debug-info 已适配；产物级指令参数与过滤器链经
+  `unescapeQuoteProductText()` 反转义还原；
+- 测试基建：`ZPTE_PRODUCT_SYNTAX` 环境变量（heredoc/nowdoc/quote）支持
+  全套件 × 三形态矩阵；新增 EmitModelTest（quote 结构）与
+  ThreeFormConsistencyTest（10 场景 × 三形态 × 缓存 MISS/HIT 输出一致）；
+- 顺手修复：nowdoc 产物模式下 `protectNowdocLiteralSegments` 扫描/拼接
+  游标混用导致主静态块 `echo <<<'` 前缀丢失（literal + 任意插件即触发）。
+
+### ZPTE 正名批（zte_ → zpte_）
+
+- **46 个公开函数**正名为 `zpte_` 规范名，旧名保留 `zte_` 兼容转发器
+  （@deprecated 语义，移除时机另行公告）——text / number / asset / nav /
+  pagination / seo / macros / template-inheritance / fragment-cache 全家族；
+- **循环信息对象**：规范名 `$_zpte_loop`，旧名 `$_zte_loop` 为兼容别名
+  （两名始终指向同一对象，含嵌套 parent 与 include 边界快照恢复）；
+- `zte_error_handler` 扩展点：用户自定义旧名处理器优先于引擎默认
+  （BC），引擎默认挂 `zpte_error_handler`；
+- 内部产物变量 / 运行时状态键直改 `__zpte_` 前缀（编译产物自包含，
+  旧缓存产物不受影响）。
+
 ## v1.19.0（2026-12-05）——ICU 复数块 / 组件与槽 / 转义审计 / 集合管道过滤器 / {| 函数输出} / for-else 空态分支
 
 ### {| 函数输出} 语法 + 时间/常量输出形态弃用

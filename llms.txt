@@ -40,7 +40,7 @@ Zandy_Template::audit($tplSource);                    // unescaped-output audit
 
 ## Directive Overview
 
-`if/elseif/else`, `loop` (6 formats + `$_zte_loop` metadata + `loop-else`),
+`if/elseif/else`, `loop` (6 formats + `$_zpte_loop` metadata + `loop-else`),
 `foreach/for` (+ else empty-state forms), `switch/case/default/break-case`,
 `literal` (verbatim output), `autoescape js|url|css|html` (context escaping blocks),
 display context (line-leading ``` / ~~~ code fences: directives inside are output verbatim, skipped by diagnostics),

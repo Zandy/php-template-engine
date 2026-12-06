@@ -186,7 +186,7 @@ Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = 
 ## 七、内省 API
 
 > v1.17.0：`resources/zpte-plugin-stubs.php` 提供插件作者静态分析桩
-> （PHPStan/Psalm/IDE 补全——回调契约与 $_zte_loop 形状声明），
+> （PHPStan/Psalm/IDE 补全——回调契约与 $_zpte_loop 形状声明），
 > 全部 function_exists 包裹，引入零运行时冲突。
 
 ```php

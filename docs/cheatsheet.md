@@ -27,8 +27,8 @@
 <!--{for $i = 0; $i < 10; $i++}-->…<!--{for-else}-->…<!--{/for}-->   for-else = 空态分支（零次迭代时执行，与上两者统一，v1.19）
 ```
 
-- 循环元数据：`$_zte_loop->index/iteration/first/last/even/odd/remaining/length`
-- 嵌套访问父循环：`$_zte_loop->parent->index`
+- 循环元数据：`$_zpte_loop->index/iteration/first/last/even/odd/remaining/length`
+- 嵌套访问父循环：`$_zpte_loop->parent->index`
 - 循环体内 `break` / `continue`（提前跳出不属于空态，不走 else 体）
 
 ## is 测试语法（可组合进任意表达式位置）

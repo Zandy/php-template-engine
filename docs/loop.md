@@ -57,27 +57,29 @@
 - 非数组且非 Traversable 的值（标量 / null）物化为空数组——不报错、不执行循环体，走 loop-else 分支
 - 空集合时不执行循环体
 
-### 2. 自动循环信息对象（$_zte_loop）
+### 2. 自动循环信息对象（$_zpte_loop）
 - **自动提供**：无需手动指定 name 参数
-- **统一接口**：所有循环都使用 `$_zte_loop` 对象
-- **嵌套支持**：通过 `$_zte_loop->parent` 访问父循环
+- **统一接口**：所有循环都使用 `$_zpte_loop` 对象
+- **嵌套支持**：通过 `$_zpte_loop->parent` 访问父循环
+- **命名说明（ZPTE 正名批）**：规范名为 `$_zpte_loop`；旧名 `$_zte_loop`
+  为兼容别名，两名始终指向同一对象——既有模板无需修改，新模板建议用规范名
 
 ### 3. 循环索引信息
-- `$_zte_loop->index` - 当前索引（从0开始）
-- `$_zte_loop->iteration` - 当前迭代次数（从1开始）
-- `$_zte_loop->length` - 数组总长度
-- `$_zte_loop->first` - 是否为第一个元素（布尔值）
-- `$_zte_loop->last` - 是否为最后一个元素（布尔值）
-- `$_zte_loop->even` - 是否为偶数索引（布尔值，用于交替样式）
-- `$_zte_loop->odd` - 是否为奇数索引（布尔值，用于交替样式）
-- `$_zte_loop->remaining` - 剩余迭代次数
-- `$_zte_loop->parent` - 父循环对象（嵌套循环时，最外层为 null）
+- `$_zpte_loop->index` - 当前索引（从0开始）
+- `$_zpte_loop->iteration` - 当前迭代次数（从1开始）
+- `$_zpte_loop->length` - 数组总长度
+- `$_zpte_loop->first` - 是否为第一个元素（布尔值）
+- `$_zpte_loop->last` - 是否为最后一个元素（布尔值）
+- `$_zpte_loop->even` - 是否为偶数索引（布尔值，用于交替样式）
+- `$_zpte_loop->odd` - 是否为奇数索引（布尔值，用于交替样式）
+- `$_zpte_loop->remaining` - 剩余迭代次数
+- `$_zpte_loop->parent` - 父循环对象（嵌套循环时，最外层为 null）
 
 ### 4. 嵌套循环支持
 - 支持多层嵌套循环
 - 使用对象栈结构管理嵌套循环
 - 每个循环层级有独立的循环对象
-- 通过 `$_zte_loop->parent` 访问外层循环信息
+- 通过 `$_zpte_loop->parent` 访问外层循环信息
 
 ### 5. loop-else 分支
 - 当数组为空时执行 else 分支
@@ -143,11 +145,11 @@
 ```html
 <!--{loop $items AS $item}-->
     <p>
-        索引: {$_zte_loop->index},
-        迭代: {$_zte_loop->iteration},
-        总数: {$_zte_loop->length},
-        <!--{if $_zte_loop->first}-->[第一个]<!--{/if}-->
-        <!--{if $_zte_loop->last}-->[最后一个]<!--{/if}-->
+        索引: {$_zpte_loop->index},
+        迭代: {$_zpte_loop->iteration},
+        总数: {$_zpte_loop->length},
+        <!--{if $_zpte_loop->first}-->[第一个]<!--{/if}-->
+        <!--{if $_zpte_loop->last}-->[最后一个]<!--{/if}-->
         {$item}
     </p>
 <!--{/loop}-->
@@ -156,8 +158,8 @@
 ### 示例4: 交替样式（even/odd）
 ```html
 <!--{loop $items AS $item}-->
-    <div class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
-        {$_zte_loop->iteration}. {$item}
+    <div class="<!--{if $_zpte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+        {$_zpte_loop->iteration}. {$item}
     </div>
 <!--{/loop}-->
 ```
@@ -166,7 +168,7 @@
 ```html
 <!--{loop $items AS $item}-->
     <p>
-        {$item} (还剩 {$_zte_loop->remaining} 项)
+        {$item} (还剩 {$_zpte_loop->remaining} 项)
     </p>
 <!--{/loop}-->
 ```
@@ -193,12 +195,12 @@
 ### 示例8: 嵌套循环
 ```html
 <!--{loop $categories AS $category}-->
-    <h3>{$category['name']} (外层索引: {$_zte_loop->index})</h3>
+    <h3>{$category['name']} (外层索引: {$_zpte_loop->index})</h3>
     <ul>
         <!--{loop $category['items'] AS $item}-->
             <li>
-                外层索引: {$_zte_loop->parent->index},
-                内层索引: {$_zte_loop->index},
+                外层索引: {$_zpte_loop->parent->index},
+                内层索引: {$_zpte_loop->index},
                 {$item['name']}
             </li>
         <!--{/loop}-->
@@ -226,15 +228,15 @@
 ### 示例11: 多层嵌套（3层）
 ```html
 <!--{loop $regions AS $region}-->
-    <h2>{$region['name']} (第1层索引: {$_zte_loop->index})</h2>
+    <h2>{$region['name']} (第1层索引: {$_zpte_loop->index})</h2>
     <!--{loop $region['cities'] AS $city}-->
-        <h3>{$city['name']} (第2层索引: {$_zte_loop->index}, 父索引: {$_zte_loop->parent->index})</h3>
+        <h3>{$city['name']} (第2层索引: {$_zpte_loop->index}, 父索引: {$_zpte_loop->parent->index})</h3>
         <ul>
             <!--{loop $city['districts'] AS $district}-->
                 <li>
-                    第1层: {$_zte_loop->parent->parent->index},
-                    第2层: {$_zte_loop->parent->index},
-                    第3层: {$_zte_loop->index},
+                    第1层: {$_zpte_loop->parent->parent->index},
+                    第2层: {$_zpte_loop->parent->index},
+                    第3层: {$_zpte_loop->index},
                     {$district['name']}
                 </li>
             <!--{/loop}-->
@@ -246,15 +248,15 @@
 ### 示例12: 循环中使用其他指令（if、switch）
 ```html
 <!--{loop $items AS $item}-->
-    <!--{if $_zte_loop->first}-->
+    <!--{if $_zpte_loop->first}-->
         <div class="first-item">第一个: {$item}</div>
-    <!--{elseif $_zte_loop->last}-->
+    <!--{elseif $_zpte_loop->last}-->
         <div class="last-item">最后一个: {$item}</div>
     <!--{else}-->
         <div class="normal-item">{$item}</div>
     <!--{/if}-->
     
-    <!--{switch $_zte_loop->index}-->
+    <!--{switch $_zpte_loop->index}-->
         <!--{case 0}-->
             <span>索引为0</span>
         <!--{case 1}-->
@@ -413,12 +415,12 @@
 // 标量 / null 物化为空数组
 $src = (<表达式>);
 if (sizeof($pairs) > 0) {
-    // 栈初始化（栈空时快照进入本编译单元时的 $_zte_loop）
+    // 栈初始化（栈空时快照进入本编译单元时的 $_zpte_loop）
     // 创建循环对象并入栈
     foreach ($pairs as $k => $v) {
         // 还原真实键 / 值（数组直接取键值；Traversable 取对列表元素）
         // 更新循环信息
-        // 设置全局 $_zte_loop 变量
+        // 设置全局 $_zpte_loop 变量
         // 循环体内容
     }
     // 出栈并恢复父循环
@@ -432,7 +434,7 @@ if (sizeof($pairs) > 0) {
 
 ### 3. 循环对象结构
 ```php
-$_zte_loop = (object) array(
+$_zpte_loop = (object) array(
     'index' => 0,           // 当前索引（从0开始）
     'iteration' => 1,       // 当前迭代次数（从1开始）
     'length' => count($arr), // 数组总长度
@@ -452,10 +454,10 @@ $_zte_loop = (object) array(
 - 循环结束后，循环变量仍然保留最后一次迭代的值
 - 嵌套循环中，内层循环可以访问外层循环的变量
 
-### 2. $_zte_loop 对象作用域
-- `$_zte_loop` 在循环体内有效
-- 循环结束后，`$_zte_loop` 会被清除或恢复为父循环对象
-- 嵌套循环中，`$_zte_loop` 始终指向当前循环对象
+### 2. $_zpte_loop 对象作用域
+- `$_zpte_loop` 在循环体内有效
+- 循环结束后，`$_zpte_loop` 会被清除或恢复为父循环对象
+- 嵌套循环中，`$_zpte_loop` 始终指向当前循环对象
 
 ### 3. 示例
 ```html
@@ -476,7 +478,7 @@ $_zte_loop = (object) array(
 
 ### 2. 注意事项
 - 循环变量在循环结束后仍然保留，注意避免变量污染
-- 嵌套循环时，内层循环会覆盖外层循环的 `$_zte_loop`，通过 `parent` 访问外层循环
+- 嵌套循环时，内层循环会覆盖外层循环的 `$_zpte_loop`，通过 `parent` 访问外层循环
 - 使用 `break` 时，只会跳出当前循环，不会跳出外层循环
 - 复杂表达式每次循环都会重新计算，如果计算成本高，建议在 PHP 代码中预先计算
 

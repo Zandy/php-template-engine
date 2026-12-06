@@ -452,7 +452,7 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 5. `<!--{loop $arr $key $value}-->` - 带 key value
 6. `<!--{loop $arr $value}-->` - 仅 value
 
-**注意**：所有格式都自动提供 `$_zte_loop` 对象，无需手动指定参数。
+**注意**：所有格式都自动提供 `$_zpte_loop` 对象，无需手动指定参数。
 
 ### 基本示例
 
@@ -507,55 +507,55 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 <!--{/foreach}-->
 ```
 
-### 循环索引信息（$_zte_loop 对象）
+### 循环索引信息（$_zpte_loop 对象）
 
-所有 `loop` 循环都会自动提供 `$_zte_loop` 对象，包含循环索引信息。
+所有 `loop` 循环都会自动提供 `$_zpte_loop` 对象，包含循环索引信息。
 
 **基本用法：**
 
 ```html
 <!--{loop $items AS $item}-->
-    <!-- 自动提供 $_zte_loop 对象 -->
-    索引: {$_zte_loop->index}        <!-- 从 0 开始 -->
-    迭代: {$_zte_loop->iteration}   <!-- 从 1 开始 -->
-    第一个: {$_zte_loop->first}      <!-- true/false -->
-    最后一个: {$_zte_loop->last}    <!-- true/false -->
-    总数: {$_zte_loop->length}       <!-- 数组长度 -->
-    偶数: {$_zte_loop->even}         <!-- true/false -->
-    奇数: {$_zte_loop->odd}          <!-- true/false -->
-    剩余: {$_zte_loop->remaining}    <!-- 剩余迭代次数 -->
+    <!-- 自动提供 $_zpte_loop 对象 -->
+    索引: {$_zpte_loop->index}        <!-- 从 0 开始 -->
+    迭代: {$_zpte_loop->iteration}   <!-- 从 1 开始 -->
+    第一个: {$_zpte_loop->first}      <!-- true/false -->
+    最后一个: {$_zpte_loop->last}    <!-- true/false -->
+    总数: {$_zpte_loop->length}       <!-- 数组长度 -->
+    偶数: {$_zpte_loop->even}         <!-- true/false -->
+    奇数: {$_zpte_loop->odd}          <!-- true/false -->
+    剩余: {$_zpte_loop->remaining}    <!-- 剩余迭代次数 -->
     
-    <div class="item-{$_zte_loop->index}">
+    <div class="item-{$_zpte_loop->index}">
         {$item}
-        <!--{if $_zte_loop->first}-->(第一个)<!--{/if}-->
-        <!--{if $_zte_loop->last}-->(最后一个)<!--{/if}-->
+        <!--{if $_zpte_loop->first}-->(第一个)<!--{/if}-->
+        <!--{if $_zpte_loop->last}-->(最后一个)<!--{/if}-->
     </div>
 <!--{/loop}-->
 ```
 
 **循环信息属性说明：**
 
-- `$_zte_loop->index` - 当前索引（从 0 开始）
-- `$_zte_loop->iteration` - 当前迭代次数（从 1 开始）
-- `$_zte_loop->first` - 是否为第一次迭代（布尔值）
-- `$_zte_loop->last` - 是否为最后一次迭代（布尔值）
-- `$_zte_loop->length` - 数组总长度
-- `$_zte_loop->even` - 是否为偶数索引（布尔值，用于交替样式）
-- `$_zte_loop->odd` - 是否为奇数索引（布尔值，用于交替样式）
-- `$_zte_loop->remaining` - 剩余迭代次数
-- `$_zte_loop->parent` - 父循环对象（嵌套循环时，最外层为 null）
+- `$_zpte_loop->index` - 当前索引（从 0 开始）
+- `$_zpte_loop->iteration` - 当前迭代次数（从 1 开始）
+- `$_zpte_loop->first` - 是否为第一次迭代（布尔值）
+- `$_zpte_loop->last` - 是否为最后一次迭代（布尔值）
+- `$_zpte_loop->length` - 数组总长度
+- `$_zpte_loop->even` - 是否为偶数索引（布尔值，用于交替样式）
+- `$_zpte_loop->odd` - 是否为奇数索引（布尔值，用于交替样式）
+- `$_zpte_loop->remaining` - 剩余迭代次数
+- `$_zpte_loop->parent` - 父循环对象（嵌套循环时，最外层为 null）
 
 **嵌套循环示例：**
 
 ```html
 <!--{loop $users AS $user}-->
-    <div class="user-{$_zte_loop->index}">
+    <div class="user-{$_zpte_loop->index}">
         <h3>{$user['name']}</h3>
         
         <!--{loop $user['posts'] AS $post}-->
-            <div class="post-{$_zte_loop->index}">
-                用户索引: {$_zte_loop->parent->index}  <!-- 访问外层 -->
-                文章索引: {$_zte_loop->index}          <!-- 访问内层 -->
+            <div class="post-{$_zpte_loop->index}">
+                用户索引: {$_zpte_loop->parent->index}  <!-- 访问外层 -->
+                文章索引: {$_zpte_loop->index}          <!-- 访问内层 -->
                 {$post['title']}
             </div>
         <!--{/loop}-->
@@ -565,7 +565,7 @@ Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到�
 
 **向后兼容：**
 
-`name` 参数已废弃，但仍支持（向后兼容）。推荐使用 `$_zte_loop` 对象：
+`name` 参数已废弃，但仍支持（向后兼容）。推荐使用 `$_zpte_loop` 对象：
 
 ```html
 <!--{loop $items AS $item}-->
@@ -1559,7 +1559,7 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "条件 if/elseif/else", "tpl": "<!--{if $n > 10}-->大<!--{elseif $n > 5}-->中<!--{else}-->小<!--{/if}-->", "vars": {"n": 7}, "expect": "中"},
   {"name": "loop 格式1（键值）", "tpl": "<!--{loop $rows AS $k => $v}-->[{$k}={$v}]<!--{/loop}-->", "vars": {"rows": {"a": "1", "b": "2"}}, "expect": "[a=1][b=2]"},
   {"name": "loop 格式6（仅值）", "tpl": "<!--{loop $rows $r}-->{$r};<!--{/loop}-->", "vars": {"rows": ["x", "y"]}, "expect": "x;y;"},
-  {"name": "循环索引 $_zte_loop", "tpl": "<!--{loop $rows AS $r}-->{$_zte_loop->index}:{$r} <!--{/loop}-->", "vars": {"rows": ["a", "b"]}, "expect": "0:a 1:b "},
+  {"name": "循环索引 $_zpte_loop", "tpl": "<!--{loop $rows AS $r}-->{$_zpte_loop->index}:{$r} <!--{/loop}-->", "vars": {"rows": ["a", "b"]}, "expect": "0:a 1:b "},
   {"name": "loop-else 空态分支", "tpl": "<!--{loop $rows AS $r}-->{$r}<!--{loop-else}-->空<!--{/loop}-->", "vars": {"rows": []}, "expect": "空"},
   {"name": "foreach + else", "tpl": "<!--{foreach $rows as $r}-->{$r}<!--{foreach-else}-->空<!--{/foreach}-->", "vars": {"rows": ["p"]}, "expect": "p"},
   {"name": "for-else 空态分支（零次迭代）", "tpl": "<!--{for $i = 0; $i < 0; $i++}-->B{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "E"},

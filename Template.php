@@ -4868,10 +4868,11 @@ private static function escapeHaltHtml($value)
     }
 
     /**
-     * 处理 loop 指令（自动提供 $_zte_loop 对象）
+     * 处理 loop 指令（自动提供 $_zpte_loop 对象，兼容别名 $_zte_loop）
      *
-     * 自动生成 $_zte_loop 对象，包含循环索引信息
-     * 支持嵌套循环，通过 $_zte_loop->parent 访问父循环
+     * 自动生成 $_zpte_loop 对象（ZPTE 正名批：规范名；旧名 $_zte_loop
+     * 为兼容别名，两名始终指向同一对象），包含循环索引信息
+     * 支持嵌套循环，通过 $_zpte_loop->parent 访问父循环
      *
      * @param array $matches 正则匹配结果
      * @param bool $hasKey 是否有键值
@@ -4924,12 +4925,16 @@ private static function escapeHaltHtml($value)
             . 'foreach(' . $srcVar . ' as ' . $iterKeyVar . '=>' . $iterValVar . '){'
             . $travVar . '[]=array(' . $iterKeyVar . ',' . $iterValVar . ');}}';
 
-        // 栈初始化 + 进入本编译单元时的 $_zte_loop 快照（M1）：
+        // 栈初始化 + 进入本编译单元时的 $_zpte_loop 快照（M1）：
         // 子模板/片段缓存块使用自己的循环栈，内层循环结束后不得清掉父模板
         // 的循环元数据。仅在栈为空（本单元最外层 loop）时记录进入值。
+        // 双名同步（ZPTE 正名批）：旧产物只设 $_zte_loop、新产物双名同
+        // 对象——进入本单元时对齐两名为同一对象，快照规范名
         $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();"
             . "if(count(" . '$' . $loopStackVar . ")===0){"
-            . '$' . $loopSavedVar . "=isset(\$_zte_loop)?\$_zte_loop:null;}";
+            . "if(!isset(\$_zpte_loop)&&isset(\$_zte_loop)){\$_zpte_loop=\$_zte_loop;}"
+            . "elseif(!isset(\$_zte_loop)&&isset(\$_zpte_loop)){\$_zte_loop=\$_zpte_loop;}"
+            . '$' . $loopSavedVar . "=isset(\$_zpte_loop)?\$_zpte_loop:null;}";
 
         // 每个循环实例生成专属的"当前循环对象"变量。
         // 历史实现共享 $__zpte_loop_current__：嵌套时内层初始化会覆盖它，
@@ -4969,7 +4974,8 @@ private static function escapeHaltHtml($value)
             "\$" . $loopCurrentVar . "->even=(" . $loopIterIdxVar . "%2===0);" .
             "\$" . $loopCurrentVar . "->odd=!\$" . $loopCurrentVar . "->even;" .
             "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-" . $loopIterIdxVar . "-1;" .
-            "\$_zte_loop=\$" . $loopCurrentVar . ";";
+            "\$_zpte_loop=\$" . $loopCurrentVar . ";" .
+            "\$_zte_loop=\$_zpte_loop;";
 
         return self::wrapCodeBlock($EOB, $travPrep .
             "if (sizeof(" . $travVar . ")>0){" .
@@ -7464,10 +7470,12 @@ private static function escapeHaltHtml($value)
      */
     private static function loopStackPopCode($loopStackVar, $loopSavedVar)
     {
+        // 双名恢复（ZPTE 正名批）：$_zpte_loop 规范名 + $_zte_loop 兼容
+        // 别名始终指向同一对象；快照为 null 时两名一并 unset
         return 'array_pop($' . $loopStackVar . ');'
-            . 'if(count($' . $loopStackVar . ')>0){$_zte_loop=end($' . $loopStackVar . ');}'
-            . 'elseif(isset($' . $loopSavedVar . ')&&$' . $loopSavedVar . '!==null){$_zte_loop=$' . $loopSavedVar . ';}'
-            . 'else{unset($_zte_loop);}';
+            . 'if(count($' . $loopStackVar . ')>0){$_zpte_loop=end($' . $loopStackVar . ');$_zte_loop=$_zpte_loop;}'
+            . 'elseif(isset($' . $loopSavedVar . ')&&$' . $loopSavedVar . '!==null){$_zpte_loop=$' . $loopSavedVar . ';$_zte_loop=$_zpte_loop;}'
+            . 'else{unset($_zpte_loop,$_zte_loop);}';
     }
 
     /**

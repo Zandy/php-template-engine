@@ -55,27 +55,31 @@
 - Values that are neither arrays nor Traversables (scalars / null) materialize to an empty array — no error, the loop body is skipped and the loop-else branch runs
 - The loop body is not executed when the collection is empty
 
-### 2. Automatic loop information object ($_zte_loop)
+### 2. Automatic loop information object ($_zpte_loop)
 - **Provided automatically**: no need to specify a name parameter manually
-- **Unified interface**: all loops use the `$_zte_loop` object
-- **Nesting support**: access the parent loop through `$_zte_loop->parent`
+- **Unified interface**: all loops use the `$_zpte_loop` object
+- **Nesting support**: access the parent loop through `$_zpte_loop->parent`
+- **Naming note (ZPTE rename batch)**: the canonical name is `$_zpte_loop`;
+  the legacy `$_zte_loop` remains as a compatibility alias — both names always
+  reference the same object. Existing templates keep working unchanged; new
+  templates should use the canonical name
 
 ### 3. Loop index information
-- `$_zte_loop->index` - current index (starting from 0)
-- `$_zte_loop->iteration` - current iteration number (starting from 1)
-- `$_zte_loop->length` - total array length
-- `$_zte_loop->first` - whether this is the first element (boolean)
-- `$_zte_loop->last` - whether this is the last element (boolean)
-- `$_zte_loop->even` - whether this is an even index (boolean, for alternating styles)
-- `$_zte_loop->odd` - whether this is an odd index (boolean, for alternating styles)
-- `$_zte_loop->remaining` - number of remaining iterations
-- `$_zte_loop->parent` - parent loop object (for nested loops; null at the outermost level)
+- `$_zpte_loop->index` - current index (starting from 0)
+- `$_zpte_loop->iteration` - current iteration number (starting from 1)
+- `$_zpte_loop->length` - total array length
+- `$_zpte_loop->first` - whether this is the first element (boolean)
+- `$_zpte_loop->last` - whether this is the last element (boolean)
+- `$_zpte_loop->even` - whether this is an even index (boolean, for alternating styles)
+- `$_zpte_loop->odd` - whether this is an odd index (boolean, for alternating styles)
+- `$_zpte_loop->remaining` - number of remaining iterations
+- `$_zpte_loop->parent` - parent loop object (for nested loops; null at the outermost level)
 
 ### 4. Nested loop support
 - Multiple levels of nested loops are supported
 - An object stack structure manages nested loops
 - Each loop level has its own independent loop object
-- Access outer loop information through `$_zte_loop->parent`
+- Access outer loop information through `$_zpte_loop->parent`
 
 ### 5. loop-else branch
 - The else branch is executed when the collection is empty
@@ -140,11 +144,11 @@
 ```html
 <!--{loop $items AS $item}-->
     <p>
-        Index: {$_zte_loop->index},
-        Iteration: {$_zte_loop->iteration},
-        Total: {$_zte_loop->length},
-        <!--{if $_zte_loop->first}-->[first]<!--{/if}-->
-        <!--{if $_zte_loop->last}-->[last]<!--{/if}-->
+        Index: {$_zpte_loop->index},
+        Iteration: {$_zpte_loop->iteration},
+        Total: {$_zpte_loop->length},
+        <!--{if $_zpte_loop->first}-->[first]<!--{/if}-->
+        <!--{if $_zpte_loop->last}-->[last]<!--{/if}-->
         {$item}
     </p>
 <!--{/loop}-->
@@ -153,8 +157,8 @@
 ### Example 4: Alternating styles (even/odd)
 ```html
 <!--{loop $items AS $item}-->
-    <div class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
-        {$_zte_loop->iteration}. {$item}
+    <div class="<!--{if $_zpte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+        {$_zpte_loop->iteration}. {$item}
     </div>
 <!--{/loop}-->
 ```
@@ -163,7 +167,7 @@
 ```html
 <!--{loop $items AS $item}-->
     <p>
-        {$item} ({$_zte_loop->remaining} left)
+        {$item} ({$_zpte_loop->remaining} left)
     </p>
 <!--{/loop}-->
 ```
@@ -190,12 +194,12 @@
 ### Example 8: Nested loops
 ```html
 <!--{loop $categories AS $category}-->
-    <h3>{$category['name']} (outer index: {$_zte_loop->index})</h3>
+    <h3>{$category['name']} (outer index: {$_zpte_loop->index})</h3>
     <ul>
         <!--{loop $category['items'] AS $item}-->
             <li>
-                Outer index: {$_zte_loop->parent->index},
-                Inner index: {$_zte_loop->index},
+                Outer index: {$_zpte_loop->parent->index},
+                Inner index: {$_zpte_loop->index},
                 {$item['name']}
             </li>
         <!--{/loop}-->
@@ -223,15 +227,15 @@
 ### Example 11: Multi-level nesting (3 levels)
 ```html
 <!--{loop $regions AS $region}-->
-    <h2>{$region['name']} (level 1 index: {$_zte_loop->index})</h2>
+    <h2>{$region['name']} (level 1 index: {$_zpte_loop->index})</h2>
     <!--{loop $region['cities'] AS $city}-->
-        <h3>{$city['name']} (level 2 index: {$_zte_loop->index}, parent index: {$_zte_loop->parent->index})</h3>
+        <h3>{$city['name']} (level 2 index: {$_zpte_loop->index}, parent index: {$_zpte_loop->parent->index})</h3>
         <ul>
             <!--{loop $city['districts'] AS $district}-->
                 <li>
-                    Level 1: {$_zte_loop->parent->parent->index},
-                    Level 2: {$_zte_loop->parent->index},
-                    Level 3: {$_zte_loop->index},
+                    Level 1: {$_zpte_loop->parent->parent->index},
+                    Level 2: {$_zpte_loop->parent->index},
+                    Level 3: {$_zpte_loop->index},
                     {$district['name']}
                 </li>
             <!--{/loop}-->
@@ -243,15 +247,15 @@
 ### Example 12: Using other directives inside a loop (if, switch)
 ```html
 <!--{loop $items AS $item}-->
-    <!--{if $_zte_loop->first}-->
+    <!--{if $_zpte_loop->first}-->
         <div class="first-item">First: {$item}</div>
-    <!--{elseif $_zte_loop->last}-->
+    <!--{elseif $_zpte_loop->last}-->
         <div class="last-item">Last: {$item}</div>
     <!--{else}-->
         <div class="normal-item">{$item}</div>
     <!--{/if}-->
     
-    <!--{switch $_zte_loop->index}-->
+    <!--{switch $_zpte_loop->index}-->
         <!--{case 0}-->
             <span>Index is 0</span>
         <!--{case 1}-->
@@ -410,12 +414,12 @@ The following test cases verify the template engine's ability to handle complex 
 // (order preserved, duplicate keys kept); scalars / null become an empty array
 $src = (<expression>);
 if (sizeof($pairs) > 0) {
-    // Initialize the stack (when the stack is empty, snapshot the $_zte_loop value held on entering this compile unit)
+    // Initialize the stack (when the stack is empty, snapshot the $_zpte_loop value held on entering this compile unit)
     // Create the loop object and push it onto the stack
     foreach ($pairs as $k => $v) {
         // Restore the real key / value (arrays take them directly; Traversables take the pair-list element)
         // Update loop information
-        // Set the global $_zte_loop variable
+        // Set the global $_zpte_loop variable
         // Loop body content
     }
     // Pop the stack and restore the parent loop
@@ -429,7 +433,7 @@ if (sizeof($pairs) > 0) {
 
 ### 3. Loop object structure
 ```php
-$_zte_loop = (object) array(
+$_zpte_loop = (object) array(
     'index' => 0,           // current index (starting from 0)
     'iteration' => 1,       // current iteration number (starting from 1)
     'length' => count($arr), // total array length
@@ -449,10 +453,10 @@ $_zte_loop = (object) array(
 - After the loop ends, the loop variables still retain the values of the last iteration
 - In nested loops, inner loops can access the variables of outer loops
 
-### 2. $_zte_loop object scope
-- `$_zte_loop` is valid inside the loop body
-- After the loop ends, `$_zte_loop` is cleared or restored to the parent loop object
-- In nested loops, `$_zte_loop` always points to the current loop object
+### 2. $_zpte_loop object scope
+- `$_zpte_loop` is valid inside the loop body
+- After the loop ends, `$_zpte_loop` is cleared or restored to the parent loop object
+- In nested loops, `$_zpte_loop` always points to the current loop object
 
 ### 3. Example
 ```html
@@ -473,7 +477,7 @@ $_zte_loop = (object) array(
 
 ### 2. Caveats
 - Loop variables persist after the loop ends, so beware of variable pollution
-- In nested loops, the inner loop overwrites the outer loop's `$_zte_loop`; use `parent` to access the outer loop
+- In nested loops, the inner loop overwrites the outer loop's `$_zpte_loop`; use `parent` to access the outer loop
 - `break` only breaks out of the current loop, not the outer loop
 - Complex expressions are re-evaluated on every iteration; if the computation is expensive, precompute it in PHP code
 

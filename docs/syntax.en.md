@@ -466,7 +466,7 @@ Zandy_Template supports several loop formats, matched in the following order (fr
 5. `<!--{loop $arr $key $value}-->` - with key and value
 6. `<!--{loop $arr $value}-->` - value only
 
-**Note**: every format provides the `$_zte_loop` object automatically; no parameters need to be specified manually.
+**Note**: every format provides the `$_zpte_loop` object automatically; no parameters need to be specified manually.
 
 ### Basic Examples
 
@@ -521,55 +521,55 @@ Zandy_Template supports several loop formats, matched in the following order (fr
 <!--{/foreach}-->
 ```
 
-### Loop Index Information (the $_zte_loop Object)
+### Loop Index Information (the $_zpte_loop Object)
 
-Every `loop` iteration provides a `$_zte_loop` object automatically, carrying the loop index information.
+Every `loop` iteration provides a `$_zpte_loop` object automatically, carrying the loop index information.
 
 **Basic usage:**
 
 ```html
 <!--{loop $items AS $item}-->
-    <!-- the $_zte_loop object is provided automatically -->
-    索引: {$_zte_loop->index}        <!-- starts at 0 -->
-    迭代: {$_zte_loop->iteration}   <!-- starts at 1 -->
-    第一个: {$_zte_loop->first}      <!-- true/false -->
-    最后一个: {$_zte_loop->last}    <!-- true/false -->
-    总数: {$_zte_loop->length}       <!-- array length -->
-    偶数: {$_zte_loop->even}         <!-- true/false -->
-    奇数: {$_zte_loop->odd}          <!-- true/false -->
-    剩余: {$_zte_loop->remaining}    <!-- iterations remaining -->
+    <!-- the $_zpte_loop object is provided automatically -->
+    索引: {$_zpte_loop->index}        <!-- starts at 0 -->
+    迭代: {$_zpte_loop->iteration}   <!-- starts at 1 -->
+    第一个: {$_zpte_loop->first}      <!-- true/false -->
+    最后一个: {$_zpte_loop->last}    <!-- true/false -->
+    总数: {$_zpte_loop->length}       <!-- array length -->
+    偶数: {$_zpte_loop->even}         <!-- true/false -->
+    奇数: {$_zpte_loop->odd}          <!-- true/false -->
+    剩余: {$_zpte_loop->remaining}    <!-- iterations remaining -->
     
-    <div class="item-{$_zte_loop->index}">
+    <div class="item-{$_zpte_loop->index}">
         {$item}
-        <!--{if $_zte_loop->first}-->(第一个)<!--{/if}-->
-        <!--{if $_zte_loop->last}-->(最后一个)<!--{/if}-->
+        <!--{if $_zpte_loop->first}-->(第一个)<!--{/if}-->
+        <!--{if $_zpte_loop->last}-->(最后一个)<!--{/if}-->
     </div>
 <!--{/loop}-->
 ```
 
 **Loop information properties:**
 
-- `$_zte_loop->index` - current index (starts at 0)
-- `$_zte_loop->iteration` - current iteration number (starts at 1)
-- `$_zte_loop->first` - whether this is the first iteration (boolean)
-- `$_zte_loop->last` - whether this is the last iteration (boolean)
-- `$_zte_loop->length` - total array length
-- `$_zte_loop->even` - whether the index is even (boolean, for alternating styles)
-- `$_zte_loop->odd` - whether the index is odd (boolean, for alternating styles)
-- `$_zte_loop->remaining` - iterations remaining
-- `$_zte_loop->parent` - parent loop object (in nested loops; null for the outermost level)
+- `$_zpte_loop->index` - current index (starts at 0)
+- `$_zpte_loop->iteration` - current iteration number (starts at 1)
+- `$_zpte_loop->first` - whether this is the first iteration (boolean)
+- `$_zpte_loop->last` - whether this is the last iteration (boolean)
+- `$_zpte_loop->length` - total array length
+- `$_zpte_loop->even` - whether the index is even (boolean, for alternating styles)
+- `$_zpte_loop->odd` - whether the index is odd (boolean, for alternating styles)
+- `$_zpte_loop->remaining` - iterations remaining
+- `$_zpte_loop->parent` - parent loop object (in nested loops; null for the outermost level)
 
 **Nested loop example:**
 
 ```html
 <!--{loop $users AS $user}-->
-    <div class="user-{$_zte_loop->index}">
+    <div class="user-{$_zpte_loop->index}">
         <h3>{$user['name']}</h3>
         
         <!--{loop $user['posts'] AS $post}-->
-            <div class="post-{$_zte_loop->index}">
-                用户索引: {$_zte_loop->parent->index}  <!-- access the outer loop -->
-                文章索引: {$_zte_loop->index}          <!-- access the inner loop -->
+            <div class="post-{$_zpte_loop->index}">
+                用户索引: {$_zpte_loop->parent->index}  <!-- access the outer loop -->
+                文章索引: {$_zpte_loop->index}          <!-- access the inner loop -->
                 {$post['title']}
             </div>
         <!--{/loop}-->
@@ -579,7 +579,7 @@ Every `loop` iteration provides a `$_zte_loop` object automatically, carrying th
 
 **Backward compatibility:**
 
-The `name` parameter is deprecated but still supported (backward compatible). Using the `$_zte_loop` object is recommended:
+The `name` parameter is deprecated but still supported (backward compatible). Using the `$_zpte_loop` object is recommended:
 
 ```html
 <!--{loop $items AS $item}-->
@@ -1615,7 +1615,7 @@ silent error)**:
   {"name": "条件 if/elseif/else", "tpl": "<!--{if $n > 10}-->大<!--{elseif $n > 5}-->中<!--{else}-->小<!--{/if}-->", "vars": {"n": 7}, "expect": "中"},
   {"name": "loop 格式1（键值）", "tpl": "<!--{loop $rows AS $k => $v}-->[{$k}={$v}]<!--{/loop}-->", "vars": {"rows": {"a": "1", "b": "2"}}, "expect": "[a=1][b=2]"},
   {"name": "loop 格式6（仅值）", "tpl": "<!--{loop $rows $r}-->{$r};<!--{/loop}-->", "vars": {"rows": ["x", "y"]}, "expect": "x;y;"},
-  {"name": "循环索引 $_zte_loop", "tpl": "<!--{loop $rows AS $r}-->{$_zte_loop->index}:{$r} <!--{/loop}-->", "vars": {"rows": ["a", "b"]}, "expect": "0:a 1:b "},
+  {"name": "循环索引 $_zpte_loop", "tpl": "<!--{loop $rows AS $r}-->{$_zpte_loop->index}:{$r} <!--{/loop}-->", "vars": {"rows": ["a", "b"]}, "expect": "0:a 1:b "},
   {"name": "loop-else 空态分支", "tpl": "<!--{loop $rows AS $r}-->{$r}<!--{loop-else}-->空<!--{/loop}-->", "vars": {"rows": []}, "expect": "空"},
   {"name": "foreach + else", "tpl": "<!--{foreach $rows as $r}-->{$r}<!--{foreach-else}-->空<!--{/foreach}-->", "vars": {"rows": ["p"]}, "expect": "p"},
   {"name": "for-else 空态分支（零次迭代）", "tpl": "<!--{for $i = 0; $i < 0; $i++}-->B{$i}<!--{for-else}-->E<!--{/for}-->", "expect": "E"},
