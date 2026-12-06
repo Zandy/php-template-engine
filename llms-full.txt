@@ -5842,7 +5842,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 能力 | 状态 |
 |---|---|
 | 诊断（push / pull） | ✅ 随引擎——`EngineBridge` 调用引擎 `validateDetailed()` 直传，`initializationOptions.zpte.enginePath` 指向 v1.19.0 引擎即覆盖新语法的结构诊断（含 ZPTE100 / ZPTE110 族） |
-| 补全 / 悬停 / 签名帮助 | ✅ 语言数据 0.4.0 起收录——新指令、新过滤器有补全条目与双语悬停文案；`{\|…}` 与 ICU 块为输出形态，由输出定界符高亮与引擎诊断覆盖 |
+| 补全 / 悬停 / 签名帮助 | ✅ 语言数据 0.4.0 起收录——新指令、新过滤器有补全条目与双语悬停文案；**v1.19.0 新语法补全（LSP 0.4.1）**：`{|` 触发函数名补全（高频子集）、`{$expr, ` 触发 plural/select 操作补全、操作段后触发分支类别补全（=0/one/…/other）；ICU 块与 `{\|…}` 的输出着色由 TextMate/semanticTokens 覆盖 |
 | semanticTokens / 折叠 / 大纲 / 引用 | ⏳ 新块指令（component / slot / embed）的配对识别与着色以 LSP 后续版本为准；其前由各平台语法层高亮兜底 |
 
 > LSP 软件版本（0.5.0）的发布归 LSP 仓库流程；语言数据 0.4.0 已就绪，

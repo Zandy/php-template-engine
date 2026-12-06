@@ -56,7 +56,7 @@ by `check-data.mjs`):
 | Capability | Status |
 |---|---|
 | Diagnostics (push / pull) | ✅ Follows the engine — `EngineBridge` calls the engine's `validateDetailed()` directly; point `initializationOptions.zpte.enginePath` at a v1.19.0 engine and structural diagnostics cover the new syntax (including the ZPTE100 / ZPTE110 families) |
-| Completion / hover / signature help | ✅ Since language data 0.4.0 — the new directives and filters have completion entries and bilingual hover texts; `{\|…}` and ICU blocks are output forms, covered by output-delimiter highlighting and engine diagnostics |
+| Completion / hover / signature help | ✅ Since language data 0.4.0 — the new directives and filters have completion entries and bilingual hover texts; **v1.19.0 syntax completion (LSP 0.4.1)**: `{\|` triggers function-name completion (high-frequency subset), `{\$expr, ` triggers plural/select operation completion, and after the operation segment the branch-selector completion (=0/one/…/other); ICU blocks and `{\|…}` output coloring are covered by TextMate/semanticTokens |
 | semanticTokens / folding / outline / references | ⏳ Pairing and coloring of the new block directives (component / slot / embed) depend on a later LSP release; until then the per-platform syntax layers provide highlight fallback |
 
 > The LSP software release (0.5.0) follows the LSP repository's own process; language data 0.4.0
