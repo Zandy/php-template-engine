@@ -3059,6 +3059,14 @@ private static function escapeHaltHtml($value)
                 }
                 return true;
             }
+            // [DIAG] CI run 2317：tieKey memo 命中却内容指纹不符 = 键碰撞
+            // 现场观察（定位后移除）——m16-memo-hit 路径
+            $__diagHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
+            $__diagFileMd5 = @md5_file($f);
+            $__diagHeadMd5 = preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $__diagHead, $__dm) ? $__dm[1] : '';
+            if ($__diagHeadMd5 !== '' && $__diagFileMd5 !== false && $__diagHeadMd5 !== $__diagFileMd5) {
+                error_log('[DIAG-FRESH-MISMATCH] why=m16-memo-hit tplM=' . var_export($tplMtime, true) . ' cacheM=' . var_export($cacheMtime, true) . ' size=' . var_export(@filesize($f), true) . ' ctime=' . var_export(@filectime($f), true) . ' headMd5=' . $__diagHeadMd5 . ' fileMd5=' . $__diagFileMd5);
+            }
             return false;
         }
         if (isset($_SERVER['SCRIPT_FILENAME'])) {
@@ -3093,6 +3101,14 @@ private static function escapeHaltHtml($value)
                 self::$fingerprintVerified = array();
             }
             self::$fingerprintVerified[$fpMemoKey] = true;
+        }
+        // [DIAG] CI run 2317：末尾 fresh 路径（D-02 memo 命中 / 模板 mtime 更旧 /
+        // md5Verified）——内容指纹不符仍判 fresh = 矛盾现场观察（定位后移除）
+        $__diagHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
+        $__diagFileMd5 = @md5_file($f);
+        $__diagHeadMd5 = preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $__diagHead, $__dm2) ? $__dm2[1] : '';
+        if ($__diagHeadMd5 !== '' && $__diagFileMd5 !== false && $__diagHeadMd5 !== $__diagFileMd5) {
+            error_log('[DIAG-FRESH-MISMATCH] why=end-fresh tplM=' . var_export($tplMtime, true) . ' cacheM=' . var_export($cacheMtime, true) . ' size=' . var_export(@filesize($f), true) . ' ctime=' . var_export(@filectime($f), true) . ' headMd5=' . $__diagHeadMd5 . ' fileMd5=' . $__diagFileMd5 . ' md5Verified=' . var_export($md5Verified, true));
         }
         return false;
     }
