@@ -10405,6 +10405,16 @@ private static function escapeHaltHtml($value)
             }
         }
 
+        // A.4 复核修正：escCtx 参数为空时以 defaultEscape 垫底——产物级通道
+        //（{'NAME'|constant} 等字面量管道形态，词法层为静态文本）调本方法时
+        // escCtx=null；defaultEscape 场景在末尾统一包装转义（hasEscape/hasRaw
+        // 时跳过）。替代 A.4 原方案（constant handler 内联编译期转义）——
+        // 该方案与链上 |escape 叠加会双重转义（&amp;lt;）。token 管道 escCtx
+        // 非空（autoescape 块/defaultEscape 上游已垫底）时本垫底不改变行为
+        if ($escCtx === null || $escCtx === '') {
+            $escCtx = self::resolveDefaultEscapeCtx();
+        }
+
         $result = $varExpr; // 从变量表达式开始
 
         // 如果过滤器链中有 raw，移除 raw（不转义）

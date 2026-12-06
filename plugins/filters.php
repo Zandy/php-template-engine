@@ -489,24 +489,9 @@ Zandy_Template::registerFunction('constant', function ($value, $params = '') {
         Zandy_Template::checkExpressionAllowed("constant('" . $name . "')");
         $constVal = constant($name);
         if (zpte_filter_constant_inlinable($constVal)) {
-            // A.4 复核修复：默认转义（tpl_default_escape/setDefaultEscape）开启时
-            // 编译期转义字面量——内联形态经产物级通道替换（词法层为静态文本，
-            // 不经 token 管道转义包装），不转义会与动态形态 {$n|constant} 行为
-            // 不一致（XSS 面）。与 contextEscapedExpr 各上下文同语义，编译期
-            // 求值零运行时成本。autoescape 块内形态产物无块边界可识别，
-            // 保持例外（常量值来自宿主可信源，见 security.md）
-            $escCtx = Zandy_Template::resolveDefaultEscapeCtx();
-            if ($escCtx !== '') {
-                if ($escCtx === 'js') {
-                    $constVal = json_encode($constVal, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
-                } elseif ($escCtx === 'url') {
-                    $constVal = rawurlencode((string)$constVal);
-                } elseif ($escCtx === 'css') {
-                    $constVal = preg_replace('/[^a-zA-Z0-9_#%,.\s-]/', '', (string)$constVal);
-                } else {
-                    $constVal = htmlspecialchars((string)$constVal, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                }
-            }
+            // A.4 修正：内联值不在此处转义——转义由 compileFilterMatch 末尾
+            // 的 escCtx 垫底统一处理（defaultEscape 场景）。原方案（handler
+            // 内联编译期转义）与链上 |escape 叠加会双重转义（&amp;lt;）
             return var_export($constVal, true);
         }
     }
