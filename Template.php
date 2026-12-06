@@ -4393,6 +4393,16 @@ private static function escapeHaltHtml($value)
         self::initCompiledPatterns();
         $lq = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
         $rq = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+        // CI run 2308 性能修复（O(n²) 词法探测）：PCRE 的 `\G`+offset 并非
+        // 「只在 offset 尝试」——探测失败后引擎从 offset 逐位置推进扫完剩余
+        // 全串（每次匹配 O(剩余长度)，16000 个 var 标签 × 平均 1MB = O(n²)，
+        // docker 7.4 实测 862ms）。改为探测窗口截断：正则只看 pos 起 4KB
+        //（`\G` 在窗口内锚定语义不变；探测命中后的完整体提取仍用手写扫描
+        // 全文）。4KB 足够容纳合理输出标签；>4KB 的病态标签保守降级为静态
+        // 透传（与未知形态同语义）。ICU/func 命中后的配对扫描（scanIcuBodyEnd
+        // / scanFuncOutputEnd）不受窗口影响
+        $probeLen = 4096;
+        $probe = ($pos + $probeLen <= strlen($s)) ? substr($s, $pos, $probeLen) : substr($s, $pos);
         // {| 函数输出（v1.19.0）：VAR_LEFT 后紧跟 `|` 是零歧义标记（与下方 8 种
         // 正则形态前缀互斥，无需 function_exists 启发式）。体内可含字符串字面量
         // 与嵌套括号（参数里的 } / | 不得截断标签）——引号感知 + 括号栈平衡扫描
@@ -4416,7 +4426,7 @@ private static function escapeHaltHtml($value)
         // 前置于 var/pipe 分类（{$n, plural, ...} 会被 var 正则在分支体
         // 第一个 } 处截断误配）。非 ICU 的逗号形态（{$a, b}）探测不中，
         // 走 var 历史形态不破坏
-        if (preg_match('/\G' . preg_quote($lq, '/') . '(\$[^,}]+?)\s*,\s*(plural|select)\s*,/is', $s, $im, 0, $pos)) {
+        if (preg_match('/\G' . preg_quote($lq, '/') . '(\$[^,}]+?)\s*,\s*(plural|select)\s*,/is', $probe, $im)) {
             $bodyStart = $pos + strlen($im[0]);
             $bodyEnd = self::scanIcuBodyEnd($s, $bodyStart, $lq, $rq);
             if ($bodyEnd >= 0) {
@@ -4444,7 +4454,7 @@ private static function escapeHaltHtml($value)
             );
         }
         foreach (self::$compiledPatterns['output_patterns'] as $kind => $pattern) {
-            if (preg_match($pattern, $s, $m, 0, $pos)) {
+            if (preg_match($pattern, $probe, $m)) {
                 return array('kind' => $kind, 'm' => $m, 'raw' => $m[0]);
             }
         }
