@@ -81,8 +81,11 @@ $GLOBALS['siteConf'] = array(
   are not emitted)
 - `tpl_cache_host_whitelist` - Optional, host segment whitelist for compiled cache directories (array of
   strings, introduced in v1.14.0). When configured, compiled artifacts for hosts in the list (case-insensitive) are stored in their own
-  `<tplCacheBaseDir>/ztec/<host>/` segment, everything else goes to
-  `ztec/default/`; when unset, `ztec/default/` is used as well (host isolation is handled by the
+  `<tplCacheBaseDir>/zptec/<host>/` segment, everything else goes to
+  `zptec/default/`; when unset, `zptec/default/` is used as well. **Since v1.19.0 the
+  cache directory prefix is `zptec/` (was `ztec/`)** — after upgrading, old artifacts are
+  simply not read and the first render recompiles everything; the old `ztec/` directory can
+  be deleted once no rollback is planned. (host isolation is handled by the
   md5 salt of the cache key — random Host headers no longer create new directories). When the `PROJECT_NAME` constant is defined,
   segmentation follows the project name and takes precedence over this key
 - `tplRequireBaseDir` - Optional, path-boundary strictness switch (boolean, off by

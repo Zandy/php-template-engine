@@ -90,8 +90,10 @@ $GLOBALS['siteConf'] = array(
   不输出）
 - `tpl_cache_host_whitelist` - 可选，编译缓存目录 host 分段白名单（字符串
   数组，v1.14.0 引入）。配置后名单内 host（大小写不敏感）的编译产物独立
-  存放于 `<tplCacheBaseDir>/ztec/<host>/` 分段，名单外统一归入
-  `ztec/default/`；未配置时同样统一 `ztec/default/`（host 隔离由缓存键的
+  存放于 `<tplCacheBaseDir>/zptec/<host>/` 分段，名单外统一归入
+  `zptec/default/`；未配置时同样统一 `zptec/default/`。**v1.19.0 起缓存
+  目录前缀为 `zptec/`（原 `ztec/`）**——升级后旧产物不会被读取，首次渲染
+  全量重编译；旧 `ztec/` 目录确认不再回退使用后可删除。（host 隔离由缓存键的
   md5 盐承担，随机 Host 头不再创建新目录）。定义 `PROJECT_NAME` 常量时
   按项目名分段且优先于本键
 - `tplRequireBaseDir` - 可选，路径边界校验收紧开关（布尔，默认关闭，

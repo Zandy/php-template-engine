@@ -5,7 +5,7 @@
  * 单文件 · 零依赖 · HTML 注释语法（浏览器可直接预览）· PHP 5.6-8.6
  *
  * 历史沿革：20060211 创建（ZandyTemplate → 20070528 改名 Zandy_Template
- * → Zandy PHP Template Engine）；产物内 ZTE- 标识与 zte_/ztec_ 技术前缀
+ * → Zandy PHP Template Engine）；产物内 ZTE- 标识与 ztec_/ztec_ 技术前缀已正名（缓存目录前缀 zptec）
  * 为 Zandy Template Engine 的历史缩写，兼容保留
  *
  * @version $Id: Template.php 45318 2013-03-19 13:21:07Z zandy $
@@ -1426,7 +1426,7 @@ private static function escapeHaltHtml($value)
     /**
      * 缓存目录的 host 分段（P0-4：Host 头不再直接创建目录）
      *
-     * 历史实现把 HTTP_HOST 直接拼成 cache/ztec/<host>/ 目录——攻击者用
+     * 历史实现把 HTTP_HOST 直接拼成 cache/zptec/<host>/ 目录——攻击者用
      * 随机 Host 头即可让每个请求创建一套新目录（磁盘/inode 放大，缓存
      * 命中率稀释）。修复后只有显式配置才按 host 分目录：
      *   - PROJECT_NAME 常量：按项目名分目录（部署方显式配置，可信）；
@@ -1434,26 +1434,26 @@ private static function escapeHaltHtml($value)
      *     名单外归入 default；
      *   - 默认：统一 default 目录，host 隔离由缓存键（md5 盐）承担。
      *
-     * @return string 形如 ztec/<segment> 的路径片段
+     * @return string 形如 zptec/<segment> 的路径片段
      * @access private
      * @static
      */
     private static function hostCacheDirSegment()
     {
         if (defined('PROJECT_NAME')) {
-            return 'ztec/' . self::currentHostTag();
+            return 'zptec/' . self::currentHostTag();
         }
         $siteConf = self::getSiteConf();
         if (isset($siteConf['tpl_cache_host_whitelist']) && is_array($siteConf['tpl_cache_host_whitelist'])) {
             $host = self::currentHostTag();
             foreach ($siteConf['tpl_cache_host_whitelist'] as $allowed) {
                 if (is_string($allowed) && strtolower($allowed) === $host) {
-                    return 'ztec/' . $host;
+                    return 'zptec/' . $host;
                 }
             }
-            return 'ztec/default';
+            return 'zptec/default';
         }
-        return 'ztec/default';
+        return 'zptec/default';
     }
 
     /**
@@ -2362,7 +2362,7 @@ private static function escapeHaltHtml($value)
         $cacheDir2 = self::validateAndResolvePath($cacheDir2, null, false);
         $cacheDir2 = self::normalizePathInternal($cacheDir2);
         // 补齐尾分隔符：required=false 分支对尚不存在的目录返回原样（无尾分隔符），
-        // 直接拼接会生成 <目录名>ztec 同级目录（首次部署即失败并留下垃圾目录）
+        // 直接拼接会生成 <目录名>zptec 同级目录（首次部署即失败并留下垃圾目录）
         $cacheDir2 = self::appendDirSeparator($cacheDir2);
         // {{{ check
         if (empty($tplDir2) || empty($cacheDir2)) {
@@ -2437,7 +2437,7 @@ private static function escapeHaltHtml($value)
         // }}}
         // 缓存键：编译器世代盐 + 编译配置摘要（H2：配置变化不得复用旧产物）。
         // 配置摘要放在世代盐之前，保持 ".md5.php" 结尾形态向后兼容。
-        // P0-4：host 标识纳入缓存键——目录分段默认归入 ztec/default 后，
+        // P0-4：host 标识纳入缓存键——目录分段默认归入 zptec/default 后，
         // 同 host 缓存隔离语义由键保证（不同 host 不共享编译产物）
         $cacheRealFilename = $cacheDir2 . $tplFileName . '.'
             . substr(self::compileConfigSignature(), 0, 12) . '.'
@@ -11233,7 +11233,7 @@ class Zandy_Template_Engine
             $sc['tplBaseDir'] = dirname(rtrim($this->config['tplDir'], '/'));
         }
         // M18：cacheDir 为空字符串视为"未配置"——历史实现 rtrim('','/').'/' 得到
-        // 根目录 "/"，缓存路径被拼成 /ztec/... 并触发误导性的 "is not a valid
+        // 根目录 "/"，缓存路径被拼成 /zptec/... 并触发误导性的 "is not a valid
         // cache path"。空值应回退既有 siteConf.tplCacheBaseDir（或由 outCache
         // 给出"缺少 tplCacheBaseDir"的明确诊断）。
         if (isset($this->config['cacheDir']) && is_string($this->config['cacheDir'])

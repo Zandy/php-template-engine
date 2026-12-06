@@ -1705,7 +1705,7 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "is 测试（empty）", "tpl": "<!--{if $a is empty}-->空<!--{/if}-->", "expect": "空"},
   {"name": "is 测试（链式）", "tpl": "<!--{if $a is not empty and $b is empty}-->CH<!--{/if}-->", "vars": {"a": 1, "b": 0}, "expect": "CH"},
   {"name": "LANG 语言包", "tpl": "{LANG greet}", "vars": {"_LANG": {"greet": "你好"}}, "expect": "你好"},
-  {"name": "PHP 常量输出", "tpl": "{ZTE_DOC_CONST}", "expect": "DOCV"},
+  {"name": "PHP 常量输出", "tpl": "{ZPTE_DOC_CONST}", "expect": "DOCV"},
   {"name": "未定义常量旧形态输出空（弃用形态）", "tpl": "[{ZTE_DOC_UNDEF_CONST_X}]", "expect": "[]"},
   {"name": "过滤器 capitalize", "tpl": "{$s|capitalize}", "vars": {"s": "hELLO"}, "expect": "Hello"},
   {"name": "过滤器 title", "tpl": "{$s|title}", "vars": {"s": "hello world"}, "expect": "Hello World"},
@@ -3586,8 +3586,10 @@ $GLOBALS['siteConf'] = array(
   不输出）
 - `tpl_cache_host_whitelist` - 可选，编译缓存目录 host 分段白名单（字符串
   数组，v1.14.0 引入）。配置后名单内 host（大小写不敏感）的编译产物独立
-  存放于 `<tplCacheBaseDir>/ztec/<host>/` 分段，名单外统一归入
-  `ztec/default/`；未配置时同样统一 `ztec/default/`（host 隔离由缓存键的
+  存放于 `<tplCacheBaseDir>/zptec/<host>/` 分段，名单外统一归入
+  `zptec/default/`；未配置时同样统一 `zptec/default/`。**v1.19.0 起缓存
+  目录前缀为 `zptec/`（原 `ztec/`）**——升级后旧产物不会被读取，首次渲染
+  全量重编译；旧 `ztec/` 目录确认不再回退使用后可删除。（host 隔离由缓存键的
   md5 盐承担，随机 Host 头不再创建新目录）。定义 `PROJECT_NAME` 常量时
   按项目名分段且优先于本键
 - `tplRequireBaseDir` - 可选，路径边界校验收紧开关（布尔，默认关闭，
