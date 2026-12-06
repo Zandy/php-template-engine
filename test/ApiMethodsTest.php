@@ -285,7 +285,7 @@ Zandy_Template::outCache("t.htm", $tplDir, "", true);
 
         // 恢复 CWD 后检查：CWD 不得出现缓存目录树
         chdir($cwdBefore);
-        $leftover = glob($workDir . '/ztec', GLOB_ONLYDIR) || is_dir($workDir . '/ztec');
+        $leftover = glob($workDir . '/zptec', GLOB_ONLYDIR) || is_dir($workDir . '/zptec');
 
         $this->assertTrue(strpos($output, 'tplBaseDir is not a valid path') !== false, '缺失 base 配置应明确 halt 并指出键名；实际输出: ' . substr($output, 0, 120));
         $this->assertTrue(!$leftover, '缺失配置时不得把缓存写进当前工作目录');
@@ -296,7 +296,7 @@ Zandy_Template::outCache("t.htm", $tplDir, "", true);
      * 测试 outCache() - 不存在且无尾斜杠的缓存目录正常使用
      *
      * 历史缺陷：validateAndResolvePath(required=false) 对不存在的目录返回原样（无尾分隔符），
-     * 拼出 <dir>ztec 同级目录，且 mkdir 在校验之前执行——首次部署即失败并留下垃圾目录。
+     * 拼出 <dir>zptec 同级目录，且 mkdir 在校验之前执行——首次部署即失败并留下垃圾目录。
      */
     public function testOutCacheNonexistentCacheDirNoSlash()
     {
@@ -339,10 +339,10 @@ echo "OK:" . $r;
         // 用 realpath 形态比较（/var 与 /private 是符号链接两种形态）
         $expectedDir = rtrim(realpath($freshCacheDir), '/\\') . DIRECTORY_SEPARATOR;
         $this->assertTrue(strpos($cachePath, $expectedDir) === 0, '编译缓存应落在指定缓存目录内部；实际: ' . $cachePath);
-        $this->assertTrue(is_dir($expectedDir . 'ztec'), '缓存子目录结构应在指定缓存目录内部');
+        $this->assertTrue(is_dir($expectedDir . 'zptec'), '缓存子目录结构应在指定缓存目录内部');
 
         // 清理
-        $this->rmdir($freshCacheDir . '/ztec');
+        $this->rmdir($freshCacheDir . '/zptec');
         $this->rmdir($freshCacheDir);
         $this->rmdir($root . 'tpl/c');
         $this->rmdir($root . 'tpl');

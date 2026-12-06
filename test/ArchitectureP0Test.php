@@ -7,7 +7,7 @@
  *   2. 沙箱审计 seo 插件参数（seo_jsonld/seo_meta 的 $ 表达式）；
  *      isCachePathSafe 提升为 public（插件可用）
  *   3. 插件正则不得穿透 literal（custom-loop/macro/cache 在 literal 内不执行）
- *   4. HTTP_HOST 磁盘放大：随机 Host 不再无限创建 cache/ztec/<host>/ 目录
+ *   4. HTTP_HOST 磁盘放大：随机 Host 不再无限创建 cache/zptec/<host>/ 目录
  *   5. 配置 fail-open：whitelist 空白名单严格化；未识别 mode halt
  *   6. 片段缓存运行时 ob_start 配 try/finally（异常不泄漏输出缓冲）
  *   7. validator 只在源模板上执行一次（不在编译产物上二次执行）
@@ -268,7 +268,7 @@ class ArchitectureP0Test extends TestKit
             . '    $paths[] = Zandy_Template::outCache("t.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
             . '}'
             . 'echo "PATHS[" . implode("|", $paths) . "]\n";'
-            . '$dirs = glob($zte_root . "/cache/ztec/*", GLOB_ONLYDIR);'
+            . '$dirs = glob($zte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'sort($names);'
             . 'echo "DIRS[" . implode(",", $names) . "]\n";';
@@ -276,14 +276,14 @@ class ArchitectureP0Test extends TestKit
         self::writeFile($root . 'tpl/t.htm', 'HOST');
         $out = self::runSnippet($body, $root);
         $this->assertTrue(strpos($out, 'DIRS[default]') !== false,
-            'P0-4 随机 Host 只归入 ztec/default（不无限创建目录）——实际: ' . substr($out, 0, 300));
+            'P0-4 随机 Host 只归入 zptec/default（不无限创建目录）——实际: ' . substr($out, 0, 300));
         // host 隔离：三个 host 的缓存文件路径互不相同（键隔离）
         if (preg_match('/PATHS\[(.*?)\]\n/s', $out, $pm)) {
             $paths = explode('|', trim($pm[1]));
             $this->assertTrue(count($paths) === 3 && count(array_unique($paths)) === 3,
                 'P0-4 不同 Host 缓存键仍隔离（文件路径互不相同）——实际: ' . substr($out, 0, 300));
-            $this->assertTrue(strpos($paths[0], '/ztec/default/') !== false,
-                'P0-4 缓存文件位于 ztec/default 目录内——实际: ' . $paths[0]);
+            $this->assertTrue(strpos($paths[0], '/zptec/default/') !== false,
+                'P0-4 缓存文件位于 zptec/default 目录内——实际: ' . $paths[0]);
         } else {
             $this->assertTrue(false, 'P0-4 子进程未返回缓存路径——实际: ' . substr($out, 0, 300));
             $this->assertTrue(false, 'P0-4 子进程未返回缓存路径（2）');
@@ -295,7 +295,7 @@ class ArchitectureP0Test extends TestKit
             . 'Zandy_Template::outCache("t.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
             . '$_SERVER["HTTP_HOST"] = "evil.example";'
             . 'Zandy_Template::outCache("t.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
-            . '$dirs = glob($zte_root . "/cache/ztec/*", GLOB_ONLYDIR);'
+            . '$dirs = glob($zte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'sort($names);'
             . 'echo "DIRS[" . implode(",", $names) . "]";';
@@ -310,7 +310,7 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$_SERVER["HTTP_HOST"] = "whatever.example";'
             . 'Zandy_Template::outCache("t.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
-            . '$dirs = glob($zte_root . "/cache/ztec/*", GLOB_ONLYDIR);'
+            . '$dirs = glob($zte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'echo "DIRS[" . implode(",", $names) . "]";';
         $root = self::makeRoot('zte_ap0_');
