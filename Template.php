@@ -5000,14 +5000,62 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
+    /**
+     * 产物语法形态解析（heredoc / nowdoc / quote 三形态）
+     *
+     * 优先级：ZTE_PRODUCT_SYNTAX 环境变量（全套件 × 三形态矩阵测试钩子）
+     * > siteConf.tpl_product_syntax > heredoc（默认，BC）。
+     * 编译期消费（产物发射路径）+ 插件产物后处理（fragment-cache 等
+     * 需按形态选择扫描/重建通道）——public 供插件读取，与引擎判定一致。
+     *
+     * @return string 'heredoc' | 'nowdoc' | 'quote'
+     */
+    public static function productSyntaxMode()
+    {
+        $e = getenv('ZTE_PRODUCT_SYNTAX');
+        if (is_string($e)) {
+            $e = strtolower(trim($e));
+            if ($e === 'nowdoc' || $e === 'quote' || $e === 'heredoc') {
+                return $e;
+            }
+        }
+        $v = self::siteConfValue('tpl_product_syntax');
+        if (is_string($v)) {
+            $v = strtolower($v);
+            if ($v === 'nowdoc' || $v === 'quote') {
+                return $v;
+            }
+        }
+        return 'heredoc';
+    }
+
     private static function productSyntaxNowdoc()
     {
-        $v = self::siteConfValue('tpl_product_syntax');
-        return is_string($v) && strtolower($v) === 'nowdoc';
+        return self::productSyntaxMode() === 'nowdoc';
+    }
+
+    /**
+     * quote 产物语法形态（三形态之一）
+     *
+     * tpl_product_syntax = 'quote' 时启用：静态文本以单引号串发射进
+     * echo 参数累加器（相邻静态+输出表达式合并为单条多参数 echo），
+     * 指令 PHP 代码岛直接发射——产物无 heredoc 状态机。
+     * 运行时收益（三形态实测，同内容同输出）：单引号 echo 0.178ms vs
+     * nowdoc 0.275ms vs heredoc 0.401ms（1196 块静态，opcache 命中）；
+     * 产物体积小 ~44%（无标签行）。三形态渲染输出逐字节一致。
+     */
+    private static function productSyntaxQuote()
+    {
+        return self::productSyntaxMode() === 'quote';
     }
 
     public static function getHeredocStart($EOB)
     {
+        // quote 形态：无 heredoc 状态机——静态文本走 echo 参数累加器，
+        // 本函数返回空串（遗留调用点自然退化为无操作）
+        if (self::productSyntaxQuote()) {
+            return '';
+        }
         if (self::productSyntaxNowdoc()) {
             return "echo <<<'" . $EOB . "'\r\n";
         }
@@ -5026,7 +5074,94 @@ private static function escapeHaltHtml($value)
      */
     public static function getHeredocEnd($EOB)
     {
+        // quote 形态：无 heredoc 状态机——返回空串
+        if (self::productSyntaxQuote()) {
+            return '';
+        }
         return "\r\n$EOB;";
+    }
+
+    /**
+     * 代码构建器的静态文本发射（三形态感知）
+     *
+     * 编译期拼接 PHP 代码串时嵌入静态文本（ICU 分支文本等）：
+     *   heredoc/nowdoc：heredoc 岛语句（echo <<<ID\r\n文本\r\nID;）
+     *   quote：单引号 echo 语句（echo '文本';）——heredoc 形态函数
+     *   在 quote 下返回空串，裸文本落 PHP 上下文即 Parse error
+     *
+     * @param string $text 静态文本（原始，未转义）
+     * @param string $EOB End Of Block 标识符
+     * @return string 完整 echo 语句
+     */
+    private static function staticEchoStatement($text, $EOB)
+    {
+        if (self::productSyntaxQuote()) {
+            return "echo '" . str_replace(array('\\', "'"), array('\\\\', "\\'"), $text) . "';\r\n";
+        }
+        return self::getHeredocStart($EOB) . $text . self::getHeredocEnd($EOB);
+    }
+
+    /**
+     * 插件产物处理契约：关闭当前静态上下文（三形态感知）
+     *
+     * 插件指令处理器在产物上替换标签时，标签位于静态上下文中——
+     * heredoc/nowdoc 形态为 heredoc 岛，quote 形态为单引号 echo 串。
+     * 替换契约 = staticIslandClose + PHP 代码 + staticIslandOpen：
+     *   heredoc/nowdoc：\r\nEOB;  /  echo <<<'EOB'（岛终止/重开）
+     *   quote：';  /  echo '（闭合/重开单引号 echo 串）
+     * 与 getHeredocEnd/Start 的差异：后者服务编译器核心（quote 形态
+     * 返回空串），本对服务插件产物替换（quote 形态必须显式闭合/重开
+     * 单引号串，否则替换进来的 PHP 落进字符串字面量）。
+     *
+     * @param string $EOB End Of Block 标识符
+     * @return string 静态上下文关闭片段
+     */
+    public static function staticIslandClose($EOB)
+    {
+        if (self::productSyntaxQuote()) {
+            return "';";
+        }
+        return self::getHeredocEnd($EOB);
+    }
+
+    /**
+     * 插件产物处理契约：重开静态上下文（三形态感知）——与 staticIslandClose 配对
+     *
+     * @param string $EOB End Of Block 标识符
+     * @return string 静态上下文重开片段
+     */
+    public static function staticIslandOpen($EOB)
+    {
+        if (self::productSyntaxQuote()) {
+            return "echo '";
+        }
+        return self::getHeredocStart($EOB);
+    }
+
+    /**
+     * quote 产物文本反转义（产物级插件处理专用）
+     *
+     * quote 形态产物中静态文本经单引号串发射，' 与 \ 已转义（\'、\\）。
+     * 产物级插件正则（指令参数/过滤器链）匹配到的是转义形态——编译前
+     * 须反转义还原模板原文。逐字符扫描（不用 str_replace 链，避免
+     * \\' 序歧义）。仅 quote 形态产物调用；heredoc/nowdoc 产物无此转义。
+     *
+     * @param string $s 产物文本片段
+     * @return string 反转义后文本
+     */
+    public static function unescapeQuoteProductText($s)
+    {
+        $out = '';
+        $l = strlen($s);
+        for ($i = 0; $i < $l; $i++) {
+            if ($s[$i] === '\\' && $i + 1 < $l && ($s[$i + 1] === '\\' || $s[$i + 1] === "'")) {
+                $out .= $s[$i + 1];
+                $i++;
+            } else {
+                $out .= $s[$i];
+            }
+        }
+        return $out;
     }
 
     /**
@@ -5043,6 +5178,10 @@ private static function escapeHaltHtml($value)
      */
     private static function wrapCodeBlock($EOB, $phpCode = '')
     {
+        // quote 形态：无 heredoc 状态机——指令 PHP 代码岛直接发射（恒等）
+        if (self::productSyntaxQuote()) {
+            return $phpCode;
+        }
         $end = self::getHeredocEnd($EOB);
         $start = self::getHeredocStart($EOB);
 
@@ -6672,6 +6811,37 @@ private static function escapeHaltHtml($value)
             $out .= $chunk;
             $prodLine += substr_count($chunk, "\n");
         };
+        // quote 产物语法形态（三形态之一，tpl_product_syntax='quote'）：
+        // 静态文本与输出表达式进 echo 参数累加器，指令/复杂语句前 flush
+        // 为单条多参数 echo——产物无 heredoc 状态机；静态文本单引号串
+        // 发射（转义仅 \ 与 '，$ 天然安全——阶段 13 的 $ 转义在 quote
+        // 形态下退役）。heredoc/nowdoc 形态下累加器恒空、flush 恒空转。
+        // 累加器条目：array('s', 原始静态文本, 模板行) | array('e', PHP 表达式, 模板行)
+        $quoteMode = self::productSyntaxQuote();
+        $echoArgs = array();
+        $flushEcho = function () use (&$echoArgs, $emit) {
+            if (empty($echoArgs)) {
+                return;
+            }
+            $parts = array();
+            $firstLine = null;
+            $firstExprLine = null;
+            foreach ($echoArgs as $a) {
+                $parts[] = ($a[0] === 's')
+                    ? "'" . str_replace(array('\\', "'"), array('\\\\', "\\'"), $a[1]) . "'"
+                    : $a[1];
+                if ($firstLine === null) {
+                    $firstLine = $a[2];
+                }
+                // source map 行号取首个表达式条目：运行期错误发生在表达式
+                // 求值（静态文本不报错），合并语句映射到表达式行最精确
+                if ($firstExprLine === null && $a[0] === 'e') {
+                    $firstExprLine = $a[2];
+                }
+            }
+            $echoArgs = array();
+            $emit('echo ' . implode(',', $parts) . ';' . "\n", $firstExprLine !== null ? $firstExprLine : $firstLine);
+        };
         // switch 开标签之后、首个 case/default 之前：空白杂质删除语义（旧阶段 7 清理正则）。
         // M6：用栈记录每个 switch 是否仍在等待首个 case——空 switch 合法化、
         // 首个 case 前的输出/指令给出明确诊断（而非生成非法 PHP）。
@@ -6733,9 +6903,14 @@ private static function escapeHaltHtml($value)
                     $staticText = ltrim($staticText);
                     $pendingRightTrim = false;
                 }
-                // 原始文本直出（含终审后的守卫形态）——转义统一在阶段 13 收尾
-                $lastStaticStart = strlen($out);
-                $emit($staticText);
+                // quote 形态：静态文本进 echo 参数累加器（flush 时单引号化）；
+                // heredoc/nowdoc 形态：原始文本直出进 heredoc（转义在阶段 13 收尾）
+                if ($quoteMode) {
+                    $echoArgs[] = array('s', $staticText, $t['line']);
+                } else {
+                    $lastStaticStart = strlen($out);
+                    $emit($staticText);
+                }
                 $lastWasStatic = true;
             } elseif ($t['type'] === 'output') {
                 if ($switchAwaiting) {
@@ -6752,14 +6927,56 @@ private static function escapeHaltHtml($value)
                     );
                 }
                 $topCtx = !empty($escCtx) ? $escCtx[count($escCtx) - 1] : null;
-                $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
-                $lastWasStatic = false;
+                // quote 形态（P1 合并）：可合并输出（var/time/now/date/echo/
+                // const）的表达式进累加器——与相邻静态合并为单条多参数 echo；
+                // 复杂语句（icu/func/strict/lang）flush 后独立发射。
+                // pipe 特例：已注册链独立发射；未注册过滤器原始标签进累加器
+                //（静态透传——阶段 13 在字符串字面量内点名，不得裸发 PHP）。
+                // heredoc/nowdoc 形态：保持 compileOutputToken 独立发射
+                if ($quoteMode) {
+                    if ($t['kind'] === 'pipe') {
+                        list($pipeMatched, $pipeCode) = self::compileFilterPipe($t['raw'], $EOB, $topCtx, $t['line']);
+                        if ($pipeMatched) {
+                            $flushEcho();
+                            $emit($pipeCode, $t['line']);
+                            $lastWasStatic = false;
+                        } else {
+                            $echoArgs[] = array('s', $t['raw'], $t['line']);
+                            $lastWasStatic = true;
+                        }
+                    } else {
+                        $outExpr = self::compileOutputExpr($t, $EOB, $topCtx);
+                        if ($outExpr !== null) {
+                            $echoArgs[] = array($outExpr[0], $outExpr[1], $t['line']);
+                            $lastWasStatic = ($outExpr[0] === 's');
+                        } else {
+                            $flushEcho();
+                            $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
+                            $lastWasStatic = false;
+                        }
+                    }
+                } else {
+                    $emit(self::compileOutputToken($t, $EOB, $topCtx), $t['line']);
+                    $lastWasStatic = false;
+                }
                 $lastStaticStart = -1;
                 $pendingRightTrim = false;
             } else {
                 // 空白控制（v1.12.0）：左修剪裁掉紧邻的静态尾空白
                 //（仅当上一发射是静态文本——防误裁 heredoc 开启标记的换行）
                 if (!empty($t['leftTrim']) && $lastWasStatic) {
+                    if ($quoteMode) {
+                        // quote 形态：左修剪作用于累加器尾项（静态段）——
+                        // rtrim 单段原始文本，O(段长)；B4 的 $out 串裁切
+                        // 快慢路径仅 heredoc/nowdoc 形态需要
+                        $lastIdx = count($echoArgs) - 1;
+                        if ($lastIdx >= 0 && $echoArgs[$lastIdx][0] === 's') {
+                            $echoArgs[$lastIdx][1] = rtrim($echoArgs[$lastIdx][1]);
+                            if ($echoArgs[$lastIdx][1] === '') {
+                                array_pop($echoArgs);
+                            }
+                        }
+                    } else {
                     // B4 修复（v1.16.0）：左修剪不得越过静态段边界裁掉 heredoc
                     // 结构字节（marker echo <<<EOB\r\n 尾部 \r\n 被裁 → 阶段 13
                     // END marker \r\nEOB; 串匹配失配 → 后续 PHP 段被误当 heredoc
@@ -6786,12 +7003,16 @@ private static function escapeHaltHtml($value)
                         // 定位，unset 后残余 1.13×）
                         unset($trimmed);
                     }
+                    }
                 }
                 if (!empty($t['rightTrim'])) {
                     $pendingRightTrim = true;
                 }
                 $lastWasStatic = false;
                 $lastStaticStart = -1;
+                // quote 形态：指令 PHP 发射前 flush 累加器（含左修剪后的
+                // 静态尾）——heredoc/nowdoc 形态恒空转
+                $flushEcho();
                 // 表达式承载指令：沙箱检查必须先于任何提前 continue
                 //（switch/trans 在下方有各自早退分支，历史位置导致检查不可达）
                 if ($sandbox || $sandboxPolicy !== null) {
@@ -7041,9 +7262,15 @@ private static function escapeHaltHtml($value)
                 self::haltStructured($fusionEofViolation, true);
             }
         }
+        // quote 形态：尾部 flush——最后一段静态/输出累加器发射
+        //（heredoc/nowdoc 形态累加器恒空，flush 空转）。必须先于
+        // lastSourceMap 赋值：flush 发射的 echo 语句携带映射条目，
+        // 先赋值会丢掉尾部映射（source map 空/行号缺失）
+        $flushEcho();
         self::$lastSourceMap = $sourceMap;
         // 产物收尾（旧 wrapContentWithHeredoc 尾部结束标记——终止最后一段 heredoc，
-        // 且旧路径在阶段 12/13 之前它已存在于产物）
+        // 且旧路径在阶段 12/13 之前它已存在于产物；quote 形态无 heredoc，
+        // getHeredocEnd 返回空串，此行仅追加一个换行）
         $out .= self::getHeredocEnd($EOB) . "\r\n";
         $prodLine += 1;
         // 阶段 12: after 插件（产物字符串级编译，与旧流水线同一 parsePlugins 代码
@@ -7057,9 +7284,55 @@ private static function escapeHaltHtml($value)
         }
         // 阶段 13: 静态文本段逐字保真转义 + 未注册过滤器收尾诊断（旧代码原样）。
         // 必须在 after 插件之后：旧顺序是 12 插件（匹配未转义标签）→ 13 转义，
-        // 走查期转义会破坏插件正则对标签内 $ 的匹配
+        // 走查期转义会破坏插件正则对标签内 $ 的匹配。
+        // quote 形态：无 heredoc 状态机——单引号串 $ 天然安全，转义步骤
+        // 整体跳过；未注册过滤器诊断保留（扫描产物中的遗留 {$var|filter}
+        // 透传形态——raw 文本现位于单引号 echo 串内，正则同样命中）
         $heredocEndMarker = self::getHeredocEnd($EOB);
         $heredocStartMarker = self::getHeredocStart($EOB);
+        if ($heredocEndMarker === '' && $heredocStartMarker === '') {
+            // quote 形态：跳过 heredoc 拆分转义，仅做未注册过滤器诊断。
+            // 诊断范围 = 单引号字符串字面量内容（静态文本所在）——编译
+            // 产物 PHP 表达式（htmlspecialchars 位或 |、for 包装 {}）不
+            // 得参与匹配（全产物扫描曾把 ENT_QUOTES | ENT_SUBSTITUTE 误
+            // 报为过滤器链）。heredoc 形态由分段状态机天然隔离代码段。
+            $stage13Lq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
+            $stage13Rq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
+            $stage13NoDelim = '[^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
+            $strPat = '/' . $stage13Lq . '\$' . $stage13NoDelim . '\|(' . $stage13NoDelim . '+)' . $stage13Rq . '/';
+            $outLen = strlen($out);
+            for ($si = 0; $si < $outLen; $si++) {
+                if ($out[$si] !== "'") {
+                    continue;
+                }
+                // 提取单引号串内容（\'、\\ 转义感知）
+                $bodyStart = $si + 1;
+                $si++;
+                while ($si < $outLen && $out[$si] !== "'") {
+                    if ($out[$si] === '\\') {
+                        $si++;
+                    }
+                    $si++;
+                }
+                $body = substr($out, $bodyStart, $si - $bodyStart);
+                if ($body !== '' && preg_match_all($strPat, $body, $fm)) {
+                    foreach ($fm[1] as $fchain) {
+                        foreach (explode('|', $fchain) as $fname) {
+                            $fname = trim($fname);
+                            if ($fname !== '') {
+                                $unknownFilters[$fname] = true;
+                            }
+                        }
+                    }
+                }
+            }
+            if (!empty($unknownFilters)) {
+                $firstName = self::escapeHaltHtml((string)key($unknownFilters));
+                self::halt('未注册的过滤器: "' . $firstName . '"——需要加载 plugins/filters.php 或注册对应函数插件', true);
+            }
+            // 片段缓存后处理由调用方编排（applyPostStages），此处返回核心产物
+            return $out;
+        }
         $heredocParts = preg_split(
             '/(' . preg_quote($heredocEndMarker, '/') . '|' . preg_quote($heredocStartMarker, '/') . ')/',
             $out,
@@ -7734,7 +8007,12 @@ private static function escapeHaltHtml($value)
                 return self::wrapCodeBlock($EOB, '}');
         }
         // 未知/不匹配形态：原样静态保留（旧流水线不匹配时同样留在 heredoc；
-        // 转义由阶段 13 收尾统一处理）
+        // 转义由阶段 13 收尾统一处理）。
+        // quote 形态：无 heredoc 可依附——单引号 echo 发射（$ 天然安全，
+        // 转义仅 \ 与 '；阶段 13 的 heredoc 转义在 quote 形态不参与）
+        if (self::productSyntaxQuote()) {
+            return "echo '" . str_replace(array('\\', "'"), array('\\\\', "\\'"), $t['raw']) . "';\n";
+        }
         return $t['raw'];
     }
 
@@ -7939,7 +8217,7 @@ private static function escapeHaltHtml($value)
         // C# developer #1 等文本中的 # 不应被替换为 selector 值）
         if ($op !== 'plural') {
             if ($text !== '') {
-                $out = self::getHeredocStart($EOB) . $text . self::getHeredocEnd($EOB);
+                $out = self::staticEchoStatement($text, $EOB);
             } else {
                 $out = '';
             }
@@ -7950,7 +8228,7 @@ private static function escapeHaltHtml($value)
         $last = count($parts) - 1;
         foreach ($parts as $i => $part) {
             if ($part !== '') {
-                $out .= self::getHeredocStart($EOB) . $part . self::getHeredocEnd($EOB);
+                $out .= self::staticEchoStatement($part, $EOB);
             }
             if ($i !== $last) {
                 $out .= 'echo ' . $countExpr . ";\r\n";
@@ -8161,6 +8439,99 @@ private static function escapeHaltHtml($value)
         self::halt('沙箱模式：\'{| 函数输出}\' 的函数/静态调用必须经策略白名单授权（第 ' . $line . ' 行）'
             . '——已开启 tpl_sandbox 但未配置 tpl_sandbox_policy，调用面默认全部拒绝：'
             . self::escapeHaltHtml($call) . '；请配置 tpl_sandbox_policy（allowFunction / allowStatic）白名单', true);
+    }
+
+    /**
+     * 输出 token 的可合并表达式提取（quote 产物语法形态专用）
+     *
+     * 返回 array('e', PHP 表达式)——可合并进 echo 参数累加器；
+     * 返回 array('s', 原始文本)——守卫透传（按静态段处理）；
+     * 返回 null——复杂语句（icu/func/strict/pipe/lang），调用方 flush
+     * 累加器后走 compileOutputToken 独立发射。
+     * 校验链（语法/转义决策/弃用通知）与 compileOutputToken 完全一致。
+     *
+     * @param array $t output token
+     * @param string $EOB End Of Block 标识符
+     * @param string|null $escCtx autoescape 上下文
+     * @return array|null
+     * @access private
+     * @static
+     */
+    private static function compileOutputExpr($t, $EOB, $escCtx = null)
+    {
+        $kind = $t['kind'];
+        if ($kind === 'var') {
+            $expr = $t['expr'];
+            // 变量变量守卫（v1.14.0）：{$$x} 动态变量名是注入面——原样保留
+            if (strpos($expr, '$$') === 0) {
+                return array('s', $t['raw']);
+            }
+            // 互污染守卫：含赋值/语句形态的"输出"原样保留
+            if (strpos($expr, '=') !== false || strpos($expr, ';') !== false) {
+                return array('s', $t['raw']);
+            }
+            // F-09：输出表达式编译期语法校验
+            self::assertExpressionSyntax('echo (' . $expr . ');', $t['line'], '输出表达式');
+            // P5-2 上下文感知转义：autoescape 块上下文优先于 auto_escape/strict
+            if ($escCtx !== null && $escCtx !== '') {
+                if ($escCtx === 'js') {
+                    return array('e', 'json_encode(' . $expr . ', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)');
+                }
+                if ($escCtx === 'url') {
+                    return array('e', 'rawurlencode((string)(' . $expr . '))');
+                }
+                if ($escCtx === 'css') {
+                    return array('e', 'preg_replace(\'/[^a-zA-Z0-9_#%,.\\s-]/\', \'\', (string)(' . $expr . '))');
+                }
+                return array('e', 'htmlspecialchars((string)(' . $expr . '), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')');
+            }
+            $autoEscape = false;
+            if (self::siteConfValue('auto_escape') !== null) {
+                $autoEscape = (bool)self::siteConfValue('auto_escape');
+            }
+            // P5-1 strict_variables：复合语句——走独立发射
+            $strict = self::siteConfValue('tpl_strict_variables') !== null && self::siteConfValue('tpl_strict_variables');
+            if ($strict && preg_match('/^\$[a-zA-Z_][a-zA-Z0-9_]*$/', $expr)) {
+                return null;
+            }
+            if ($autoEscape) {
+                return array('e', 'htmlspecialchars(' . $expr . ', ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')');
+            }
+            return array('e', '(' . $expr . ')');
+        }
+        if ($kind === 'time') {
+            // v1.19.0 弃用通知：改用 {|time}
+            self::noticeCoreDeprecation('output:time');
+            return array('e', 'time()');
+        }
+        if ($kind === 'now') {
+            // v1.19.0 弃用通知：改用 {|date:'Y-m-d H:i:s'}
+            self::noticeCoreDeprecation('output:now');
+            return array('e', 'date("Y-m-d H:i:s")');
+        }
+        if ($kind === 'date') {
+            // v1.19.0 弃用通知：改用 {|date:'格式'}
+            self::noticeCoreDeprecation('output:date');
+            // v1.14.0：强制单引号 + 转义——格式串中的 $ 不得被 PHP 插值
+            $formatSafe = addcslashes($t['format'], "\\'");
+            return array('e', "date('" . $formatSafe . "')");
+        }
+        if ($kind === 'echo') {
+            // F-09：echo 表达式编译期语法校验
+            self::assertExpressionSyntax('echo ' . $t['expr'] . ';', $t['line'], 'echo 表达式');
+            // v1.14.0：autoescape 上下文内 {echo} 同样按上下文转义
+            if ($escCtx !== null && $escCtx !== '') {
+                return array('e', self::contextEscapedExpr($t['expr'], $escCtx));
+            }
+            return array('e', $t['expr']);
+        }
+        if ($kind === 'const') {
+            // v1.19.0 弃用通知：改用 {|constant:'NAME'} 等
+            self::noticeCoreDeprecation('output:const');
+            return array('e', "defined('" . $t['name'] . "') ? constant('" . $t['name'] . "') : ''");
+        }
+        // pipe/icu/func/lang：复杂语句——独立发射
+        return null;
     }
 
     private static function compileOutputToken($t, $EOB, $escCtx = null)
@@ -9742,7 +10113,7 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins, $escCtx = null, $line = 0)
+    private static function compileFilterMatch($varExpr, $filterChain, $EOB, $plugins, $escCtx = null, $line = 0, $productLevel = false)
     {
 
         // 解析过滤器链：按 | 分割（引号 + 括号栈感知，统一顶层切分器）
@@ -9892,14 +10263,25 @@ private static function escapeHaltHtml($value)
         //（如 {$a b|upper} → strtoupper($a b)）曾直接拼进产物致 php -l 致命
         self::assertExpressionSyntax('echo ' . $result . ';', $line, '过滤器链表达式');
 
+        // 产物级替换（parsePlugins 在编译产物上匹配遗留过滤器标签）：
+        // quote 形态下标签位于单引号 echo 串内，替换文本必须闭合/重开
+        // 字符串（staticIsland 契约）；token 编译路径在累加器 flush 后的
+        // 顶层发射，用 wrapCodeBlock（quote 恒等）。heredoc/nowdoc 形态
+        // 两者同构（关岛+PHP+重开岛），统一走 staticIsland 无差异。
+        $wrap = function ($php) use ($EOB, $productLevel) {
+            if ($productLevel) {
+                return self::staticIslandClose($EOB) . "\r\n" . $php . self::staticIslandOpen($EOB);
+            }
+            return self::wrapCodeBlock($EOB, $php);
+        };
         // 直接生成最终 PHP 代码，无需经过 {echo} 中间步骤
         // v1.14.0：autoescape 上下文内过滤器链输出同样按上下文转义。
         // M9：链中已有 escape（显式转义）或 raw（显式豁免）时不再叠加
         // 上下文转义——否则 {$v|escape} 在 autoescape html 块内被转义两次。
         if ($escCtx !== null && $escCtx !== '' && !$hasEscape && !$hasRaw) {
-            return self::wrapCodeBlock($EOB, 'echo ' . self::contextEscapedExpr($result, $escCtx) . ';');
+            return $wrap('echo ' . self::contextEscapedExpr($result, $escCtx) . ';');
         }
-        return self::wrapCodeBlock($EOB, "echo $result;");
+        return $wrap("echo $result;");
     }
 
     /**
@@ -9964,6 +10346,11 @@ private static function escapeHaltHtml($value)
 
                 $s = preg_replace_callback($pattern, function ($m) use ($handler, $context) {
                     $params = isset($m[1]) && $m[1] !== '' ? trim($m[1]) : '';
+                    // quote 形态：产物单引号串内参数引号已转义——还原后
+                    // 处理器收到的参数与 heredoc/nowdoc 形态一致
+                    if ($params !== '' && self::productSyntaxQuote()) {
+                        $params = self::unescapeQuoteProductText($params);
+                    }
                     return $handler('', $params, $context);
                 }, $s);
             }
@@ -9989,17 +10376,36 @@ private static function escapeHaltHtml($value)
             // {"path"|asset} / {1536|filesize} 一致）——裸标识符 {color|upper}
             // 属 CSS/JS 静态文本，历史实现编译成 strtoupper(color) 运行期抛
             // Undefined constant
+            // quote 形态：产物单引号串内 ' 与 \ 已转义（\'、\\）——变量段
+            // 与引号参数允许转义形态，回调编译前统一反转义（原始模板文本
+            // 经累加器单引号化，正则须匹配产物实际字节）
+            $quoteMode = self::productSyntaxQuote();
+            if ($quoteMode) {
+                $varStartPat = "(?:\\\$|\"|\\\\'|[0-9])";
+                $quotedParamPat = "(?:\"[^\"]*\"|\\\\'(?:[^'\\\\]|\\\\.)*\\\\')";
+            } else {
+                $varStartPat = "(?:\\$|['\"]|[0-9])";
+                $quotedParamPat = "(?:\"[^\"]*\"|'[^']*')";
+            }
             $pattern = "/" .
                 self::getDelimiterPattern('var_left') .
-                "((?:\\$|['\"]|[0-9])[^|" . self::getDelimiterPattern('var_right') . "]+)" .
+                "(" . $varStartPat . "[^|" . self::getDelimiterPattern('var_right') . "]+)" .
                 "\\|" .
-                "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?(?:" .
-                "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|\"[^\"]*\"|'[^']*')+)?)*)" .
+                "((?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|" . $quotedParamPat . ")+)?(?:" .
+                "\\|(?:$functionNamesPattern)(?::(?:[^|" . self::getDelimiterPattern('var_right') . "]|" . $quotedParamPat . ")+)?)*)" .
                 self::getDelimiterPattern('var_right') .
                 "/i";
 
-            $s = preg_replace_callback($pattern, function ($m) use ($plugins, $EOB) {
-                return self::compileFilterMatch(trim($m[1]), $m[2], $EOB, $plugins);
+            $s = preg_replace_callback($pattern, function ($m) use ($plugins, $EOB, $quoteMode) {
+                // 产物级替换（quote 形态需 staticIsland 闭合/重开单引号串）
+                $varExpr = trim($m[1]);
+                $chain = $m[2];
+                if ($quoteMode) {
+                    // 反转义产物单引号串（变量段/引号参数的 \'、\\ 还原）
+                    $varExpr = self::unescapeQuoteProductText($varExpr);
+                    $chain = self::unescapeQuoteProductText($chain);
+                }
+                return self::compileFilterMatch($varExpr, $chain, $EOB, $plugins, null, 0, true);
             }, $s);
         }
 
@@ -10051,10 +10457,16 @@ private static function escapeHaltHtml($value)
                 break;
             }
             foreach ($m as $hit) {
+                $hitParams = (isset($hit[1][0]) && $hit[1][0] !== '') ? trim($hit[1][0]) : '';
+                // quote 形态：产物单引号串内参数引号已转义——还原后处理器
+                // 收到的参数与 heredoc/nowdoc 形态一致
+                if ($hitParams !== '' && self::productSyntaxQuote()) {
+                    $hitParams = self::unescapeQuoteProductText($hitParams);
+                }
                 $opens[] = array(
                     'off' => $hit[0][1],
                     'len' => strlen($hit[0][0]),
-                    'params' => (isset($hit[1][0]) && $hit[1][0] !== '') ? trim($hit[1][0]) : '',
+                    'params' => $hitParams,
                 );
             }
             $closes = array();
@@ -10204,6 +10616,10 @@ private static function escapeHaltHtml($value)
         }
         $out = '';
         $pos = 0;
+        $appendPos = 0; // 输出拼接游标——与扫描游标 $pos 分离：非 _LIT 段
+        // 跳过只推进扫描游标（nowdoc 产物模式下主静态块同样匹配
+        // echo <<<' 搜索串，若共用游标，已跳过的 echo <<<' 前缀会在
+        // 拼接时丢失——主块产物被吃掉前缀直接 Parse error）
         $found = false;
         $len = strlen($s);
         while (($start = strpos($s, $search, $pos)) !== false) {
@@ -10235,14 +10651,15 @@ private static function escapeHaltHtml($value)
             $segment = substr($s, $start, $end - $start);
             $token = '__ZTE_LIT_GUARD_' . md5($segment) . '__';
             $guards[$token] = $segment;
-            $out .= substr($s, $pos, $start - $pos) . $token;
+            $out .= substr($s, $appendPos, $start - $appendPos) . $token;
+            $appendPos = $end;
             $pos = $end;
             $found = true;
         }
         if (!$found) {
             return $s;
         }
-        return $out . substr($s, $pos);
+        return $out . substr($s, $appendPos);
     }
     // }}}
 

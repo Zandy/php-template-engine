@@ -46,11 +46,13 @@ class RuntimeErrorMapTest extends TestKit
         $code = Zandy_Template::parse(file_get_contents($tplFile), $this->tplDir, $this->cacheDir);
         $mapReal = Zandy_Template::getLastSourceMap();
         $this->assertTrue(!empty($mapReal), '编译后 source map 非空');
-        // 找产物中 echo $x 的行，映射应回到模板第 3 行
+        // 找产物中 $x 编译表达式的行，映射应回到模板第 3 行
+        //（heredoc/nowdoc：echo ($x); 独立语句；quote：合并进多参数 echo
+        // 的 ,($x), 参数——三形态统一按表达式形态 ($x) 定位）
         $lines = explode("\n", $code);
         $found = false;
         foreach ($lines as $i => $l) {
-            if (strpos($l, 'echo ($x)') !== false || strpos($l, 'echo $x') !== false) {
+            if (strpos($l, '($x)') !== false) {
                 $tplLine = Zandy_Template::mapCompiledLine($i + 1, $mapReal);
                 $found = ($tplLine === 3);
                 break;

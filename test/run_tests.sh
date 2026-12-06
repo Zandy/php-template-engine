@@ -309,6 +309,15 @@ run_test PerfRegressionTest.php
 run_test LoopWrapperSlimTest.php
 run_test DirMemoExternalClearTest.php
 
+# 运行发射模型测试（quote 产物语法形态：单引号静态 + echo 合并 + 字节保真）
+echo "10c. 运行发射模型测试（quote 形态）..."
+run_test EmitModelTest.php
+
+# 运行三形态产物语法一致性测试（heredoc/nowdoc/quote 输出逐字节一致，
+# 覆盖片段缓存/ICU/未知指令透传/debug-bar 四处 heredoc 耦合适配面）
+echo "10d. 运行三形态产物语法一致性测试..."
+run_test ThreeFormConsistencyTest.php
+
 echo "=========================================="
 if [ $FAILED -eq 0 ]; then
     echo "所有测试完成：全部通过"

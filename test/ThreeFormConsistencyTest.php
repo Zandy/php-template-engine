@@ -1,0 +1,131 @@
+<?php
+/**
+ * 三形态产物语法一致性测试（heredoc / nowdoc / quote）
+ *
+ * 锁定契约：
+ * 1. 同一模板在三种产物语法形态下渲染输出**逐字节一致**——形态是
+ *    产物编译策略，不是语义开关；
+ * 2. 覆盖批 B（发射模型重构）的四处历史破坏面：片段缓存后处理 /
+ *    ICU trans 块 / 未知指令透传 / debug-bar（单独断言，输出含
+ *    非确定性统计不做字节比对）；
+ * 3. 片段缓存 MISS/HIT 两路径在每形态下输出一致；
+ * 4. quote 形态产物无 heredoc 标签（形态专属断言见 EmitModelTest）。
+ *
+ * 场景集覆盖主要语法面：静态+变量 / foreach+else / if-elseif /
+ * 过滤器链 / ICU 复数 / 片段缓存 / literal / 未知指令透传 /
+ * autoescape 上下文 / set+嵌套。
+ */
+
+require_once __DIR__ . '/lib/TestKit.php';
+require_once __DIR__ . '/../Template.php';
+
+class ThreeFormConsistencyTest extends TestKit
+{
+    private $root;
+
+    public function __construct()
+    {
+        $this->root = self::makeRoot('zte_3form_');
+        @mkdir($this->root . 'tpl', 0777, true);
+        require_once __DIR__ . '/../plugins/builtin.php'; // 全插件（cache/trans/filters）
+    }
+
+    /** 场景模板集（覆盖批 B 破坏面 + 主要语法面） */
+    private function scenarios()
+    {
+        return array(
+            'basic' => '<div>{$title}</div><!--{foreach $items as $it}--><span>{$it}</span><!--{/foreach}-->',
+            'foreach-else' => '<!--{foreach $items as $it}-->[{$it}]<!--{foreach-else}-->空<!--{/foreach}-->',
+            'if-elseif' => '<!--{if $n > 5}-->大<!--{elseif $n > 2}-->中<!--{else}-->小<!--{/if}-->',
+            'filters' => '{$name|upper} {$price|number_format:2}',
+            'icu' => '<!--{trans key="apples" count="$n" zero="无" one="1 个" other="%d 个"}-->',
+            'fragment-cache' => '<!--{cache key="fc1" time="60"}-->缓存段 {$v}<!--{/cache}-->',
+            'literal' => '<!--{literal}-->{$raw} \\保持<!--{/literal}-->',
+            'unknown-directive' => '<!--{my-custom-tag attr="1"}-->内容<!--{/my-custom-tag}-->',
+            'autoescape' => '<!--{autoescape "html"}-->{$html}<!--{/autoescape}-->',
+            'set-nesting' => '<!--{set $x = 1}--><!--{foreach $items as $it}--><!--{if $it > "a"}-->{$it}<!--{/if}--><!--{/foreach}-->',
+        );
+    }
+
+    /** 场景渲染数据 */
+    private function scenarioData()
+    {
+        return array(
+            'title' => '标题',
+            'items' => array('a', 'b', 'c'),
+            'n' => 3,
+            'name' => 'zpte',
+            'price' => 1234.5,
+            'html' => '<b>&</b>',
+            'v' => 'V',
+        );
+    }
+
+    /** 单形态渲染（独立缓存目录，MISS+HIT 两路径） */
+    private function renderMode($tpl, $mode, $data)
+    {
+        $cacheDir = $this->root . 'cache-' . $mode . '/';
+        @mkdir($cacheDir, 0777, true);
+        $GLOBALS['siteConf'] = array(
+            'tplDir' => $this->root . 'tpl/',
+            'tplBaseDir' => $this->root . 'tpl/',
+            'tplCacheBaseDir' => $cacheDir,
+            'tpl_product_syntax' => $mode,
+        );
+        file_put_contents($this->root . 'tpl/t.htm', $tpl);
+        foreach ($data as $k => $v) {
+            $GLOBALS[$k] = $v;
+        }
+        $out1 = Zandy_Template::outString('t.htm', $this->root . 'tpl/', $cacheDir);
+        $out2 = Zandy_Template::outString('t.htm', $this->root . 'tpl/', $cacheDir);
+        foreach ($data as $k => $v) {
+            unset($GLOBALS[$k]);
+        }
+        return array($out1, $out2);
+    }
+
+    public function runAll()
+    {
+        $this->testThreeFormConsistency();
+        $this->testDebugBarRenders();
+
+        $ok = $this->summary('三形态产物语法一致性');
+        self::cleanupRoots();
+        return $ok;
+    }
+
+    /** 主契约：三形态 × 全场景输出逐字节一致 */
+    public function testThreeFormConsistency()
+    {
+        $scenarios = $this->scenarios();
+        $data = $this->scenarioData();
+        foreach ($scenarios as $name => $tpl) {
+            $outs = array();
+            foreach (array('heredoc', 'nowdoc', 'quote') as $mode) {
+                list($out1, $out2) = $this->renderMode($tpl, $mode, $data);
+                $this->assertEquals($out1, $out2, "场景 {$name}（{$mode}）：片段缓存 MISS/HIT 输出一致");
+                $outs[$mode] = $out1;
+            }
+            $this->assertEquals($outs['heredoc'], $outs['nowdoc'], "场景 {$name}：heredoc ≡ nowdoc 输出一致");
+            $this->assertEquals($outs['heredoc'], $outs['quote'], "场景 {$name}：heredoc ≡ quote 输出一致");
+        }
+    }
+
+    /** debug-bar：输出含非确定性统计（耗时/内存），不做字节比对——
+     *  断言三形态均渲染出非空调试栏（heredoc 耦合适配验证） */
+    public function testDebugBarRenders()
+    {
+        $tpl = '<p>页面</p><!--{debug-bar}-->';
+        foreach (array('heredoc', 'nowdoc', 'quote') as $mode) {
+            list($out1) = $this->renderMode($tpl, $mode, array());
+            $this->assertTrue(strlen($out1) > 20 && strpos($out1, '<p>页面</p>') === 0, "debug-bar（{$mode}）：渲染出调试栏且页面内容在前");
+        }
+    }
+}
+
+// 运行测试
+if (php_sapi_name() === 'cli') {
+    $test = new ThreeFormConsistencyTest();
+    $result = $test->runAll();
+    exit($result ? 0 : 1);
+}

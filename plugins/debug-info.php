@@ -109,9 +109,9 @@ Zandy_Template::registerDirective('debug-info', function ($content, $params, $co
     $lines[] = '}';
 
     // 生成代码嵌入 heredoc 结构（与原实现一致的包装方式）
-    $output = "\r\n$EOB;\r\n";
+    $output = Zandy_Template::staticIslandClose($EOB) . "\r\n";
     $output .= implode("\n", $lines);
-    $output .= "\r\n" . Zandy_Template::getHeredocStart($EOB);
+    $output .= "\r\n" . Zandy_Template::staticIslandOpen($EOB);
 
     return $output;
 }, 'after');

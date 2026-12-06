@@ -495,6 +495,307 @@ if (!function_exists('zte_fragment_extract_between')) {
 }
 
 /**
+ * 是否 quote 产物语法形态（tpl_product_syntax='quote'）
+ *
+ * quote 产物无 heredoc/nowdoc 岛——静态文本在单引号 echo 串中，
+ * 片段缓存标记后处理需走语句级拆分通道（zte_fragment_quote_edits），
+ * 不得落入 outside 兜底（str_replace 会把缓存 PHP 嵌进单引号串，
+ * 产物直接 Parse error）。
+ */
+if (!function_exists('zte_fragment_quote_product')) {
+    function zte_fragment_quote_product()
+    {
+        if (!class_exists('Zandy_Template') || !method_exists('Zandy_Template', 'productSyntaxMode')) {
+            return false;
+        }
+        // 与引擎同一判定（env 矩阵钩子 > siteConf > 默认）——插件自读
+        // siteConf 会漏掉 ZTE_PRODUCT_SYNTAX 环境覆盖（矩阵测试下
+        // quote 产物落入 heredoc 通道，缓存 PHP 被 str_replace 进单引号串）
+        return Zandy_Template::productSyntaxMode() === 'quote';
+    }
+}
+
+/**
+ * PHP 单引号串反转义（quote 形态产物专用）
+ *
+ * 仅 \\ 与 \' 为转义序列，其余 \ 原样保留——与引擎 echo 累加器的
+ * 发射规则互逆（先逐字符扫描，不用 str_replace 链避免 \\' 序歧义）。
+ */
+if (!function_exists('zte_fragment_sq_decode')) {
+    function zte_fragment_sq_decode($s)
+    {
+        $out = '';
+        $l = strlen($s);
+        for ($i = 0; $i < $l; $i++) {
+            if ($s[$i] === '\\' && $i + 1 < $l && ($s[$i + 1] === '\\' || $s[$i + 1] === "'")) {
+                $out .= $s[$i + 1];
+                $i++;
+            } else {
+                $out .= $s[$i];
+            }
+        }
+        return $out;
+    }
+}
+
+/**
+ * PHP 单引号串转义（quote 形态产物专用）——与引擎发射规则一致
+ */
+if (!function_exists('zte_fragment_sq_encode')) {
+    function zte_fragment_sq_encode($s)
+    {
+        return str_replace(array('\\', "'"), array('\\\\', "\\'"), $s);
+    }
+}
+
+/**
+ * 扫描产物中顶层 echo 语句跨度（quote 形态专用）
+ *
+ * 状态机跳过单/双引号串（含 \ 转义）、行/块注释、圆括号深度——只在
+ * 深度 0、非串非注释处识别 echo 关键字与其配对 ;。产物虽为编译器
+ * 机器生成，但字符串/注释内容可含任意字符（缓存代码模板的 // 注释
+ * 可带用户 key 的引号），必须状态机扫描，不得用正则。
+ *
+ * @param string $content 产物 PHP
+ * @return array 每项 array('start','end')：end 为配对 ; 之后位置
+ */
+if (!function_exists('zte_fragment_locate_quote_echoes')) {
+    function zte_fragment_locate_quote_echoes($content)
+    {
+        $spans = array();
+        $len = strlen($content);
+        $i = 0;
+        $depth = 0;
+        while ($i < $len) {
+            $c = $content[$i];
+            if ($c === "'" || $c === '"') {
+                // 单/双引号串：\ 转义下一字符
+                $q = $c;
+                $i++;
+                while ($i < $len && $content[$i] !== $q) {
+                    if ($content[$i] === '\\') {
+                        $i++;
+                    }
+                    $i++;
+                }
+                $i++;
+                continue;
+            }
+            if ($c === '/' && $i + 1 < $len && $content[$i + 1] === '/') {
+                $nl = strpos($content, "\n", $i + 2);
+                $i = ($nl === false) ? $len : $nl + 1;
+                continue;
+            }
+            if ($c === '/' && $i + 1 < $len && $content[$i + 1] === '*') {
+                $be = strpos($content, '*/', $i + 2);
+                $i = ($be === false) ? $len : $be + 2;
+                continue;
+            }
+            if ($c === '(') {
+                $depth++;
+                $i++;
+                continue;
+            }
+            if ($c === ')') {
+                $depth--;
+                $i++;
+                continue;
+            }
+            if ($depth === 0 && substr($content, $i, 5) === 'echo '
+                && ($i === 0 || strpos('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$', $content[$i - 1]) === false)) {
+                // 配对语句终点：串/括号深度 0 的 ;
+                $j = $i + 5;
+                $d2 = 0;
+                while ($j < $len) {
+                    $cj = $content[$j];
+                    if ($cj === "'" || $cj === '"') {
+                        $q = $cj;
+                        $j++;
+                        while ($j < $len && $content[$j] !== $q) {
+                            if ($content[$j] === '\\') {
+                                $j++;
+                            }
+                            $j++;
+                        }
+                        $j++;
+                        continue;
+                    }
+                    if ($cj === '(') {
+                        $d2++;
+                        $j++;
+                        continue;
+                    }
+                    if ($cj === ')') {
+                        $d2--;
+                        $j++;
+                        continue;
+                    }
+                    if ($cj === ';' && $d2 === 0) {
+                        break;
+                    }
+                    $j++;
+                }
+                if ($j < $len) {
+                    $spans[] = array('start' => $i, 'end' => $j + 1);
+                    $i = $j + 1;
+                    continue;
+                }
+            }
+            $i++;
+        }
+        return $spans;
+    }
+}
+
+/**
+ * 单条 quote echo 语句的标记拆分重建
+ *
+ *   echo 'a',($v),'pre__MARKER__post','b';
+ * 重建为：
+ *   echo 'a',($v),'pre';<缓存代码>echo 'post','b';
+ * echo 参数按序拼接输出，拆分前后渲染输出逐字节一致；空段省略。
+ *
+ * @param string $stmt 完整语句（echo 到 ; 含）
+ * @param array $markersInStmt 语句内标记（去重）
+ * @param array $blocks 标记 => 块信息
+ * @param array &$processed 已处理标记（累加输出）
+ * @return string|null 重建文本；parsedContent 缺失返回 null（保留原语句）
+ */
+if (!function_exists('zte_fragment_quote_split_stmt')) {
+    function zte_fragment_quote_split_stmt($stmt, $markersInStmt, $blocks, &$processed)
+    {
+        // 去 echo 前缀与 ; 后缀，按顶层逗号切参数（串/括号感知）
+        $inner = substr($stmt, 5, -1);
+        $args = array();
+        $len = strlen($inner);
+        $i = 0;
+        $depth = 0;
+        $argStart = 0;
+        while ($i < $len) {
+            $c = $inner[$i];
+            if ($c === "'" || $c === '"') {
+                $q = $c;
+                $i++;
+                while ($i < $len && $inner[$i] !== $q) {
+                    if ($inner[$i] === '\\') {
+                        $i++;
+                    }
+                    $i++;
+                }
+            } elseif ($c === '(') {
+                $depth++;
+            } elseif ($c === ')') {
+                $depth--;
+            } elseif ($c === ',' && $depth === 0) {
+                $args[] = substr($inner, $argStart, $i - $argStart);
+                $argStart = $i + 1;
+            }
+            $i++;
+        }
+        $args[] = substr($inner, $argStart);
+
+        $outParts = array();
+        $pending = array();
+        $flushPending = function () use (&$pending, &$outParts) {
+            if (!empty($pending)) {
+                $outParts[] = 'echo ' . implode(',', $pending) . ';';
+                $pending = array();
+            }
+        };
+        foreach ($args as $arg) {
+            $isString = strlen($arg) >= 2 && $arg[0] === "'" && substr($arg, -1) === "'";
+            if (!$isString) {
+                $pending[] = $arg; // 表达式参数原样保留
+                continue;
+            }
+            $raw = zte_fragment_sq_decode(substr($arg, 1, -1));
+            // 该串参数内的标记（按串内位置升序；标记唯一哈希，全串至多一次）
+            $hits = array();
+            foreach ($markersInStmt as $marker) {
+                $p = strpos($raw, $marker);
+                if ($p !== false) {
+                    $hits[] = array($p, $marker);
+                }
+            }
+            if (empty($hits)) {
+                $pending[] = $arg;
+                continue;
+            }
+            usort($hits, function ($a, $b) {
+                return $a[0] - $b[0];
+            });
+            $cur = 0;
+            foreach ($hits as $h) {
+                $pre = substr($raw, $cur, $h[0] - $cur);
+                if ($pre !== '') {
+                    $pending[] = "'" . zte_fragment_sq_encode($pre) . "'";
+                }
+                $flushPending();
+                $block = $blocks[$h[1]];
+                $parsedContent = isset($block['parsedContent']) ? $block['parsedContent'] : '';
+                if (empty($parsedContent)) {
+                    // 与 heredoc 通道同语义：明确报错保留原标记，绝不静默降级
+                    error_log('Fragment cache: 标记内容提取失败（' . $h[1] . '），保留原标记以免产物损坏');
+                    return null;
+                }
+                $outParts[] = zte_generate_fragment_cache_code($block, $parsedContent);
+                $processed[$h[1]] = true;
+                $cur = $h[0] + strlen($h[1]);
+            }
+            $post = substr($raw, $cur);
+            if ($post !== '') {
+                $pending[] = "'" . zte_fragment_sq_encode($post) . "'";
+            }
+        }
+        $flushPending();
+        return implode("\n", $outParts);
+    }
+}
+
+/**
+ * quote 形态标记拆分通道：产出与 heredoc 通道同形的 edits
+ *
+ * @param string $content 产物
+ * @param array $blocks 标记 => 块信息
+ * @param array $occurrences 标记出现位置（升序）
+ * @param array &$processed 已处理标记（累加输出）
+ * @return array edits：array(起点, 终点, 替换文本)，按起点升序互不重叠
+ */
+if (!function_exists('zte_fragment_quote_edits')) {
+    function zte_fragment_quote_edits($content, $blocks, $occurrences, &$processed)
+    {
+        $edits = array();
+        if (empty($occurrences)) {
+            return $edits;
+        }
+        $spans = zte_fragment_locate_quote_echoes($content);
+        // 标记 → 所属 echo 语句分组（occurrences 与 spans 均按位置升序，
+        // 单调指针一趟分组；不属于任何 echo 语句的标记留 outside 兜底）
+        $byStmt = array();
+        $spanIdx = 0;
+        $spanCount = count($spans);
+        foreach ($occurrences as $item) {
+            while ($spanIdx < $spanCount && $spans[$spanIdx]['end'] <= $item[0]) {
+                $spanIdx++;
+            }
+            if ($spanIdx < $spanCount && $item[0] >= $spans[$spanIdx]['start']) {
+                $byStmt[$spanIdx][$item[1]] = $item[1];
+            }
+        }
+        foreach ($byStmt as $si => $markersInStmt) {
+            $span = $spans[$si];
+            $stmt = substr($content, $span['start'], $span['end'] - $span['start']);
+            $replacement = zte_fragment_quote_split_stmt($stmt, $markersInStmt, $blocks, $processed);
+            if ($replacement === null) {
+                continue; // 保留原语句，标记留 outside 兜底
+            }
+            $edits[] = array($span['start'], $span['end'], $replacement);
+        }
+        return $edits;
+    }
+}
+
+/**
  * 后处理模板片段缓存（在模板解析完成后）
  *
  * 处理流程：
@@ -541,6 +842,12 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
             $processed = array();  // 已处理的标记
             $occIndex = 0;
             $occCount = count($occurrences);
+            if (zte_fragment_quote_product()) {
+                // quote 产物语法形态：产物无 heredoc 岛（静态文本在单引号
+                // echo 串中）——走语句级拆分通道，产出同形 $edits/$processed，
+                // 由下方统一的 rebuild 与 outside 兜底收尾
+                $edits = zte_fragment_quote_edits($content, $blocks, $occurrences, $processed);
+            } else {
             foreach ($heredocs as $hd) {
                 while ($occIndex < $occCount && $occurrences[$occIndex][0] < $hd['body']) {
                     $occIndex++;
@@ -599,6 +906,7 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
                     $replacement .= Zandy_Template::getHeredocStart($postId) . $postText . Zandy_Template::getHeredocEnd($postId) . "\n";
                 }
                 $edits[] = array($hd['start'], $hd['end'], $replacement);
+            }
             }
 
             // 一次性重建内容（edits 按起点升序且互不重叠）

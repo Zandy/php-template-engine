@@ -113,6 +113,16 @@ class ProductSyntaxTest extends TestKit
             }
         }
         $this->assertTrue($hasN, 'nowdoc 模式产物为 nowdoc 形态');
+
+        $this->render('shape.htm', array('tpl_product_syntax' => 'quote'));
+        $hasQ = false;
+        foreach ($this->productOf('shape.htm') as $src) {
+            // quote 形态：单引号 echo 发射，产物无 heredoc/nowdoc 标签
+            if (strpos($src, "echo '") !== false && strpos($src, 'echo <<<') === false) {
+                $hasQ = true;
+            }
+        }
+        $this->assertTrue($hasQ, 'quote 模式产物为单引号 echo 形态（无 heredoc 标签）');
         unset($GLOBALS['v']);
     }
 
@@ -159,6 +169,16 @@ class ProductSyntaxTest extends TestKit
         echo "========================================\n";
         echo "Zandy_Template 产物语法开关测试\n";
         echo "========================================\n\n";
+        // ZTE_PRODUCT_SYNTAX 环境变量（全套件×三形态矩阵钩子）会覆盖
+        // siteConf——本套件的形态解析断言只在无覆盖时有效，覆盖下整体
+        // 跳过（三形态语义等价由 ThreeFormConsistencyTest 独立锁定）
+        $envOverride = getenv('ZTE_PRODUCT_SYNTAX');
+        if (is_string($envOverride) && trim($envOverride) !== '') {
+            echo "（ZTE_PRODUCT_SYNTAX={$envOverride} 覆盖生效——形态解析断言跳过）\n";
+            $ok = $this->summary('产物语法开关（env 覆盖跳过）');
+            self::cleanupRoots();
+            return $ok;
+        }
         $this->testDualModeEquivalence();
         $this->testProductShape();
         $this->testCacheKeyIsolation();

@@ -272,6 +272,10 @@ class PluginSystemTest extends TestKit
             $beforePos = strpos($result, 'BEFORE_PLUGIN');
             $afterPos = strpos($result, 'AFTER_PLUGIN');
             $firstEchoPos = strpos($result, 'echo <<<'); // 第一个 heredoc 开始
+            if ($firstEchoPos === false) {
+                // quote 产物语法形态无 heredoc 标签——静态经单引号 echo 发射
+                $firstEchoPos = strpos($result, "echo '");
+            }
 
             // 验证两个插件都被执行了，且都在 heredoc 内容中
             if ($beforePos === false || $afterPos === false || $firstEchoPos === false) {

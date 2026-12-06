@@ -400,8 +400,8 @@ if (!function_exists('zpte_component_compile_handler')) {
         $key = md5($directive . '|' . $tplName . '|' . $params);
         $attrsCode = zpte_component_parse_attrs($params, $tplName);
 
-        $heredocEnd = Zandy_Template::getHeredocEnd($EOB) . "\r\n";
-        $heredocStart = Zandy_Template::getHeredocStart($EOB);
+        $heredocEnd = Zandy_Template::staticIslandClose($EOB) . "\r\n";
+        $heredocStart = Zandy_Template::staticIslandOpen($EOB);
         // heredoc 接管契约（custom-loop 同构）：$content 是静态文本形态
         // （内层展开的代码已按"关+代码+重开"平衡嵌入），须以 heredoc 重开
         // 包住再关闭——EOB 终止/重开数量守恒，产物语法完整。
@@ -416,8 +416,7 @@ if (!function_exists('zpte_component_compile_handler')) {
             'zpte_component_begin(' . var_export($key, true) . ', ' . var_export($tplName, true) . ', ' . $attrsCode . ', ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\r\n" .
             'ob_start();' . "\r\n" .
             $heredocStart .
-            $content . "\r\n" .
-            $EOB . ";\r\n" .
+            $content . Zandy_Template::staticIslandClose($EOB) . "\r\n" .
             '$__zpte_body = ob_get_clean();' . "\r\n" .
             'if (trim($__zpte_body) !== \'\') { zpte_component_slot(\'_\', $__zpte_body); }' . "\r\n" .
             'zpte_component_render();' . "\r\n" .
@@ -447,12 +446,11 @@ Zandy_Template::registerDirective('slot', function ($content, $params, $context)
         $name = trim(isset($m[1][0]) && $m[1][0] === '"' ? $m[2] : (isset($m[3]) ? $m[3] : ''));
     }
     $EOB = $context['EOB'];
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\n" .
+    return Zandy_Template::staticIslandClose($EOB) . "\r\n" .
         'if (!zpte_component_slot_gate(' . var_export($name, true) . ')) {' . "\r\n" .
         'ob_start();' . "\r\n" .
-        Zandy_Template::getHeredocStart($EOB) .
-        $content . "\r\n" .
-        $EOB . ";\r\n" .
+        Zandy_Template::staticIslandOpen($EOB) .
+        $content . Zandy_Template::staticIslandClose($EOB) . "\r\n" .
         'zpte_component_slot_close(' . var_export($name, true) . ');' . "\r\n" .
-        '}' . Zandy_Template::getHeredocStart($EOB);
+        '}' . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');

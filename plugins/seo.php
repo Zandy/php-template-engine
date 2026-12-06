@@ -112,12 +112,12 @@ if (!function_exists('zte_seo_parse_attrs')) {
 
 Zandy_Template::registerDirective('seo_meta', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\necho zte_seo_meta_tags(" . zte_seo_parse_attrs($params) . "); " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zte_seo_meta_tags(" . zte_seo_parse_attrs($params) . "); " . Zandy_Template::staticIslandOpen($EOB);
 });
 
 Zandy_Template::registerDirective('seo_og', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\necho zte_seo_og_tags(" . zte_seo_parse_attrs($params) . "); " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zte_seo_og_tags(" . zte_seo_parse_attrs($params) . "); " . Zandy_Template::staticIslandOpen($EOB);
 });
 
 Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $context) {
@@ -131,5 +131,5 @@ Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $co
         // <!--{seo_jsonld $GLOBALS["siteConf"]["tplBaseDir"]}--> 可回显内部配置
         Zandy_Template::checkExpressionAllowed($expr);
     }
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\necho zte_seo_jsonld_tag(" . $expr . "); " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zte_seo_jsonld_tag(" . $expr . "); " . Zandy_Template::staticIslandOpen($EOB);
 });
