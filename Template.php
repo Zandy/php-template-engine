@@ -6973,8 +6973,12 @@ private static function escapeHaltHtml($value)
         // 是否含 foreach-else（唯一消费者是空态判定）。无 else 的循环走
         // 裸 foreach 形态（跳过 had/src/守卫簿记）。配对扫描按嵌套深度
         // 归属：内层 foreach 的 else 只标记内层开标签。
+        // L1 复核修复：for 家族同口径预扫描——无 for-else 的
+        // for 循环走裸形态（跳过 had 迭代标志物化，P3 只覆盖了 foreach）
         $foreachHasElse = array();
+        $forHasElse = array();
         $feScanStack = array();
+        $forScanStack = array();
         foreach ($tokens as $feIdx => $feTok) {
             if ($feTok['type'] !== 'directive') {
                 continue;
@@ -6987,6 +6991,14 @@ private static function escapeHaltHtml($value)
                 }
             } elseif ($feTok['name'] === '/foreach') {
                 array_pop($feScanStack);
+            } elseif ($feTok['name'] === 'for') {
+                $forScanStack[] = $feIdx;
+            } elseif ($feTok['name'] === 'for-else') {
+                if (!empty($forScanStack)) {
+                    $forHasElse[end($forScanStack)] = true;
+                }
+            } elseif ($feTok['name'] === '/for') {
+                array_pop($forScanStack);
             }
         }
         // v1.17.0 诊断单遍融合：块栈校验状态（命名隔离 $block* 前缀——
@@ -7366,8 +7378,13 @@ private static function escapeHaltHtml($value)
                 }
                 if ($t['name'] === 'for') {
                     // for-else 空态分支（v1.19.0 语义修正）：迭代标志与 foreach-else
-                    // 同机制——标志在循环体首置真，for-else 据「零次迭代」判定空态
-                    $forHadVar = '__zpte_for_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+                    // 同机制——标志在循环体首置真，for-else 据「零次迭代」判定空态。
+                    // L1 复核修复：无 for-else 的块走裸 for（hadVar=null——
+                    // 预扫描按需，与 P3 foreach 同口径；迭代标志唯一消费者是
+                    // for-else 空态判定，无 else 时物化是纯浪费）
+                    $forHadVar = isset($forHasElse[$tokIdx])
+                        ? '__zpte_for_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__'
+                        : null;
                     $emit(self::compileForOpen($t, $EOB, $forHadVar), $t['line']);
                     $loopStack[] = array('family' => 'for', 'elseSeen' => false, 'closed' => false, 'hadVar' => $forHadVar);
                     continue;

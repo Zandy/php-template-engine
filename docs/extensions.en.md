@@ -69,24 +69,27 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 | `EOB` | string | Heredoc identifier for this compilation (use when generated code needs heredoc isolation) |
 | `tplFileName` | string | Template file name (passed by the parse layer, may be empty) |
 
-**Emission shape (heredoc takeover contract; markers come from the API since v1.19.0)**: the handler's
-return value enters the product verbatim, and the product is at that point inside a static text block
-(heredoc) — inserting PHP code requires "close the current static block → code → reopen the static
-block", and the open / close markers must come from
-`Zandy_Template::getHeredocStart($EOB)` / `getHeredocEnd($EOB)` — never hard-code `echo <<<$EOB` /
-`$EOB;` (the marker shape follows the `tpl_product_syntax` switch; hard-coding yields a product mixing
-both forms with broken syntax; all built-in plugins emit through these APIs):
+**Emission shape (static-island takeover contract; markers come from the API since v1.19.0)**: the
+handler's return value enters the product verbatim, and the product is at that point inside a static
+context (heredoc/nowdoc = heredoc island, quote = single-quoted echo run, native = inline HTML) —
+inserting PHP code requires "close the current static context → code → reopen the static context",
+and the open / close markers must come from
+`Zandy_Template::staticIslandClose($EOB)` / `staticIslandOpen($EOB)` (adaptive across all four
+product forms) — never hard-code `echo <<<$EOB` / `$EOB;`, and do not use
+`getHeredocStart($EOB)` / `getHeredocEnd($EOB)` either (that pair serves the compiler core and
+returns an empty string under the quote form — replaced PHP would land inside a single-quoted
+string literal and break the artifact):
 
 ```php
 Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // single-line form: if (...) {   —— the closing brace is emitted by a paired /my-end style directive
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
 });
 ```
 
 In the block form `$content` is the whole paired block body and the opening-tag handler wraps it in one go:
-`getHeredocEnd` + code + `getHeredocStart` + `$content` + `getHeredocEnd` + code + `getHeredocStart`
+`staticIslandClose` + code + `staticIslandOpen` + `$content` + `staticIslandClose` + code + `staticIslandOpen`
 (same shape as custom-loop / component; the closing-tag handler is not invoked for the block form).
 
 **Built-in reference implementation** (components and slots,

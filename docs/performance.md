@@ -141,6 +141,21 @@ Zandy_Template::setValidationEnabled(false);
 > 进程重建，收益限于单请求内的多次渲染。`forceRefreshCache` 仍是无条件
 > 重编译，不受 memo 影响。
 
+**循环产物按需生成（P3 + for 裸形态）**：`foreach` / `for` 循环的
+had 迭代标志、源物化与守卫簿记的**唯一消费者是 else 空态判定**——
+编译期预扫描配对块（按嵌套深度归属），无 `foreach-else` / `for-else`
+的循环直接发裸形态（PHP 原生 `foreach` 本就支持数组与 Traversable），
+产物体积与运行时簿记双降。实测 200KB text-page 编译 1.57 → 0.86ms
+（-45%）；渲染输出零变化（LoopWrapperSlimTest / 金样 32 例锁定）。
+
+**产物语法四形态**（`tpl_product_syntax`）：静态文本发射形态
+`heredoc`（默认，历史逐字节一致）/ `nowdoc` / `quote`（单引号 echo
+合并）/ `native`（PHP 原生内联 HTML + `<?php ?>` 岛）——四形态渲染
+输出逐字节一致，实测 text-page 渲染 heredoc 0.91 / nowdoc 0.65 /
+quote 0.45 / native 0.39ms（**native 较 heredoc -57%**；静态越多差距
+越大，循环/数据主导场景四形态同量级）。开关值纳入缓存键签名，切换
+自动失效重编译。
+
 ### 0.1 并发编译锁（内建）
 
 同一缓存文件的并发编译经锁文件串行化——高并发下多请求同时命中

@@ -120,12 +120,14 @@ if (!class_exists('Zandy_Template')) {
 // 注册指令插件
 Zandy_Template::registerDirective('my-directive', function($content, $params, $context) {
     $EOB = $context['EOB'];
-    // 插件实现；发射段须经 getHeredocStart/getHeredocEnd（随产物形态
-    // heredoc/nowdoc 走），禁止硬编码 echo <<<——nowdoc 模式下产物会损坏
-    return "\r\n" . Zandy_Template::getHeredocEnd($EOB)
+    // 插件实现；发射段须经 staticIslandClose/staticIslandOpen（四产物形态
+    // 自适应：heredoc/nowdoc=岛终止重开，quote=闭合/重开单引号串，
+    // native=进入/退出 PHP 岛）——禁止用 getHeredocStart/getHeredocEnd
+    //（quote 形态返回空串，替换的 PHP 会落进字符串字面量损坏产物）
+    return Zandy_Template::staticIslandClose($EOB)
         . "// 自定义逻辑\r\n"
-        . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB)
-        . Zandy_Template::getHeredocStart($EOB);
+        . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB)
+        . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 ```
 

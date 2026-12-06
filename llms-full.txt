@@ -1872,22 +1872,24 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 | `EOB` | string | 本次编译的 heredoc 标识符（生成代码需要 heredoc 隔离时使用） |
 | `tplFileName` | string | 模板文件名（parse 层传入，可能为空串） |
 
-**发射形态（heredoc 接管契约，v1.19.0 起标记经 API 取得）**：handler 返回值原样进入产物，
-产物此时正处于静态文本块（heredoc）中——需要插入 PHP 代码时必须「关闭当前静态块 → 代码 →
-重开静态块」，开 / 关标记**经 `Zandy_Template::getHeredocStart($EOB)` / `getHeredocEnd($EOB)`
-取得**，不要硬编码 `echo <<<$EOB` / `$EOB;`（标记形态随 `tpl_product_syntax` 开关切换，
-硬编码会产出两种形态混用、语法损坏的产物；内置插件已全部改经此 API）：
+**发射形态（静态岛接管契约，v1.19.0 起标记经 API 取得）**：handler 返回值原样进入产物，
+产物此时正处于静态上下文中（heredoc/nowdoc=heredoc 岛、quote=单引号 echo 串、
+native=内联 HTML）——需要插入 PHP 代码时必须「关闭当前静态上下文 → 代码 →
+重开静态上下文」，开 / 关标记**经 `Zandy_Template::staticIslandClose($EOB)` /
+`staticIslandOpen($EOB)` 取得**（四产物形态自适应），不要硬编码 `echo <<<$EOB` /
+`$EOB;`，也不要用 `getHeredocStart($EOB)` / `getHeredocEnd($EOB)`（后者服务编译器
+核心，quote 形态返回空串——替换的 PHP 会落进单引号字符串字面量，产物损坏）：
 
 ```php
 Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 单行形态：if (...) {   —— 闭合由配对的 /my-end 类指令发射
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
 });
 ```
 
 块级形态下 `$content` 是配对好的整个块体，由开标签 handler 一次包裹：
-`getHeredocEnd` + 代码 + `getHeredocStart` + `$content` + `getHeredocEnd` + 代码 + `getHeredocStart`
+`staticIslandClose` + 代码 + `staticIslandOpen` + `$content` + `staticIslandClose` + 代码 + `staticIslandOpen`
 （custom-loop / component 同构；闭合标签 handler 在块级形态下不会被调用）。
 
 **内置参照实现**（组件与槽，plugins/component.php）：
@@ -2537,10 +2539,35 @@ public static function getHeredocEnd(string $EOB): string
 ### 说明
 
 - `$EOB` 取 `$context['EOB']`（本次编译的 heredoc 标识符）；
-- handler 需要在产物中开启 / 关闭静态文本块时经这两个方法取标记，**不要硬编码**
-  `echo <<<$EOB`——nowdoc 形态下开标记随开关切换，硬编码会产出两种形态混用、
-  语法损坏的产物（内置插件已全部改经此 API 发射）；
+- ⚠️ **插件作者请改用 [staticIslandClose() / staticIslandOpen()](#staticislandclose--staticislandopen)**：
+  本对方法服务编译器核心（quote 形态返回空串）——插件产物替换在 quote 形态
+  下用本对方法会把 PHP 落进单引号字符串字面量，产物损坏；
 - 发射形态示例见 [registerDirective()](#registerdirective)。
+
+## staticIslandClose() / staticIslandOpen()
+
+插件产物替换的静态上下文开 / 关标记（v1.19.0，四产物形态自适应；指令插件作者使用）。
+
+### 语法
+
+```php
+public static function staticIslandClose(string $EOB): string
+public static function staticIslandOpen(string $EOB): string
+```
+
+### 说明
+
+插件 handler 在产物上替换标签时，标签位于静态上下文中——替换契约为
+`staticIslandClose` + PHP 代码 + `staticIslandOpen`：
+
+| 产物形态 | Close（关闭静态上下文） | Open（重开静态上下文） |
+|---|---|---|
+| heredoc / nowdoc | `\r\nEOB;`（岛终止） | `echo <<<'EOB'`（岛重开） |
+| quote | `';`（闭合单引号串） | `echo '`（重开单引号串） |
+| native | `<?php `（进入 PHP 岛） | `?>`（退出 PHP 岛） |
+
+- `$EOB` 取 `$context['EOB']`；发射形态示例见 [registerDirective()](#registerdirective)
+  与 [extensions.md](extensions.md)「发射形态」节。
 
 ## setConfig() / getConfig()
 
@@ -3226,12 +3253,12 @@ public static function registerDirective(
 #### 使用示例
 
 ```php
-// 单行形态（when 指令的参考实现）：关闭当前静态文本块 → PHP 代码 → 重开静态文本块
-// 标记经 getHeredocStart/End 取得（随 tpl_product_syntax 开关切换），不要硬编码 echo <<<EOB
+// 单行形态（when 指令的参考实现）：关闭当前静态上下文 → PHP 代码 → 重开静态上下文
+// 标记经 staticIslandClose/Open 取得（四产物形态自适应），不要硬编码 echo <<<EOB
 Zandy_Template::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params 是开始标签中的参数部分（如 "$user->isAdmin()"）
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 
 // 块级形态（custom-loop 同构）：$content 是配对好的整个块体，由本 handler 一次包裹
@@ -3240,9 +3267,9 @@ Zandy_Template::registerDirective('my-list', function ($content, $params, $conte
     if ($content === '') {
         return '<!-- my-list: 需要块级写法 -->';   // 单行形态没有块体
     }
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
-         . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB)
-         . "\r\n} " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
+         . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB)
+         . "\r\n} " . Zandy_Template::staticIslandOpen($EOB);
 });
 // 模板：<!--{my-list $items}--><li>{$item}</li><!--{/my-list}-->
 
@@ -4923,6 +4950,21 @@ Zandy_Template::setValidationEnabled(false);
 > Swoole / RoadRunner）稳定获得收益；每请求全新进程的 CGI 形态 memo 随
 > 进程重建，收益限于单请求内的多次渲染。`forceRefreshCache` 仍是无条件
 > 重编译，不受 memo 影响。
+
+**循环产物按需生成（P3 + for 裸形态）**：`foreach` / `for` 循环的
+had 迭代标志、源物化与守卫簿记的**唯一消费者是 else 空态判定**——
+编译期预扫描配对块（按嵌套深度归属），无 `foreach-else` / `for-else`
+的循环直接发裸形态（PHP 原生 `foreach` 本就支持数组与 Traversable），
+产物体积与运行时簿记双降。实测 200KB text-page 编译 1.57 → 0.86ms
+（-45%）；渲染输出零变化（LoopWrapperSlimTest / 金样 32 例锁定）。
+
+**产物语法四形态**（`tpl_product_syntax`）：静态文本发射形态
+`heredoc`（默认，历史逐字节一致）/ `nowdoc` / `quote`（单引号 echo
+合并）/ `native`（PHP 原生内联 HTML + `<?php ?>` 岛）——四形态渲染
+输出逐字节一致，实测 text-page 渲染 heredoc 0.91 / nowdoc 0.65 /
+quote 0.45 / native 0.39ms（**native 较 heredoc -57%**；静态越多差距
+越大，循环/数据主导场景四形态同量级）。开关值纳入缓存键签名，切换
+自动失效重编译。
 
 ### 0.1 并发编译锁（内建）
 

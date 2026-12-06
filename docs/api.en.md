@@ -487,11 +487,37 @@ public static function getHeredocEnd(string $EOB): string
 ### Notes
 
 - `$EOB` comes from `$context['EOB']` (the heredoc identifier of this compile);
-- When a handler needs to open / close static text blocks in the product, take the markers from these
-  two methods — **never hard-code** `echo <<<$EOB`: under the nowdoc form the opening marker follows
-  the switch, and hard-coding yields a product mixing both forms with broken syntax (all built-in
-  plugins emit through these APIs);
+- ⚠️ **Plugin authors should use [staticIslandClose() / staticIslandOpen()](#staticislandclose--staticislandopen)
+  instead**: this pair serves the compiler core (returns an empty string under the quote form) — a
+  plugin product replacement using it under quote drops PHP into a single-quoted string literal and
+  breaks the artifact;
 - For the emission shape see [registerDirective()](#registerdirective).
+
+## staticIslandClose() / staticIslandOpen()
+
+Open / close markers of the static context for plugin product replacement (v1.19.0, adaptive across
+all four product forms; for directive-plugin authors).
+
+### Syntax
+
+```php
+public static function staticIslandClose(string $EOB): string
+public static function staticIslandOpen(string $EOB): string
+```
+
+### Notes
+
+When a handler replaces a tag in the product, the tag sits in a static context — the replacement
+contract is `staticIslandClose` + PHP code + `staticIslandOpen`:
+
+| Product form | Close (leave static context) | Open (re-enter static context) |
+|---|---|---|
+| heredoc / nowdoc | `\r\nEOB;` (island end) | `echo <<<'EOB'` (island restart) |
+| quote | `';` (close single-quoted run) | `echo '` (reopen single-quoted run) |
+| native | `<?php ` (enter PHP island) | `?>` (leave PHP island) |
+
+- `$EOB` comes from `$context['EOB']`; emission examples see
+  [registerDirective()](#registerdirective) and "Emission Form" in [extensions.en.md](extensions.en.md).
 
 ## setConfig() / getConfig()
 
@@ -1180,11 +1206,11 @@ No return value. An invalid name, a clash with a built-in directive or a duplica
 
 ```php
 // Single-line form (the reference `when` implementation): close the current static block → PHP code → reopen the static block
-// Take the markers from getHeredocStart/End (they follow the tpl_product_syntax switch) — never hard-code echo <<<EOB
+// Take the markers from staticIslandClose/Open (adaptive across all four product forms) — never hard-code echo <<<EOB
 Zandy_Template::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params is the argument part of the opening tag (e.g. "$user->isAdmin()")
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 
 // Block form (same shape as custom-loop): $content is the whole paired block body, wrapped by this one handler
@@ -1193,9 +1219,9 @@ Zandy_Template::registerDirective('my-list', function ($content, $params, $conte
     if ($content === '') {
         return '<!-- my-list: block syntax required -->';   // single-line form has no body
     }
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
-         . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB)
-         . "\r\n} " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
+         . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB)
+         . "\r\n} " . Zandy_Template::staticIslandOpen($EOB);
 });
 // Template: <!--{my-list $items}--><li>{$item}</li><!--{/my-list}-->
 

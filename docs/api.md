@@ -485,10 +485,35 @@ public static function getHeredocEnd(string $EOB): string
 ### 说明
 
 - `$EOB` 取 `$context['EOB']`（本次编译的 heredoc 标识符）；
-- handler 需要在产物中开启 / 关闭静态文本块时经这两个方法取标记，**不要硬编码**
-  `echo <<<$EOB`——nowdoc 形态下开标记随开关切换，硬编码会产出两种形态混用、
-  语法损坏的产物（内置插件已全部改经此 API 发射）；
+- ⚠️ **插件作者请改用 [staticIslandClose() / staticIslandOpen()](#staticislandclose--staticislandopen)**：
+  本对方法服务编译器核心（quote 形态返回空串）——插件产物替换在 quote 形态
+  下用本对方法会把 PHP 落进单引号字符串字面量，产物损坏；
 - 发射形态示例见 [registerDirective()](#registerdirective)。
+
+## staticIslandClose() / staticIslandOpen()
+
+插件产物替换的静态上下文开 / 关标记（v1.19.0，四产物形态自适应；指令插件作者使用）。
+
+### 语法
+
+```php
+public static function staticIslandClose(string $EOB): string
+public static function staticIslandOpen(string $EOB): string
+```
+
+### 说明
+
+插件 handler 在产物上替换标签时，标签位于静态上下文中——替换契约为
+`staticIslandClose` + PHP 代码 + `staticIslandOpen`：
+
+| 产物形态 | Close（关闭静态上下文） | Open（重开静态上下文） |
+|---|---|---|
+| heredoc / nowdoc | `\r\nEOB;`（岛终止） | `echo <<<'EOB'`（岛重开） |
+| quote | `';`（闭合单引号串） | `echo '`（重开单引号串） |
+| native | `<?php `（进入 PHP 岛） | `?>`（退出 PHP 岛） |
+
+- `$EOB` 取 `$context['EOB']`；发射形态示例见 [registerDirective()](#registerdirective)
+  与 [extensions.md](extensions.md)「发射形态」节。
 
 ## setConfig() / getConfig()
 
@@ -1174,12 +1199,12 @@ public static function registerDirective(
 #### 使用示例
 
 ```php
-// 单行形态（when 指令的参考实现）：关闭当前静态文本块 → PHP 代码 → 重开静态文本块
-// 标记经 getHeredocStart/End 取得（随 tpl_product_syntax 开关切换），不要硬编码 echo <<<EOB
+// 单行形态（when 指令的参考实现）：关闭当前静态上下文 → PHP 代码 → 重开静态上下文
+// 标记经 staticIslandClose/Open 取得（四产物形态自适应），不要硬编码 echo <<<EOB
 Zandy_Template::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params 是开始标签中的参数部分（如 "$user->isAdmin()"）
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 
 // 块级形态（custom-loop 同构）：$content 是配对好的整个块体，由本 handler 一次包裹
@@ -1188,9 +1213,9 @@ Zandy_Template::registerDirective('my-list', function ($content, $params, $conte
     if ($content === '') {
         return '<!-- my-list: 需要块级写法 -->';   // 单行形态没有块体
     }
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
-         . Zandy_Template::getHeredocStart($EOB) . $content . Zandy_Template::getHeredocEnd($EOB)
-         . "\r\n} " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
+         . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB)
+         . "\r\n} " . Zandy_Template::staticIslandOpen($EOB);
 });
 // 模板：<!--{my-list $items}--><li>{$item}</li><!--{/my-list}-->
 

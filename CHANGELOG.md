@@ -30,6 +30,20 @@
 - 顺手修复：nowdoc 产物模式下 `protectNowdocLiteralSegments` 扫描/拼接
   游标混用导致主静态块 `echo <<<'` 前缀丢失（literal + 任意插件即触发）。
 
+### 循环产物按需生成（P3 + for 裸形态）
+
+- `foreach` / `for` 循环的 had 迭代标志、源物化与守卫簿记的**唯一消费者
+  是 else 空态判定**——编译期预扫描配对块（按嵌套深度归属），无
+  `foreach-else` / `for-else` 的循环发裸形态（PHP 原生 `foreach` 本就
+  支持数组与 Traversable）；实测 200KB text-page 编译 1.57 → 0.86ms
+  （-45%），渲染输出零变化；
+- for 家族同口径（独立复核 L1）：预扫描与 P3 同一循环，无
+  for-else 时 `compileForOpen` 收 `hadVar=null` 发裸 `for(...){`——
+  迭代标志不再无条件物化；
+- 回归锁：LoopWrapperSlimTest 13 断言（裸形态产物结构 / else 保留完整
+  包装 / 嵌套混合深度归属 / 引用遍历 / 渲染零变化）+ StructureMessageGoldenTest
+  32 例（P3 物化词法错误延迟——诊断顺序保持）。
+
 ### ZPTE 正名批（zte_ → zpte_）
 
 - **46 个公开函数**正名为 `zpte_` 规范名，旧名保留 `zte_` 兼容转发器

@@ -154,6 +154,24 @@ Measured on the development machine (1 KB template, in-process mean of 3000 runs
 > is limited to multiple renders within one request. `forceRefreshCache` is still an
 > unconditional recompile and is unaffected by the memos.
 
+**On-demand loop codegen (P3 + bare `for`)**: the had iteration flag, source
+materialization, and guard bookkeeping of `foreach` / `for` loops exist **solely
+for the else empty-state decision** — a compile-time pre-scan of the paired block
+(nesting-depth aware) emits a bare form for loops without `foreach-else` /
+`for-else` (PHP's native `foreach` already accepts arrays and Traversables),
+cutting both artifact size and runtime bookkeeping. Measured: 200 KB text-page
+compile 1.57 → 0.86ms (-45%); rendered output unchanged (locked by
+LoopWrapperSlimTest and the 32 golden-message cases).
+
+**Four product syntax forms** (`tpl_product_syntax`): static-text emission as
+`heredoc` (default, byte-identical to historical artifacts) / `nowdoc` / `quote`
+(single-quoted echo runs) / `native` (PHP-native inline HTML + `<?php ?>` islands)
+— all four render byte-identical output. Measured text-page render: heredoc
+0.91 / nowdoc 0.65 / quote 0.45 / native 0.39ms (**native -57% vs heredoc**; the
+more static text, the larger the gap; loop/data-dominated scenes are on par).
+The switch value is part of the cache-key signature, so toggling invalidates
+old artifacts automatically.
+
 ### 0.1 Concurrent Compile Lock (built in)
 
 Concurrent compiles of the same cache file are serialized through a lock file—when many requests hit an

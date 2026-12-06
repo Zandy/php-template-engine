@@ -65,22 +65,24 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 | `EOB` | string | 本次编译的 heredoc 标识符（生成代码需要 heredoc 隔离时使用） |
 | `tplFileName` | string | 模板文件名（parse 层传入，可能为空串） |
 
-**发射形态（heredoc 接管契约，v1.19.0 起标记经 API 取得）**：handler 返回值原样进入产物，
-产物此时正处于静态文本块（heredoc）中——需要插入 PHP 代码时必须「关闭当前静态块 → 代码 →
-重开静态块」，开 / 关标记**经 `Zandy_Template::getHeredocStart($EOB)` / `getHeredocEnd($EOB)`
-取得**，不要硬编码 `echo <<<$EOB` / `$EOB;`（标记形态随 `tpl_product_syntax` 开关切换，
-硬编码会产出两种形态混用、语法损坏的产物；内置插件已全部改经此 API）：
+**发射形态（静态岛接管契约，v1.19.0 起标记经 API 取得）**：handler 返回值原样进入产物，
+产物此时正处于静态上下文中（heredoc/nowdoc=heredoc 岛、quote=单引号 echo 串、
+native=内联 HTML）——需要插入 PHP 代码时必须「关闭当前静态上下文 → 代码 →
+重开静态上下文」，开 / 关标记**经 `Zandy_Template::staticIslandClose($EOB)` /
+`staticIslandOpen($EOB)` 取得**（四产物形态自适应），不要硬编码 `echo <<<$EOB` /
+`$EOB;`，也不要用 `getHeredocStart($EOB)` / `getHeredocEnd($EOB)`（后者服务编译器
+核心，quote 形态返回空串——替换的 PHP 会落进单引号字符串字面量，产物损坏）：
 
 ```php
 Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 单行形态：if (...) {   —— 闭合由配对的 /my-end 类指令发射
-    return Zandy_Template::getHeredocEnd($EOB) . "\r\nif ($params) { " . Zandy_Template::getHeredocStart($EOB);
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
 });
 ```
 
 块级形态下 `$content` 是配对好的整个块体，由开标签 handler 一次包裹：
-`getHeredocEnd` + 代码 + `getHeredocStart` + `$content` + `getHeredocEnd` + 代码 + `getHeredocStart`
+`staticIslandClose` + 代码 + `staticIslandOpen` + `$content` + `staticIslandClose` + 代码 + `staticIslandOpen`
 （custom-loop / component 同构；闭合标签 handler 在块级形态下不会被调用）。
 
 **内置参照实现**（组件与槽，plugins/component.php）：
