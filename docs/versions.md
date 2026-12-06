@@ -4,7 +4,7 @@
 
 | 组件 | 当前版本 | 说明 |
 |---|---|---|
-| PHP 模板引擎 | **v1.17.1**（tag/Packagist）→ **v1.18.0**（tag）→ **v1.19.0**（本批，待 tag） | v1.18.0：错误体系现代化（ZPTE 正名/中英目录/异常模式）+ Zpte 门面 + 开发工作流；v1.19.0：{\| 函数输出} 语法 + `{time}`/`{now}`/`{date}`/`{CONST}` 弃用通知、for-else 语义修正（循环空态分支）、constant 过滤器（内置 22 → 29）、ICU MessageFormat 复数块/选择块 + plural 过滤器、集合管道过滤器（map/filter/reduce/sort/column）、组件与槽（component/slot/embed）、转义审计（validate `--audit`）、产物语法四形态（`tpl_product_syntax`：heredoc/nowdoc/quote/native——native 渲染较 heredoc -57%）、渲染热路径优化（守护链进程内 memo：outString 全流 -37.5%）、循环产物按需生成（P3：无 else 的 foreach/for 走裸形态，编译 -45%）、ZPTE 正名批第二层（`$_zpte_loop` 规范名 + `$_zte_loop` 兼容别名） |
+| PHP 模板引擎 | **v1.17.1**（tag/Packagist）→ **v1.18.0**（tag）→ **v1.19.0**（tag 已发布 2026-12-06） | v1.18.0：错误体系现代化（ZPTE 正名/中英目录/异常模式）+ Zpte 门面 + 开发工作流；v1.19.0：{\| 函数输出} 语法 + `{time}`/`{now}`/`{date}`/`{CONST}` 弃用通知、for-else 语义修正（循环空态分支）、constant 过滤器（内置 22 → 29）、ICU MessageFormat 复数块/选择块 + plural 过滤器、集合管道过滤器（map/filter/reduce/sort/column）、组件与槽（component/slot/embed）、转义审计（validate `--audit`）、产物语法四形态（`tpl_product_syntax`：heredoc/nowdoc/quote/native——native 渲染较 heredoc -57%）、渲染热路径优化（守护链进程内 memo：outString 全流 -37.5%）、循环产物按需生成（P3：无 else 的 foreach/for 走裸形态，编译 -45%）、ZPTE 正名批第二层（`$_zpte_loop` 规范名 + `$_zte_loop` 兼容别名） |
 | 语义后端（LSP） | **0.5.0** | references（block/宏/include 引用查找）；completion `name=` 值补全；semanticTokens `declaration` 修饰符 + `range`；pull 诊断 opt-in；诊断码正名 ZPTE1xx（legacy_code 过渡）；格式化 CLI；随 VSCode 扩展打包。语言数据（指令/过滤器表）尚未收录 v1.19.0 新语法（见 editor.md） |
 | VSCode 扩展 | **0.6.0** | 内置 server 0.5.0 |
 | JetBrains 插件 | **0.1.0** | sinceBuild 241；依赖外部 server |
