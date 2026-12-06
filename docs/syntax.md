@@ -1601,7 +1601,7 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "is 测试（empty）", "tpl": "<!--{if $a is empty}-->空<!--{/if}-->", "expect": "空"},
   {"name": "is 测试（链式）", "tpl": "<!--{if $a is not empty and $b is empty}-->CH<!--{/if}-->", "vars": {"a": 1, "b": 0}, "expect": "CH"},
   {"name": "LANG 语言包", "tpl": "{LANG greet}", "vars": {"_LANG": {"greet": "你好"}}, "expect": "你好"},
-  {"name": "PHP 常量输出", "tpl": "{ZTE_DOC_CONST}", "expect": "DOCV"},
+  {"name": "PHP 常量输出", "tpl": "{ZPTE_DOC_CONST}", "expect": "DOCV"},
   {"name": "未定义常量旧形态输出空（弃用形态）", "tpl": "[{ZTE_DOC_UNDEF_CONST_X}]", "expect": "[]"},
   {"name": "过滤器 capitalize", "tpl": "{$s|capitalize}", "vars": {"s": "hELLO"}, "expect": "Hello"},
   {"name": "过滤器 title", "tpl": "{$s|title}", "vars": {"s": "hello world"}, "expect": "Hello World"},
