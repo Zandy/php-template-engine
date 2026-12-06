@@ -8,7 +8,7 @@
 require_once __DIR__ . '/../Template.php';
 
 $tplDir = __DIR__ . '/templates/';
-$cacheDir = __DIR__ . '/cacheztec/';
+$cacheDir = __DIR__ . '/cachezptec/';
 
 // 设置站点配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
 // 历史实现缺失此配置会静默回退 CWD，现会明确报错）
@@ -29,7 +29,7 @@ echo "=== 场景1: 函数内部使用 outString() ===\n\n";
 function renderUserProfile($userId)
 {
     $tplDir = __DIR__ . '/templates/';
-    $cacheDir = __DIR__ . '/cacheztec/';
+    $cacheDir = __DIR__ . '/cachezptec/';
 
     // 获取数据（局部变量）
     $user = array(
@@ -73,7 +73,7 @@ echo "=== 场景2: 函数内部使用 includeTemplate() ===\n\n";
 function renderPageDirect()
 {
     $tplDir = __DIR__ . '/templates/';
-    $cacheDir = __DIR__ . '/cacheztec/';
+    $cacheDir = __DIR__ . '/cachezptec/';
 
     // 获取数据（局部变量）
     $title = '页面标题';
@@ -98,7 +98,7 @@ echo "=== 场景3: 函数内部使用 outCache() + getTemplateVars() ===\n\n";
 function renderPageManual()
 {
     $tplDir = __DIR__ . '/templates/';
-    $cacheDir = __DIR__ . '/cacheztec/';
+    $cacheDir = __DIR__ . '/cachezptec/';
 
     // 获取数据（局部变量）
     $title = '手动控制';
@@ -130,7 +130,7 @@ class PageController
     public function __construct()
     {
         $this->tplDir = __DIR__ . '/templates/';
-        $this->cacheDir = __DIR__ . '/cacheztec/';
+        $this->cacheDir = __DIR__ . '/cachezptec/';
     }
 
     public function render()
@@ -200,7 +200,7 @@ echo "\n";
 function renderInFunction()
 {
     $tplDir = __DIR__ . '/templates/';
-    $cacheDir = __DIR__ . '/cacheztec/';
+    $cacheDir = __DIR__ . '/cachezptec/';
 
     // 局部变量，不在 $GLOBALS 中
     $title = '函数内变量';

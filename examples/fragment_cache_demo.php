@@ -15,7 +15,7 @@ require_once __DIR__ . '/../plugins/fragment-cache.php';
 
 // 设置模板目录和缓存目录
 $tplDir = __DIR__ . '/templates/';
-$cacheDir = __DIR__ . '/cacheztec/';
+$cacheDir = __DIR__ . '/cachezptec/';
 
 // 设置必要的配置
 $GLOBALS['siteConf'] = array(

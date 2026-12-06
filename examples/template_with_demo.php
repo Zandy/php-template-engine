@@ -10,7 +10,7 @@ require_once __DIR__ . '/../plugins/filters.php';
 
 // 配置模板目录和缓存目录
 $tplDir = __DIR__ . '/templates/';
-$cacheDir = __DIR__ . '/cacheztec/';
+$cacheDir = __DIR__ . '/cachezptec/';
 
 // 路径配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用）
 if (!is_dir($cacheDir)) {

@@ -13,7 +13,7 @@ require_once __DIR__ . '/../plugins/macros.php';
 
 // 设置模板目录和缓存目录
 $tplDir = __DIR__ . '/templates/';
-$cacheDir = __DIR__ . '/cacheztec/';
+$cacheDir = __DIR__ . '/cachezptec/';
 
 // 设置站点配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
 // 历史实现缺失此配置会静默回退 CWD，现会明确报错）

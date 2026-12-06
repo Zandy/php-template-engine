@@ -14,7 +14,7 @@ require_once __DIR__ . '/../Template.php';
 require_once __DIR__ . '/../plugins/builtin.php'; // 片段缓存插件（fragment-cache.php）
 
 $tplDir = __DIR__ . '/templates/';
-$cacheDir = __DIR__ . '/cacheztec/';
+$cacheDir = __DIR__ . '/cachezptec/';
 
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);

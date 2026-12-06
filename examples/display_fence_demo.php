@@ -11,7 +11,7 @@
 require_once __DIR__ . '/../Template.php';
 
 $tplDir = __DIR__ . '/templates/';
-$cacheDir = __DIR__ . '/cacheztec/';
+$cacheDir = __DIR__ . '/cachezptec/';
 
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
