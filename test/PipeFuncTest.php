@@ -330,7 +330,7 @@ EOP
     public function testFilterChain()
     {
         $this->expectParity('{|getcwd|upper|lower}', '{echo strtolower(strtoupper(getcwd()))}', '{|getcwd|upper|lower} 链式组合');
-        $this->expectOutput('{|getcwd|upper|lower}', getcwd(), '{|getcwd|upper|lower} 结果同 getcwd()');
+        $this->expectOutput('{|getcwd|upper|lower}', strtolower(getcwd()), '{|getcwd|upper|lower} 结果同 getcwd()（macOS 的 getcwd 含大写段——期望与渲染同做 lower，跨平台一致）');
         $this->expectParity("{|date:'Y-m-d'|upper}", "{echo strtoupper(date('Y-m-d'))}", "{|date:'Y-m-d'|upper} 参数 + 链式");
         $this->expectOutput("{|ZtePipeFuncHelper::shout:'hi'|upper}", 'HI', "静态方法 + 链式：{|Helper::shout:'hi'|upper}");
         $this->expectOutput("{|str_repeat:'a', 5|upper|truncate:4}", 'AAAA', '三级链 + 过滤器参数');
