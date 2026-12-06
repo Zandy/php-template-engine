@@ -47,13 +47,17 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 
 引擎 v1.19.0 新增的语法面——`{|函数输出}`、`component` / `slot` / `embed`、ICU 复数块 /
 选择块、新过滤器（map / filter / reduce / sort / column / plural / constant）与 `debug-bar`
-指令——**尚未收录进 zpte-language-server 0.5.0 的语言数据**（指令表 / 过滤器表 / 悬停文案）：
+指令——**已收录进 zpte-language-server 的语言数据**（`data/zpte.json` 0.4.0：指令 55 /
+过滤器 39 / is 测试 11，与引擎 `check-data.mjs` 漂移检测一致）：
 
-| 能力 | 状态（LSP 0.5.0） |
+| 能力 | 状态 |
 |---|---|
 | 诊断（push / pull） | ✅ 随引擎——`EngineBridge` 调用引擎 `validateDetailed()` 直传，`initializationOptions.zpte.enginePath` 指向 v1.19.0 引擎即覆盖新语法的结构诊断（含 ZPTE100 / ZPTE110 族） |
-| 补全 / 悬停 / 签名帮助 | ⏳ 新指令、新过滤器与 `{\|…}`、ICU 块暂无条目，待 LSP 后续版本收录语言数据 |
+| 补全 / 悬停 / 签名帮助 | ✅ 语言数据 0.4.0 起收录——新指令、新过滤器有补全条目与双语悬停文案；`{\|…}` 与 ICU 块为输出形态，由输出定界符高亮与引擎诊断覆盖 |
 | semanticTokens / 折叠 / 大纲 / 引用 | ⏳ 新块指令（component / slot / embed）的配对识别与着色以 LSP 后续版本为准；其前由各平台语法层高亮兜底 |
+
+> LSP 软件版本（0.5.0）的发布归 LSP 仓库流程；语言数据 0.4.0 已就绪，
+> LSP 下次发布即携带。
 
 ## 高亮职责契约
 

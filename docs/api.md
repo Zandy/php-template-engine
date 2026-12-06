@@ -478,9 +478,11 @@ public static function getHeredocStart(string $EOB): string
 public static function getHeredocEnd(string $EOB): string
 ```
 
-- `getHeredocStart()` - 静态文本块开标记：`echo <<<EOB\r\n`（默认）或
-  `echo <<<'EOB'\r\n`（`tpl_product_syntax = 'nowdoc'`）
-- `getHeredocEnd()` - 静态文本块闭标记：`\r\nEOB;`
+- `getHeredocStart()` - 静态文本块开标记：`echo <<<EOB\r\n`（heredoc）或
+  `echo <<<'EOB'\r\n`（nowdoc）；**quote / native 形态返回空串**（该两形态无
+  heredoc 岛——插件产物替换不得使用本方法，见下方警告）
+- `getHeredocEnd()` - 静态文本块闭标记：`\r\nEOB;`（heredoc / nowdoc）；
+  **quote / native 形态返回空串**
 
 ### 说明
 

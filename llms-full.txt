@@ -334,7 +334,10 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
      且保留键，带比较器时重建索引；
    - `reduce` 顶层逗号分割「回调, 初值」（省略初值默认 `0`；回调内含逗号由括号
      感知分割器正确处理）；
-   - 回调表达式内避免使用 `|` 字符（管道是过滤器链的分割符）；
+   - 回调表达式内的 `|`：括号内的位运算/嵌套调用**不切分**（如
+     `map:fn($x) => ($x | 2)`）；**无括号位或是语法歧义**——`|` 同时是
+     过滤器链分隔符，`fn($x) => $x | 2` 会被切成两段并报「未注册的
+     过滤器: 2」，必须写括号形态 `($x | 2)`；
    - `column` 键省略引号时按字符串键处理（裸词惯例）；
    - 沙箱口径（含字符串回调的白名单边界）见 [安全指南](security.md#沙箱模式与策略对象)。
 
@@ -1901,9 +1904,10 @@ Zandy_Template::registerDirective('my-if', function ($content, $params, $context
 - **关键约束**（踩坑回归锁，新块级插件必读）：handler **不得**对
   `$content` 递归 `Zandy_Template::parse()`——栈式配对由内向外替换后，
   content 是「静态文本 + 内层产物代码」混合体，二次编译会把产物代码
-  当静态文本塞进 heredoc 并遭阶段 13 转义，嵌套场景产物必然损坏；
-  需要执行体的插件用「关闭 heredoc + 代码 + 重开 heredoc」的发射段
-  包裹 content（见 custom-loop / component 实现）；
+  当静态文本处理（heredoc 系形态塞进静态块并遭阶段 13 转义，quote /
+  native 形态落进单引号串 / 内联 HTML），嵌套场景产物必然损坏；
+  需要执行体的插件用「staticIslandClose + 代码 + staticIslandOpen」的
+  发射段包裹 content（见 custom-loop / component 实现）；
 - 组件渲染走 `Zpte::engine()->includeTemplate()`（独立实例 + 变量
   隔离），沙箱/守护与 include 全量同口径。
 
@@ -2533,9 +2537,11 @@ public static function getHeredocStart(string $EOB): string
 public static function getHeredocEnd(string $EOB): string
 ```
 
-- `getHeredocStart()` - 静态文本块开标记：`echo <<<EOB\r\n`（默认）或
-  `echo <<<'EOB'\r\n`（`tpl_product_syntax = 'nowdoc'`）
-- `getHeredocEnd()` - 静态文本块闭标记：`\r\nEOB;`
+- `getHeredocStart()` - 静态文本块开标记：`echo <<<EOB\r\n`（heredoc）或
+  `echo <<<'EOB'\r\n`（nowdoc）；**quote / native 形态返回空串**（该两形态无
+  heredoc 岛——插件产物替换不得使用本方法，见下方警告）
+- `getHeredocEnd()` - 静态文本块闭标记：`\r\nEOB;`（heredoc / nowdoc）；
+  **quote / native 形态返回空串**
 
 ### 说明
 
@@ -4834,7 +4840,7 @@ Zandy_Template 是一个**编译型模板引擎**，具有以下性能特性：
 - ✅ **编译时解析**：模板在首次使用时编译为 PHP 代码，后续直接执行 PHP
 - ✅ **零运行时开销**：编译后的代码是纯 PHP，性能接近原生 PHP
 - ✅ **智能缓存**：自动检测模板文件修改，只在必要时重新编译
-- ✅ **高效字符串处理**：使用 heredoc 语法，字符串处理性能优异（`tpl_product_syntax` 可切换为 nowdoc 产物，v1.19.0——运行时性能两形态完全一致，差异仅在编译期转义集与产物可读性）
+- ✅ **高效字符串处理**：产物静态块四形态可选（`tpl_product_syntax`，v1.19.0）——heredoc（默认，与历史产物逐字节一致）/ nowdoc（字面形态）/ quote（单引号 echo 合并）/ native（内联 HTML + PHP 岛，最快）；四形态渲染输出逐字节一致，静态文本越多 native 收益越大（实测 text-page 渲染 heredoc 0.91 / native 0.39ms，-57%，见 0.0c 节）
 
 **性能对比**：
 - 编译型模板引擎（Zandy_Template）：接近原生 PHP 性能
@@ -5823,13 +5829,17 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 
 引擎 v1.19.0 新增的语法面——`{|函数输出}`、`component` / `slot` / `embed`、ICU 复数块 /
 选择块、新过滤器（map / filter / reduce / sort / column / plural / constant）与 `debug-bar`
-指令——**尚未收录进 zpte-language-server 0.5.0 的语言数据**（指令表 / 过滤器表 / 悬停文案）：
+指令——**已收录进 zpte-language-server 的语言数据**（`data/zpte.json` 0.4.0：指令 55 /
+过滤器 39 / is 测试 11，与引擎 `check-data.mjs` 漂移检测一致）：
 
-| 能力 | 状态（LSP 0.5.0） |
+| 能力 | 状态 |
 |---|---|
 | 诊断（push / pull） | ✅ 随引擎——`EngineBridge` 调用引擎 `validateDetailed()` 直传，`initializationOptions.zpte.enginePath` 指向 v1.19.0 引擎即覆盖新语法的结构诊断（含 ZPTE100 / ZPTE110 族） |
-| 补全 / 悬停 / 签名帮助 | ⏳ 新指令、新过滤器与 `{\|…}`、ICU 块暂无条目，待 LSP 后续版本收录语言数据 |
+| 补全 / 悬停 / 签名帮助 | ✅ 语言数据 0.4.0 起收录——新指令、新过滤器有补全条目与双语悬停文案；`{\|…}` 与 ICU 块为输出形态，由输出定界符高亮与引擎诊断覆盖 |
 | semanticTokens / 折叠 / 大纲 / 引用 | ⏳ 新块指令（component / slot / embed）的配对识别与着色以 LSP 后续版本为准；其前由各平台语法层高亮兜底 |
+
+> LSP 软件版本（0.5.0）的发布归 LSP 仓库流程；语言数据 0.4.0 已就绪，
+> LSP 下次发布即携带。
 
 ## 高亮职责契约
 

@@ -20,7 +20,11 @@ Zandy_Template is a **compiled template engine** with the following performance 
 - ✅ **Compile-time parsing**: templates are compiled into PHP code on first use and executed directly as PHP afterwards
 - ✅ **Zero runtime overhead**: the compiled code is pure PHP, with performance close to native PHP
 - ✅ **Smart caching**: template file changes are detected automatically, and recompilation happens only when necessary
-- ✅ **Efficient string handling**: heredoc syntax is used, giving excellent string processing performance (`tpl_product_syntax` can switch the product to nowdoc, v1.19.0 — runtime performance is identical in both forms; only compile-time escaping and product readability differ)
+- ✅ **Efficient string handling**: four static-block product forms (`tpl_product_syntax`, v1.19.0) —
+  heredoc (default, byte-identical to historical artifacts) / nowdoc (literal form) / quote
+  (single-quoted echo runs) / native (inline HTML + PHP islands, fastest); all four render
+  byte-identical output, and the more static text the larger the native gain (measured text-page
+  render: heredoc 0.91ms / native 0.39ms, -57% — see section 0.0c)
 
 **Performance comparison**:
 - Compiled template engines (Zandy_Template): performance close to native PHP

@@ -103,10 +103,11 @@ plugins/component.php):
   reading for new block-level plugins): the handler must **not** recursively
   call `Zandy_Template::parse()` on `$content` — under the balanced
   inside-out pairing contract, content is a mix of "static text + inner
-  product code"; recompiling it treats product code as static text, pushes
-  it into a heredoc, and stage 13 escapes it — nested products are
+  product code"; recompiling it treats product code as static text (heredoc
+  forms push it into a static block and stage 13 escapes it; quote / native
+  forms drop it into a single-quoted run / inline HTML) — nested products are
   guaranteed to break. Plugins needing an executable body wrap content
-  with an emission segment of "close heredoc + code + reopen heredoc"
+  with an emission segment of "staticIslandClose + code + staticIslandOpen"
   (see custom-loop / component implementations);
 - Component rendering goes through `Zpte::engine()->includeTemplate()`
   (isolated instance + variable isolation); sandbox/guard fully aligned

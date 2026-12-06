@@ -93,9 +93,10 @@ Zandy_Template::registerDirective('my-if', function ($content, $params, $context
 - **关键约束**（踩坑回归锁，新块级插件必读）：handler **不得**对
   `$content` 递归 `Zandy_Template::parse()`——栈式配对由内向外替换后，
   content 是「静态文本 + 内层产物代码」混合体，二次编译会把产物代码
-  当静态文本塞进 heredoc 并遭阶段 13 转义，嵌套场景产物必然损坏；
-  需要执行体的插件用「关闭 heredoc + 代码 + 重开 heredoc」的发射段
-  包裹 content（见 custom-loop / component 实现）；
+  当静态文本处理（heredoc 系形态塞进静态块并遭阶段 13 转义，quote /
+  native 形态落进单引号串 / 内联 HTML），嵌套场景产物必然损坏；
+  需要执行体的插件用「staticIslandClose + 代码 + staticIslandOpen」的
+  发射段包裹 content（见 custom-loop / component 实现）；
 - 组件渲染走 `Zpte::engine()->includeTemplate()`（独立实例 + 变量
   隔离），沙箱/守护与 include 全量同口径。
 

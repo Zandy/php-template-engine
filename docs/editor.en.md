@@ -49,14 +49,18 @@ the engine's constant-guard semantics).
 
 The syntax surface added by engine v1.19.0 — `{|function output}`, `component` / `slot` / `embed`,
 ICU plural / select blocks, the new filters (map / filter / reduce / sort / column / plural / constant)
-and the `debug-bar` directive — **is not yet part of the language data of zpte-language-server 0.5.0**
-(directive table / filter table / hover texts):
+and the `debug-bar` directive — **is now part of the zpte-language-server language data**
+(`data/zpte.json` 0.4.0: 55 directives / 39 filters / 11 is-tests, verified consistent with the engine
+by `check-data.mjs`):
 
-| Capability | Status (LSP 0.5.0) |
+| Capability | Status |
 |---|---|
 | Diagnostics (push / pull) | ✅ Follows the engine — `EngineBridge` calls the engine's `validateDetailed()` directly; point `initializationOptions.zpte.enginePath` at a v1.19.0 engine and structural diagnostics cover the new syntax (including the ZPTE100 / ZPTE110 families) |
-| Completion / hover / signature help | ⏳ No entries yet for the new directives, the new filters, `{\|…}` or ICU blocks — waiting for a later LSP release to add the language data |
+| Completion / hover / signature help | ✅ Since language data 0.4.0 — the new directives and filters have completion entries and bilingual hover texts; `{\|…}` and ICU blocks are output forms, covered by output-delimiter highlighting and engine diagnostics |
 | semanticTokens / folding / outline / references | ⏳ Pairing and coloring of the new block directives (component / slot / embed) depend on a later LSP release; until then the per-platform syntax layers provide highlight fallback |
+
+> The LSP software release (0.5.0) follows the LSP repository's own process; language data 0.4.0
+> is ready and ships with the next LSP release.
 
 ## Highlighting Responsibility Contract
 

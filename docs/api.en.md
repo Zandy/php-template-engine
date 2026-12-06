@@ -480,9 +480,12 @@ public static function getHeredocStart(string $EOB): string
 public static function getHeredocEnd(string $EOB): string
 ```
 
-- `getHeredocStart()` - opening marker of a static text block: `echo <<<EOB\r\n` (default) or
-  `echo <<<'EOB'\r\n` (`tpl_product_syntax = 'nowdoc'`)
-- `getHeredocEnd()` - closing marker of a static text block: `\r\nEOB;`
+- `getHeredocStart()` - opening marker of a static text block: `echo <<<EOB\r\n` (heredoc) or
+  `echo <<<'EOB'\r\n` (nowdoc); **returns an empty string under the quote / native forms** (those
+  forms have no heredoc island — plugin product replacement must not use this method, see the
+  warning below)
+- `getHeredocEnd()` - closing marker of a static text block: `\r\nEOB;` (heredoc / nowdoc);
+  **returns an empty string under the quote / native forms**
 
 ### Notes
 

@@ -228,7 +228,7 @@ Template comments, whitespace control modifiers and literal blocks all follow th
      `sort` without a comparator sorts values ascending keeping keys, with a comparator it rebuilds the index;
    - `reduce` splits "callback, initial" at the top-level comma (the initial value defaults to
      `0` when omitted; the bracket-aware splitter handles commas inside the callback);
-   - Avoid `|` inside callback expressions (the pipe is the filter-chain separator);
+   - `|` inside callback expressions: bitwise-or / nested calls **inside parentheses are not split** (e.g. `map:fn($x) => ($x | 2)`); an **unparenthesized bitwise-or is a syntax ambiguity** — `|` doubles as the filter-chain separator, so `fn($x) => $x | 2` is cut into two segments and fails with "unregistered filter: 2". Always write the parenthesized form `($x | 2)`;
    - `column` treats bare-word keys as string keys (identifier convention);
    - sandbox semantics (including the whitelist boundary for string callbacks) — see the
      [Security Guide](security.en.md#sandbox-mode-and-policy-object-v1110).
