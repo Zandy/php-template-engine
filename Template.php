@@ -3044,7 +3044,15 @@ private static function escapeHaltHtml($value)
             // size/mtime 不变）时 ctime 变 → 键变 → 重验；保留 mtime 部署
             // （rsync -a）产生新文件 ctime 变 → 同样重验。极端残留：同
             // mtime 同大小同 ctime 改内容不会被发现（文档注记）
-            $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f) . '|' . @filectime($f);
+            // 内容指纹修复（CI run 2317/DIAG 现场确认）：tieKey 的纯元数据
+            // 字段（mtime|size|ctime）在同秒快节奏的连续渲染下碰撞（同秒
+            // 同 size 同 ctime 的不同内容模板）——memo 跨内容命中，复用
+            // 另一模板的产物（串扰）。追加模板头部 4KB 的 md5 指纹作内容
+            // 判据（读 4KB + md5 ≈ 10µs，远低于全文件 md5；不同内容的
+            // 头部指纹碰撞概率可忽略）。M5 注记的「同 mtime 同大小同
+            // ctime 改内容不会被发现」边界就此封闭
+            $tplHeadMd5 = md5((string)@file_get_contents($f, false, null, 0, 4096));
+            $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f) . '|' . @filectime($f) . '|' . $tplHeadMd5;
             if (!isset(self::$fingerprintVerified[$tieKey])) {
                 $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
                 if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteTieMd5)) {
@@ -3085,7 +3093,9 @@ private static function escapeHaltHtml($value)
         // 读头+md5（热路径每次渲染省 ~10-15µs）；产物重建（mtime 变）后
         // 重新验证。保守方向不变：memo 未命中仍执行完整比对
         // M5 复核修复：键加模板 ctime（同 M16——降低保留 mtime 部署风险）
-        $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f);
+        // 内容指纹修复（同 M16 tieKey——D-02 键不含 size/mtime，碰撞面更大）
+        $tplHeadMd5 = md5((string)@file_get_contents($f, false, null, 0, 4096));
+        $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f) . '|' . $tplHeadMd5;
         if (!$md5Verified && !isset(self::$fingerprintVerified[$fpMemoKey])) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
             if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteFinalMd5)) {
