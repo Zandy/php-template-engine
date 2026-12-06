@@ -1138,7 +1138,7 @@ $stats = zpte_get_fragment_cache_stats();
 
 **重置统计**：
 ```php
-zte_reset_fragment_cache_stats();
+zpte_reset_fragment_cache_stats();
 ```
 
 ### 注意事项
@@ -5584,7 +5584,7 @@ echo "运行时间: {$runtime_time}ms/次\n";
 ## 四、技术实现细节
 
 ### 1. 栈结构
-- `$__zte_loop_stack` - 循环对象栈（用于管理嵌套循环）
+- `$__zpte_loop_stack` - 循环对象栈（用于管理嵌套循环）
 
 ### 2. 代码生成结构
 ```php

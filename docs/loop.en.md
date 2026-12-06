@@ -412,7 +412,7 @@ The following test cases verify the template engine's ability to handle complex 
 ## IV. Technical Implementation Details
 
 ### 1. Stack structure
-- `$__zte_loop_stack` - loop object stack (used to manage nested loops)
+- `$__zpte_loop_stack` - loop object stack (used to manage nested loops)
 
 ### 2. Code generation structure
 ```php

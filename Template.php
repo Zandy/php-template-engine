@@ -2101,9 +2101,6 @@ private static function escapeHaltHtml($value)
      */
     public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
-        if (is_array($tplDir)) {
-            file_put_contents(sys_get_temp_dir() . '/zte_arr_trace.txt', print_r(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), true));
-        }
         // H1：编译缓存路径在 extract 之前取得，模板在独立作用域执行——
         // 用户变量不得覆盖 tplDir/tplFileName/cacheDir（模板来源被切换）
         $__zpte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
@@ -2479,13 +2476,15 @@ private static function escapeHaltHtml($value)
         // tplCacheMaxTime default is one day（新鲜度判定见 isCompiledCacheStale）
         // 性能：@filemtime 单次 stat（false 即不存在）——is_file+filemtime
         // 双 stat 合并（热路径每次渲染省 1 次 syscall）
-        // 5.6 兼容修复（CI run 2308）：PHP 5.6 的 stat 缓存不随
-        // file_put_contents/rename 失效——模板 mtime/size/ctime 可能返回
-        // 写入前的陈旧值，致「产物比模板新」误判与 M16 memo 键陈旧
-        //（同路径连续渲染复用旧产物）；读取前清模板路径 stat 缓存
-        //（clearstatcache 无 syscall，仅清 PHP 内部缓存；后续 filemtime
-        // 的真实 stat 是 mtime 语义必需成本）
-        clearstatcache(true, $f);
+        // 5.6-8.5 兼容修复（CI run 2308 复验二）：PHP 的 stat 缓存不随
+        // file_put_contents/rename 失效（5.6-8.5 均如此；8.6 起写入即失效
+        // 故仅 8.6 绿）——模板 mtime/size/ctime 可能返回写入前陈旧值，
+        // 致「产物比模板新」误判与 M16 memo 键陈旧（同路径连续渲染复用
+        // 旧产物，间歇性）。注意 clearstatcache(true, $f) 的第二参只清
+        // realpath 缓存、不清该文件 stat 缓存（PHP 文档语义，前版误用）——
+        // 必须无参全清；clearstatcache 本身无 syscall，后续 stat 读取
+        // 的真实 syscall 是 mtime 语义必需成本
+        clearstatcache();
         $tplMtime = @filemtime($f);
         // 新鲜度判定：contentIntegrityCheck 开启时以产物头 ZTE-TPL-MD5 与当前
         // 模板内容比对为准（mtime 回拨/丢失/秒级精度边界免疫）；默认 mtime 语义
@@ -3001,7 +3000,7 @@ private static function escapeHaltHtml($value)
      */
     private static function isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)
     {
-        clearstatcache(true, $cacheRealFilename);
+        clearstatcache(); // 无参全清（第二参只清 realpath，不清 stat——见入口注释）
         // D-06：forceRefresh 语义 = 无条件重编译，必须在一切新鲜度判定
         //（含 M16 同秒平局指纹短路）之前判定——否则同秒内 force 调用
         // 被 M16 的 return false 短路，强制刷新静默失效（核实者
@@ -4914,9 +4913,9 @@ private static function escapeHaltHtml($value)
     }
 
     /**
-     * 处理 loop 指令（自动提供 $_zpte_loop 对象，兼容别名 $_zte_loop）
+     * 处理 loop 指令（自动提供 $_zpte_loop 对象，兼容别名 $_zpte_loop）
      *
-     * 自动生成 $_zpte_loop 对象（ZPTE 正名批：规范名；旧名 $_zte_loop
+     * 自动生成 $_zpte_loop 对象（ZPTE 正名批：规范名；旧名 $_zpte_loop
      * 为兼容别名，两名始终指向同一对象），包含循环索引信息
      * 支持嵌套循环，通过 $_zpte_loop->parent 访问父循环
      *
@@ -4974,7 +4973,7 @@ private static function escapeHaltHtml($value)
         // 栈初始化 + 进入本编译单元时的 $_zpte_loop 快照（M1）：
         // 子模板/片段缓存块使用自己的循环栈，内层循环结束后不得清掉父模板
         // 的循环元数据。仅在栈为空（本单元最外层 loop）时记录进入值。
-        // 双名同步（ZPTE 正名批）：旧产物只设 $_zte_loop、新产物双名同
+        // 双名同步（ZPTE 正名批）：旧产物只设 $_zpte_loop、新产物双名同
         // 对象——进入本单元时对齐两名为同一对象，快照规范名
         $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();"
             . "if(count(" . '$' . $loopStackVar . ")===0){"
@@ -4984,7 +4983,7 @@ private static function escapeHaltHtml($value)
 
         // 每个循环实例生成专属的"当前循环对象"变量。
         // 历史实现共享 $__zpte_loop_current__：嵌套时内层初始化会覆盖它，
-        // 外层循环后续迭代会错误地自增内层对象，$_zte_loop 元数据静默错乱。
+        // 外层循环后续迭代会错误地自增内层对象，$_zpte_loop 元数据静默错乱。
         // （B1：变量名同前缀缩短）
         $loopCurrentVar = '__zpteL_cur_' . $seq . '__';
 
@@ -5006,10 +5005,10 @@ private static function escapeHaltHtml($value)
                 . 'else{' . $key . '=' . $iterKeyVar . ';' . $val . '=' . $iterValVar . ';}'
             : 'if(' . $isPairVar . '){' . $val . '=' . $iterValVar . '[1];}else{' . $val . '=' . $iterValVar . ';}';
 
-        // 更新循环信息并设置全局 $_zte_loop 变量。
+        // 更新循环信息并设置全局 $_zpte_loop 变量。
         // B1（v1.15.0）：8 条语句由局部 int 计数器派生（键无关——关联数组键
         // 可为字符串，历史 ->index++ 形态的键无关性由此保持）。属性名与
-        // 语义完全不变（$_zte_loop->xxx 消费契约保持）；odd 由 even 求反
+        // 语义完全不变（$_zpte_loop->xxx 消费契约保持）；odd 由 even 求反
         // （省一次取模）；last/remaining 读局部量替代对象属性读。
         $loop_iter = $pairUnpack .
             $loopIterIdxVar . "++;" .
@@ -6835,7 +6834,7 @@ private static function escapeHaltHtml($value)
     {
         // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
         $loopStackVar = '__zpte_loop_stack_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
-        // M1：本编译单元进入时的 $_zte_loop 快照变量（子模板/片段缓存块专用）
+        // M1：本编译单元进入时的 $_zpte_loop 快照变量（子模板/片段缓存块专用）
         $loopSavedVar = '__zpte_loop_saved_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         // 块栈镜像：循环 else 挂靠与闭合形态需要知道当前嵌套的循环家族
         $loopStack = array();
@@ -7744,13 +7743,13 @@ private static function escapeHaltHtml($value)
     /**
      * 循环栈弹栈恢复代码（旧阶段 5.4/5.5 同款 + M1 父级元数据恢复）
      *
-     * 弹出当前循环对象并恢复父循环到 $_zte_loop；本编译单元最外层循环
-     * 结束时恢复进入本单元前的 $_zte_loop（子模板/片段缓存块不得清掉
+     * 弹出当前循环对象并恢复父循环到 $_zpte_loop；本编译单元最外层循环
+     * 结束时恢复进入本单元前的 $_zpte_loop（子模板/片段缓存块不得清掉
      * 父模板的循环元数据），进入时不存在才 unset。
      */
     private static function loopStackPopCode($loopStackVar, $loopSavedVar)
     {
-        // 双名恢复（ZPTE 正名批）：$_zpte_loop 规范名 + $_zte_loop 兼容
+        // 双名恢复（ZPTE 正名批）：$_zpte_loop 规范名 + $_zpte_loop 兼容
         // 别名始终指向同一对象；快照为 null 时两名一并 unset
         return 'array_pop($' . $loopStackVar . ');'
             . 'if(count($' . $loopStackVar . ')>0){$_zpte_loop=end($' . $loopStackVar . ');$_zte_loop=$_zpte_loop;}'
@@ -8857,7 +8856,7 @@ private static function escapeHaltHtml($value)
                 return $t['raw'];
             }
             // 互污染守卫：含赋值/语句形态的"输出"原样保留
-            //（v1.14.0：移除 $_zte 条件——$_zte_loop 是官方文档用法，
+            //（v1.14.0：移除 $_zte 条件——$_zpte_loop 是官方文档用法，
             // 此前被当引擎自产代码原样保留，靠 heredoc 复杂插值兜底；
             // 1.15 修复静态 $ 转义后兜底失效，改为正常编译输出）
             if (strpos($expr, '=') !== false || strpos($expr, ';') !== false) {
@@ -10016,7 +10015,7 @@ private static function escapeHaltHtml($value)
             $line = isset($t['line']) ? $t['line'] : 0;
             if ($t['kind'] === 'var') {
                 $expr = isset($t['expr']) ? $t['expr'] : '';
-                // A.3 复核修复：$_zte_loop（循环元数据，用户模板合法输出）不算
+                // A.3 复核修复：$_zpte_loop（循环元数据，用户模板合法输出）不算
                 // 守卫——按普通变量审计（off 态列出）；其余 $_zte_* 引擎内部
                 // 变量仍归守卫原样（原 strpos '$_zte' 把循环元数据误归守卫）
                 if (strpos($expr, '=') !== false || strpos($expr, ';') !== false

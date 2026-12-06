@@ -1042,7 +1042,7 @@ $stats = zpte_get_fragment_cache_stats();
 
 **Reset the statistics**:
 ```php
-zte_reset_fragment_cache_stats();
+zpte_reset_fragment_cache_stats();
 ```
 
 ### Notes
