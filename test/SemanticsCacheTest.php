@@ -114,12 +114,12 @@ class SemanticsCacheTest extends TestKit
         $code = "<?php\n";
         $code .= 'require_once ' . var_export(dirname(__DIR__) . '/Template.php', true) . ";\n";
         $code .= '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n";
-        $code .= '$GLOBALS["__zte_compiles"] = 0;' . "\n";
-        $code .= "Zandy_Template::registerValidator(function (\$s) { \$GLOBALS['__zte_compiles']++; });\n";
+        $code .= '$GLOBALS["__zpte_compiles"] = 0;' . "\n";
+        $code .= "Zandy_Template::registerValidator(function (\$s) { \$GLOBALS['__zpte_compiles']++; });\n";
         $code .= 'file_put_contents(' . var_export($this->tplDir . 'm16.htm', true) . ", 'M16');\n";
         $code .= 'Zandy_Template::outString(' . var_export('m16.htm', true) . ', ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
         $code .= 'Zandy_Template::outString(' . var_export('m16.htm', true) . ', ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
-        $code .= "echo 'COMPILES=' . \$GLOBALS['__zte_compiles'];\n";
+        $code .= "echo 'COMPILES=' . \$GLOBALS['__zpte_compiles'];\n";
         $out = $this->runScript($code);
         $this->assertTrue(strpos($out, 'COMPILES=1') !== false, 'M16 同一秒两次渲染只编译一次（实际: ' . substr($out, 0, 200) . '）');
 

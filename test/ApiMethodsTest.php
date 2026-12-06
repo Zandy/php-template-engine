@@ -126,8 +126,8 @@ class ApiMethodsTest extends TestKit
         $this->assertTrue(strpos($html, 'NORMAL') !== false, 'outString() 正常输出模板内容');
 
         // 1.5 outString：vars 里带现行的内部变量名键，同样不得劫持（评审 S6：换名不换药不算闭环）
-        $html = Zandy_Template::outString('t.htm', $tmpTplDir, $this->cacheDir, true, array('__zte_compiled_file' => $evilFile));
-        $this->assertTrue(strpos($html, 'EVIL-INCLUDED') === false, 'outString() 传 __zte_compiled_file 键不得劫持 include 目标');
+        $html = Zandy_Template::outString('t.htm', $tmpTplDir, $this->cacheDir, true, array('__zpte_compiled_file' => $evilFile));
+        $this->assertTrue(strpos($html, 'EVIL-INCLUDED') === false, 'outString() 传 __zpte_compiled_file 键不得劫持 include 目标');
         $this->assertTrue(strpos($html, 'NORMAL') !== false, 'outString()（内部变量名键）正常输出模板内容');
 
         // 2. includeTemplate：同样传入 f 键，捕获其直接输出判断
@@ -139,9 +139,9 @@ class ApiMethodsTest extends TestKit
 
         // 2.5 includeTemplate：现行内部变量名键
         ob_start();
-        Zandy_Template::includeTemplate('t.htm', $tmpTplDir, $this->cacheDir, true, array('__zte_compiled_file' => $evilFile));
+        Zandy_Template::includeTemplate('t.htm', $tmpTplDir, $this->cacheDir, true, array('__zpte_compiled_file' => $evilFile));
         $captured = ob_get_clean();
-        $this->assertTrue(strpos($captured, 'EVIL-INCLUDED') === false, 'includeTemplate() 传 __zte_compiled_file 键不得劫持 include 目标');
+        $this->assertTrue(strpos($captured, 'EVIL-INCLUDED') === false, 'includeTemplate() 传 __zpte_compiled_file 键不得劫持 include 目标');
         $this->assertTrue(strpos($captured, 'NORMAL') !== false, 'includeTemplate()（内部变量名键）正常输出模板内容');
 
         // 恢复配置并清理

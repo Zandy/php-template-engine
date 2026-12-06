@@ -62,13 +62,13 @@ class EmitModelTest extends TestKit
 
     public function runAll()
     {
-        // ZTE_PRODUCT_SYNTAX 环境变量（全套件×三形态矩阵钩子）覆盖
+        // ZPTE_PRODUCT_SYNTAX 环境变量（全套件×三形态矩阵钩子）覆盖
         // siteConf——本套件锁定 quote 形态产物结构，env 覆盖为其他形态
         // 时结构断言无意义，整体跳过（三形态语义等价由
         // ThreeFormConsistencyTest 独立锁定）
-        $envOverride = getenv('ZTE_PRODUCT_SYNTAX');
+        $envOverride = getenv('ZPTE_PRODUCT_SYNTAX');
         if (is_string($envOverride) && strtolower(trim($envOverride)) !== 'quote' && trim($envOverride) !== '') {
-            echo "（ZTE_PRODUCT_SYNTAX={$envOverride} 覆盖生效——quote 形态结构断言跳过）\n";
+            echo "（ZPTE_PRODUCT_SYNTAX={$envOverride} 覆盖生效——quote 形态结构断言跳过）\n";
             $ok = $this->summary('发射模型重构（env 覆盖跳过）');
             self::cleanupRoots();
             return $ok;

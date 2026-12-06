@@ -440,13 +440,13 @@ class SecurityCoreTest extends TestKit
             '3.1 includeTemplate 的 vars 不得覆盖 tplDir/tplFileName —— 实际: ' . substr($out, 0, 200)
         );
 
-        // C3：模板覆盖 $__zte_compiled_file 后抛 ParseError 不得删除任意文件
+        // C3：模板覆盖 $__zpte_compiled_file 后抛 ParseError 不得删除任意文件
         if (PHP_VERSION_ID < 70000) {
             $this->skip('3.2 C3 需要 PHP 7+ 的 ParseError（PHP 5.6 跳过）');
         } else {
             $marker = $root . 'c3_marker.txt';
             file_put_contents($marker, 'KEEP');
-            $tpl = '<!--{php}-->$__zte_compiled_file = ' . var_export($marker, true)
+            $tpl = '<!--{php}-->$__zpte_compiled_file = ' . var_export($marker, true)
                 . '; throw new ParseError("zte");<!--{/php}-->';
             self::writeFile($root . 'tpl/c3.htm', $tpl);
             $body = '$GLOBALS["siteConf"] = array('

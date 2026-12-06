@@ -244,7 +244,7 @@ class ForElseSemanticsTest extends TestKit
     public function testProductShape()
     {
         $code = $this->compile('<!--{for $i = 0; $i < 0; $i++}-->B<!--{for-else}-->E<!--{/for}-->');
-        $this->assertTrue(preg_match('/\$(__zte_for_had_\w+)=false;for\(\$i = 0; \$i < 0; \$i\+\+\)\{\$\1=true;/', $code, $m) === 1,
+        $this->assertTrue(preg_match('/\$(__zpte_for_had_\w+)=false;for\(\$i = 0; \$i < 0; \$i\+\+\)\{\$\1=true;/', $code, $m) === 1,
             '产物形态：$had=false; for(表达式){ $had=true;', var_export($code, true));
         $this->assertTrue(isset($m[1]) && strpos($code, '}if(!$' . $m[1] . '){') !== false,
             '产物形态：}if(!$had){ else 体 }', var_export($code, true));

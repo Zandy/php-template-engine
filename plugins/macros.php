@@ -40,7 +40,7 @@ if (!class_exists('Zandy_Template')) {
 if (!function_exists('zpte_get_macros')) {
     function zpte_get_macros()
     {
-        global $zte_macros_storage;
+        global $zpte_macros_storage;
         if (!isset($GLOBALS['zte_macros_storage'])) {
             $GLOBALS['zte_macros_storage'] = array();
         }

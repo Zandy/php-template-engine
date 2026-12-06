@@ -440,33 +440,33 @@ class ArchitectureP0Test extends TestKit
     {
         $baseDir = dirname(__DIR__);
 
-        // 8.1 编译中途异常：__fragment_cache_blocks / __zte_fragment_tpl_file 不得残留
+        // 8.1 编译中途异常：__fragment_cache_blocks / __zpte_fragment_tpl_file 不得残留
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . 'Zandy_Template::registerDirective("zz-boom", function ($c, $p, $ctx) { throw new RuntimeException("plugin-boom"); }, "after");'
             . '$tpl = "A<!--{cache key=\"g1\" time=\"60\"}-->B<!--{/cache}--><!--{zz-boom}-->";'
-            . '$GLOBALS["__zte_fragment_tpl_file"] = "outer_sentinel";'
+            . '$GLOBALS["__zpte_fragment_tpl_file"] = "outer_sentinel";'
             . 'try { Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/", "g.htm"); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "BLOCKS[" . (isset($GLOBALS["__fragment_cache_blocks"]) ? "RESIDUAL" : "CLEAN") . "]";'
-            . 'echo "TPLFILE[" . (isset($GLOBALS["__zte_fragment_tpl_file"]) ? $GLOBALS["__zte_fragment_tpl_file"] : "UNSET") . "]";'
-            . 'echo "SKIP[" . (isset($GLOBALS["__zte_skip_postprocess_fragment_cache"]) ? "RESIDUAL" : "CLEAN") . "]";';
+            . 'echo "TPLFILE[" . (isset($GLOBALS["__zpte_fragment_tpl_file"]) ? $GLOBALS["__zpte_fragment_tpl_file"] : "UNSET") . "]";'
+            . 'echo "SKIP[" . (isset($GLOBALS["__zpte_skip_postprocess_fragment_cache"]) ? "RESIDUAL" : "CLEAN") . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'CAUGHT') !== false, 'P0-8 插件异常向上传播——实际: ' . substr($out, 0, 240));
         $this->assertTrue(strpos($out, 'BLOCKS[CLEAN]') !== false,
             'P0-8 异常后 __fragment_cache_blocks 不残留（长驻进程不跨模板污染）——实际: ' . substr($out, 0, 240));
         $this->assertTrue(strpos($out, 'TPLFILE[outer_sentinel]') !== false,
-            'P0-8 异常后 __zte_fragment_tpl_file 恢复入口值——实际: ' . substr($out, 0, 240));
+            'P0-8 异常后 __zpte_fragment_tpl_file 恢复入口值——实际: ' . substr($out, 0, 240));
         $this->assertTrue(strpos($out, 'SKIP[CLEAN]') !== false,
-            'P0-8 异常后 __zte_skip_postprocess_fragment_cache 不残留——实际: ' . substr($out, 0, 240));
+            'P0-8 异常后 __zpte_skip_postprocess_fragment_cache 不残留——实际: ' . substr($out, 0, 240));
 
         // 8.2 成功路径回归：片段缓存正常消费、标识恢复
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"g2\" time=\"60\"}-->B<!--{/cache}-->";'
-            . '$GLOBALS["__zte_fragment_tpl_file"] = "outer_sentinel";'
+            . '$GLOBALS["__zpte_fragment_tpl_file"] = "outer_sentinel";'
             . 'Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/", "g2.htm");'
             . 'echo "BLOCKS[" . (isset($GLOBALS["__fragment_cache_blocks"]) ? "RESIDUAL" : "CLEAN") . "]";'
-            . 'echo "TPLFILE[" . (isset($GLOBALS["__zte_fragment_tpl_file"]) ? $GLOBALS["__zte_fragment_tpl_file"] : "UNSET") . "]";';
+            . 'echo "TPLFILE[" . (isset($GLOBALS["__zpte_fragment_tpl_file"]) ? $GLOBALS["__zpte_fragment_tpl_file"] : "UNSET") . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'BLOCKS[CLEAN]') !== false && strpos($out, 'TPLFILE[outer_sentinel]') !== false,
             'P0-8 成功路径全局状态同样清理（回归）——实际: ' . substr($out, 0, 240));
@@ -484,7 +484,7 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "<!--{loop \$a as \$x}-->A<!--{/loop}--><!--{cache key=\"n1\" time=\"60\"}--><!--{loop \$b as \$y}-->B<!--{/loop}--><!--{/cache}--><!--{loop \$c as \$z}-->C<!--{/loop}-->";'
             . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/", "n.htm");'
-            . 'preg_match_all("/__zte_loop_stack_([0-9a-f]{8})_\\d+__/", $compiled, $m);'
+            . 'preg_match_all("/__zpte_loop_stack_([0-9a-f]{8})_\\d+__/", $compiled, $m);'
             . '$prefixes = array_values(array_unique($m[1]));'
             . 'echo "NPREFIX[" . count($prefixes) . "]";'
             . '$outer = substr(md5($tpl), 0, 8);'

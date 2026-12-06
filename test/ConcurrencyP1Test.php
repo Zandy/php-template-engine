@@ -26,7 +26,7 @@
  *   B-8  Engine 实例 API 补齐（out/outHTML/outEval/includeTemplate/getTemplateVars/
  *        check_syntax/audit/registerValidator/includeCompiledWithVars/mapCompiledLine 等）
  *   B-9  composer autoload.files 使可选插件总是启用——文档化（README/usage/extensions）
- *   B-10 debug-info 插件覆盖模板变量 $full → 改名 __zte_full（内部变量约定）
+ *   B-10 debug-info 插件覆盖模板变量 $full → 改名 __zpte_full（内部变量约定）
  *   B-11 Engine::parse 不规范化路径（tplDir 少尾斜杠 extends 失败）——批次 1 F-01
  *        已在静态 parse 入口规范化，本项补 Engine 路径回归
  *   B-12 缺失 tplDir 触发 PHP 8 警告 + 误导性 halt → 明确诊断"未配置 tplDir"
@@ -728,7 +728,7 @@ class ConcurrencyP1Test extends TestKit
 
     // ==================== B-10 debug-info 不污染 $full ====================
 
-    /** 模板变量 $full 在 debug-info 前后保持用户值（内部变量改 __zte_ 前缀） */
+    /** 模板变量 $full 在 debug-info 前后保持用户值（内部变量改 __zpte_ 前缀） */
     private function testB10DebugInfoDoesNotPolluteFull()
     {
         require_once __DIR__ . '/../plugins/debug-info.php';

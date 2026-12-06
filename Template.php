@@ -409,9 +409,9 @@ class Zandy_Template
     /**
      * 片段缓存运行时状态（v1.17.0 $GLOBALS 演变阶段 D）
      *
-     * 原 $GLOBALS 五键（__fragment_cache_blocks / __zte_fragment_tpl_file /
-     * __zte_fragment_tpl_file_prev / __zte_skip_postprocess_fragment_cache /
-     * __zte_parsing_fragment_cache）迁入静态注册表——快照/重入保护语义不变
+     * 原 $GLOBALS 五键（__fragment_cache_blocks / __zpte_fragment_tpl_file /
+     * __zpte_fragment_tpl_file_prev / __zpte_skip_postprocess_fragment_cache /
+     * __zpte_parsing_fragment_cache）迁入静态注册表——快照/重入保护语义不变
      * （snapshotParseGlobals/restoreParseGlobals 改对本表操作）。产物不直接
      * 触碰这些键（实证 emit 内零触点），状态协调发生在引擎与插件函数之间。
      *
@@ -1556,126 +1556,126 @@ private static function escapeHaltHtml($value)
         // （includeCompiledWithVars）执行——用户变量与模板赋值都无法覆盖
         // 本方法作用域内的路径变量（LFI / 任意文件删除闭环）。
         if (!$errorMap || PHP_VERSION_ID < 70000) {
-            $__zte_ob = ob_get_level();
-            $__zte_force = $forceRefreshCache;
-            for ($__zte_try = 0; ; $__zte_try++) {
-                $__zte_compiled_file = null;
-                $__zte_vars = null;
-                $__zte_map = null;
+            $__zpte_ob = ob_get_level();
+            $__zpte_force = $forceRefreshCache;
+            for ($__zpte_try = 0; ; $__zpte_try++) {
+                $__zpte_compiled_file = null;
+                $__zpte_vars = null;
+                $__zpte_map = null;
                 ob_start();
                 try {
-                    $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $__zte_force);
+                    $__zpte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $__zpte_force);
                     // D-07：outCache 返回后产物被并发删除（清缓存/部署窗口）——
                     // include 前复检，缺失时强制重编译重试（有限次数），仍缺失明确报错
-                    if (!is_file($__zte_compiled_file)) {
-                        self::restoreObLevel($__zte_ob);
-                        if ($__zte_try >= 2) {
+                    if (!is_file($__zpte_compiled_file)) {
+                        self::restoreObLevel($__zpte_ob);
+                        if ($__zpte_try >= 2) {
                             self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                                . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
+                                . self::escapeHaltHtml(basename((string)$__zpte_compiled_file)), true);
                         }
-                        $__zte_force = true;
+                        $__zpte_force = true;
                         continue;
                     }
-                    $__zte_vars = self::extractTemplateVars($vars);
-                    $__zte_map = self::$lastSourceMap;
-                    $__zte_inc_result = self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
+                    $__zpte_vars = self::extractTemplateVars($vars);
+                    $__zpte_map = self::$lastSourceMap;
+                    $__zpte_inc_result = self::includeCompiledWithVars($__zpte_compiled_file, $__zpte_vars);
                     // D-07 残余微窗口：is_file 复检与 include 之间产物被删
                     //（include 返回 false 且产物已不存在）——按产物缺失重试；
                     // 产物仍在而返回 false 是模板自身 return false，属正常输出。
                     // 复检前必须 clearstatcache——PHP stat 缓存会让 is_file
                     // 对已删除文件返回陈旧 true（微窗口内刚做过 is_file）
-                    if ($__zte_inc_result === false) {
-                        clearstatcache(true, $__zte_compiled_file);
+                    if ($__zpte_inc_result === false) {
+                        clearstatcache(true, $__zpte_compiled_file);
                     }
-                    if ($__zte_inc_result === false && !is_file($__zte_compiled_file)) {
-                        self::restoreObLevel($__zte_ob);
-                        if ($__zte_try >= 2) {
+                    if ($__zpte_inc_result === false && !is_file($__zpte_compiled_file)) {
+                        self::restoreObLevel($__zpte_ob);
+                        if ($__zpte_try >= 2) {
                             self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                                . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
+                                . self::escapeHaltHtml(basename((string)$__zpte_compiled_file)), true);
                         }
-                        $__zte_force = true;
+                        $__zpte_force = true;
                         continue;
                     }
-                    $__zte_out = ob_get_clean();
-                    self::$lastSourceMap = $__zte_map;
-                    return $__zte_out;
-                } catch (ParseError $__zte_e) {
+                    $__zpte_out = ob_get_clean();
+                    self::$lastSourceMap = $__zpte_map;
+                    return $__zpte_out;
+                } catch (ParseError $__zpte_e) {
                     // v1.14.0：产物损坏（外部篡改/截断）→ 删除并强制重编译重试；
                     // M7：嵌套子模板产物损坏时，异常文件指向子产物——一并删除，
                     // 否则重编译父模板后仍会再次 include 损坏的子产物。
-                    self::restoreObLevel($__zte_ob);
-                    self::discardCompiledFile($__zte_compiled_file, $cacheDir);
-                    self::discardCorruptArtifact($__zte_e->getFile(), $cacheDir);
-                    if ($__zte_try >= 2) {
-                        throw $__zte_e;
+                    self::restoreObLevel($__zpte_ob);
+                    self::discardCompiledFile($__zpte_compiled_file, $cacheDir);
+                    self::discardCorruptArtifact($__zpte_e->getFile(), $cacheDir);
+                    if ($__zpte_try >= 2) {
+                        throw $__zpte_e;
                     }
-                    $__zte_force = true;
-                } catch (Exception $__zte_e) {
-                    self::restoreObLevel($__zte_ob);
-                    throw $__zte_e;
-                } catch (Throwable $__zte_e) {
+                    $__zpte_force = true;
+                } catch (Exception $__zpte_e) {
+                    self::restoreObLevel($__zpte_ob);
+                    throw $__zpte_e;
+                } catch (Throwable $__zpte_e) {
                     // PHP 7+ 的 Error（5.6 下 Throwable 不存在，此块永不匹配）
-                    self::restoreObLevel($__zte_ob);
-                    throw $__zte_e;
+                    self::restoreObLevel($__zpte_ob);
+                    throw $__zpte_e;
                 }
             }
         }
-        $__zte_ob = ob_get_level();
-        $__zte_force = $forceRefreshCache;
-        for ($__zte_try = 0; ; $__zte_try++) {
-            $__zte_compiled_file = null;
-            $__zte_vars = null;
-            $__zte_map = null;
+        $__zpte_ob = ob_get_level();
+        $__zpte_force = $forceRefreshCache;
+        for ($__zpte_try = 0; ; $__zpte_try++) {
+            $__zpte_compiled_file = null;
+            $__zpte_vars = null;
+            $__zpte_map = null;
             ob_start();
             try {
-                $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $__zte_force);
+                $__zpte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $__zpte_force);
                 // D-07：outCache 返回后产物被并发删除（清缓存/部署窗口）——
                 // include 前复检，缺失时强制重编译重试（有限次数），仍缺失明确报错
-                if (!is_file($__zte_compiled_file)) {
-                    self::restoreObLevel($__zte_ob);
-                    if ($__zte_try >= 2) {
+                if (!is_file($__zpte_compiled_file)) {
+                    self::restoreObLevel($__zpte_ob);
+                    if ($__zpte_try >= 2) {
                         self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                            . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
+                            . self::escapeHaltHtml(basename((string)$__zpte_compiled_file)), true);
                     }
-                    $__zte_force = true;
+                    $__zpte_force = true;
                     continue;
                 }
-                $__zte_vars = self::extractTemplateVars($vars);
-                $__zte_map = self::$lastSourceMap;
-                $__zte_inc_result = self::includeCompiledWithVars($__zte_compiled_file, $__zte_vars);
+                $__zpte_vars = self::extractTemplateVars($vars);
+                $__zpte_map = self::$lastSourceMap;
+                $__zpte_inc_result = self::includeCompiledWithVars($__zpte_compiled_file, $__zpte_vars);
                 // D-07 残余微窗口：is_file 复检与 include 之间产物被删
                 //（include 返回 false 且产物已不存在）——按产物缺失重试；
                 // 产物仍在而返回 false 是模板自身 return false，属正常输出。
                 // 复检前必须 clearstatcache——PHP stat 缓存会让 is_file
                 // 对已删除文件返回陈旧 true（微窗口内刚做过 is_file）
-                if ($__zte_inc_result === false) {
-                    clearstatcache(true, $__zte_compiled_file);
+                if ($__zpte_inc_result === false) {
+                    clearstatcache(true, $__zpte_compiled_file);
                 }
-                if ($__zte_inc_result === false && !is_file($__zte_compiled_file)) {
-                    self::restoreObLevel($__zte_ob);
-                    if ($__zte_try >= 2) {
+                if ($__zpte_inc_result === false && !is_file($__zpte_compiled_file)) {
+                    self::restoreObLevel($__zpte_ob);
+                    if ($__zpte_try >= 2) {
                         self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                            . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
+                            . self::escapeHaltHtml(basename((string)$__zpte_compiled_file)), true);
                     }
-                    $__zte_force = true;
+                    $__zpte_force = true;
                     continue;
                 }
-                $__zte_out = ob_get_clean();
-                self::$lastSourceMap = $__zte_map;
-                return $__zte_out;
+                $__zpte_out = ob_get_clean();
+                self::$lastSourceMap = $__zpte_map;
+                return $__zpte_out;
             } catch (Throwable $e) {
-                self::restoreObLevel($__zte_ob);
+                self::restoreObLevel($__zpte_ob);
                 if ($e instanceof ParseError) {
                     // v1.14.0：产物损坏 → 删除重编译重试（M7 同时清理嵌套损坏产物）；
                     // 超过重试上限才包装抛出
-                    self::discardCompiledFile($__zte_compiled_file, $cacheDir);
+                    self::discardCompiledFile($__zpte_compiled_file, $cacheDir);
                     self::discardCorruptArtifact($e->getFile(), $cacheDir);
-                    if ($__zte_try < 2) {
-                        $__zte_force = true;
+                    if ($__zpte_try < 2) {
+                        $__zpte_force = true;
                         continue;
                     }
                 }
-                throw self::wrapTemplateError($e, $tplFileName, $__zte_compiled_file, $__zte_map);
+                throw self::wrapTemplateError($e, $tplFileName, $__zpte_compiled_file, $__zpte_map);
             }
         }
     }
@@ -2094,27 +2094,27 @@ private static function escapeHaltHtml($value)
         }
         // H1：编译缓存路径在 extract 之前取得，模板在独立作用域执行——
         // 用户变量不得覆盖 tplDir/tplFileName/cacheDir（模板来源被切换）
-        $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+        $__zpte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
         // D-07：产物在 outCache 返回后（或 include 瞬间）被并发删除——
         // 重编译重试（有限次数）；仍缺失则明确报错（不得静默空白或告警入页面）
-        for ($__zte_try = 0; ; $__zte_try++) {
-            if (is_file($__zte_compiled_file)) {
-                $__zte_inc_result = self::includeCompiledWithVars($__zte_compiled_file, self::extractTemplateVars($vars));
-                if ($__zte_inc_result === false) {
+        for ($__zpte_try = 0; ; $__zpte_try++) {
+            if (is_file($__zpte_compiled_file)) {
+                $__zpte_inc_result = self::includeCompiledWithVars($__zpte_compiled_file, self::extractTemplateVars($vars));
+                if ($__zpte_inc_result === false) {
                     // 复检前必须 clearstatcache——PHP stat 缓存会让 is_file
                     // 对已删除文件返回陈旧 true（微窗口内刚做过 is_file）
-                    clearstatcache(true, $__zte_compiled_file);
+                    clearstatcache(true, $__zpte_compiled_file);
                 }
-                if ($__zte_inc_result !== false || is_file($__zte_compiled_file)) {
+                if ($__zpte_inc_result !== false || is_file($__zpte_compiled_file)) {
                     return; // 成功（产物仍在而返回 false 是模板自身 return false，属正常输出）
                 }
                 // include 瞬间产物被删——落入下方重编译重试
             }
-            if ($__zte_try >= 2) {
+            if ($__zpte_try >= 2) {
                 self::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：'
-                    . self::escapeHaltHtml(basename((string)$__zte_compiled_file)), true);
+                    . self::escapeHaltHtml(basename((string)$__zpte_compiled_file)), true);
             }
-            $__zte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
+            $__zpte_compiled_file = self::outCache($tplFileName, $tplDir, $cacheDir, true);
         }
     }
 
@@ -2993,8 +2993,8 @@ private static function escapeHaltHtml($value)
         $md5Verified = false;
         if ($contentIntegrityCheck) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteMd5Match)) {
-                if ($zteMd5Match[1] !== md5_file($f)) {
+            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteMd5Match)) {
+                if ($zpteMd5Match[1] !== md5_file($f)) {
                     return true;
                 }
                 $md5Verified = true;
@@ -3022,9 +3022,9 @@ private static function escapeHaltHtml($value)
             $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f) . '|' . @filectime($f);
             if (!isset(self::$fingerprintVerified[$tieKey])) {
                 $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-                if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteTieMd5)) {
+                if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteTieMd5)) {
                     $currentMd5 = @md5_file($f);
-                    if ($currentMd5 !== false && $zteTieMd5[1] === $currentMd5) {
+                    if ($currentMd5 !== false && $zpteTieMd5[1] === $currentMd5) {
                         if (count(self::$fingerprintVerified) > 256) {
                             self::$fingerprintVerified = array();
                         }
@@ -3055,9 +3055,9 @@ private static function escapeHaltHtml($value)
         $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f);
         if (!$md5Verified && !isset(self::$fingerprintVerified[$fpMemoKey])) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zteFinalMd5)) {
+            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteFinalMd5)) {
                 $currentMd5 = @md5_file($f);
-                if ($currentMd5 !== false && $zteFinalMd5[1] !== $currentMd5) {
+                if ($currentMd5 !== false && $zpteFinalMd5[1] !== $currentMd5) {
                     return true;
                 }
             } else {
@@ -3927,25 +3927,25 @@ private static function escapeHaltHtml($value)
                 // 用户变量也只注入该作用域——模板无法改写 cacheRealFilename。
                 // M7：eval 执行异常（模板代码抛错）同样不得泄漏输出缓冲——
                 // 历史实现 ob_start 后无异常清理，每次失败 ob 层级 +1
-                $__zte_ob = ob_get_level();
+                $__zpte_ob = ob_get_level();
                 ob_start();
                 try {
                     $s = file_get_contents($f);
                     $parsed = Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
                     self::evalTemplateScope($parsed, self::extractTemplateVars($vars));
                     $r = ob_get_clean();
-                } catch (Exception $__zte_e) {
-                    self::restoreObLevel($__zte_ob);
+                } catch (Exception $__zpte_e) {
+                    self::restoreObLevel($__zpte_ob);
                     if ($htmlLock !== null) {
                         self::releaseCompileLock($htmlLock);
                     }
-                    throw $__zte_e;
-                } catch (Throwable $__zte_e) {
-                    self::restoreObLevel($__zte_ob);
+                    throw $__zpte_e;
+                } catch (Throwable $__zpte_e) {
+                    self::restoreObLevel($__zpte_ob);
                     if ($htmlLock !== null) {
                         self::releaseCompileLock($htmlLock);
                     }
-                    throw $__zte_e;
+                    throw $__zpte_e;
                 }
                 // B-13：按真实产物路径创建目录——历史实现 dirname($cacheDir . $tplFileName)
                 // 是旧缓存命名的残留，渲染 sub/a.htm 会创建无意义的 cache/<tplDir>/ 空目录；
@@ -4084,15 +4084,15 @@ private static function escapeHaltHtml($value)
         $savedCompileSeq = self::$compileSeq;
         $savedCompileSeqPrefix = self::$compileSeqPrefix;
         // P0-8：阶段间全局开关快照——parse 中途异常（插件校验器/处理器抛出）
-        // 不得把 __fragment_cache_blocks / __zte_fragment_tpl_file 等状态
+        // 不得把 __fragment_cache_blocks / __zpte_fragment_tpl_file 等状态
         // 残留在进程里（长驻进程跨模板污染）
         $globalsSnapshot = self::snapshotParseGlobals();
         self::$compileSeq = 0;
         self::$compileSeqPrefix = substr(md5($s), 0, 8);
         try {
             $EOB = self::generateEOB($s);
-            $zteFragOwned = false;
-            $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
+            $zpteFragOwned = false;
+            $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zpteFragOwned);
             // v1.17.0 诊断单遍融合：结构校验内联进编译循环（blockStackStep
             // 逐 token 执行）——词法只走一遍（B4 的"诊断 Gen + 编译 Gen"
             // 双遍词法退役；编译时间实测基线 9.39ms/400KB → 融合后逼近
@@ -4100,7 +4100,7 @@ private static function escapeHaltHtml($value)
             $tokGen = self::lexTokenStreamGen($s);
             $cacheDir = self::normalizePath($cacheDir);
             $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokGen);
-            return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
+            return self::applyPostStages($out, $tplDir, $cacheDir, $zpteFragOwned);
         } finally {
             self::$compileSeq = $savedCompileSeq;
             self::$compileSeqPrefix = $savedCompileSeqPrefix;
@@ -4123,10 +4123,10 @@ private static function escapeHaltHtml($value)
     {
         $keys = array(
             '__fragment_cache_blocks',
-            '__zte_fragment_tpl_file',
-            '__zte_fragment_tpl_file_prev',
-            '__zte_skip_postprocess_fragment_cache',
-            '__zte_parsing_fragment_cache',
+            '__zpte_fragment_tpl_file',
+            '__zpte_fragment_tpl_file_prev',
+            '__zpte_skip_postprocess_fragment_cache',
+            '__zpte_parsing_fragment_cache',
         );
         $snapshot = array();
         foreach ($keys as $key) {
@@ -4900,15 +4900,15 @@ private static function escapeHaltHtml($value)
         }
 
         // 每个循环实例生成专属临时变量（序列号保证同模板多次编译确定性）
-        // B1（v1.15.0）：变量名缩短（__zte_loop_ → __zteL_）——产物体积是
+        // B1（v1.15.0）：变量名缩短（__zpte_loop_ → __zpteL_）——产物体积是
         // 无 opcache 解析成本的主导项，长前缀 × 6 变量 × 每循环实例线性放大
         $seq = self::$compileSeqPrefix . '_' . (self::$compileSeq++);
-        $srcVar = '$__zteL_src_' . $seq . '__';
-        $travVar = '$__zteL_trav_' . $seq . '__';
-        $pairVar = '$__zteL_pair_' . $seq . '__';
-        $isPairVar = '$__zteL_ip_' . $seq . '__';
-        $iterKeyVar = '$__zteL_k_' . $seq . '__';
-        $iterValVar = '$__zteL_v_' . $seq . '__';
+        $srcVar = '$__zpteL_src_' . $seq . '__';
+        $travVar = '$__zpteL_trav_' . $seq . '__';
+        $pairVar = '$__zpteL_pair_' . $seq . '__';
+        $isPairVar = '$__zpteL_ip_' . $seq . '__';
+        $iterKeyVar = '$__zpteL_k_' . $seq . '__';
+        $iterValVar = '$__zpteL_v_' . $seq . '__';
 
         // 物化数据源（M2/M3/M14）：
         //  - 表达式只求值一次（历史实现 is_array/instanceof/iterator_to_array
@@ -4932,18 +4932,18 @@ private static function escapeHaltHtml($value)
             . '$' . $loopSavedVar . "=isset(\$_zte_loop)?\$_zte_loop:null;}";
 
         // 每个循环实例生成专属的"当前循环对象"变量。
-        // 历史实现共享 $__zte_loop_current__：嵌套时内层初始化会覆盖它，
+        // 历史实现共享 $__zpte_loop_current__：嵌套时内层初始化会覆盖它，
         // 外层循环后续迭代会错误地自增内层对象，$_zte_loop 元数据静默错乱。
         // （B1：变量名同前缀缩短）
-        $loopCurrentVar = '__zteL_cur_' . $seq . '__';
+        $loopCurrentVar = '__zpteL_cur_' . $seq . '__';
 
         // 循环对象初始化代码
         // 创建当前循环对象，parent 指向栈顶元素（父循环）。
         // B1：sizeof 只调用一次存入局部量（历史 2 次调用），remaining 初值派生；
         // 局部迭代计数器初始化（见 loop_iter——迭代元数据全部由局部 int 派生，
         // 历史走对象属性依赖链读，局部量读取更快且键无关）
-        $loopInitLenVar = '$__zteL_n_' . $seq . '__';
-        $loopIterIdxVar = '$__zteL_i_' . $seq . '__';
+        $loopInitLenVar = '$__zpteL_n_' . $seq . '__';
+        $loopIterIdxVar = '$__zpteL_i_' . $seq . '__';
         $loop_init = $loopInitLenVar . "=sizeof(" . $travVar . ");"
             . $loopIterIdxVar . "=-1;"
             . "\$" . $loopCurrentVar . "=(object)array('index'=>-1,'iteration'=>0,'length'=>" . $loopInitLenVar . ",'first'=>false,'last'=>false,'even'=>false,'odd'=>false,'remaining'=>" . $loopInitLenVar . ",'parent'=>(isset(" . '$' . $loopStackVar . ")&&count(" . '$' . $loopStackVar . ")>0)?end(" . '$' . $loopStackVar . "):null);" .
@@ -5010,7 +5010,7 @@ private static function escapeHaltHtml($value)
     /**
      * 产物语法形态解析（heredoc / nowdoc / quote 三形态）
      *
-     * 优先级：ZTE_PRODUCT_SYNTAX 环境变量（全套件 × 三形态矩阵测试钩子）
+     * 优先级：ZPTE_PRODUCT_SYNTAX 环境变量（全套件 × 三形态矩阵测试钩子）
      * > siteConf.tpl_product_syntax > heredoc（默认，BC）。
      * 编译期消费（产物发射路径）+ 插件产物后处理（fragment-cache 等
      * 需按形态选择扫描/重建通道）——public 供插件读取，与引擎判定一致。
@@ -5019,7 +5019,7 @@ private static function escapeHaltHtml($value)
      */
     public static function productSyntaxMode()
     {
-        $e = getenv('ZTE_PRODUCT_SYNTAX');
+        $e = getenv('ZPTE_PRODUCT_SYNTAX');
         if (is_string($e)) {
             $e = strtolower(trim($e));
             if ($e === 'nowdoc' || $e === 'quote' || $e === 'heredoc') {
@@ -6726,14 +6726,14 @@ private static function escapeHaltHtml($value)
         self::$compileSeqPrefix = substr(md5($s), 0, 8);
         $EOB = self::generateEOB($s);
         // 前置阶段：继承/宏/片段缓存/before 插件（原始目录，与 parse 原顺序一致）
-        $zteFragOwned = false;
-        $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zteFragOwned);
+        $zpteFragOwned = false;
+        $s = self::applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, $zpteFragOwned);
         // v1.17.0 诊断单遍融合：同 outCache 链——结构校验已内联编译循环，
         // 词法单遍（诊断遍删除，结构错误在编译循环内 halt 首错）
         $tokGen = self::lexTokenStreamGen($s);
         $cacheDir = self::normalizePath($cacheDir);
         $out = self::compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokGen);
-        return self::applyPostStages($out, $tplDir, $cacheDir, $zteFragOwned);
+        return self::applyPostStages($out, $tplDir, $cacheDir, $zpteFragOwned);
     }
 
     /**
@@ -6751,9 +6751,9 @@ private static function escapeHaltHtml($value)
     private static function compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens = null)
     {
         // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
-        $loopStackVar = '__zte_loop_stack_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        $loopStackVar = '__zpte_loop_stack_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         // M1：本编译单元进入时的 $_zte_loop 快照变量（子模板/片段缓存块专用）
-        $loopSavedVar = '__zte_loop_saved_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        $loopSavedVar = '__zpte_loop_saved_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         // 块栈镜像：循环 else 挂靠与闭合形态需要知道当前嵌套的循环家族
         $loopStack = array();
         // D5：结构校验阶段已词法分析过时直接复用 token 流（避免双跑）
@@ -7094,7 +7094,7 @@ private static function escapeHaltHtml($value)
                             }
                         }
                     }
-                    $tv = '__zte_trans_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+                    $tv = '__zpte_trans_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
                     $tCode = '$' . $tv . ' = isset($_LANG[' . var_export($gk, true) . ']) ? $_LANG[' . var_export($gk, true) . '] : "";'
                         . '$' . $tv . 'n = (' . $gc . ');';
                     if ($tLocale !== '') {
@@ -7181,7 +7181,7 @@ private static function escapeHaltHtml($value)
                     // P3：预扫描确认块内无 foreach-else 时走裸
                     // foreach 形态（had/src/守卫的唯一消费者是空态判定）
                     $hasElse = isset($foreachHasElse[$tokIdx]);
-                    $hadVar = '__zte_fe_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+                    $hadVar = '__zpte_fe_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
                     $code = self::compileForeachOpen($t, $EOB, $hadVar, $hasElse);
                     if ($code === null) {
                         $emit(self::compileDirectiveToken($t, $EOB, $tplDir, $cacheDir), $t['line']);
@@ -7219,7 +7219,7 @@ private static function escapeHaltHtml($value)
                 if ($t['name'] === 'for') {
                     // for-else 空态分支（v1.19.0 语义修正）：迭代标志与 foreach-else
                     // 同机制——标志在循环体首置真，for-else 据「零次迭代」判定空态
-                    $forHadVar = '__zte_for_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+                    $forHadVar = '__zpte_for_had_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
                     $emit(self::compileForOpen($t, $EOB, $forHadVar), $t['line']);
                     $loopStack[] = array('family' => 'for', 'elseSeen' => false, 'closed' => false, 'hadVar' => $forHadVar);
                     continue;
@@ -7666,7 +7666,7 @@ private static function escapeHaltHtml($value)
             // ≈ 2600 条多余语句，实测渲染 -0.1~0.15ms）
             return self::wrapCodeBlock($EOB, 'foreach (' . $source . ' as ' . $tail . '){');
         }
-        $srcVar = '$__zte_fe_src_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        $srcVar = '$__zpte_fe_src_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         $had = '$' . $hadVar;
         return self::wrapCodeBlock($EOB, $had . '=false;'
             . $srcVar . '=(' . $source . ');'
@@ -7957,9 +7957,9 @@ private static function escapeHaltHtml($value)
                                 // include——with 变量不泄漏回调用方作用域；
                                 // only 模式不合并上下文（只传 with + siteConf）
                                 ? ($onlyMode
-                                    ? "\$__zte_with_{$md5}__ = array_merge(" . $onlySiteConfExpr . ", (array)(" . $withExpr . "));"
-                                    : "\$__zte_with_{$md5}__ = array_merge(get_defined_vars(), (array)(" . $withExpr . "));")
-                                . "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, \$__zte_with_{$md5}__);"
+                                    ? "\$__zpte_with_{$md5}__ = array_merge(" . $onlySiteConfExpr . ", (array)(" . $withExpr . "));"
+                                    : "\$__zpte_with_{$md5}__ = array_merge(get_defined_vars(), (array)(" . $withExpr . "));")
+                                . "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, \$__zpte_with_{$md5}__);"
                                 : ($onlyMode
                                     // 裸 only：仅站内配置 + 空上下文隔离包含
                                     ? "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, " . $onlySiteConfExpr . ");"
@@ -8068,7 +8068,7 @@ private static function escapeHaltHtml($value)
         self::stripTemplateArgQuotes($arg);
         // 边界目录：tplDir 为空时以当前工作目录为界（历史相对 cwd 语义）
         $baseDir = '' !== $tplDir ? $tplDir : getcwd() . DIRECTORY_SEPARATOR;
-        $var = '__zte_inc_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        $var = '__zpte_inc_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         if (strpos($arg, '$') === false) {
             // 静态路径：编译期即判定，越界在编译期点名失败
             $target = $tplDir . $arg;
@@ -8148,7 +8148,7 @@ private static function escapeHaltHtml($value)
         // 编译期拦截，不进产物）
         self::assertExpressionSyntax('(' . $expr . ');', $line, "'icu " . $op . "' 的 count 表达式");
         $branches = self::parseIcuBranches($t['icu_body'], $line, $op);
-        $v = '__zte_icu_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
+        $v = '__zpte_icu_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         $code = '$' . $v . ' = (' . $expr . ');' . "\r\n";
         if ($op === 'plural') {
             $code .= '$' . $v . 'c = Zandy_Template::transPluralCategory(Zandy_Template::siteConfValue(\'tpl_default_locale\'), $' . $v . ');' . "\r\n";
@@ -9031,12 +9031,12 @@ private static function escapeHaltHtml($value)
      * @param string $cacheDir 缓存目录（原始值）
      * @param string $tplFileName 模板文件名
      * @param string $EOB End Of Block 标识符
-     * @param bool &$zteFragOwned 输出：本层是否拥有片段缓存全局标识（配对 post 清理）
+     * @param bool &$zpteFragOwned 输出：本层是否拥有片段缓存全局标识（配对 post 清理）
      * @return string 处理后的模板内容
      * @access private
      * @static
      */
-    private static function applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, &$zteFragOwned)
+    private static function applyPreStages($s, $tplDir, $cacheDir, $tplFileName, $EOB, &$zpteFragOwned)
     {
         // 阶段 0：markdown 代码栅栏展示上下文 literal 化（台账 #5）——
         // 栅栏内指令是展示文本，先于继承/验证器/词法全链路保护
@@ -9112,12 +9112,12 @@ private static function escapeHaltHtml($value)
         // 片段缓存键需要模板文件标识（防不同模板共用 key 时互相覆盖内容）。
         // 所有权模型：仅提供文件名的 parse 层设置与恢复全局；
         // 块内容的递归 parse（无文件名）既不覆盖也不清理，继承外层标识
-        $zteFragOwned = false;
+        $zpteFragOwned = false;
         if (function_exists('zpte_preprocess_fragment_cache')) {
             if ('' !== $tplFileName) {
                 self::$fragmentTplFilePrev = self::$fragmentTplFile;
                 self::$fragmentTplFile = $tplFileName;
-                $zteFragOwned = true;
+                $zpteFragOwned = true;
             } elseif (self::$fragmentTplFile === null) {
                 // V2-08：顶层匿名 parse（无文件名且无外层标识）用模板内容哈希参与
                 // 片段缓存键——历史实现 fileId 为空，同 tplDir 下所有匿名模板共用
@@ -9125,7 +9125,7 @@ private static function escapeHaltHtml($value)
                 // 嵌套递归 parse（外层已设置标识）继续继承外层标识。
                 self::$fragmentTplFilePrev = null;
                 self::$fragmentTplFile = '@content:' . md5($s);
-                $zteFragOwned = true;
+                $zpteFragOwned = true;
             }
             $s = zpte_preprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
@@ -9161,25 +9161,25 @@ private static function escapeHaltHtml($value)
      * @param string $s 编译产物
      * @param string $tplDir 模板目录（规范化后）
      * @param string $cacheDir 缓存目录（规范化后）
-     * @param bool $zteFragOwned 本层是否拥有片段缓存全局标识
+     * @param bool $zpteFragOwned 本层是否拥有片段缓存全局标识
      * @return string 处理后的产物
      * @access private
      * @static
      */
-    private static function applyPostStages($s, $tplDir, $cacheDir, $zteFragOwned)
+    private static function applyPostStages($s, $tplDir, $cacheDir, $zpteFragOwned)
     {
         // {{{ 阶段 13: 处理模板片段缓存（如果片段缓存插件已加载）
         // 说明：模板片段缓存在预处理阶段用标记包裹块内容，需要在模板解析完成后替换标记为运行时缓存检查代码
         // 注意：必须在模板解析完成后处理，确保块内容已正确解析为 PHP 代码
         // 注意：如果设置了跳过标志，则跳过处理（用于嵌套缓存的递归解析）
         if (function_exists('zpte_postprocess_fragment_cache') &&
-            empty(self::$fragmentRuntimeState['__zte_skip_postprocess_fragment_cache'])) {
+            empty(self::$fragmentRuntimeState['__zpte_skip_postprocess_fragment_cache'])) {
             $s = zpte_postprocess_fragment_cache($s, $tplDir, $cacheDir);
         }
         // }}}
 
         // 恢复/清理片段缓存模板标识（仅由设置它的 parse 层负责）
-        if ($zteFragOwned) {
+        if ($zpteFragOwned) {
             if (self::$fragmentTplFilePrev !== null) {
                 self::$fragmentTplFile = self::$fragmentTplFilePrev;
                 self::$fragmentTplFilePrev = null;
@@ -10577,7 +10577,7 @@ private static function escapeHaltHtml($value)
         return preg_replace_callback(
             '/(' . $leftQ . '-?literal-?' . $rightQ . ').*?(' . $leftQ . '-?\/literal-?' . $rightQ . ')/is',
             function ($m) use (&$guards) {
-                $token = '__ZTE_LIT_GUARD_' . md5($m[0]) . '__';
+                $token = '__ZPTE_LIT_GUARD_' . md5($m[0]) . '__';
                 $guards[$token] = $m[0];
                 return $token;
             },
@@ -10656,7 +10656,7 @@ private static function escapeHaltHtml($value)
             }
             $end = $close + $closeLen;
             $segment = substr($s, $start, $end - $start);
-            $token = '__ZTE_LIT_GUARD_' . md5($segment) . '__';
+            $token = '__ZPTE_LIT_GUARD_' . md5($segment) . '__';
             $guards[$token] = $segment;
             $out .= substr($s, $appendPos, $start - $appendPos) . $token;
             $appendPos = $end;

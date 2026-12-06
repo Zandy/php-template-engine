@@ -6,7 +6,7 @@
  * 1. fail-closed：tpl_debug 未开启时零输出（生产信息泄露面为零）；
  * 2. 开启后输出可视化栏（#zpte-debug-bar + 引擎/请求/模板段），无脚本（CSP 友好）；
  * 3. 变量快照段：tpl_debug_full 门控（未开 = 降级隐藏文案；开启 = 展示且敏感键掩码）；
- * 4. 内部变量不污染模板变量（与 debug-info B-10 同口径：__zte_db_ 前缀用后即清）。
+ * 4. 内部变量不污染模板变量（与 debug-info B-10 同口径：__zpte_db_ 前缀用后即清）。
  */
 
 require_once __DIR__ . '/../Template.php';
@@ -101,7 +101,7 @@ class DebugBarPluginTest extends TestKit
             $GLOBALS['app'], $GLOBALS['password'], $GLOBALS['api_key']);
     }
 
-    /** 契约 4：内部变量不污染模板变量（__zte_db_ 前缀用后即清） */
+    /** 契约 4：内部变量不污染模板变量（__zpte_db_ 前缀用后即清） */
     public function testInternalVarsNotPollutingTemplateVars()
     {
         $GLOBALS['siteConf']['tpl_debug'] = true;
@@ -125,7 +125,7 @@ class DebugBarPluginTest extends TestKit
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
         $GLOBALS['siteConf']['tpl_debug'] = true;
-        Zandy_Template::fragmentRuntimeSet('__zte_fragment_cache_stats', array(
+        Zandy_Template::fragmentRuntimeSet('__zpte_fragment_cache_stats', array(
             'hit' => 7, 'miss' => 3, 'skip' => 1,
             'keys' => array('k1' => array('hit' => 5, 'miss' => 1, 'skip' => 0)),
             'hit_rate' => 70.0,
@@ -135,7 +135,7 @@ class DebugBarPluginTest extends TestKit
         $this->assertTrue(strpos($out, '70%') !== false, '命中率展示（hit_rate 70.0 → 70%）');
         $this->assertTrue(strpos($out, 'k1(h5/m1)') !== false, '热点键计数展示');
         unset($GLOBALS['siteConf']['tpl_debug']);
-        Zandy_Template::fragmentRuntimeSet('__zte_fragment_cache_stats', array());
+        Zandy_Template::fragmentRuntimeSet('__zpte_fragment_cache_stats', array());
     }
 
     public function runAll()

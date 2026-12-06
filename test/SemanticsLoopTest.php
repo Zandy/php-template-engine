@@ -23,7 +23,7 @@ require_once __DIR__ . '/lib/TestKit.php';
  */
 function zte_sem_src_array()
 {
-    $GLOBALS['__zte_sem_eval'] = (isset($GLOBALS['__zte_sem_eval']) ? $GLOBALS['__zte_sem_eval'] : 0) + 1;
+    $GLOBALS['__zpte_sem_eval'] = (isset($GLOBALS['__zpte_sem_eval']) ? $GLOBALS['__zpte_sem_eval'] : 0) + 1;
     return array('a');
 }
 
@@ -32,7 +32,7 @@ function zte_sem_src_array()
  */
 function zte_sem_src_trav()
 {
-    $GLOBALS['__zte_sem_eval'] = (isset($GLOBALS['__zte_sem_eval']) ? $GLOBALS['__zte_sem_eval'] : 0) + 1;
+    $GLOBALS['__zpte_sem_eval'] = (isset($GLOBALS['__zpte_sem_eval']) ? $GLOBALS['__zpte_sem_eval'] : 0) + 1;
     return new ArrayIterator(array('a'));
 }
 
@@ -133,17 +133,17 @@ class SemanticsLoopTest extends TestKit
         $this->assertTrue($fragOut === 'Ocafter=0;Ocafter=1;', 'M1 片段缓存块内 loop 后父级元数据恢复（实际: ' . var_export($fragOut, true) . '）');
 
         // ── M2：数据源表达式只求值一次 ──
-        $GLOBALS['__zte_sem_eval'] = 0;
+        $GLOBALS['__zpte_sem_eval'] = 0;
         $out = $this->render('m2_loop.htm', '<!--{loop zte_sem_src_array() $v}-->X<!--{/loop}-->');
-        $this->assertTrue($out === 'X' && $GLOBALS['__zte_sem_eval'] === 1, 'M2 loop 数组数据源求值 1 次（实际: ' . $GLOBALS['__zte_sem_eval'] . '）');
+        $this->assertTrue($out === 'X' && $GLOBALS['__zpte_sem_eval'] === 1, 'M2 loop 数组数据源求值 1 次（实际: ' . $GLOBALS['__zpte_sem_eval'] . '）');
 
-        $GLOBALS['__zte_sem_eval'] = 0;
+        $GLOBALS['__zpte_sem_eval'] = 0;
         $out = $this->render('m2_loop_trav.htm', '<!--{loop zte_sem_src_trav() $v}-->X<!--{/loop}-->');
-        $this->assertTrue($out === 'X' && $GLOBALS['__zte_sem_eval'] === 1, 'M2 loop Traversable 数据源求值 1 次（实际: ' . $GLOBALS['__zte_sem_eval'] . '）');
+        $this->assertTrue($out === 'X' && $GLOBALS['__zpte_sem_eval'] === 1, 'M2 loop Traversable 数据源求值 1 次（实际: ' . $GLOBALS['__zpte_sem_eval'] . '）');
 
-        $GLOBALS['__zte_sem_eval'] = 0;
+        $GLOBALS['__zpte_sem_eval'] = 0;
         $out = $this->render('m2_foreach.htm', '<!--{foreach zte_sem_src_array() as $v}-->X<!--{/foreach}-->');
-        $this->assertTrue($out === 'X' && $GLOBALS['__zte_sem_eval'] === 1, 'M2 foreach 数据源求值 1 次（实际: ' . $GLOBALS['__zte_sem_eval'] . '）');
+        $this->assertTrue($out === 'X' && $GLOBALS['__zpte_sem_eval'] === 1, 'M2 foreach 数据源求值 1 次（实际: ' . $GLOBALS['__zpte_sem_eval'] . '）');
 
         // ── M3：重复键 Generator 物化后不丢元素 ──
         $out = $this->render('m3_dup.htm', '<!--{loop zte_sem_dup_keys() $k $v}-->[{$k}={$v}]<!--{/loop}-->');
