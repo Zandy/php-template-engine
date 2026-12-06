@@ -249,8 +249,13 @@ class ComponentPluginTest extends TestKit
         self::writeTemplate($this->root, 'good.htm',
             '<g><!--{slot}-->G<!--{/slot}--></g>');
         $name = 'er' . uniqid() . '.htm';
+        // 5.6 兼容：undefined function 在 PHP 5.6 是 E_ERROR（不可捕获），
+        // 7.0+ 才是 Error（组件 render 双 catch 的 Throwable 层）；5.6 用
+        // 可捕获的 Exception（第一层 catch），7+ 用 Error（第二层）——
+        // 两条 catch 路径分别覆盖
+        $boomCode = PHP_VERSION_ID >= 70000 ? 'call_undefined_fn();' : 'throw new Exception("boom");';
         self::writeTemplate($this->root, $name,
-            '<!--{component name="boom.htm"}--><!--{php}-->call_undefined_fn();<!--{/php}--><!--{/component}-->');
+            '<!--{component name="boom.htm"}--><!--{php}-->' . $boomCode . '<!--{/php}--><!--{/component}-->');
         $name2 = 'ok' . uniqid() . '.htm';
         self::writeTemplate($this->root, $name2,
             '<!--{component name="good.htm"}-->正常内容<!--{/component}-->');
@@ -259,7 +264,7 @@ class ComponentPluginTest extends TestKit
         $body = $boot
             . "try { Zandy_Template::outString(" . var_export($name, true)
             . ", " . var_export($this->root . 'tpl/', true)
-            . ", " . var_export($this->root . 'cache/', true) . "); } catch (Throwable \$e) {}\n"
+            . ", " . var_export($this->root . 'cache/', true) . "); } catch (Exception \$e) {} catch (Throwable \$e) {}\n"
             // 异常后的新渲染周期：陈帧守卫应清栈，slot 路由不被上一轮 pending 劫持
             . "\$out = Zandy_Template::outString(" . var_export($name2, true)
             . ", " . var_export($this->root . 'tpl/', true)
@@ -310,8 +315,10 @@ class ComponentPluginTest extends TestKit
         self::writeTemplate($this->root, 'boom2.htm',
             '<x><!--{slot}-->D<!--{/slot}--></x>');
         $bad = 'b' . uniqid() . '.htm';
+        // 5.6 兼容：同 testErrorPathStackCleanup——5.6 用 Exception、7+ 用 Error
+        $boomCode2 = PHP_VERSION_ID >= 70000 ? 'call_undefined_fn2();' : 'throw new Exception("boom2");';
         self::writeTemplate($this->root, $bad,
-            '<!--{component name="boom2.htm"}--><!--{php}-->call_undefined_fn2();<!--{/php}--><!--{/component}-->');
+            '<!--{component name="boom2.htm"}--><!--{php}-->' . $boomCode2 . '<!--{/php}--><!--{/component}-->');
         $bare = 'bare' . uniqid() . '.htm';
         self::writeTemplate($this->root, $bare,
             '前置<!--{slot}-->裸槽内容<!--{/slot}-->后置');
@@ -320,7 +327,7 @@ class ComponentPluginTest extends TestKit
         $body = $boot
             . "try { Zandy_Template::outString(" . var_export($bad, true)
             . ", " . var_export($this->root . 'tpl/', true)
-            . ", " . var_export($this->root . 'cache/', true) . "); } catch (Throwable \$e) {}\n"
+            . ", " . var_export($this->root . 'cache/', true) . "); } catch (Exception \$e) {} catch (Throwable \$e) {}\n"
             // 异常恢复口径：catch 后显式清栈（泄漏的 ob 捕获层使自动层比对失效——
             // 文档声明的边界），随后裸 slot 周期路由干净
             . "zpte_component_stack_reset();\n"

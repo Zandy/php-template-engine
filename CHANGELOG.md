@@ -75,6 +75,29 @@
   插件标签后跟换行 ×2 + fragment-cache 闭合尾随），144 断言四形态
   + native 矩阵全绿。
 
+### PHP 5.6-7.2 兼容修复（CI run 2308：产物 heredoc 闭合行独占 + stat 缓存）
+
+- **根因**：PHP < 7.3 的 heredoc 闭合行必须独占一行（`EOT;` 后不得
+  有任何字符）——`getHeredocEnd`/`staticIslandClose` 返回的闭合标记
+  无尾部换行，发射段直接拼接代码会产生 `EOT; 代码` 同行（5.6-7.2
+  下闭合无效、块未闭合 → unexpected EOF）；v1.18 硬编码发射段自带
+  `\r\n`（`EOT;\r\n} }`）故合法，staticIsland 化后丢失；
+- **custom-loop**：发射段 `staticIslandClose . " } } "` 改
+  `staticIslandClose . "\r\n} } "`（与 v1.18 结构一致）；
+- **ICU `#` 段**：`staticEchoStatement` 后拼接 `echo` 前补 `\r\n`
+  （闭合行独占）；
+- **ComponentPluginTest 5.6 兼容**：undefined function 在 PHP 5.6 是
+  E_ERROR（不可捕获，7.0+ 才是 Error）——异常制造改版本分支
+  （5.6 用 Exception / 7+ 用 Error），子进程 catch 改双 catch
+  （`catch (Exception) {} catch (Throwable) {}`——Throwable 在 5.6
+  不存在不匹配）；
+- **5.6 stat 缓存**：`file_put_contents` 后 `filemtime`/`filesize`/
+  `filectime` 返回写入前陈旧值（7+ 已随写入失效）——
+  `ensureCompiledArtifact` 读模板 mtime 前 `clearstatcache(true, $f)`
+  （否则「产物比模板新」误判 + M16 memo 键陈旧，同路径连续渲染
+  复用旧产物）；
+- 验证：docker 5.6 / 7.0 / 7.2 全量全绿，本机 8.6 全量全绿。
+
 ### ZPTE 正名批（zte_ → zpte_）
 
 - **46 个公开函数**正名为 `zpte_` 规范名，旧名保留 `zte_` 兼容转发器

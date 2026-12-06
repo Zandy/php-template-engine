@@ -116,7 +116,7 @@ Zandy_Template::registerDirective('custom-loop', function ($content, $params, $c
         if (!preg_match($safeArrayExpr, $arr)) {
             Zandy_Template::halt('custom-loop 语法错误：数组表达式必须是变量/下标/属性访问形态（实际：' . $arr . '）', true);
         }
-        return Zandy_Template::staticIslandClose($EOB) . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { " . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB) . " } } " . Zandy_Template::staticIslandOpen($EOB);
+        return Zandy_Template::staticIslandClose($EOB) . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { " . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB) . "\r\n} } " . Zandy_Template::staticIslandOpen($EOB);
     } else {
         // 简单格式：$arr
         $arr = $params;
@@ -124,6 +124,6 @@ Zandy_Template::registerDirective('custom-loop', function ($content, $params, $c
         if (!preg_match($safeArrayExpr, $arr)) {
             Zandy_Template::halt('custom-loop 语法错误：数组表达式必须是变量/下标/属性访问形态（实际：' . $arr . '）', true);
         }
-        return Zandy_Template::staticIslandClose($EOB) . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { " . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB) . " } } " . Zandy_Template::staticIslandOpen($EOB);
+        return Zandy_Template::staticIslandClose($EOB) . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { " . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB) . "\r\n} } " . Zandy_Template::staticIslandOpen($EOB);
     }
 }, 'after');

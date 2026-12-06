@@ -2479,6 +2479,13 @@ private static function escapeHaltHtml($value)
         // tplCacheMaxTime default is one day（新鲜度判定见 isCompiledCacheStale）
         // 性能：@filemtime 单次 stat（false 即不存在）——is_file+filemtime
         // 双 stat 合并（热路径每次渲染省 1 次 syscall）
+        // 5.6 兼容修复（CI run 2308）：PHP 5.6 的 stat 缓存不随
+        // file_put_contents/rename 失效——模板 mtime/size/ctime 可能返回
+        // 写入前的陈旧值，致「产物比模板新」误判与 M16 memo 键陈旧
+        //（同路径连续渲染复用旧产物）；读取前清模板路径 stat 缓存
+        //（clearstatcache 无 syscall，仅清 PHP 内部缓存；后续 filemtime
+        // 的真实 stat 是 mtime 语义必需成本）
+        clearstatcache(true, $f);
         $tplMtime = @filemtime($f);
         // 新鲜度判定：contentIntegrityCheck 开启时以产物头 ZTE-TPL-MD5 与当前
         // 模板内容比对为准（mtime 回拨/丢失/秒级精度边界免疫）；默认 mtime 语义
@@ -8509,7 +8516,10 @@ private static function escapeHaltHtml($value)
                 $out .= self::staticEchoStatement($part, $EOB);
             }
             if ($i !== $last) {
-                $out .= 'echo ' . $countExpr . ";\r\n";
+                // 5.6 兼容修复（CI run 2308）：staticEchoStatement 末尾 heredoc
+                // 闭合标记（ID;）后必须先换行再拼代码——PHP < 7.3 的 heredoc
+                // 闭合行必须独占（同行跟代码则闭合无效、块未闭合 unexpected EOF）
+                $out .= "\r\n" . 'echo ' . $countExpr . ";\r\n";
             }
         }
         return $out;
