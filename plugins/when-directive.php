@@ -66,7 +66,9 @@ Zandy_Template::registerValidator(function ($s, $protectedRanges = null) {
         if ($inProtected($position)) {
             continue;
         }
-        $directive = trim($matches[1][$index][0]);
+        $directive = strtolower(trim($matches[1][$index][0]));
+        // 大小写归一（fuzz D-3：校验正则 /si 不敏感匹配，此处比较若大小写
+        // 敏感则 WHEN/END-WHEN 落空全部配对分支——配对校验形同虚设）
 
         // 计算行号（用于错误提示）
         $lineNumber = substr_count(substr($s, 0, $position), "\n") + 1;

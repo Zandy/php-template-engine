@@ -665,7 +665,9 @@ class Zandy_Template
      * $GLOBALS 与 $_* 家族同等危险（可经 siteConf 读取模板目录、数据库口令等），
      * 历史模式遗漏 $GLOBALS 导致 `<!--{if $GLOBALS["siteConf"]...}-->` 直通。
      */
-    const ZTE_SUPERGLOBAL_PATTERN = '/\$_(GET|POST|REQUEST|SERVER|COOKIE|FILES|ENV|SESSION)\b|\$GLOBALS\b/';
+    const ZPTE_SUPERGLOBAL_PATTERN = '/\$_(GET|POST|REQUEST|SERVER|COOKIE|FILES|ENV|SESSION)\b|\$GLOBALS\b/';
+    /** @var string 旧名兼容别名（ZPTE 正名批，等值保留） */
+    const ZTE_SUPERGLOBAL_PATTERN = self::ZPTE_SUPERGLOBAL_PATTERN;
 
     /**
      * 扩展协议版本（v1.11.0，P5-6）
@@ -2279,7 +2281,7 @@ private static function escapeHaltHtml($value)
                 // 告警分级：仅严重错误发邮件（历史实现逐条发送，高频 notice 会导致邮件轰炸）；
                 // 日志写入系统临时目录（历史硬编码 /tmp/，Windows 下静默失败）
                 $serious = ($errno & (E_ERROR | E_USER_ERROR | E_PARSE)) !== 0;
-                $filename = sys_get_temp_dir() . "/zte_error_handler." . date("Ymd") . ".log";
+                $filename = sys_get_temp_dir() . "/zpte_error_handler." . date("Ymd") . ".log";
                 $data = array(
                     'datetime: ' . date("Y-m-d H:i:s"),
                     '$errno: ' . Zandy_Template::friendlyErrorType($errno),
@@ -2892,7 +2894,7 @@ private static function escapeHaltHtml($value)
     {
         $lineInfo = $line > 0 ? '（第 ' . $line . ' 行）' : '';
         $calls = self::extractExpressionCalls($expr);
-        if (preg_match(self::ZTE_SUPERGLOBAL_PATTERN, $expr)) {
+        if (preg_match(self::ZPTE_SUPERGLOBAL_PATTERN, $expr)) {
             self::halt('沙箱模式：禁用超全局变量访问' . $lineInfo, true);
         }
         foreach ($calls['forbidden'] as $kind) {
@@ -8380,7 +8382,10 @@ private static function escapeHaltHtml($value)
             }
             $pathExpr = var_export($target, true);
         } else {
-            // 动态路径：产物中拼接，交由运行期边界复核
+            // 动态路径：产物中拼接，交由运行期边界复核；
+            // 表达式语法先校验（F-08 同款——fuzz D-1：`{include $a b c}` 的
+            // 非法表达式曾直通产物致 PHP Parse error 致命而非引擎诊断）
+            self::assertExpressionSyntax('(' . $arg . ');', $t['line'], "'include' 路径表达式");
             $pathExpr = var_export($tplDir, true) . ' . (' . $arg . ')';
         }
         $base = realpath($baseDir);
@@ -10032,10 +10037,13 @@ private static function escapeHaltHtml($value)
             if ($t['kind'] === 'var') {
                 $expr = isset($t['expr']) ? $t['expr'] : '';
                 // A.3 复核修复：$_zpte_loop（循环元数据，用户模板合法输出）不算
-                // 守卫——按普通变量审计（off 态列出）；其余 $_zte_* 引擎内部
-                // 变量仍归守卫原样（原 strpos '$_zte' 把循环元数据误归守卫）
+                // 守卫——按普通变量审计（off 态列出）；引擎内部变量守卫口径
+                // 双名（ZPTE 正名 + ZTE 兼容别名）非 loop 形态仍归守卫原样
+                // （产物内部变量唯一定期元数据，loop 双名都按普通审计）
+                $isInternalGuard = (strpos($expr, '$_zpte') !== false && strpos($expr, '$_zpte_loop') === false)
+                    || (strpos($expr, '$_zte') !== false && strpos($expr, '$_zte_loop') === false);
                 if (strpos($expr, '=') !== false || strpos($expr, ';') !== false
-                    || (strpos($expr, '$_zte') !== false && strpos($expr, '$_zte_loop') === false)) {
+                    || $isInternalGuard) {
                     $report[] = array('line' => $line, 'type' => '守卫原样', 'snippet' => isset($t['raw']) ? $t['raw'] : '');
                     continue;
                 }
