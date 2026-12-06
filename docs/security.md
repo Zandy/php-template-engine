@@ -137,7 +137,8 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
 
 常量输出的运行时形态——`{|constant:'NAME'}` 与过滤器通道 `{'NAME'|constant}` 的动态
 常量名 / 编译期未定义字面量——同样产生 `constant()` 调用面，策略模式下需
-`allowFunction('constant')`（`{'NAME'|constant}` 的已定义字面量在编译期内联，无调用面）。
+`allowFunction('constant')`（`{'NAME'|constant}` 的已定义字面量编译期内联，
+内联前同样过策略门——沙箱模板不能经内联读取未授权常量）。
 **布尔沙箱不是函数沙箱**：只开 `tpl_sandbox` 而未配置 `tpl_sandbox_policy` 时，引擎只拒绝
 `php` / `include` 系指令、超全局访问与危险语言构造（反引号 / include / require / eval）——
 `{echo 任意函数()}`、`{$rows|map:'函数名'}` 这类**函数调用照常放行**（历史行为，`{|…}`
@@ -278,7 +279,7 @@ $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 | 项 | 说明 |
 |---|---|
 | 上下文 | `'html'` / `'js'` / `'url'` / `'css'`；`''` 关闭（默认） |
-| 覆盖面 | 全部输出形态（`{$var}` / `{echo}` / `{|函数}` / 过滤器链 / `{LANG}` / trans 占位符 / ICU 复数块 `#`）。例外：`{CONST_NAME}`（弃用形态）与 `{'NAME'|constant}` 的编译期内联形态不经转义（常量值直出），需要转义请显式接 `\|escape` |
+| 覆盖面 | 全部输出形态（`{$var}` / `{echo}` / `{|函数}` / 过滤器链 / `{LANG}` / trans 占位符 / ICU 复数块 `#`）。`{'NAME'|constant}` 的编译期内联形态同样转义（编译期转义字面量）。例外：`{CONST_NAME}`（弃用形态）与 **autoescape 块内**的 `{'NAME'|constant}` 内联不经转义（常量值来自宿主 define 可信源；autoescape 块边界在产物中不可识别）——autoescape 块内需要转义的常量输出请用 `{|constant:'NAME'}`（token 管道，全场景转义一致） |
 | 逐输出豁免 | `{$var|raw}`——过滤器链含 `raw` 即免转义（需加载 plugins/filters.php） |
 | 块级覆盖 | `<!--{autoescape js}-->` 等块照常覆盖默认上下文 |
 | 不转义区 | `<!--{php}-->` / `<!--{literal}-->` 块天然原样 |

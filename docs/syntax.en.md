@@ -437,12 +437,11 @@ An unclosed branch body (balance scan reaches EOF) yields the `ZTE110`
 (canonical `ZPTE110`) structural diagnostic; `validate()` reports it from
 the same source as compile-time fail-fast.
 
-**Always write an `other` branch**: the ICU spec requires the `other`
-fallback; without it an unmatched count/value **silently outputs nothing**
-(the plural if-chain has no else, the select switch has no default) —
-neither compile nor validate reports this (it is legal syntax), so make
-sure your branches cover every case.
-
+**The `other` branch is mandatory** (ICU MessageFormat spec — same as
+Java ICU / formatjs): a block without it fails at compile time and in
+validate with a "missing required other branch" syntax error (an
+unmatched count/value would have no branch to take; `=N` exact matches
+do not substitute for `other`).
 ### Non-goals (v2 memo)
 
 - `offset:` (# offset)

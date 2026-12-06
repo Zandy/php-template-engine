@@ -136,8 +136,9 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
 
 The runtime forms of constant output — `{|constant:'NAME'}`, and the filter channel `{'NAME'|constant}` with a
 dynamic name or a literal undefined at compile time — also introduce a `constant()` call surface and need
-`allowFunction('constant')` under a policy (a defined literal in `{'NAME'|constant}` is inlined at compile time and
-has no call surface).
+`allowFunction('constant')` under a policy (a defined literal in `{'NAME'|constant}` is inlined at compile time —
+and passes the same policy gate before inlining, so a sandboxed template cannot read unauthorized constants
+through the inline form).
 **The boolean sandbox is not a function sandbox**: with only `tpl_sandbox` on and no `tpl_sandbox_policy`
 configured, the engine rejects just the `php` / `include` directives, superglobal access and dangerous language
 constructs (backticks / include / require / eval) — **function calls such as** `{echo any_function()}` or
@@ -282,7 +283,7 @@ Zandy_Template::setDefaultEscape('html');
 | Item | Notes |
 |---|---|
 | Contexts | `html` / `js` / `url` / `css`; `''` off (default) |
-| Coverage | All output forms (`{$var}` / `{echo}` / `{|func}` / filter chains / `{LANG}` / trans placeholders / the ICU plural `#`). Exceptions: `{CONST_NAME}` (deprecated form) and the compile-time-inlined form of `{'NAME'|constant}` are not escaped (the constant value is emitted as-is) — append `\|escape` explicitly when needed |
+| Coverage | All output forms (`{$var}` / `{echo}` / `{|func}` / filter chains / `{LANG}` / trans placeholders / the ICU plural `#`). The compile-time-inlined form of `{'NAME'|constant}` is escaped as well (the literal is escaped at compile time). Exceptions: `{CONST_NAME}` (deprecated form) and `{'NAME'|constant}` **inside autoescape blocks** are not escaped (constant values come from the trusted host `define`; the autoescape block boundary is not recognizable in the artifact) — inside autoescape blocks use `{|constant:'NAME'}` when escaping is needed (token pipeline, consistent escaping in every context) |
 | Per-output opt-out | `{$var|raw}` (requires plugins/filters.php) |
 | Block override | `<!--{autoescape js}-->` etc. override the base context |
 | Raw regions | `<!--{php}-->` / `<!--{literal}-->` blocks untouched |

@@ -169,7 +169,11 @@
 - 非目标（v2 备忘）：`offset:`、分支内嵌套模板表达式（`{$var}` 按字面
   输出）、intl 等外部依赖；
 - 结构校验：ICU 分支体未闭合给 `ZTE110`（规范码 `ZPTE110`）——
-  validate 与编译期 fail-fast 同源；
+  validate 与编译期 fail-fast 同源；**`other` 分支为必需**（ICU
+  MessageFormat 规范 mandatory——Java ICU / formatjs 同口径），缺失时
+  编译期与 validate 同源报「缺少必需的 other 分支」（`=N` 精确档不
+  替代 other）；分支文本引号内的 `}` 不再提前截断（扫描/分支解析
+  引号状态机）；`=N` 选择器必须十进制数字（非法形态编译期拦截）；
 - 新增 plural 词形过滤器（`{$noun|plural}`，内置 27 → 28）：英文规则
   （-s/-es/-ies/-ves）+ 高频不规则词表（~50 组）+ 不可数清单（~27 词）；
   仅英文规则（不做 locale 参数化，文档注明）；

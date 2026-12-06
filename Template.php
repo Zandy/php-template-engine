@@ -8598,6 +8598,21 @@ private static function escapeHaltHtml($value)
         if (empty($branches)) {
             return array(null, '模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）缺少任何分支');
         }
+        // L6 复核修复：other 分支强制（ICU MessageFormat 规范 mandatory——
+        // Java ICU 缺 other 抛 IllegalArgumentException、formatjs 解析错误，
+        // 业界同口径）。缺失时未匹配 count/值静默输出空（plural if 链无 else、
+        // select switch 无 default）——几乎总是模板笔误，按语法错误 halt。
+        // =N 精确档不替代 other（规范口径）；v1.19 未定版零 BC 负担
+        $hasOther = false;
+        foreach ($branches as $b) {
+            if (strtolower($b['selector']) === 'other') {
+                $hasOther = true;
+                break;
+            }
+        }
+        if (!$hasOther) {
+            return array(null, '模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）缺少必需的 other 分支——ICU 规范要求 other 兜底（未匹配的 count/值将无分支可走）');
+        }
         return array($branches, null);
     }
 

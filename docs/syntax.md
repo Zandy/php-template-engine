@@ -425,9 +425,10 @@ $diags = $engine->validate($tpl);                            // 结构诊断
 分支体未闭合（平衡扫描到 EOF）给 `ZTE110`（规范码 `ZPTE110`）结构
 诊断；`validate()` 与编译期 fail-fast 同源报告。
 
-**建议总是写 `other` 分支**：ICU 规范要求 `other` 兜底；缺少时未匹配的
-count/值**静默输出空**（plural 的 if 链无 else、select 的 switch 无
-default）——编译与 validate 均不报错（合法语法），请自行保证覆盖。
+**`other` 分支为必需**（ICU MessageFormat 规范 mandatory——Java ICU /
+formatjs 同口径）：缺少时编译期与 validate 均报「缺少必需的 other
+分支」语法错误（未匹配的 count/值将无分支可走；`=N` 精确档不替代
+other）。
 
 ### 非目标（v2 备忘）
 
