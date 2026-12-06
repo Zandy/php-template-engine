@@ -2,7 +2,7 @@
 
 本目录包含 Zandy_Template 模板引擎的详细文档。
 
-> 🌐 用户文档提供英文版（`*.en.md`）：usage / api / syntax / security / performance / loop / extensions / editor / cheatsheet / versions。
+> 🌐 用户文档提供英文版（`*.en.md`）：usage / api / syntax / security / performance / loop / extensions / editor / cheatsheet / versions / cookbook。
 
 ## 用户文档
 
@@ -44,6 +44,11 @@ Loop 指令的详细功能文档：
 一页速查全部模板语法（[English](cheatsheet.en.md)）：输出、条件/循环、is 测试、
 switch、转义上下文、i18n、继承/包含、CLI、安全 API。
 
+### 3.1.2 [常见场景配方](cookbook.md)
+高频场景的可照抄配方（[English](cookbook.en.md)）：分页、面包屑、表单回显、
+i18n（trans + ICU 复数）、组件化布局组合、片段缓存策略、空态与降级、调试——
+全部配方经引擎实测验证。
+
 ### 3.2 [扩展协议](extensions.md)
 
 - 插件开发契约（指令/过滤器/校验器三扩展点）
@@ -82,6 +87,7 @@ LSP 中心架构的 IDE 生态（业界标准形态）：
 
 - **快速开始**: 查看根目录的 [README.md](../README.md)
 - **语法速查**: [cheatsheet.md](cheatsheet.md) / [English](cheatsheet.en.md)
+- **场景配方**: [cookbook.md](cookbook.md) / [English](cookbook.en.md)
 - **使用指南**: [usage.md](usage.md)
 - **API 文档**: [api.md](api.md)
 - **语法参考**: [syntax.md](syntax.md)

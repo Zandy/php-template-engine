@@ -18,6 +18,7 @@
 
 - [Syntax reference](docs/syntax.md) — includes an executable syntax table (100+ entries, byte-exact DocAsTest verification)
 - [Cheatsheet](docs/cheatsheet.en.md) — one-page syntax lookup
+- [Cookbook](docs/cookbook.en.md) — verified recipes for common scenarios (pagination, breadcrumbs, form echo, i18n, layouts, fragment cache, empty states, debugging)
 - [Editor support](docs/editor.md) — LSP-hub architecture for VSCode / JetBrains / Neovim / Zed
 - [Extension protocol](docs/extensions.md) — plugin contract v1.0 (directives/filters/validators); [English](docs/extensions.en.md)
 - [API reference](docs/api.md) — includes the static API retirement timeline
