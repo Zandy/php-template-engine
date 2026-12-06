@@ -82,7 +82,7 @@ demo_check('缓存依赖功能正常（版本变化时两次渲染均非空）',
 echo "4. 缓存标签（tags=\"user,profile\"）\n";
 $html7 = Zandy_Template::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
 echo "   清除标签为 'user' 的缓存...\n";
-zte_clear_cache_by_tag('user');
+zpte_clear_cache_by_tag('user');
 demo_check('缓存标签功能正常（渲染非空且标签清除可调用）', $html7 !== '');
 
 // 示例5：嵌套缓存

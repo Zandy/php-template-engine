@@ -187,8 +187,8 @@ $template7 = <<<'TPL'
 数组大小: {echo count($large_array)}
 前10项:
 <!--{loop $large_array as $item}-->
-    <!--{if $_zte_loop->index < 10}-->
-        <p>{$_zte_loop->index}: {$item}</p>
+    <!--{if $_zpte_loop->index < 10}-->
+        <p>{$_zpte_loop->index}: {$item}</p>
     <!--{/if}-->
 <!--{/loop}-->
 TPL;

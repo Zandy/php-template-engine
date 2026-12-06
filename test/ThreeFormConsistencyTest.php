@@ -28,6 +28,12 @@ class ThreeFormConsistencyTest extends TestKit
         $this->root = self::makeRoot('zte_3form_');
         @mkdir($this->root . 'tpl', 0777, true);
         require_once __DIR__ . '/../plugins/builtin.php'; // 全插件（cache/trans/filters）
+        // 组件模板（component 场景用——与形态无关，预置一次；
+        // 含具名槽与默认槽落点）
+        file_put_contents(
+            $this->root . 'tpl/comp.htm',
+            '<div class="comp"><!--{slot name="title"}-->默认标题<!--{/slot}-->|<!--{slot}-->默认体<!--{/slot}--></div>'
+        );
     }
 
     /** 场景模板集（覆盖批 B 破坏面 + 主要语法面） */
@@ -60,6 +66,9 @@ class ThreeFormConsistencyTest extends TestKit
             'plugin-tag-trailing-newline' => "<!--{when \$n > 2}-->优秀<!--{end-when}-->\n尾部 {\$v}",
             'plugin-content-leading-newline' => "<!--{when \$n > 2}-->\n优秀<!--{end-when}-->",
             'fragment-cache-trailing' => "头\n<!--{cache key=\"fc2\" time=\"60\"}-->缓存段 {\$v}<!--{/cache}-->\n尾 {\$v}",
+            // 组件场景（H2 修复面回归锁）：staticIsland 契约插件——
+            // 组件标签后跟换行 + 具名槽注入 + 默认槽
+            'component-slots' => "<!--{component name=\"comp.htm\"}--><!--{slot name=\"title\"}-->注入标题<!--{/slot}-->主体<!--{/component}-->\n尾 {\$v}",
         );
     }
 
