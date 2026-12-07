@@ -87,7 +87,7 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
 // v1.19.0 bump：{| 函数输出} 新语法（原按字面输出的 {|…} 改编译为 echo 调用）
 // + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796498478');
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796663735'); // 世代 bump：产物头 ZPTE 正名批（升级全量新缓存文件名，旧产物隔离）
 
 /**
  * ZPTE 结构化错误异常（tpl_error_mode = 'exception' 时替代 halt/exit）
@@ -680,16 +680,6 @@ class Zandy_Template
      *  ZTE_EXTENSION_PROTOCOL_VERSION 保留为兼容别名（读取等值） */
     const ZPTE_EXTENSION_PROTOCOL_VERSION = '1.0';
     const ZTE_EXTENSION_PROTOCOL_VERSION = '1.0';
-    /**
-     * @var string 引擎版本（语义化，随 release bump——check-versions 门禁核对）
-     *
-     * 缓存键盐（configDigest）组成部分：版本变化 = 缓存键全变 = 升级即
-     * 全量重编译——产物由本版本引擎发射，杜绝跨版本产物兼容问题
-     * （旧产物内嵌的运行时调用在引擎内部重构后可能失效）。
-     */
-    const ZPTE_VERSION = '1.19.1';
-    /** @var string 旧名兼容别名（ZPTE 正名批，等值保留） */
-    const ZTE_VERSION = self::ZPTE_VERSION;
 
     /**
      * 预编译的正则表达式模式缓存
@@ -1379,8 +1369,6 @@ private static function escapeHaltHtml($value)
         $parts['template_vars_whitelist'] = isset($siteConf['template_vars_whitelist'])
             ? $siteConf['template_vars_whitelist']
             : null;
-        // 引擎版本盐（ZPTE_VERSION）：升级即全量新键——跨版本产物永不复用
-        $parts['zpte_version'] = self::ZPTE_VERSION;
         return md5(serialize($parts));
     }
 
