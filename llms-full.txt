@@ -6115,8 +6115,7 @@ $html = Zandy_Template::outString('dashboard.htm', $tplDir, $cacheDir, false, $v
 **数据与渲染**（四次渲染观察 MISS/HIT）：
 
 ```php
-define('ZPTE_FRAGMENT_CACHE_DEBUG', true); // 片段缓存统计门禁
-define('ZPTE_FRAGMENT_CACHE_DEBUG', true);  // 规范名（旧名 ZTE_FRAGMENT_CACHE_DEBUG 同效）
+define('ZPTE_FRAGMENT_CACHE_DEBUG', true); // 片段缓存统计门禁（旧名 ZTE_FRAGMENT_CACHE_DEBUG 同效）
 require_once 'plugins/fragment-cache.php';
 
 function renderDash($tplDir, $cacheDir, $rev, $items) {

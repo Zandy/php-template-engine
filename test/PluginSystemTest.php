@@ -338,9 +338,6 @@ class PluginSystemTest extends TestKit
                 isset($contextReceived['EOB']) &&
                 $ctxTplDir === '/test/templates/' &&
                 $contextReceived['cacheDir'] === $cacheDir;
-            if ($contextReceived === null || $ctxTplDir !== '/test/templates/') {
-                fwrite(STDERR, "[DIAG-CTX] context=" . var_export($contextReceived, true) . "\n");
-            }
         });
     }
 

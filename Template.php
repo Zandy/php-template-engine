@@ -5516,7 +5516,15 @@ private static function escapeHaltHtml($value)
             return false;
         }
         for ($i = 0; $i < count($baseSegs); $i++) {
-            if ($pathSegs[$i] !== $baseSegs[$i]) {
+            $pSeg = $pathSegs[$i];
+            $bSeg = $baseSegs[$i];
+            // 盘符段归一：Windows 盘符大小写不敏感（C: 与 c: 同盘）——
+            // 其余分量保持大小写敏感（从严判定，宁拒绝不放过穿越）
+            if (substr($pSeg, -1) === ':' && substr($bSeg, -1) === ':') {
+                $pSeg = strtolower($pSeg);
+                $bSeg = strtolower($bSeg);
+            }
+            if ($pSeg !== $bSeg) {
                 return false;
             }
         }

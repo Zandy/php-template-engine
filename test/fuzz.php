@@ -15,6 +15,7 @@
  *   hang            —— 死循环（子进程超时，默认 10s，heavy 20s）
  *   oom             —— memory_limit 内爆内存（非预期诊断消息）
  *   product_syntax  —— parse 成功但产物无法通过 php -l
+ *   parser_resource —— php -l 资源上限（解析器内存，非引擎缺陷）
  * 预期/复核行为（不计入缺陷）：
  *   halt_diag       —— 编译期结构/安全诊断（含 exception 模式的
  *                      Zandy_Template_Error 与 halt 直通 exit 255）
@@ -839,6 +840,12 @@ function zpte_fuzz_classify($stdout, $stderr, $status, $durationMs, $timedOut, $
     // ---- lint / 渲染阶段判定（parse 成功才有这两阶段）----
     if ($parseStatus === 'ok') {
         if (isset($result['lint_status']) && $result['lint_status'] === 'fail') {
+            // php -l 的「memory exhausted」= PHP 解析器嵌套深度资源上限
+            // （纯 PHP 基线同败，G-1 族）——非引擎产物缺陷，独立归类
+            if (stripos($result['lint_msg'], 'memory') !== false) {
+                return array_merge($base, array('category' => 'parser_resource',
+                    'detail' => '解析器资源上限（非引擎缺陷）: ' . $result['lint_msg']));
+            }
             return array_merge($base, array('category' => 'product_syntax',
                 'detail' => '产物语法错误: ' . $result['lint_msg']));
         }

@@ -19,6 +19,12 @@ if (!class_exists('Zandy_Template')) {
     require_once __DIR__ . '/../Template.php';
 }
 
+// 依赖自举：编译期使用 zpte_filter_split_top（定义于 filters.php）——
+// 手动安装（仅 require 本插件）场景下缺失会导致编译期 Fatal
+if (!function_exists('zpte_filter_split_top')) {
+    require_once __DIR__ . '/filters.php';
+}
+
 if (!function_exists('zpte_pagination_links')) {
     /**
      * 生成分页链接 HTML（运行时函数）

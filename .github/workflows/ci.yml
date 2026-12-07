@@ -107,6 +107,8 @@ jobs:
           path: |
             /tmp/zte_*/**/*.log
             /tmp/*.log
+            ${{ runner.temp }}/zte_*/**/*.log
+            ${{ runner.temp }}/*.log
           if-no-files-found: ignore
           retention-days: 7
 
