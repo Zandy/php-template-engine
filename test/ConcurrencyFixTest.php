@@ -9,7 +9,7 @@
  *        "Could not open input file" 被误判为模板语法错误并 halt(255)。
  *        修复：先对 tempnam 临时文件做语法检查，通过后再 rename 原子替换。
  *   D-02 编译中模板被原地改写→半成品产物被长期视为新鲜（静默内容截断）。
- *        修复：isCompiledCacheStale 在 mtime 判定后追加产物头 ZTE-TPL-MD5
+ *        修复：isCompiledCacheStale 在 mtime 判定后追加产物头 ZPTE-TPL-MD5
  *        内容指纹比对（默认启用）。
  *
  * 编写守则：halt 会 die 的用例一律子进程验证；pcntl 不可用时并发用例跳过。
@@ -169,7 +169,7 @@ class ConcurrencyFixTest extends TestKit
 
     /**
      * D-02 核心场景：产物 mtime 比模板新（编译期间模板被补全写入），
-     * mtime 判定失效——产物头 ZTE-TPL-MD5 与当前模板内容不符时必须重编译。
+     * mtime 判定失效——产物头 ZPTE-TPL-MD5 与当前模板内容不符时必须重编译。
      */
     private function testD02MidCompileRewriteDetected()
     {

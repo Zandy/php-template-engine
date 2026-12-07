@@ -680,7 +680,7 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
      *
      * 背景：mtime 新鲜度判断在 mtime 被人为回拨时无从感知（内容改了、mtime 拨回
      * 过去，tplMtime < cacheMtime 判定新鲜，显示旧模板）。开启 contentIntegrityCheck
-     * 后以"编译时模板内容 md5"（产物头 ZTE-TPL-MD5）与当前模板内容比对为准，
+     * 后以"编译时模板内容 md5"（产物头 ZPTE-TPL-MD5）与当前模板内容比对为准，
      * 回拨/同秒/任何 mtime 怪癖全部免疫；默认关闭，维持既有 mtime 语义（向后兼容）。
      */
     public function testContentIntegrityCheckDetectsRewoundMtime()
@@ -703,7 +703,7 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
 
         // 产物应嵌入 md5 校验头
         $head = (string)file_get_contents($cacheFile, false, null, 0, 256);
-        $this->assertTrue(preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $head) === 1, '编译产物应嵌入 ZTE-TPL-MD5 校验头');
+        $this->assertTrue(preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $head) === 1, '编译产物应嵌入 ZPTE-TPL-MD5 校验头');
 
         // 内容改为 版本F，同时 mtime 回拨到过去（现 mtime 语义下的漏网场景）
         file_put_contents($tmpTplDir . 't.htm', '版本F');
@@ -730,7 +730,7 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
      *
      * D-02：模板在编译过程中被原地改写时，产物 mtime 比模板新，纯 mtime
      * 语义会把半成品产物长期视为新鲜（静默内容截断）。修复后
-     * isCompiledCacheStale 在 mtime 判定后默认追加产物头 ZTE-TPL-MD5
+     * isCompiledCacheStale 在 mtime 判定后默认追加产物头 ZPTE-TPL-MD5
      * 比对——内容修改即使回拨 mtime 也会触发重编译（本测试锁定该新默认；
      * 修复前的"回拨 mtime 不触发重编译"旧语义随之废止）。
      */

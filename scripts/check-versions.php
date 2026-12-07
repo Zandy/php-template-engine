@@ -101,6 +101,24 @@ foreach ($rows as $component => $docVersions) {
 }
 
 echo "\n";
+// 引擎版本常量核对（ZPTE_VERSION ≥ 矩阵最新已发布版本——防发版忘 bump：
+// 常量进缓存键盐，落后于已发布版本会导致版本盐倒退、缓存键错乱）
+preg_match('/const ZPTE_VERSION = \'([^\']+)\'/', (string)file_get_contents($repoRoot . '/Template.php'), $engineConstM);
+if (isset($rows['PHP 模板引擎']) && $engineConstM) {
+    $docLatest = '';
+    foreach ($rows['PHP 模板引擎'] as $v) {
+        if ($docLatest === '' || version_compare($v, $docLatest, '>')) {
+            $docLatest = $v;
+        }
+    }
+    $constV = $engineConstM[1];
+    $state = version_compare($constV, $docLatest, '>=') ? '一致（含开发版领先）' : '落后于已发布版本';
+    printf("%-22s %-10s %-14s %s\n", '引擎版本常量', $docLatest, $constV, $state);
+    if (version_compare($constV, $docLatest, '<')) {
+        $mismatch += 1;
+    }
+}
+
 if ($mismatch > 0 || $missing > 0) {
     echo "汇总：{$mismatch} 处不一致 / {$missing} 处缺 tag（本地 tag 未打或未推送均计缺）\n";
 } else {

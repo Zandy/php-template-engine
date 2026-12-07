@@ -680,6 +680,16 @@ class Zandy_Template
      *  ZTE_EXTENSION_PROTOCOL_VERSION 保留为兼容别名（读取等值） */
     const ZPTE_EXTENSION_PROTOCOL_VERSION = '1.0';
     const ZTE_EXTENSION_PROTOCOL_VERSION = '1.0';
+    /**
+     * @var string 引擎版本（语义化，随 release bump——check-versions 门禁核对）
+     *
+     * 缓存键盐（configDigest）组成部分：版本变化 = 缓存键全变 = 升级即
+     * 全量重编译——产物由本版本引擎发射，杜绝跨版本产物兼容问题
+     * （旧产物内嵌的运行时调用在引擎内部重构后可能失效）。
+     */
+    const ZPTE_VERSION = '1.19.1';
+    /** @var string 旧名兼容别名（ZPTE 正名批，等值保留） */
+    const ZTE_VERSION = self::ZPTE_VERSION;
 
     /**
      * 预编译的正则表达式模式缓存
@@ -1369,6 +1379,8 @@ private static function escapeHaltHtml($value)
         $parts['template_vars_whitelist'] = isset($siteConf['template_vars_whitelist'])
             ? $siteConf['template_vars_whitelist']
             : null;
+        // 引擎版本盐（ZPTE_VERSION）：升级即全量新键——跨版本产物永不复用
+        $parts['zpte_version'] = self::ZPTE_VERSION;
         return md5(serialize($parts));
     }
 
@@ -1706,7 +1718,7 @@ private static function escapeHaltHtml($value)
     /**
      * 删除损坏的嵌套编译产物（M7）
      *
-     * 仅当目标文件是引擎产物（含 ZTE-TPL-NAME 标记）且位于缓存目录内时删除，
+     * 仅当目标文件是引擎产物（含 ZPTE-TPL-NAME 标记）且位于缓存目录内时删除，
      * 避免误删用户文件。顶层产物由调用方另行删除。
      *
      * @param string $file 异常指向的文件
@@ -1720,7 +1732,7 @@ private static function escapeHaltHtml($value)
         if (!is_string($file) || $file === '') {
             return;
         }
-        // 损坏/截断的产物可能已丢失 ZTE-TPL-NAME 头——再按产物命名形态
+        // 损坏/截断的产物可能已丢失 ZPTE-TPL-NAME 头——再按产物命名形态
         //（<模板名>.<12位配置摘要>.<32位md5>.php）识别，避免漏删导致无法自愈
         $looksLikeArtifact = self::compiledArtifactName($file) !== null
             || (bool)preg_match('/\.[0-9a-f]{12}\.[0-9a-f]{32}\.php$/', $file);
@@ -1868,7 +1880,7 @@ private static function escapeHaltHtml($value)
     private static function wrapTemplateError($e, $tplFileName, $compiledFile, $sourceMap)
     {
         // M11：定位异常真正发生在哪个编译产物（可能位于嵌套子模板）——
-        // 抛出点文件优先，其次沿调用栈寻找带 ZTE-TPL-NAME 标记的产物
+        // 抛出点文件优先，其次沿调用栈寻找带 ZPTE-TPL-NAME 标记的产物
         $resolvedName = $tplFileName;
         $resolvedFile = $compiledFile;
         $resolvedMap = $sourceMap;
@@ -1923,7 +1935,7 @@ private static function escapeHaltHtml($value)
     /**
      * 读取编译产物头记录的模板名（M11）
      *
-     * 产物首行形如 `<?php /* ZTE-TPL-MD5: ... * / /* ZTE-TPL-NAME: child.htm * /`。
+     * 产物首行形如 `<?php /* ZPTE-TPL-MD5: ... * / /* ZPTE-TPL-NAME: child.htm * /`。
      * 不是引擎产物（用户文件/损坏文件）时返回 null。
      *
      * @param string $file 文件路径
@@ -1937,10 +1949,10 @@ private static function escapeHaltHtml($value)
             return null;
         }
         $head = @file_get_contents($file, false, null, 0, 512);
-        if (!is_string($head) || strpos($head, 'ZTE-TPL-NAME:') === false) {
+        if (!is_string($head) || strpos($head, 'ZPTE-TPL-NAME:') === false) {
             return null;
         }
-        if (preg_match('/ZTE-TPL-NAME: (.*?) \*\//s', $head, $m)) {
+        if (preg_match('/ZPTE-TPL-NAME: (.*?) \*\//s', $head, $m)) {
             return $m[1];
         }
         return null;
@@ -2488,7 +2500,7 @@ private static function escapeHaltHtml($value)
         // 的真实 syscall 是 mtime 语义必需成本
         clearstatcache();
         $tplMtime = @filemtime($f);
-        // 新鲜度判定：contentIntegrityCheck 开启时以产物头 ZTE-TPL-MD5 与当前
+        // 新鲜度判定：contentIntegrityCheck 开启时以产物头 ZPTE-TPL-MD5 与当前
         // 模板内容比对为准（mtime 回拨/丢失/秒级精度边界免疫）；默认 mtime 语义
         if (self::isCompiledCacheStale($cacheRealFilename, $f, $tplMtime, $forceRefreshCache)) {
             // 编译锁（#29）：同一缓存文件的并发编译串行化——获锁后双重检查，
@@ -2524,7 +2536,7 @@ private static function escapeHaltHtml($value)
      * 编译模板并原子写入产物（A1 拆分：原 outCache 内联块——编译/写读域）
      *
      * 职责：读模板源 → html_compress → parse 编译 → 产物头
-     * （ZTE-TPL-MD5 / ZTE-TPL-NAME / 沙箱守卫）→ source map 登记 →
+     * （ZPTE-TPL-MD5 / ZPTE-TPL-NAME / 沙箱守卫）→ source map 登记 →
      * tempnam 临时文件写入 → 语法检查 → rename 原子替换 → OPcache 失效。
      *
      * @param string $cacheRealFilename 编译产物完整路径
@@ -2550,10 +2562,10 @@ private static function escapeHaltHtml($value)
         if (self::productSyntaxNative()) {
             // native 形态：产物头闭岛——内容为 HTML+岛自包含序列，
             // 尾部不得再挂闭合标签（HTML 模式下会成字面输出，破坏字节一致）
-            $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZTE-TPL-NAME: ' . $nameTag
+            $r = '<?php /* ZPTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZPTE-TPL-NAME: ' . $nameTag
                 . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\'); ?>' . $r;
         } else {
-            $r = '<?php /* ZTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZTE-TPL-NAME: ' . $nameTag
+            $r = '<?php /* ZPTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZPTE-TPL-NAME: ' . $nameTag
                 . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
         }
 
@@ -2988,7 +3000,7 @@ private static function escapeHaltHtml($value)
      * 编译缓存新鲜度判定（outCache 编译分支与编译锁双重检查共用）
      *
      * contentIntegrityCheck 开启（siteConf 或 TPL_CONTENT_INTEGRITY_CHECK 常量）：
-     * 以"编译时模板内容 md5"（产物头 ZTE-TPL-MD5）与当前模板内容比对为准，
+     * 以"编译时模板内容 md5"（产物头 ZPTE-TPL-MD5）与当前模板内容比对为准，
      * mtime 回拨/丢失/秒级精度边界全部免疫；产物无校验头视为失效重编译补齐。
      * 默认关闭：维持既有 mtime 语义（tplMtime >= cacheMtime 即失效）。
      *
@@ -3020,7 +3032,7 @@ private static function escapeHaltHtml($value)
         $md5Verified = false;
         if ($contentIntegrityCheck) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteMd5Match)) {
+            if (preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteMd5Match)) {
                 if ($zpteMd5Match[1] !== md5_file($f)) {
                     return true;
                 }
@@ -3057,7 +3069,7 @@ private static function escapeHaltHtml($value)
             $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f) . '|' . @filectime($f) . '|' . $tplHeadMd5;
             if (!isset(self::$fingerprintVerified[$tieKey])) {
                 $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-                if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteTieMd5)) {
+                if (preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteTieMd5)) {
                     $currentMd5 = @md5_file($f);
                     if ($currentMd5 !== false && $zpteTieMd5[1] === $currentMd5) {
                         if (count(self::$fingerprintVerified) > 256) {
@@ -3080,7 +3092,7 @@ private static function escapeHaltHtml($value)
         // D-02：mtime 判定全部通过后再做产物头内容指纹兜底比对——模板在编译
         // 过程中被原地改写时（写者先落一半、编译器读到半成品、写者补全后
         // mtime 推后），产物 mtime 比模板新，上述 mtime 分支全部失效；但产物
-        // 头 ZTE-TPL-MD5 记录的是半成品指纹，与当前模板不符即判 stale 重编译。
+        // 头 ZPTE-TPL-MD5 记录的是半成品指纹，与当前模板不符即判 stale 重编译。
         // 默认启用（成本：读产物头 256B + md5_file 模板）；contentIntegrityCheck
         // 已校验过则跳过（同一逻辑前置）
         // 性能：同产物（mtime 相同）的指纹已验证过 → 进程内 memo 跳过重复
@@ -3092,7 +3104,7 @@ private static function escapeHaltHtml($value)
         $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f) . '|' . $tplHeadMd5;
         if (!$md5Verified && !isset(self::$fingerprintVerified[$fpMemoKey])) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-            if (preg_match('/ZTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteFinalMd5)) {
+            if (preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteFinalMd5)) {
                 $currentMd5 = @md5_file($f);
                 if ($currentMd5 !== false && $zpteFinalMd5[1] !== $currentMd5) {
                     return true;
