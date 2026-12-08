@@ -116,7 +116,7 @@ class RawOutputGoldenTest extends TestKit
 
     public function runAll()
     {
-        $record = in_array('--record', $GLOBALS['argv'] ?? array(), true);
+        $record = in_array('--record', isset($GLOBALS['argv']) ? $GLOBALS['argv'] : array(), true);
         $fixtureFile = $this->fixtureFile();
         $golden = is_file($fixtureFile)
             ? json_decode((string) file_get_contents($fixtureFile), true)
