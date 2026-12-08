@@ -20,7 +20,11 @@
   strict→fast：macOS 79.3-81.2 → 66.4-66.7µs（−17%）、Linux 容器
   89.8-90.6 → 82.4-83.5µs（−8%）；三场景 md5 与发布基线逐字节一致；
 - 新增回归套件 HotPathPerfBatchTest（20 断言）；设计稿与竞对调研：
-  docs/specs/2026-12-08-render-hotpath-perf-design.md。
+  docs/specs/2026-12-08-render-hotpath-perf-design.md；
+- 新增并发压测门禁 ConcurrencyStressTest（6 worker 进程 × 部署改写
+  mtime 保持扰动 × 清缓存扰动，strict+fast 各 8s/次 push）：多轮累计
+  **约 400 万次并发渲染零错字节**（含清缓存竞态响亮 halt 对照——
+  宁停不错为文档契约，v1.19.0 行为一致）。
 
 ### outCache 热路径：配置签名/主机标签单次取值（微优化）
 

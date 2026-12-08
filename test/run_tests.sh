@@ -313,6 +313,10 @@ run_test DirMemoExternalClearTest.php
 echo "10c. 运行渲染热路径性能批次回归..."
 run_test HotPathPerfBatchTest.php
 
+# 运行渲染热路径并发压测（每次 push 门禁：strict+fast 各 8s，错字节=硬失败）
+echo "10d. 运行渲染热路径并发压测..."
+run_test ConcurrencyStressTest.php
+
 # 运行发射模型测试（quote 产物语法形态：单引号静态 + echo 合并 + 字节保真）
 echo "10c. 运行发射模型测试（quote 形态）..."
 run_test EmitModelTest.php
