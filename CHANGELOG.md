@@ -2,19 +2,42 @@
 
 ## 未发布
 
-### 默认产物形态 heredoc → quote（v1.20.0，并发吞吐 +96%）
+### 模板头部指纹 TTL 缓存（并发批次 option A，多轮独立复核后实施）
+
+- `isCompiledCacheStale` 的 M16/D-02 memo 键含「模板头 4KB 的 md5」——
+  键含内容则查表前必须先算，memo 永远救不了这次读（实测 12.6µs/渲染，
+  全链占比 ~21%）。本批为该计算加 **1s 固定窗 TTL + 元数据快路径**：
+  mtime/size/ctime 与缓存一致 → TTL 内复用指纹不重读文件；任一元数据
+  变化 → 立即重算（常规改写检出零延迟）；
+- **登记窗口**：同 ctime 秒 + 同 size + mtime 保持的改写检出延迟 ≤1s
+  （TTL 到期下一次渲染即检出；CI 2317 类跨模板串扰不重开——键前缀
+  含产物路径，跨模板不可能碰撞）；
+- 实测（多轮独立复核修正口径，worker opcache on）：单 worker aged
+  56 → 39µs（−30%）；并发 6 worker aged strict 92.8K/s（P1 基线
+  64.5-69.8K 上叠加，独立复核 反事实预估 +37~67% 区间内）；
+- **P1（默认形态切 quote）收益口径修正**：多轮独立复核发现并发探针
+  worker 缺 opcache 透传——早前「并发 +96%」为 opcache-off 编译成本
+  假象。修正口径（worker opcache on）：四形态渲染执行持平（±5%），
+  ZPTE 并发 64-98K/s 领先竞对一 1.15-1.25×。P1 保留依据改为：产物
+  体积 -32%（103 vs 151KB）+ 编译快 ~2.1× + 纯 PHP 产物为后续优化基座；
+- 并发探针修复：worker 透传 opcache 参数 + `opcache_get_status` 断言
+  拒绝无 opcache 出数（防同类测量事故）。
+
+### 默认产物形态 heredoc → quote（v1.20.0）
 
 - `tpl_product_syntax` **默认值 heredoc → quote**（echo 参数累加器，
   纯 PHP 产物零模式切换；siteConf 现可显式选 heredoc——此前该值仅
   env 可达）；heredoc/nowdoc/native 保留可选；
-- **并发吞吐 +96%**（6 worker 实测 10.1K → 19.8-20.9K 渲染/s）、
-  **单 worker 渲染快 2.2×**（text-page 静态页 0.401 → 0.178ms）；
-  渲染输出逐字节不变（四形态输出一致性既有断言锁定）；
-- 产物字节变化由编译器世代戳 bump 承担（升级全量重编译一次，预期
-  语义非回归）；
-- 依据：并发跨引擎对比（默认形态为四形态并发最慢 0.20× 竞对一）+
-  四形态并发实测；quote 产物实测为纯 PHP 零模式切换形态；
-  docs/specs/2026-12-08-concurrent-codegen-design.md v3。
+- **收益口径（多轮独立复核修正）**：并发/单 worker 渲染执行四形态持平
+  （±5%，worker opcache on 正确口径）——早前「并发 +96%/单 worker
+  2.2×」为 opcache-off 编译成本假象（探针缺陷，已修）。quote 的真实
+  收益：**产物体积 -32%（103 vs 151KB）+ 编译快 ~2.1×（219 vs
+  466µs）**，且纯 PHP 形态为后续优化基座；
+- 渲染输出逐字节不变（四形态输出一致性既有断言锁定）；产物字节变化
+  由编译器世代戳 bump 承担（升级全量重编译一次，预期语义非回归）；
+- 依据：并发跨引擎对比（修正口径 ZPTE 并发 64-98K/s 领先竞对一
+  1.15-1.25×，四形态持平）+ 四形态并发实测；
+  docs/specs/2026-12-08-concurrent-codegen-design.md v4。
 
 ### 渲染热路径批次：G1 路径串 memo + G2 `tpl_freshness_mode`（opt-in fast）
 

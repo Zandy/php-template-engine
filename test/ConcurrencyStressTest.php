@@ -156,15 +156,16 @@ exit($bad > 0 ? 3 : 0);
         for ($i = 0; $i < self::WORKERS; $i++) {
             $reportFiles[$i] = $this->root . "report_$i.log";
             @unlink($reportFiles[$i]);
-            $procs[$i] = proc_open(
-                PHP_BINARY . ' ' . escapeshellarg($workerFile) . ' ' . escapeshellarg($this->root) . ' '
-                    . escapeshellarg(__DIR__ . '/../Template.php') . ' '
-                    . escapeshellarg((string) (int) $deadline) . ' ' . escapeshellarg($expectFileA) . ' '
-                    . escapeshellarg($expectFileB) . ' ' . escapeshellarg($mode) . ' '
-                    . escapeshellarg($reportFiles[$i]) . ' 2>&1',
-                array(1 => array('pipe', 'w')),
-                $pipes[$i]
-            );
+    $procs[$i] = proc_open(
+        PHP_BINARY . ' -d opcache.enable=1 -d opcache.enable_cli=1 -d opcache.file_update_protection=0 '
+            . escapeshellarg($workerFile) . ' ' . escapeshellarg($this->root) . ' '
+            . escapeshellarg(__DIR__ . '/../Template.php') . ' '
+            . escapeshellarg((string) (int) $deadline) . ' ' . escapeshellarg($expectFileA) . ' '
+            . escapeshellarg($expectFileB) . ' ' . escapeshellarg($mode) . ' '
+            . escapeshellarg($reportFiles[$i]) . ' 2>&1',
+        array(1 => array('pipe', 'w')),
+        $pipes[$i]
+    );
         }
 
         // 扰动：部署改写（原子 + mtime 保持）+ 清缓存（生产节奏 1s/5s）

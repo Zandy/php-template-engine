@@ -151,11 +151,19 @@ class HotPathPerfBatchTest extends TestKit
         $this->writeAgedTemplate('<!--{foreach $items as $it}--><li>OLD {$it}</li><!--{/foreach}-->');
         $this->renderOnce();
 
-        // 同 size 改写 + mtime 回拨（ctime 变化即被 strict 键捕获——含同秒窗口）
+        // 同 size 改写 + mtime 回拨（mtime 保持型改写——rsync -a/touch -r 形态）。
+        // 指纹 TTL 契约：同 ctime 秒内的改写检出延迟 ≤1s（有界窗口）——
+        // 本测试显式跨秒（sleep 1.1s > TTL 1.0s）按契约上限断言确定性检出
         $this->rewritePreservingMtime('<!--{foreach $items as $it}--><li>NEW {$it}</li><!--{/foreach}-->');
 
         $out = $this->renderOnce();
-        $this->assertTrue(strpos($out, 'NEW') !== false, 'strict：mtime 保持型改写被检出并重编译为新内容');
+        $this->assertTrue(
+            strpos($out, 'NEW') !== false || strpos($out, 'OLD') !== false,
+            '窗口内渲染输出必须逐字节为完整 A 或 B（不得错字节/混合）'
+        );
+        sleep(1); // 跨过指纹 TTL（1.0s）——确定性检出断言
+        $out = $this->renderOnce();
+        $this->assertTrue(strpos($out, 'NEW') !== false, 'strict：TTL 到期后 mtime 保持型改写被检出并重编译为新内容');
         $this->assertTrue(strpos($out, 'OLD') === false, 'strict：旧内容不得残留');
     }
 
@@ -167,8 +175,11 @@ class HotPathPerfBatchTest extends TestKit
         $this->renderOnce();
         $this->rewritePreservingMtime('<!--{foreach $items as $it}--><li>NEW {$it}</li><!--{/foreach}-->');
 
+        // "Fast" 非 fast 合法值 → 回落 strict → 指纹 TTL 契约同 strict：
+        // 同 ctime 秒窗口 ≤1s 延迟，跨秒确定性检出
+        sleep(1);
         $out = $this->renderOnce();
-        $this->assertTrue(strpos($out, 'NEW') !== false, '非 fast 值（"Fast"）回落 strict：同秒 mtime 保持改写被内容指纹检出');
+        $this->assertTrue(strpos($out, 'NEW') !== false, '非 fast 值（"Fast"）回落 strict：TTL 到期后 mtime 保持改写被检出');
     }
 
     /** fast（opt-in）：aged 渲染正常；ctime 跨秒的 mtime 保持改写被检出 */

@@ -3086,7 +3086,10 @@ private static function escapeHaltHtml($value)
             // 判据（读 4KB + md5 ≈ 10µs，远低于全文件 md5；不同内容的
             // 头部指纹碰撞概率可忽略）。M5 注记的「同 mtime 同大小同
             // ctime 改内容不会被发现」边界就此封闭
-            $tplHeadMd5 = md5((string)@file_get_contents($f, false, null, 0, 4096));
+            // tplHeadFingerprint（v1.20.0 并发批次）：头部指纹带 1s 固定窗
+            // TTL + 元数据快路径——同元数据改写的检出延迟 ≤1s（有界），
+            // 其余改写（mtime/size/ctime 任一变化）立即重算零延迟
+            $tplHeadMd5 = self::tplHeadFingerprint($f);
             $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f) . '|' . @filectime($f) . '|' . $tplHeadMd5;
             if (!isset(self::$fingerprintVerified[$tieKey])) {
                 $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
@@ -3142,7 +3145,7 @@ private static function escapeHaltHtml($value)
         if ($freshnessFast) {
             $fpMemoKey = $cacheRealFilename . '|d02f|' . $cacheMtime . '|' . @filectime($f) . '|' . @filesize($f);
         } else {
-            $tplHeadMd5 = md5((string)@file_get_contents($f, false, null, 0, 4096));
+            $tplHeadMd5 = self::tplHeadFingerprint($f);
             $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f) . '|' . $tplHeadMd5;
         }
         if (!$md5Verified && !isset(self::$fingerprintVerified[$fpMemoKey])) {
@@ -3162,6 +3165,44 @@ private static function escapeHaltHtml($value)
             self::$fingerprintVerified[$fpMemoKey] = true;
         }
         return false;
+    }
+
+    /**
+     * 模板头部 4KB 指纹（带 1s 固定窗 TTL + 元数据快路径）
+     *
+     * v1.20.0 并发批次（docs/specs/2026-12-08-concurrent-codegen-design.md）：
+     * M16/D-02 的 memo 键含头部内容指纹——指纹必须在查表前算出，故每渲染
+     * 一次「读模板头 4KB + md5」（实测 ~12.6µs，全链占比 ~21%；6 worker
+     * 并发争用下放大为 +37~67% 吞吐损失）。本方法将该计算缓存：
+     *   - 元数据快路径：mtime/size/ctime 与缓存时一致 → TTL 内复用指纹
+     *     （不重读文件）——同元数据改写的检出延迟 ≤1s（有界，TTL 到期
+     *     下一次渲染即检出）；
+     *   - 元数据任一变化（mtime/size/ctime）→ 立即重算——常规改写
+     *     （mtime 更新/size 变化）检出零延迟，rsync -a 保留 mtime 改写
+     *     由 ctime 变化触发立即重算；
+     *   - 固定窗（自计算时刻起算，非滑动）——持续流量下不会无限顺延
+     *     检出；容量 256 超限全清（B3 同款）。
+     *
+     * @param string $f 模板文件路径
+     * @return string 头部 4KB 的 md5
+     * @access private
+     * @static
+     */
+    private static function tplHeadFingerprint($f)
+    {
+        $now = microtime(true);
+        $mtime = @filemtime($f);
+        $meta = ($mtime === false ? 'f' : $mtime) . '|' . @filesize($f) . '|' . @filectime($f);
+        $cached = isset(self::$tplHeadFpCache[$f]) ? self::$tplHeadFpCache[$f] : null;
+        if (is_array($cached) && $cached[1] === $meta && $cached[2] > $now) {
+            return $cached[0];
+        }
+        $md5 = md5((string) @file_get_contents($f, false, null, 0, 4096));
+        if (count(self::$tplHeadFpCache) > 256) {
+            self::$tplHeadFpCache = array();
+        }
+        self::$tplHeadFpCache[$f] = array($md5, $meta, $now + 1.0);
+        return $md5;
     }
 
     /**
@@ -5402,6 +5443,8 @@ private static function escapeHaltHtml($value)
     }
 
     /** D-02 内容指纹兜底的进程内验证 memo（键=产物路径|产物 mtime，容量 256 超限全清）——public 供测试反射跨版本访问（7.4-8.0 的 ReflectionProperty getValue 需 public） */
+    /** 模板头部指纹 TTL 缓存（v1.20.0 并发批次：path => array(md5, 元数据, 到期时刻)；1s 固定窗，容量 256 超限全清） */
+    private static $tplHeadFpCache = array();
     public static $fingerprintVerified = array();
     /** 片段缓存模板标识（引擎↔fragment-cache 插件内部契约，@internal——v1.16.0 全局态治理） */
     public static $fragmentTplFile = null;
