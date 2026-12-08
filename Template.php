@@ -2904,8 +2904,41 @@ private static function escapeHaltHtml($value)
      * @access public（内置插件复用）
      * @static
      */
+    /**
+     * 点语法形态检测（迁移引导诊断）
+     *
+     * `{$item.name}` / `{$item.5}` / `{$a.b.c}`（$变量.裸键名链）在
+     * PHP 词法上是「连接裸常量」——产物 Fatal（PHP 8：Undefined
+     * constant）或静默垃圾输出（PHP 7.x/5.6：Warning + assumed
+     * 'name'）。ZPTE 不支持点访问（数组键用 $x['k']、对象属性用
+     * $obj->prop）——本检测把三种坏形态统一为编译期清楚诊断。
+     *
+     * 识别规则：$变量名 后紧跟「.裸键名」链（键名 [A-Za-z0-9_]+、
+     * 点后无空格/无 $）——天然排除：浮点字面量（1.5 的点前是数字）、
+     * 带空格的 PHP 连接（$a . $b）、变量连接（$a.$b 的点后是 $）、
+     * 引号字符串内的点（点前非 $ 变量）、-> 属性链（无点形态）。
+     *
+     * @param string $stmt 组装后的 PHP 语句（与 assertExpressionSyntax 同口径）
+     * @return string|null 命中的点语法片段（如 "$item.name"）；无则 null
+     * @access private
+     * @static
+     */
+    private static function detectDotSyntax($stmt)
+    {
+        if (preg_match('/\$\w+(?:\.[A-Za-z0-9_]+)+/', $stmt, $m)) {
+            return $m[0];
+        }
+        return null;
+    }
+
     public static function assertExpressionSyntax($stmt, $line, $what)
     {
+        // 点语法迁移引导诊断（先于语法校验——点语法形态是合法 PHP
+        // （连接裸常量），语法校验不拦；命中即 halt 给迁移写法指引）
+        $dotHit = self::detectDotSyntax($stmt);
+        if ($dotHit !== null) {
+            self::halt('模板语法错误：检测到点语法 "' . self::escapeHaltHtml($dotHit) . '"（' . $what . '，第 ' . $line . ' 行）——ZPTE 不支持点访问：数组键请写 $item[' . "'name'" . '] 或 $item[5]，对象属性请写 $obj->name', true);
+        }
         if (!self::isPhpStatementSyntaxValid($stmt)) {
             $lineInfo = $line > 0 ? '（第 ' . $line . ' 行）' : '';
             self::halt('模板语法错误：' . $what . '不是合法的 PHP 表达式' . $lineInfo
@@ -9811,6 +9844,13 @@ private static function escapeHaltHtml($value)
                         return $messages;
                     }
                     if (strpos($expr, '=') !== false || strpos($expr, ';') !== false) {
+                        return $messages;
+                    }
+                    // 点语法迁移引导诊断（与编译期 assertExpressionSyntax
+                    // 同一检测——validate 覆盖对齐编译期，两条路径不漂移）
+                    $dotHit = self::detectDotSyntax($expr);
+                    if ($dotHit !== null) {
+                        $messages[] = '模板语法错误：检测到点语法 "' . $dotHit . '"（第 ' . $t['line'] . ' 行）——ZPTE 不支持点访问：数组键请写 $item[\'name\'] 或 $item[5]，对象属性请写 $obj->name';
                         return $messages;
                     }
                     if (!self::isPhpStatementSyntaxValid('echo (' . $expr . ');')) {
