@@ -61,16 +61,17 @@ $GLOBALS['siteConf'] = array(
 - `tpl_lock_timeout` - 可选，编译锁等待总超时（秒），默认 30。持有者卡死
   （调试器冻结、`php -l`  hang、NFS 卡顿）时，等待方超时后降级为无锁编译并
   `error_log` 告警，不再无限期排队
-- `tpl_product_syntax` - 可选，产物静态块语法四形态：`'heredoc'`（默认，
+- `tpl_product_syntax` - 可选，产物静态块语法四形态：`'quote'`（默认，v1.20.0 起；产物体积 -32%、编译 2.1×、渲染四形态持平；纯 PHP 产物零模式切换），
   产物 `echo <<<EOB` 形态，与历史版本逐字节一致）、`'nowdoc'`
   （产物 `echo <<<'EOB'` 字面形态，静态文本零转义）、`'quote'`
   （静态文本单引号 echo 合并形态）与 `'native'`（PHP 原生内联 HTML +
   `<?php ?>` 岛形态）。四形态渲染输出**逐字节一致**，差异在产物形态与
-  渲染性能——实测 text-page（静态为主）渲染：heredoc 0.91ms / nowdoc
-  0.65ms / quote 0.45ms / native 0.39ms（静态越多差距越大；循环/数据
-  主导的场景四形态同量级）。静态文本含 `$` 时 nowdoc/quote/native 均
-  零转义可读；含 `<?` 时 native 自动切出回退 echo 岛。切换开关经编译
-  配置摘要隔离缓存键——不会命中旧形态产物。
+  编译体积/编译速度——v1.20.0 修正探针口径（worker opcache on）实测
+  四形态渲染持平（100KB 单 worker 24.7-26.7K 渲染/s，±6%；历史口径的
+  形态间差异系 opcache-off 探针缺陷测量假象，已撤回）。静态文本含 `$`
+  时 nowdoc/quote/native 均零转义可读；含 `<?` 时 native 自动切出回退
+  echo 岛。切换开关经编译配置摘要隔离缓存键——不会命中旧形态产物。
+- `tpl_freshness_mode` - 新鲜度口径（v1.20.0）：`'strict'`（默认，指纹 TTL 1s 窗 + 元数据快路径——同 ctime 秒同 size 的 mtime 保持改写检出延迟 ≤1s，有界）/ `'fast'`（跳过非 tie 指纹，aged 部署形态单 worker −27%）——两档均不重开 CI 2317 类串扰窗口；
 - `tpl_include_max_depth` - 可选，`template` 指令嵌套包含深度上限，默认 32。
   超过上限或检测到包含环（同一模板在包含栈中重复出现）即 halt 明确诊断，
   不再无界递归耗尽内存

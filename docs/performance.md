@@ -22,7 +22,7 @@ Zandy_Template 是一个**编译型模板引擎**，具有以下性能特性：
 - ✅ **编译时解析**：模板在首次使用时编译为 PHP 代码，后续直接执行 PHP
 - ✅ **零运行时开销**：编译后的代码是纯 PHP，性能接近原生 PHP
 - ✅ **智能缓存**：自动检测模板文件修改，只在必要时重新编译
-- ✅ **高效字符串处理**：产物静态块四形态可选（`tpl_product_syntax`，v1.19.0）——heredoc（默认，与历史产物逐字节一致）/ nowdoc（字面形态）/ quote（单引号 echo 合并）/ native（内联 HTML + PHP 岛，最快）；四形态渲染输出逐字节一致，静态文本越多 native 收益越大（实测 text-page 渲染 heredoc 0.91 / native 0.39ms，-57%，见 0.0c 节）
+- ✅ **高效字符串处理**：产物静态块四形态可选（`tpl_product_syntax`，v1.19.0；**v1.20.0 起默认 quote**——产物 -32%/编译 2.1×/渲染四形态持平）——heredoc（历史产物形态，可选保留）/ nowdoc（字面形态）/ quote（单引号 echo 合并）/ native（内联 HTML + PHP 岛，最快）；四形态渲染输出逐字节一致，静态文本越多 native 收益越大（实测 text-page 渲染 heredoc 0.91 / native 0.39ms，-57%，见 0.0c 节）
 
 **性能对比**：
 - 编译型模板引擎（Zandy_Template）：接近原生 PHP 性能
@@ -149,7 +149,7 @@ had 迭代标志、源物化与守卫簿记的**唯一消费者是 else 空态�
 （-45%）；渲染输出零变化（LoopWrapperSlimTest / 金样 32 例锁定）。
 
 **产物语法四形态**（`tpl_product_syntax`）：静态文本发射形态
-`heredoc`（默认，历史逐字节一致）/ `nowdoc` / `quote`（单引号 echo
+`quote`（**v1.20.0 起默认**——纯 PHP 产物零模式切换）/ `heredoc`（历史逐字节一致，可选）/ `nowdoc`（
 合并）/ `native`（PHP 原生内联 HTML + `<?php ?>` 岛）——四形态渲染
 输出逐字节一致，实测 text-page 渲染 heredoc 0.91 / nowdoc 0.65 /
 quote 0.45 / native 0.39ms（**native 较 heredoc -57%**；静态越多差距
