@@ -25,10 +25,10 @@ A PHP stdIO JSON-RPC 2.0 server (zero Composer dependencies, PHP 5.6+).
 | Diagnostics (push) | Engine `validateDetailed()` — structured code/line/suggestion |
 | Completion | directives (incl. closing) / filters / is-tests, trigger chars `{ \| space / -` |
 | Hover | Markdown docs for directives/filters/is-tests (bilingual) |
-| Definition | include/extends/template → tplDir-relative resolution (auto .htm) |
+| Definition | include/extends/template → tplDir-relative resolution (auto .htm); `component name="x.htm"` attribute value jumps to component template (0.6.0) |
 | Document symbols | block-directive hierarchy |
 | Folding | block ranges + literal regions |
-| semanticTokens | **delimiter-aware semantic highlighting** (shared implementation of the engine v1.14.0 configurable-delimiters feature) |
+| semanticTokens | **delimiter-aware semantic highlighting** (shared implementation of the engine v1.14.0 configurable-delimiters feature); declaration modifier (block/macro definition directive names, 0.5.0); ICU block refinement (expression output / operation & selector keyword / branch body output with string strings) and `{\|` function-name filter (0.6.0) |
 | completion | directives/filters/is-tests + `name="` value-context completion (block inheritance-chain ancestors, macro/call tplDir macros, 0.5.0) |
 | documentLink | include/include_once/template/extends paths clickable (tplDir + auto .htm + boundary guards) |
 | documentLink.resolve | large tplDir (>300 files) lazy resolution: initial response carries rawPath only, targets filled via documentLink/resolve (0.5.0) |
@@ -57,7 +57,7 @@ by `check-data.mjs`):
 |---|---|
 | Diagnostics (push / pull) | ✅ Follows the engine — `EngineBridge` calls the engine's `validateDetailed()` directly; point `initializationOptions.zpte.enginePath` at a v1.19.0 engine and structural diagnostics cover the new syntax (including the ZPTE100 / ZPTE110 families) |
 | Completion / hover / signature help | ✅ Since language data 0.4.0 — the new directives and filters have completion entries and bilingual hover texts; **v1.19.0 syntax completion (LSP 0.4.1)**: `{\|` triggers function-name completion (high-frequency subset), `{\$expr, ` triggers plural/select operation completion, and after the operation segment the branch-selector completion (=0/one/…/other); ICU blocks and `{\|…}` output coloring are covered by TextMate/semanticTokens |
-| semanticTokens / folding / outline / references | ⏳ Pairing and coloring of the new block directives (component / slot / embed) depend on a later LSP release; until then the per-platform syntax layers provide highlight fallback |
+| semanticTokens / folding / outline / references | ✅ LSP 0.6.0 — new block directive pairing/coloring landed (semanticTokens ICU/{\|} refinement, component template jump); per-platform syntax layers remain as highlight fallback |
 
 > The LSP software release (0.5.0) follows the LSP repository's own process; language data 0.4.0
 > is ready and ships with the next LSP release.

@@ -22,12 +22,12 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | LSP 能力 | 说明 |
 |---|---|
 | 诊断（push） | 引擎 `validateDetailed()` 直传——错误码/行号/建议结构化输出 |
-| 补全 | 指令（含闭合）/过滤器/is 测试三上下文，触发字符 `{ \| 空格 / -` |
+| 补全 | 指令（含闭合）/过滤器/is 测试三上下文，触发字符 `{ \| 空格 / -`；**v1.19 新语法（0.6.0）**：`{\|` 触发函数名补全（高频子集，链段衔接过滤器补全）、ICU 两级补全（`{$expr, ` → plural/select 操作关键字；操作段后 → 分支类别 =0/one/…/other，other 兜底置顶） |
 | 悬停 | 指令/过滤器/is 类型 Markdown 文档（中英） |
-| 定义跳转 | include/extends/template → tplDir 相对路径解析（自动补 .htm） |
+| 定义跳转 | include/extends/template → tplDir 相对路径解析（自动补 .htm）；`component name="x.htm"` 属性值跳转到组件模板（0.6.0） |
 | 文档大纲 | 块指令层级符号 |
 | 代码折叠 | 块区间 + literal 保护区 |
-| semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现） |
+| semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现）；declaration 修饰符（块/宏定义指令名，0.5.0）；ICU 块细分（表达式 output / 操作与分支类别 keyword / 分支体 output 且字符串 string）与 `{\|` 函数名 filter（0.6.0） |
 | completion | 指令/过滤器/is 测试补全 + `name="` 值上下文补全（block 继承链祖先块名、macro/call tplDir 宏名，0.5.0） |
 | documentLink | include/include_once/template/extends 路径可点击（tplDir + 自动补 .htm + 越界防护） |
 | documentLink.resolve | 大 tplDir（>300 文件）惰性解析：初始响应只带 rawPath，目标经 documentLink/resolve 补齐（0.5.0） |
@@ -54,7 +54,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 |---|---|
 | 诊断（push / pull） | ✅ 随引擎——`EngineBridge` 调用引擎 `validateDetailed()` 直传，`initializationOptions.zpte.enginePath` 指向 v1.19.0 引擎即覆盖新语法的结构诊断（含 ZPTE100 / ZPTE110 族） |
 | 补全 / 悬停 / 签名帮助 | ✅ 语言数据 0.4.0 起收录——新指令、新过滤器有补全条目与双语悬停文案；**v1.19.0 新语法补全（LSP 0.4.1）**：`{|` 触发函数名补全（高频子集）、`{$expr, ` 触发 plural/select 操作补全、操作段后触发分支类别补全（=0/one/…/other）；ICU 块与 `{\|…}` 的输出着色由 TextMate/semanticTokens 覆盖 |
-| semanticTokens / 折叠 / 大纲 / 引用 | ⏳ 新块指令（component / slot / embed）的配对识别与着色以 LSP 后续版本为准；其前由各平台语法层高亮兜底 |
+| semanticTokens / 折叠 / 大纲 / 引用 | ✅ LSP 0.6.0——新块指令配对识别与着色已落地（semanticTokens ICU/{\|} 细分、component 模板跳转）；各平台语法层保留高亮兜底 |
 
 > LSP 软件版本（0.5.0）的发布归 LSP 仓库流程；语言数据 0.4.0 已就绪，
 > LSP 下次发布即携带。
