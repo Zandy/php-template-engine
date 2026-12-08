@@ -93,7 +93,9 @@ $html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, $vars);
 ```php
 require_once 'plugins/nav.php';
 
-// nav_active reads $_SERVER['REQUEST_URI'] by default (simulating /docs/cookbook here)
+// nav_active reads $_SERVER['REQUEST_URI'] by default — set it explicitly
+// under CLI to simulate the current path /docs/cookbook (unneeded on the web)
+$_SERVER['REQUEST_URI'] = '/docs/cookbook';
 $vars = array(
     'navItems' => array(
         array('url' => '/', 'label' => 'Home'),

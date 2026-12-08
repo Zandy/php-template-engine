@@ -95,7 +95,9 @@ $html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, $vars);
 ```php
 require_once 'plugins/nav.php';
 
-// nav_active 默认读 $_SERVER['REQUEST_URI']（此处模拟当前路径 /docs/cookbook）
+// nav_active 默认读 $_SERVER['REQUEST_URI']——CLI 下无此值，显式模拟
+// 当前路径 /docs/cookbook（Web 环境无需此行）
+$_SERVER['REQUEST_URI'] = '/docs/cookbook';
 $vars = array(
     'navItems' => array(
         array('url' => '/', 'label' => 'Home'),
