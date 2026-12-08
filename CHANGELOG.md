@@ -2,6 +2,63 @@
 
 ## 未发布
 
+### 引擎版本进缓存键 + 产物头 ZPTE 正名（世代戳隔离）
+
+- 采用既有 `ZANDY_TEMPLATE_COMPILER_VERSION` 世代戳机制（时间戳值，
+  缓存文件名 md5 盐组成部分），本批 bump：1796498478 → 1796663735
+  ——**升级本版本全站缓存首次访问重编译一次**（预期语义非回归）；
+  世代戳变更使产物头正名得以安全落地（旧产物不会被新引擎读取）；
+- 产物头 `ZTE-TPL-NAME/MD5` → `ZPTE-TPL-NAME/MD5` 全链正名（发射/
+  读取/新鲜度判定/诊断定位 19 处；删除路径按产物文件名形态校验，
+  新旧产物天然兼容）；
+### fuzz 稳健性战役（10,000 样本）——2 真缺陷修复 + 工具入库
+
+- fuzz 工具 `test/fuzz.php`：五大变异策略（token 重组/定界符内畸形
+  载荷/深嵌套+1MB token/伪造定界符/随机字节流）、子进程隔离、seed
+  确定性重放、发现自动最小化；两批战役 10,000 样本零崩溃零 OOM；
+- **D-1** include/include_once 动态路径产物未校验表达式（动态分支漏
+  `assertExpressionSyntax`——`{include $a b c}` 曾直通产物致 PHP
+  Parse error 致命）——现编译期 halt 诊断，合法动态 include 回归无损；
+- **D-3** when 插件校验器大小写敏感比较（正则 /si 不敏感、比较敏感
+  ——`WHEN`/`END-WHEN` 大写落空全部配对分支）——指令名 strtolower
+  归一；
+- 非缺陷核验留档：深嵌套产物超 PHP 解析器内存上限（纯 PHP 基线同
+  败）、php 指令原生透传按设计、渲染期无界循环属模板自身语义。
+
+### ZPTE 正名扫尾（内部命名全量，兼容层按计划保留）
+
+- `ZTE_SUPERGLOBAL_PATTERN` → `ZPTE_SUPERGLOBAL_PATTERN`（新名规范 +
+  旧名 const 兼容别名，与扩展协议常量同款形态）；
+- audit() 守卫口径双名（原仅旧名 `$_zte` 判定——新名 `$_zpte_` 非
+  loop 形态纳入守卫；loop 元数据双名都按普通审计——A.3 契约）；
+- 告警日志文件名 `zte_error_handler.log` → `zpte_error_handler.log`
+  （运维可见变化：升级后新告警写新文件名）；
+- fragment-cache DEBUG 常量编译期双名补全（原 4 处只认旧名——规范名
+  `ZPTE_FRAGMENT_CACHE_DEBUG` 编译期不生效，现任一开启即嵌入统计）；
+- 保留不动：`$_zte_loop` 运行时别名、ZTE1xx legacy_code（v1.20 移除
+  计划）；`ZTE-TPL-*`→已正名（见上）；`zte_*` 函数族（已合规双名）。
+
+### 独立复核 闭环（独立复核，中 2 + 低 5 全修）
+
+- pagination/nav 手动单插件安装编译期 Fatal（编译期调用
+  `zpte_filter_split_top` 未自举）——头部补 function_exists 守卫
+  require，单插件手动装实测编译 OK；
+- fuzz.php 判定修正：php -l 的 memory exhausted（解析器资源上限，
+  纯 PHP 基线同败）独立 `parser_resource` 类别，不再误归产物语法错；
+- PluginSystemTest 死代码删除；cookbook 配方 6 重复 define 删行；
+- CI 测试日志上传补 Windows runner.temp 路径（原 /tmp 仅 POSIX 语义）；
+- isLexicalPathInBase 盘符段大小写归一（Windows `C:` 与 `c:` 同盘；
+  其余分量保持大小写敏感从严判定）。
+
+### 文档与配套
+
+- cookbook 双语 8 配方（分页/面包屑/表单回显/i18n/组件化布局/片段
+  缓存/空态降级/调试——全部实测后落稿，含宏定义须在 block 内等坑点）；
+- cookbook 配方 2 REQUEST_URI CLI 显式模拟（描述与实测输出一致）；
+- editor 双语登记 LSP 0.6.0 补全与跳转支持；llms-full 重建；
+- examples 运行残留清理（cacheztec 产物）。
+
+
 ### v1.19.1 计划：Windows 跨平台兼容（CI GitHub Windows runner 首跑暴露 24 项）
 
 非 v1.19 回归（Linux/macOS 全绿；Windows job 一直 skipped、
@@ -17,6 +74,7 @@ GitHub runner 首次真实执行暴露）。构成（修复时按此清单逐项
 - Windows 下个别模板渲染返回 NULL（待逐例定位）
 - 测试期望的 getcwd 大小写已修（84dbea4）；其余期望值构造需
   逐项跨平台核对
+
 
 ## v1.19.0（2026-12-06）——ICU 复数块 / 组件与槽 / 转义审计 / 集合管道过滤器 / {| 函数输出} / for-else 空态分支 / 产物语法四形态 / 循环按需生成 / ZPTE 正名批
 
