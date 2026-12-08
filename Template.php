@@ -2904,8 +2904,48 @@ private static function escapeHaltHtml($value)
      * @access public（内置插件复用）
      * @static
      */
+    /**
+     * 点语法形态检测（迁移引导诊断，仅字母键形态）
+     *
+     * 拦截对象：`$变量.裸键名`（键名 [A-Za-z_] 开头）——PHP 词法上是
+     * 「连接裸常量」，运行时 PHP 8 Fatal（Undefined constant）、
+     * PHP 7.x/5.6 静默垃圾输出（Warning + assumed 'name'）——编译期
+     * halt 并给出迁移写法（数组键 $x['k'] / 对象属性 $obj->prop）。
+     *
+     * 不拦（合法 PHP 连接语义，与裸引擎行为一致）：
+     *   - 点后纯数字（$item.5 = $item . 5，拼接数字——合法输出）
+     *   - 点后 $（$a.$b = $a . $b，变量连接）
+     *   - 点两侧带空格（$a . $b 显式连接形态）
+     *   - 点前是数字（1.5 浮点字面量）
+     *   - 引号字符串内的点（点前非 $ 变量）、-> 属性链（无点形态）
+     *
+     * @param string $stmt 组装后的 PHP 语句（与 assertExpressionSyntax 同口径）
+     * @return string|null 命中的点语法片段（如 "$item.name"）；无则 null
+     * @access private
+     * @static
+     */
+    private static function detectDotSyntax($stmt)
+    {
+        // 字母键：.键名 → 连接裸常量（运行时 Fatal/垃圾输出）
+        if (preg_match('/\\$\\w+(?:\\.[A-Za-z_][A-Za-z0-9_]*)+/', $stmt, $m)) {
+            return $m[0];
+        }
+        // 数字键：.5 → PHP 词法解析为浮点字面量 0.5（产物 Parse error）
+        if (preg_match('/\\$\\w+\\.[0-9]+(?:\\.[A-Za-z0-9_]+)*/', $stmt, $m)) {
+            return $m[0];
+        }
+        return null;
+    }
+
     public static function assertExpressionSyntax($stmt, $line, $what)
     {
+        // 点语法迁移引导诊断（先于语法校验——字母键形态是合法 PHP
+        // （连接裸常量），语法校验不拦；命中即 halt 给迁移写法指引。
+        // 点后纯数字为合法连接（$item . 5），不在拦截范围
+        $dotHit = self::detectDotSyntax($stmt);
+        if ($dotHit !== null) {
+            self::halt('模板语法错误：检测到点语法 "' . self::escapeHaltHtml($dotHit) . '"（' . $what . '，第 ' . $line . ' 行）——PHP 词法陷阱：.5 会被解析为浮点字面量（0.5）致产物语法错误，.键名 是连接裸常量致运行时 Fatal。正确写法：字符串拼接 $item . 5（带空格）或 {$item}5（静态文本）；数组键 $item[' . "'name'" . ']；对象属性 $obj->name', true);
+        }
         if (!self::isPhpStatementSyntaxValid($stmt)) {
             $lineInfo = $line > 0 ? '（第 ' . $line . ' 行）' : '';
             self::halt('模板语法错误：' . $what . '不是合法的 PHP 表达式' . $lineInfo
@@ -9811,6 +9851,13 @@ private static function escapeHaltHtml($value)
                         return $messages;
                     }
                     if (strpos($expr, '=') !== false || strpos($expr, ';') !== false) {
+                        return $messages;
+                    }
+                    // 点语法诊断（与编译期 detectDotSyntax 同一判定——validate
+                    // 覆盖对齐编译期）；点后纯数字为合法连接，不在检测范围
+                    $dotHit = self::detectDotSyntax($expr);
+                    if ($dotHit !== null) {
+                        $messages[] = '模板语法错误：检测到点语法 "' . $dotHit . '"（第 ' . $t['line'] . ' 行）——PHP 词法陷阱：.5 会被解析为浮点字面量、.键名 是连接裸常量。正确写法：数组键 $item[\'name\'] 或 $item[5]；对象属性 $obj->name；字符串拼接 $item . 5（带空格）';
                         return $messages;
                     }
                     if (!self::isPhpStatementSyntaxValid('echo (' . $expr . ');')) {
