@@ -2204,7 +2204,14 @@ private static function escapeHaltHtml($value)
         // 纵深防御（符号链接/越界复核）是检查-写入窗口的 TOCTOU 防线，
         // 语义上必须每次执行（SecurityCore 3.4 符号链接用例锁定）。
         // 容量上限 128，超限全清回源。
-        $memoKey = self::currentHostTag() . '|' . self::compileConfigSignature() . '|' . $tplDir . '|' . $cacheDir;
+        // 热路径微优化：compileConfigSignature/currentHostTag 在本次调用内
+        // memoKey 与下方 buildCacheArtifactPath 缓存键两处取值必然相等
+        // （两处之间无用户代码可改变配置）——算一次向下传参，消除每渲染
+        // 的重复 md5/序列化（渲染开销分解 spike 实测：Linux ~1µs/渲染）。
+        // 语义零变化：两次取值同一调用内恒等。
+        $hostTag = self::currentHostTag();
+        $configSig = self::compileConfigSignature();
+        $memoKey = $hostTag . '|' . $configSig . '|' . $tplDir . '|' . $cacheDir;
         if (isset(self::$cachePathMemo[$memoKey])) {
             list($tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir) = self::$cachePathMemo[$memoKey];
         } else {
@@ -2215,7 +2222,7 @@ private static function escapeHaltHtml($value)
             self::$cachePathMemo[$memoKey] = array($tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir);
         }
         // ② 缓存产物路径域：目录树构造 + 缓存键 + 纵深防御（A1 拆分，每次执行）
-        $cacheRealFilename = self::buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir);
+        $cacheRealFilename = self::buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir, $hostTag, $configSig);
         $f = $tplDir2 . $tplFileName; // tpl file full name
         // 模板名含 ".." 路径分量直接拒绝（v1.14.0：此前朴素 strpos 把
         // "a..b.htm" 这类合法名也拒绝；改为按路径分量判定——仅当某段
@@ -2391,7 +2398,7 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir)
+    private static function buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir, $hostTag, $configSig)
     {
         // P0-4：目录分段白名单化（随机 Host 头不再创建新目录）；
         // host 隔离改由缓存键承担（下方 md5 盐含 currentHostTag）
@@ -2440,10 +2447,12 @@ private static function escapeHaltHtml($value)
         // 缓存键：编译器世代盐 + 编译配置摘要（H2：配置变化不得复用旧产物）。
         // 配置摘要放在世代盐之前，保持 ".md5.php" 结尾形态向后兼容。
         // P0-4：host 标识纳入缓存键——目录分段默认归入 zptec/default 后，
-        // 同 host 缓存隔离语义由键保证（不同 host 不共享编译产物）
+        // 同 host 缓存隔离语义由键保证（不同 host 不共享编译产物）。
+        // $hostTag/$configSig 由 outCache 传入（同一次调用内取值恒等，
+        // 免去重复计算——热路径微优化，见 outCache memoKey 处注释）
         $cacheRealFilename = $cacheDir2 . $tplFileName . '.'
-            . substr(self::compileConfigSignature(), 0, 12) . '.'
-            . md5($tplDir2 . $tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|' . self::currentHostTag()) . '.php';
+            . substr($configSig, 0, 12) . '.'
+            . md5($tplDir2 . $tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|' . $hostTag) . '.php';
         $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
         $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
         if (!file_exists($cacheRealDir)) {

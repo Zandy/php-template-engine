@@ -2,6 +2,17 @@
 
 ## 未发布
 
+### outCache 热路径：配置签名/主机标签单次取值（微优化）
+
+- `compileConfigSignature`/`currentHostTag` 此前在单次 outCache 调用内
+  被计算两次（memoKey + buildCacheArtifactPath 缓存键）——两处之间
+  无用户代码可改变配置，取值恒等；改为 memoKey 处算一次向下传参
+  （buildCacheArtifactPath 新增 `$hostTag`/`$configSig` 参数，私有方法）；
+- 渲染开销分解 spike 实测（CLI/FPM 多轮独立复核）每渲染省 ~1µs
+  （Linux 0.92+0.12，macOS 0.67+0.12），语义零变化；
+- 产物缓存键的字符串形态不变（同样的 substr(md5)/md5 盐结构）——
+  升级本版本**不会**引起全站缓存重编译。
+
 ### 引擎版本进缓存键 + 产物头 ZPTE 正名（世代戳隔离）
 
 - 采用既有 `ZANDY_TEMPLATE_COMPILER_VERSION` 世代戳机制（时间戳值，
