@@ -2,6 +2,26 @@
 
 ## 未发布
 
+### 渲染热路径批次：G1 路径串 memo + G2 `tpl_freshness_mode`（opt-in fast）
+
+- **G1 路径串 memo**：buildCacheArtifactPath 的确定性构造（host 段
+  拼接/normalize/前缀校验/validatePathInBase/字符净化/缓存键 md5）
+  只在 memo 未命中时执行；每渲染保留 isCachePathSafe（TOCTOU 防线）、
+  mkdir+is_dir 自愈（15173d2 锁）、file_exists——防线零削减；
+  memo 键含 host 分段实时值（tpl_cache_host_whitelist 中途变更下次
+  渲染即生效）；
+- **G2 `tpl_freshness_mode=fast`（opt-in，默认 strict 逐字不动）**：
+  非 tie（D-02）指纹键去掉 4KB 头部 md5（aged 生产形态省 ~7µs Linux /
+  ~14µs macOS），改纯元数据键（`'|d02f|'` 标记隔离）；mtime 保持型
+  改写靠 ctime 变化检出（键变 → 全验）；已登记窗口：同 ctime 秒同
+  size 的 mtime 保持改写（fast 专属）；**Windows 自动回落 strict**
+  （filectime 为创建时间）；tie 分支（M16/CI 2317 修复）不适用本开关；
+- **aged 变体实测**（dev 引擎，text-page 200KB，300 轮中位）：
+  strict→fast：macOS 79.3-81.2 → 66.4-66.7µs（−17%）、Linux 容器
+  89.8-90.6 → 82.4-83.5µs（−8%）；三场景 md5 与发布基线逐字节一致；
+- 新增回归套件 HotPathPerfBatchTest（20 断言）；设计稿与竞对调研：
+  docs/specs/2026-12-08-render-hotpath-perf-design.md。
+
 ### outCache 热路径：配置签名/主机标签单次取值（微优化）
 
 - `compileConfigSignature`/`currentHostTag` 此前在单次 outCache 调用内
