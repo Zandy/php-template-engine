@@ -5395,8 +5395,8 @@ private static function escapeHaltHtml($value)
         self::$fingerprintVerified = array();
     }
 
-    /** D-02 内容指纹兜底的进程内验证 memo（键=产物路径|产物 mtime，容量 256 超限全清） */
-    private static $fingerprintVerified = array();
+    /** D-02 内容指纹兜底的进程内验证 memo（键=产物路径|产物 mtime，容量 256 超限全清）——public 供测试反射跨版本访问（7.4-8.0 的 ReflectionProperty getValue 需 public） */
+    public static $fingerprintVerified = array();
     /** 片段缓存模板标识（引擎↔fragment-cache 插件内部契约，@internal——v1.16.0 全局态治理） */
     public static $fragmentTplFile = null;
     public static $fragmentTplFilePrev = null;
