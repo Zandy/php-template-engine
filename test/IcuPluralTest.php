@@ -237,6 +237,53 @@ class IcuPluralTest extends TestKit
     }
 
     /** 契约 12：产物 PHP 5.6 兼容（无新语法——产物 lint + 形态抽查） */
+    /** 契约：offset:N 子句（ICU TR35）——类别判定与 =N 精确档先减 offset，# 显示原始值 */
+    public function testOffsetClause()
+    {
+        // 语义矩阵（offset:1——"算上说话者"场景）
+        $tpl = '{$_n, plural, offset:1 =0 {就你一个人} =1 {你和朋友两个人} one {你和另外 # 个人} other {你和另外 # 个人}}';
+        $matrix = array(
+            array(0, '你和另外 0 个人'),  // 减后 -1 → other；# 原值
+            array(1, '就你一个人'),        // 减后 0 → =0 精确命中
+            array(2, '你和朋友两个人'),    // 减后 1 → =1 精确命中
+            array(3, '你和另外 3 个人'),   // 减后 2 → en other；# 原值
+            array(10, '你和另外 10 个人'),
+        );
+        foreach ($matrix as $case) {
+            $out = $this->render($tpl, array('_n' => $case[0]));
+            $this->assertEquals($case[1], $out, 'offset:1 n=' . $case[0]);
+        }
+
+        // =N 精确档对减后值匹配（TR35：exact match against offset-adjusted）
+        $out = $this->render('{$_n, plural, offset:2 =1 {减后为一} other {其他}}', array('_n' => 3));
+        $this->assertEquals('减后为一', $out, 'offset:2 n=3 减后 1 → =1');
+
+        // offset 与 CLDR 类别联动（ru：减后 1 → one）
+        $out = $this->render('{$_n, plural, offset:1 one {一人档} few {少档} other {其他}}', array('_n' => 2), array('tpl_default_locale' => 'ru'));
+        $this->assertEquals('一人档', $out, 'ru offset:1 n=2 减后 1 → one');
+
+        // 负 offset（反向补偿）
+        $out = $this->render('{$_n, plural, offset:-1 =0 {零档} one {一档} other {其他}}', array('_n' => -1));
+        $this->assertEquals('零档', $out, 'offset:-1 n=-1 减后 0 → =0');
+
+        // select + offset 编译期诊断（offset 仅属 plural）——halt(255) 会
+        // 终止套件进程，改用 validateDetailed 断言（与编译期同一判定路径）
+        $d1 = Zandy_Template::validateDetailed('{$x, select, offset:1 a {A} other {B}}');
+        $this->assertTrue(count($d1) > 0 && strpos($d1[0]['message'], 'offset 仅属 plural') !== false, 'select+offset 编译期诊断');
+
+        // offset 非整数编译期诊断
+        $d2 = Zandy_Template::validateDetailed('{$_n, plural, offset:abc one {A} other {B}}');
+        $this->assertTrue(count($d2) > 0 && strpos($d2[0]['message'], 'offset 必须是整数') !== false, 'offset:abc 编译期诊断');
+
+        // validate 对合法 offset 模板零误报
+        $diag = Zandy_Template::validateDetailed('{$_n, plural, offset:1 =0 {a} =1 {b} one {c} other {d}}');
+        $this->assertEquals(0, count($diag), 'validate 合法 offset 模板零诊断');
+
+        // 无 offset 产物兼容：不生成减法（历史产物逐字节一致）
+        $code = Zandy_Template::parse('{$_n, plural, =0 {a} one {b} other {#}}', $this->root . 'tpl/', $this->root . 'cache/');
+        $this->assertTrue(strpos($code, ' - ') === false, '无 offset 产物不含减法（历史兼容）');
+    }
+
     public function testProductPhp56Compat()
     {
         $code = Zandy_Template::parse(
@@ -270,6 +317,7 @@ class IcuPluralTest extends TestKit
         $this->testValidateUnclosedBranch();
         $this->testPluralFilter();
         $this->testProductPhp56Compat();
+        $this->testOffsetClause();
 
         $ok = $this->summary('ICU 复数块 + plural 过滤器');
         self::cleanupRoots();

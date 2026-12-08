@@ -403,8 +403,11 @@ $diags = $engine->validate($tpl);                            // 结构诊断
   需要计数用 `count($list)` 等预计算形态）
 - selector：`=N` 精确档（数值匹配，优先于类别）+ CLDR 六类别
   `zero` / `one` / `two` / `few` / `many` / `other`
-- `#` 占位符：编译为 count 表达式（`offset:` 为 v2 非目标，`#` 即原值；
-  可多次出现）
+- `offset:N` 子句（可选，紧跟 plural 之后）：类别判定与 `=N` 精确档
+  对**减去 N 后的值**判定（ICU TR35——「算上说话者」场景：`offset:1`
+  下 count=1 命中 `=0` 档），`#` 占位符仍显示**原始 count**；N 为整数
+  （可负）；select 块不支持 offset（出现即编译期诊断）
+- `#` 占位符：编译为 count 表达式（`#` 即原始值；可多次出现）
 - 分支文本按**普通文本编译**（与模板静态文本同待遇）；分支内嵌套模板
   表达式 `{$var}` 为非目标（ICU 口径：纯文本 + `#`）
 - locale：经 siteConf `tpl_default_locale` 运行时读取（默认英文式回落；

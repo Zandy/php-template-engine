@@ -8472,11 +8472,18 @@ private static function escapeHaltHtml($value)
         // count 表达式编译期语法校验（对齐 trans count——非法表达式
         // 编译期拦截，不进产物）
         self::assertExpressionSyntax('(' . $expr . ');', $line, "'icu " . $op . "' 的 count 表达式");
-        $branches = self::parseIcuBranches($t['icu_body'], $line, $op);
+        // offset:N 子句（TR35：类别判定与 =N 精确档先减 offset，# 占位符
+        // 显示原始值；select 不支持）
+        list($icuOffset, $icuBody, $offsetError) = self::parseIcuOffset($t['icu_body'], $line, $op);
+        if ($offsetError !== null) {
+            self::halt($offsetError, true);
+        }
+        $branches = self::parseIcuBranches($icuBody, $line, $op);
         $v = '__zpte_icu_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         $code = '$' . $v . ' = (' . $expr . ');' . "\r\n";
         if ($op === 'plural') {
-            $code .= '$' . $v . 'c = Zandy_Template::transPluralCategory(Zandy_Template::siteConfValue(\'tpl_default_locale\'), $' . $v . ');' . "\r\n";
+            $catArg = $icuOffset !== 0 ? ('($' . $v . ' - ' . $icuOffset . ')') : ('$' . $v);
+            $code .= '$' . $v . 'c = Zandy_Template::transPluralCategory(Zandy_Template::siteConfValue(\'tpl_default_locale\'), ' . $catArg . ');' . "\r\n";
             // M7 复核修复：=N 精确档优先于类别——生成代码前把分支重排为
             // 「所有 =N 在前、类别/other 在后」（原按源码顺序，=N 写在类别
             // 后面时被类别先匹配，与 ICU 语义/文档冲突）
@@ -8500,7 +8507,9 @@ private static function escapeHaltHtml($value)
                     if (!preg_match('/^[0-9]+$/', $digits)) {
                         self::halt('模板语法错误：ICU plural 块（第 ' . $line . ' 行）=N 选择器必须是十进制数字（实际：' . self::escapeHaltHtml($b['selector']) . '）', true);
                     }
-                    $cond = '$' . $v . ' == ' . (int)$digits;
+                    $cond = $icuOffset !== 0
+                        ? ('($' . $v . ' - ' . $icuOffset . ') == ' . (int)$digits)
+                        : ('$' . $v . ' == ' . (int)$digits);
                 } else {
                     $cond = '$' . $v . 'c === ' . var_export($b['selector'], true);
                 }
@@ -8585,6 +8594,33 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
+    /**
+     * ICU 标签体的 offset:N 子句解析（ICU TR35：plural 专属——类别判定
+     * 与 =N 精确档先减 offset，# 占位符显示原始值；select 无数值语义，
+     * 出现 offset 即语法错误）
+     *
+     * @param string $body ICU 标签体
+     * @param int $line 模板行号
+     * @param string $op plural|select
+     * @return array(int $offset, string $strippedBody, string|null $error)
+     *         恰一项非 null（error）
+     * @access private
+     * @static
+     */
+    private static function parseIcuOffset($body, $line, $op)
+    {
+        if (!preg_match('/^\\s*offset\\s*:/i', $body)) {
+            return array(0, $body, null);
+        }
+        if ($op !== 'plural') {
+            return array(0, $body, '模板语法错误：ICU ' . $op . ' 块（第 ' . $line . ' 行）不支持 offset 子句——ICU 规范中 offset 仅属 plural');
+        }
+        if (!preg_match('/^\\s*offset\\s*:\\s*(-?[0-9]+)(\\s|$)/', $body, $om)) {
+            return array(0, $body, '模板语法错误：ICU plural 块（第 ' . $line . ' 行）offset 必须是整数（offset:N，N 可为负）');
+        }
+        return array((int)$om[1], substr($body, strlen($om[0])), null);
+    }
+
     private static function parseIcuBranches($body, $line, $op)
     {
         list($branches, $error) = self::parseIcuBranchesSafe($body, $line, $op);
@@ -9829,7 +9865,12 @@ private static function escapeHaltHtml($value)
             $messages[] = '模板语法错误：ICU ' . $t['icu_op'] . ' 块（第 ' . $t['line'] . ' 行）的 count 表达式不是合法的 PHP 表达式';
             return $messages; // 表达式非法时分支校验无意义
         }
-        list($branches, $error) = self::parseIcuBranchesSafe($t['icu_body'], $t['line'], $t['icu_op']);
+        list($icuOffset, $icuBody, $offsetError) = self::parseIcuOffset($t['icu_body'], $t['line'], $t['icu_op']);
+        if ($offsetError !== null) {
+            $messages[] = $offsetError;
+            return $messages;
+        }
+        list($branches, $error) = self::parseIcuBranchesSafe($icuBody, $t['line'], $t['icu_op']);
         if ($error !== null) {
             $messages[] = $error;
             return $messages;
