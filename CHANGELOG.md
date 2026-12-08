@@ -61,6 +61,17 @@
 - isLexicalPathInBase 盘符段大小写归一（Windows `C:` 与 `c:` 同盘；
   其余分量保持大小写敏感从严判定）。
 
+### ICU plural offset:N 子句（TR35，v2 备忘项落地）
+
+- `{$n, plural, offset:N =0 {…} one {…} other {…}}`：类别判定与 =N
+  精确档对减去 N 后的值判定（「算上说话者」场景——offset:1 下
+  count=1 命中 =0 档），`#` 占位符显示原始 count；N 整数可负；
+- select 块出现 offset 编译期诊断（TR35：offset 仅属 plural）；
+  非整数 offset 编译期诊断；validate 同一判定路径零误报；
+- offset=0（未写）时产物与历史形态逐字节一致（零 BC 影响）；
+- IcuPluralTest 新增 offset 组 12 用例（46 → 58 全绿）；
+- syntax.md ICU 节 offset 说明（原「v2 非目标」注记移除）。
+
 ### 文档与配套
 
 - cookbook 双语 8 配方（分页/面包屑/表单回显/i18n/组件化布局/片段
