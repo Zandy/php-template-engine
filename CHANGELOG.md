@@ -2,6 +2,20 @@
 
 ## 未发布
 
+### 默认产物形态 heredoc → quote（v1.20.0，并发吞吐 +96%）
+
+- `tpl_product_syntax` **默认值 heredoc → quote**（echo 参数累加器，
+  纯 PHP 产物零模式切换；siteConf 现可显式选 heredoc——此前该值仅
+  env 可达）；heredoc/nowdoc/native 保留可选；
+- **并发吞吐 +96%**（6 worker 实测 10.1K → 19.8-20.9K 渲染/s）、
+  **单 worker 渲染快 2.2×**（text-page 静态页 0.401 → 0.178ms）；
+  渲染输出逐字节不变（四形态输出一致性既有断言锁定）；
+- 产物字节变化由编译器世代戳 bump 承担（升级全量重编译一次，预期
+  语义非回归）；
+- 依据：并发跨引擎对比（默认形态为四形态并发最慢 0.20× 竞对一）+
+  四形态并发实测；quote 产物实测为纯 PHP 零模式切换形态；
+  docs/specs/2026-12-08-concurrent-codegen-design.md v3。
+
 ### 渲染热路径批次：G1 路径串 memo + G2 `tpl_freshness_mode`（opt-in fast）
 
 - **G1 路径串 memo**：buildCacheArtifactPath 的确定性构造（host 段

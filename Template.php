@@ -87,7 +87,7 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
 // v1.19.0 bump：{| 函数输出} 新语法（原按字面输出的 {|…} 改编译为 echo 调用）
 // + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1796663735'); // 世代 bump：产物头 ZPTE 正名批（升级全量新缓存文件名，旧产物隔离）
+define('ZANDY_TEMPLATE_COMPILER_VERSION', '1797081600'); // 世代 bump：默认产物形态 heredoc → quote（升级全量新缓存文件名，旧产物隔离）
 
 /**
  * ZPTE 结构化错误异常（tpl_error_mode = 'exception' 时替代 halt/exit）
@@ -5147,11 +5147,17 @@ private static function escapeHaltHtml($value)
         $v = self::siteConfValue('tpl_product_syntax');
         if (is_string($v)) {
             $v = strtolower($v);
-            if ($v === 'nowdoc' || $v === 'quote' || $v === 'native') {
+            if ($v === 'nowdoc' || $v === 'quote' || $v === 'native' || $v === 'heredoc') {
                 return $v;
             }
         }
-        return 'heredoc';
+        // v1.20.0：默认产物形态 heredoc → quote（echo 参数累加器，纯 PHP
+        // 产物零模式切换）——并发吞吐 +96%（6 worker 实测 10.1K → 19.8K）、
+        // 单 worker 渲染快 2.2×（0.401ms → 0.178ms），渲染输出逐字节不变。
+        // 产物字节变化由编译器世代戳 bump 承担（升级全量重编译一次，预期
+        // 语义非回归）。heredoc/nowdoc/native 保留为可选形态
+        // （docs/specs/2026-12-08-concurrent-codegen-design.md）。
+        return 'quote';
     }
 
     private static function productSyntaxNowdoc()

@@ -1,11 +1,15 @@
 <?php
 /**
- * 产物语法开关测试（tpl_product_syntax：heredoc 默认 / nowdoc 可选）
+ * 产物语法开关测试（tpl_product_syntax：quote 默认（v1.20.0）/ heredoc、
+ * nowdoc、native 可选）
  *
- * 锁定契约（用户裁定 v1.19.0）：
- * 1. 默认 heredoc——产物形态与历史逐字节一致（零迁移）；
- * 2. nowdoc 模式——静态块 `echo <<<'EOB'` 字面形式；两模式**渲染输出
- *    逐字节一致**（运行时性能等价，nowdoc 是单引号串的多行语法糖）；
+ * 锁定契约（v1.19.0 用户裁定 heredoc 默认；v1.20.0 用户拍板并发批次
+ * 方案 a + 并发实测（默认形态为四形态最慢、quote 并发 +96%/单 worker
+ * 2.2×）→ 默认切 quote）：
+ * 1. 默认 quote——echo 参数累加器形态（纯 PHP 产物零模式切换）；
+ *    产物字节变化由编译器世代戳承担（升级全量重编译一次，预期语义）；
+ * 2. nowdoc 模式——静态块 `echo <<<'EOB'` 字面形式；各模式**渲染输出
+ *    逐字节一致**（运行时性能：quote 最优，heredoc/nowdoc 保留可选）；
  * 3. 转义集差异：heredoc `\`→`\\` + `$`→`\$`；nowdoc 零转义（逐字）；
  * 4. 缓存键经 compileConfigSignature 隔离——切换开关不复用旧形态产物
  *    （产物文件名签名段变化）；
@@ -91,19 +95,30 @@ class ProductSyntaxTest extends TestKit
         unset($GLOBALS['v'], $GLOBALS['n'], $GLOBALS['x']);
     }
 
-    /** 契约 2：产物形态断言（heredoc 开标记 vs nowdoc 开标记） */
+    /** 契约 2：产物形态断言（quote 默认开标记 vs nowdoc 开标记 vs 显式 heredoc） */
     public function testProductShape()
     {
         self::writeTemplate($this->root, 'shape.htm', 'A{$v}B');
         $GLOBALS['v'] = 'X';
+        // v1.20.0：默认产物形态 heredoc → quote（echo 参数累加器，纯 PHP 产物）
         $this->render('shape.htm');
+        $hasQ = false;
+        foreach ($this->productOf('shape.htm') as $src) {
+            if (strpos($src, "echo 'A", 8) !== false || preg_match("/echo 'A/", $src)) {
+                $hasQ = true;
+            }
+        }
+        $this->assertTrue($hasQ, '默认模式产物为 quote 形态（echo 参数累加器）');
+
+        // 显式 heredoc 仍可选（形态保留，非默认）
+        $this->render('shape.htm', array('tpl_product_syntax' => 'heredoc'));
         $hasH = false;
         foreach ($this->productOf('shape.htm') as $src) {
             if (strpos($src, 'echo <<<Z_') !== false) {
                 $hasH = true;
             }
         }
-        $this->assertTrue($hasH, '默认模式产物为 heredoc 形态');
+        $this->assertTrue($hasH, '显式 heredoc 形态保留可选');
 
         $this->render('shape.htm', array('tpl_product_syntax' => 'nowdoc'));
         $hasN = false;

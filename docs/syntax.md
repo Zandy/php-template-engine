@@ -317,7 +317,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
 | 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
-| 产物语法 | `tpl_product_syntax => 'heredoc'`（默认）/ `'nowdoc'` / `'quote'` / `'native'` | 编译产物静态块形态（四形态渲染输出逐字节一致）——heredoc 与历史产物逐字节一致；nowdoc 字面形态（零转义）；quote 单引号 echo 合并形态；native PHP 原生内联 HTML + `<?php ?>` 岛形态（最快、零转义）。渲染性能（text-page 静态页实测）：heredoc 0.91 / nowdoc 0.65 / quote 0.45 / native 0.39ms；开关值纳入缓存键签名，切换后不复用旧形态产物 |
+| 产物语法 | `tpl_product_syntax => 'quote'`（默认，v1.20.0 起）/ `'heredoc'` / `'nowdoc'` / `'native'` | 编译产物静态块形态（四形态渲染输出逐字节一致）——quote 单引号 echo 合并形态（纯 PHP 产物零模式切换，v1.20.0 起默认）；heredoc 与历史产物形态一致（可选保留）；nowdoc 字面形态（零转义）；native PHP 原生内联 HTML + `<?php ?>` 岛形态（零转义）。渲染性能：单 worker（text-page 静态页实测）quote 0.45 / native 0.39 / nowdoc 0.65 / heredoc 0.91ms；并发 6 worker 口径 quote 19.8K / native 23.4K / nowdoc 15.0K / heredoc 10.1K 渲染/s（并发探针实测，竞对一 51.7K）。开关值纳入缓存键签名，切换后不复用旧形态产物 |
 | 错误语言 / 错误模式 | `tpl_error_lang => 'zh'`（默认）/ `'en'`；`tpl_error_mode => 'halt'`（默认）/ `'exception'` | v1.18.0：结构诊断文案语言（第三方语言包经 `registerErrorMessages()` 注册）；exception 模式下结构诊断改抛 `Zandy_Template_Error`（进程内可捕获），halt 默认行为不变 |
 | ICU 复数 locale | `tpl_default_locale => 'ru'` | v1.19.0：ICU 复数块（`{$n, plural, …}`）的 CLDR 类别判定语言，渲染时读取；未配置按英文式规则（n=1 → one） |
 | 转义审计 | `php scripts/validate.php <目录> --audit [--json]` | v1.19.0：`{$…}` 输出点三分类（escaped / raw / unannotated）的信息性报告，退出码不受审计点影响；API `Zandy_Template::audit()` 另覆盖 `{echo}` / `{\|…}` 直出面——详见 security.md |
