@@ -96,6 +96,17 @@
 - IcuPluralTest 新增 offset 组 12 用例（46 → 58 全绿）；
 - syntax.md ICU 节 offset 说明（原「v2 非目标」注记移除）。
 
+### 独立复核 后续批次与 CI 根因治理
+
+- **debug-bar 变量快照排除超全局**（V2-09 同族安全治理）：open 模式
+  快照含 $_SERVER——print_r 打出全部服务器环境（CI 实证：runner 注入容器 HOSTNAME=任务名，debug-bar 面板直接展示）——
+  超全局不进快照；断言精准化为 var_export 引号形态；
+- **fingerprintVerified private → public**：热路径批次配套测试的
+  ReflectionProperty getValue 在 PHP 7.4-8.0 对非 public 抛异常
+  （8.1+ 默认可访问）——docker 13 版本 7 版红暴露，声明改 public；
+- **CI fuzz job 两次首跑坑**：缺 CI_SERVER_URL/CI_REPO env（拉空
+  URL）+ archive 顶层目录名为仓库名（无 -ref 后缀——解包目录名修正）。
+
 ### 文档与配套
 
 - cookbook 双语 8 配方（分页/面包屑/表单回显/i18n/组件化布局/片段
