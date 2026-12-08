@@ -2400,65 +2400,89 @@ private static function escapeHaltHtml($value)
      */
     private static function buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir, $hostTag, $configSig)
     {
-        // P0-4：目录分段白名单化（随机 Host 头不再创建新目录）；
-        // host 隔离改由缓存键承担（下方 md5 盐含 currentHostTag）
+        // G1 路径串 memo（docs/specs/2026-12-08-render-hotpath-perf-design.md）：
+        // host 段拼接/normalize/前缀校验/validatePathInBase/字符净化/缓存键
+        // md5 均为键 → 输出确定性计算，memo 未命中才执行；每渲染保留：
+        //   - mkdir(dirExistMemo)+is_dir 自愈（15173d2 回归锁，红线）；
+        //   - file_exists(产物目录)；
+        //   - isCachePathSafe（TOCTOU 防线——其 realpath(dirname)+
+        //     realpath(base)+is_link 每次解析当前文件系统状态，为
+        //     validatePathInBase 目录级检查的超集，memo 命中跳过后者
+        //     不损失防线；SecurityCore 3.4 符号链接用例锁定）。
+        // memo 键含 host 分段实时值——tpl_cache_host_whitelist 中途变更
+        // 下次渲染即生效（getSiteConf 实时契约保持）。
         $host = self::hostCacheDirSegment();
-
-        $index = substr(basename($tplFileName), 0, 1);
-        $xx = str_replace($tplBaseDir, '', $tplDir2); // 取得文件相对目录层次以创建cache目录
-        $cacheDir2 = $cacheDir2 . $host . '/' . $index . '/' . $xx;
-        $cacheDir2 = self::normalizePathInternal($cacheDir2);
-        // mkdir 前先做文本前缀校验：host 已清洗、tplDir 已校验，正常恒通过；
-        // 极端情况尽早 halt，防止在校验通过前就在 base 之外创建目录树
-        $expectedCachePrefix = rtrim($tplCacheBaseDir, '/\\') . DIRECTORY_SEPARATOR;
-        if (0 !== strpos($cacheDir2, $expectedCachePrefix)) {
-            self::halt('"' . $cacheDir2 . '" is not a valid cache path', true);
+        $pathMemoKey = $hostTag . '|' . $configSig . '|' . $tplDir2 . '|' . $cacheDir2 . '|' . $host . '|' . $tplFileName;
+        $memoHit = isset(self::$cacheArtifactPathMemo[$pathMemoKey]);
+        if ($memoHit) {
+            list($cacheDirBuilt, $cacheRealFilename) = self::$cacheArtifactPathMemo[$pathMemoKey];
+        } else {
+            // P0-4：目录分段白名单化（随机 Host 头不再创建新目录）；
+            // host 隔离改由缓存键承担（下方 md5 盐含 currentHostTag）
+            $index = substr(basename($tplFileName), 0, 1);
+            $xx = str_replace($tplBaseDir, '', $tplDir2); // 取得文件相对目录层次以创建cache目录
+            $cacheDirBuilt = $cacheDir2 . $host . '/' . $index . '/' . $xx;
+            $cacheDirBuilt = self::normalizePathInternal($cacheDirBuilt);
+            // mkdir 前先做文本前缀校验：host 已清洗、tplDir 已校验，正常恒通过；
+            // 极端情况尽早 halt，防止在校验通过前就在 base 之外创建目录树
+            $expectedCachePrefix = rtrim($tplCacheBaseDir, '/\\') . DIRECTORY_SEPARATOR;
+            if (0 !== strpos($cacheDirBuilt, $expectedCachePrefix)) {
+                self::halt('"' . $cacheDirBuilt . '" is not a valid cache path', true);
+            }
         }
-        self::mkdir($cacheDir2, 0755, true);
-        if (!is_dir($cacheDir2)) {
+        // —— 目录创建 + 自愈（15173d2 回归锁，红线；原顺序保持：mkdir 在
+        //    validatePathInBase 之前——后者的 realpath 前缀校验依赖目录已存在）——
+        self::mkdir($cacheDirBuilt, 0755, true);
+        if (!is_dir($cacheDirBuilt)) {
             // 目录被外部删除（清缓存/部署窗口）而存在性 memo 仍标记存在——
             // 失效自愈：清空 memo 强制重建目录树，再复核一次。以单次
             // is_dir stat 换回 memo 失效自愈能力（热路径仍省 3-4 次 stat）。
-            // 15173d2 回归锁：memo 跨外部删除失效曾在此 halt。
             self::$dirExistMemo = array();
-            self::mkdir($cacheDir2, 0755, true);
+            self::mkdir($cacheDirBuilt, 0755, true);
         }
-        if (!is_dir($cacheDir2)) {
-            self::halt('"' . $cacheDir2 . '" is not a valid cache path', true);
+        if (!is_dir($cacheDirBuilt)) {
+            self::halt('"' . $cacheDirBuilt . '" is not a valid cache path', true);
         }
-        self::validatePathInBase($cacheDir2, $tplCacheBaseDir, '"' . $cacheDir2 . '" is not a valid cache path');
-        // {{{ 为了安全和能正确的创建目录
-        $cacheDir2 = str_replace(array(
-            "*",
-            "?",
-            "<",
-            ">",
-            "|",
-            "\""
-        ), array(
-            "_",
-            "_",
-            "_",
-            "_",
-            "_",
-            "_"
-        ), $cacheDir2);
-        // }}}
-        // 缓存键：编译器世代盐 + 编译配置摘要（H2：配置变化不得复用旧产物）。
-        // 配置摘要放在世代盐之前，保持 ".md5.php" 结尾形态向后兼容。
-        // P0-4：host 标识纳入缓存键——目录分段默认归入 zptec/default 后，
-        // 同 host 缓存隔离语义由键保证（不同 host 不共享编译产物）。
-        // $hostTag/$configSig 由 outCache 传入（同一次调用内取值恒等，
-        // 免去重复计算——热路径微优化，见 outCache memoKey 处注释）
-        $cacheRealFilename = $cacheDir2 . $tplFileName . '.'
-            . substr($configSig, 0, 12) . '.'
-            . md5($tplDir2 . $tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|' . $hostTag) . '.php';
+        if (!$memoHit) {
+            self::validatePathInBase($cacheDirBuilt, $tplCacheBaseDir, '"' . $cacheDirBuilt . '" is not a valid cache path');
+            // {{{ 为了安全和能正确的创建目录
+            $cacheDir2x = str_replace(array(
+                "*",
+                "?",
+                "<",
+                ">",
+                "|",
+                "\""
+            ), array(
+                "_",
+                "_",
+                "_",
+                "_",
+                "_",
+                "_"
+            ), $cacheDirBuilt);
+            // }}}
+            // 缓存键：编译器世代盐 + 编译配置摘要（H2：配置变化不得复用旧产物）。
+            // 配置摘要放在世代盐之前，保持 ".md5.php" 结尾形态向后兼容。
+            // P0-4：host 标识纳入缓存键——目录分段默认归入 zptec/default 后，
+            // 同 host 缓存隔离语义由键保证（不同 host 不共享编译产物）。
+            // $hostTag/$configSig 由 outCache 传入（同一次调用内取值恒等，
+            // 免去重复计算——热路径微优化，见 outCache memoKey 处注释）
+            $cacheRealFilename = $cacheDir2x . $tplFileName . '.'
+                . substr($configSig, 0, 12) . '.'
+                . md5($tplDir2 . $tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|' . $hostTag) . '.php';
+            if (count(self::$cacheArtifactPathMemo) > 128) {
+                self::$cacheArtifactPathMemo = array();
+            }
+            self::$cacheArtifactPathMemo[$pathMemoKey] = array($cacheDirBuilt, $cacheRealFilename);
+        }
         $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
         $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
         if (!file_exists($cacheRealDir)) {
             Zandy_Template::mkdir($cacheRealDir, 0755, true);
         }
         // 纵深防御：写入/删除目标必须位于缓存根目录内且不是符号链接
+        //（每次渲染执行——TOCTOU 防线，红线）
         if (!self::isCachePathSafe($cacheRealFilename, $tplCacheBaseDir)) {
             self::halt('缓存路径不安全（越界或符号链接）：'
                 . self::escapeHaltHtml($cacheRealFilename), true);
@@ -3097,8 +3121,30 @@ private static function escapeHaltHtml($value)
         // 重新验证。保守方向不变：memo 未命中仍执行完整比对
         // M5 复核修复：键加模板 ctime（同 M16——降低保留 mtime 部署风险）
         // 内容指纹修复（同 M16 tieKey——D-02 键不含 size/mtime，碰撞面更大）
-        $tplHeadMd5 = md5((string)@file_get_contents($f, false, null, 0, 4096));
-        $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f) . '|' . $tplHeadMd5;
+        // tpl_freshness_mode=fast（opt-in，默认 strict；设计稿
+        // docs/specs/2026-12-08-render-hotpath-perf-design.md）：
+        // 非 tie 分支 fpMemoKey 去掉 4KB 头部 md5（省每渲染读头+md5
+        // ~7-15µs）——键改 cacheRealFilename|cacheMtime|ctime|size 纯元数据。
+        // 检出能力：mtime 保持型改写（rsync -a）ctime 必变 → 键变 →
+        // memo miss → 下方全验（产物头 256B + md5_file）照常执行；
+        // 已登记窗口（fast 模式专属，见部署文档）：同 cacheMtime 同
+        // ctime 秒 同 size 的 mtime 保持型改写（POSIX 秒粒度巧合）——
+        // 该进程内旧产物最长服务至元数据再变化或 TTL；
+        // Windows 自动回落 strict（filectime 为创建时间，原地改写不变，
+        // 元数据键对该平台同尺寸改写永久盲）；
+        // tie 分支（M16）不适用本开关——指纹语义逐字不动（红线）；
+        // 非 fast 值一律按 strict（性能配置，typo 朝安全方向回落）。
+        $freshnessFast = isset($siteConf['tpl_freshness_mode'])
+            && $siteConf['tpl_freshness_mode'] === 'fast'
+            && !(defined('PHP_OS_FAMILY')
+                ? PHP_OS_FAMILY === 'Windows'
+                : strtoupper(substr(PHP_OS, 0, 3)) === 'WIN');
+        if ($freshnessFast) {
+            $fpMemoKey = $cacheRealFilename . '|d02f|' . $cacheMtime . '|' . @filectime($f) . '|' . @filesize($f);
+        } else {
+            $tplHeadMd5 = md5((string)@file_get_contents($f, false, null, 0, 4096));
+            $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f) . '|' . $tplHeadMd5;
+        }
         if (!$md5Verified && !isset(self::$fingerprintVerified[$fpMemoKey])) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
             if (preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteFinalMd5)) {
@@ -5332,6 +5378,8 @@ private static function escapeHaltHtml($value)
     private static $tplBaseDirOpenWarned = '';
     /** B3：outCache 路径解析进程内 memo（键 = 调用参数，容量 128 超限全清） */
     private static $cachePathMemo = array();
+    /** G1：产物路径串 memo（键含 host 分段实时值；isCachePathSafe/目录自愈不 memo——红线；容量 128 超限全清） */
+    private static $cacheArtifactPathMemo = array();
     /**
      * 清空内容指纹验证 memo（M5 复核修复）
      *

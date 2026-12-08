@@ -309,6 +309,10 @@ run_test PerfRegressionTest.php
 run_test LoopWrapperSlimTest.php
 run_test DirMemoExternalClearTest.php
 
+# 运行渲染热路径性能批次回归（G1 路径串 memo + G2 tpl_freshness_mode）
+echo "10c. 运行渲染热路径性能批次回归..."
+run_test HotPathPerfBatchTest.php
+
 # 运行发射模型测试（quote 产物语法形态：单引号静态 + echo 合并 + 字节保真）
 echo "10c. 运行发射模型测试（quote 形态）..."
 run_test EmitModelTest.php
