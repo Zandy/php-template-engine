@@ -1,0 +1,12 @@
+{
+    "note": "raw md5 golden——渲染输出逐字节基线（记录于当前正确行为；计划外字节变化=回归，禁止重录掩盖）",
+    "cases": {
+        "basic": "038f84c3f05c4b99923f436f74e1e6dd",
+        "loop-static": "e1ed8b71ee8fcfc903b23e98a6e0fd95",
+        "cond-nested": "254076bfccef9d9bfc4c0d454e9d0e20",
+        "cond-empty": "875657c5bf5799f569fd20ce021b2373",
+        "filters": "573b3daf7aaf6ee8cd1a9ee4c5b0cbc1",
+        "edge-whitespace": "727ab77e3cb6dff9d5a6d55b02d58121",
+        "mixed-page": "dcc0aa602b9a5dc3fca8bcdfc0e3018a"
+    }
+}

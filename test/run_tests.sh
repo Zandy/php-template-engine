@@ -317,6 +317,10 @@ run_test HotPathPerfBatchTest.php
 echo "10d. 运行渲染热路径并发压测..."
 run_test ConcurrencyStressTest.php
 
+# 运行渲染输出 raw-md5 golden（逐字节基线——空白级回归也拦截；四形态一致性）
+echo "10e. 运行渲染输出 raw-md5 golden..."
+run_test RawOutputGoldenTest.php
+
 # 运行发射模型测试（quote 产物语法形态：单引号静态 + echo 合并 + 字节保真）
 echo "10c. 运行发射模型测试（quote 形态）..."
 run_test EmitModelTest.php
