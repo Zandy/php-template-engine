@@ -118,6 +118,12 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $lines[] = '        if ($__zpte_db_full) {';
     $lines[] = '            $__zpte_db_vars = array();';
     $lines[] = '            $__zpte_db_raw = Zandy_Template::getTemplateVars();';
+    // 超全局排除（V2-09 同族安全治理）：$_SERVER/$_ENV 等是服务器环境
+    // 泄露面（HOSTNAME/请求头/绝对路径全暴露——实测 CI 容器 HOSTNAME
+    // 为 runner 任务名直接打面板）且非模板用户变量——不进变量快照。
+    // unset 安全：getTemplateVars 返回 array_diff_key 生成的新数组，
+    // 非全局符号表引用
+    $lines[] = '            foreach (array(\'_SERVER\', \'_GET\', \'_POST\', \'_COOKIE\', \'_FILES\', \'_ENV\', \'_REQUEST\', \'GLOBALS\') as $__zpte_db_sg) { unset($__zpte_db_raw[$__zpte_db_sg]); }';
     $lines[] = '            foreach ($__zpte_db_raw as $__zpte_db_k => $__zpte_db_v) {';
     $lines[] = '                $__zpte_db_hidden = false;';
     $lines[] = '                foreach (' . $sensitiveExp . ' as $__zpte_db_w) {';

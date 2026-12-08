@@ -6,6 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# 全 job 共享（PHP 原生 archive 拉取的 URL 组装用——fuzz job 曾因缺
+# 这组 env 拉空 URL 首步即挂）
+env:
+  CI_SERVER_URL: ${{ github.server_url }}
+  CI_REPO: ${{ github.repository }}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

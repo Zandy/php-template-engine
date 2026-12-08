@@ -95,8 +95,12 @@ class DebugBarPluginTest extends TestKit
         $out = $this->renderBar('<!--{debug-bar full}-->');
         $this->assertTrue(strpos($out, '&#039;demo&#039;') !== false, '普通变量快照展示（app=demo，var_export 引号经 HTML 转义）');
         $this->assertTrue(strpos($out, '***隐藏***') !== false, '敏感键掩码输出');
-        $this->assertTrue(strpos($out, 'S3cret') === false, '敏感值不泄露（password）');
-        $this->assertTrue(strpos($out, 'ZXQ9') === false, '敏感值不泄露（api_key）');
+        // 值断言用 var_export 引号形态（'ZXQ9'）：裸子串断言会被环境巧合
+        // 命中（CI 容器 HOSTNAME=runner 任务名含断言子串——docker 7 版全红实测）
+        $this->assertTrue(strpos($out, '\'S3cret\'') === false, '敏感值不泄露（password）');
+        $this->assertTrue(strpos($out, '\'ZXQ9\'') === false, '敏感值不泄露（api_key）');
+        // 超全局排除：$_SERVER（含 HOSTNAME 等环境）不进变量快照（V2-09 同族）
+        $this->assertTrue(strpos($out, '[HOSTNAME]') === false && strpos($out, '[_SERVER]') === false, '超全局不进变量快照（环境泄露面治理）');
         unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full'],
             $GLOBALS['app'], $GLOBALS['password'], $GLOBALS['api_key']);
     }
