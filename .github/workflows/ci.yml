@@ -64,6 +64,39 @@ jobs:
       - name: 运行全套测试套件
         run: bash test/run_tests.sh
 
+  # fuzz 抽样门禁：每次 push 固定 seed 快速批（500 样本）——崩溃/挂起/
+  # OOM/产物语法错/渲染未捕获任一即红灯。固定 seed 保证可复现；发现
+  # 为新类别时先 --task 重放定位再修复（test/fuzz.php 用法见文件头）。
+  fuzz-sampling:
+    name: fuzz 抽样（500 样本稳健性门禁）
+    runs-on: ubuntu-latest
+    container:
+      image: docker.m.daocloud.io/library/php:8.6-cli
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码（PHP 原生拉取解包）
+        run: |
+          php -r 'copy(getenv("CI_SERVER_URL")."/".getenv("CI_REPO")."/archive/".getenv("GITHUB_SHA").".tar.gz", "/tmp/repo.tar.gz") || exit(1);'
+          php -r '$p = new PharData("/tmp/repo.tar.gz"); $p->decompress();'
+          rm -rf /tmp/ex && mkdir -p /tmp/ex
+          php -r '$p = new PharData("/tmp/repo.tar"); $p->extractTo("/tmp/ex", null, true);'
+      - name: fuzz 快速批（崩溃/挂起/OOM/产物语法错/渲染未捕获任一即门禁失败）
+        run: |
+          cd /tmp/ex/php-template-engine-main
+          php test/fuzz.php --count=500 --seed=20261208 --parallel=4 --no-minimize --out=/tmp/fuzz_ci | tail -12
+          php -r '
+            $s = json_decode(file_get_contents("/tmp/fuzz_ci/summary.json"), true);
+            $cats = $s["by_category"] ?? [];
+            $bad = 0;
+            // parser_resource（解析器内存上限，纯 PHP 基线同败）不计门禁——报告观察项
+            foreach (array("crash", "hang", "oom", "product_syntax", "render_uncaught") as $k) {
+                $bad += (int)($cats[$k] ?? 0);
+            }
+            echo "门禁类别合计（crash/hang/oom/product_syntax/render_uncaught/parser_resource）: {$bad}\n";
+            echo "样本: {$s["total"]}  耗时: {$s["elapsed_sec"]}s\n";
+            exit($bad > 0 ? 1 : 0);
+          '
+
   # 跨平台矩阵：路径逻辑（realpath/前缀判定/定界符/临时目录）是跨平台契约，
   # 但 POSIX 专属用例（并发锁 pcntl/posix）在 Windows 必然不可用——
   # 先以非阻塞模式探测真盲区，收口后再转 blocking。
