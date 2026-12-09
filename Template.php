@@ -677,11 +677,8 @@ class Zandy_Template
      * 的契约版本：1.x 内向后兼容（handler 签名/context 字段/挂点语义
      * 不破坏变更），插件可声明兼容的协议版本。
      */
-    /** 扩展协议版本——规范名 ZPTE_EXTENSION_PROTOCOL_VERSION（本批正名）；
-     *  ZTE_EXTENSION_PROTOCOL_VERSION 保留为兼容别名（读取等值）
-     *  @deprecated 请用 ZPTE_EXTENSION_PROTOCOL_VERSION（将随退役段移除） */
+    /** 扩展协议版本 */
     const ZPTE_EXTENSION_PROTOCOL_VERSION = '1.0';
-    const ZTE_EXTENSION_PROTOCOL_VERSION = '1.0';
 
     /**
      * 预编译的正则表达式模式缓存
@@ -932,14 +929,14 @@ private static function escapeHaltHtml($value)
      *   - tpl_error_mode：'halt'（默认，行为逐字不变）| 'exception'——
      *     结构化诊断改抛 Zandy_Template_Error（携带码/行号/建议/片段），
      *     展示归调用方（对齐主流模板引擎异常体系）。
-     *   - 码族：ZPTE1xx 规范码（本批正名）；legacy_code 保留 ZTE1xx 一个
-     *     minor 周期（validateDetailed 载荷双字段，消费方可平滑迁移）。
+     *   - 码族：ZPTE1xx 规范码（本批正名）；legacy_code 过渡字段已到期移除
+     *     （v1.20.1——原声明一个 minor 周期，消费方按 code 匹配）。
      *   - 文案目录只覆盖 ZPTE1xx 结构诊断族；其余 halt 文案暂维持中文
      *     原文（增量收录，未收录项不受语言配置影响）。
      */
 
-    /** @var array 结构诊断消息目录（旧码 → zh/en 模板，{占位符} 由 params 填充）
-     *  @deprecated ZTE1xx 为历史码——legacy_code 过渡字段，新码 ZPTE1xx（将随退役段移除旧码） */
+    /** @var array 结构诊断消息目录（内部键为历史码 ZTE1xx 含变体后缀 → zh/en 模板，
+     *  {占位符} 由 params 填充；对外输出码统一为规范码 ZPTE1xx） */
     private static $structMessageCatalog = array(
         'ZTE101' => array(
             'zh' => '模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：{parts}',
@@ -5144,13 +5141,10 @@ private static function escapeHaltHtml($value)
         // 栈初始化 + 进入本编译单元时的 $_zpte_loop 快照（M1）：
         // 子模板/片段缓存块使用自己的循环栈，内层循环结束后不得清掉父模板
         // 的循环元数据。仅在栈为空（本单元最外层 loop）时记录进入值。
-        // 双名同步（ZPTE 正名批）：旧产物只设 $_zpte_loop、新产物双名同
-        // 对象——进入本单元时对齐两名为同一对象，快照规范名
-        //（$_zte_loop 为 @deprecated 兼容名，产物侧请用 $_zpte_loop）
+        // 循环元数据变量 $_zpte_loop（v1.20.1 起单名——旧名 $_zte_loop
+        // 兼容已移除：世代戳保证产物与引擎同版本，无新旧产物混合场景）
         $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();"
             . "if(count(" . '$' . $loopStackVar . ")===0){"
-            . "if(!isset(\$_zpte_loop)&&isset(\$_zte_loop)){\$_zpte_loop=\$_zte_loop;}"
-            . "elseif(!isset(\$_zte_loop)&&isset(\$_zpte_loop)){\$_zte_loop=\$_zpte_loop;}"
             . '$' . $loopSavedVar . "=isset(\$_zpte_loop)?\$_zpte_loop:null;}";
 
         // 每个循环实例生成专属的"当前循环对象"变量。
@@ -5191,8 +5185,7 @@ private static function escapeHaltHtml($value)
             "\$" . $loopCurrentVar . "->even=(" . $loopIterIdxVar . "%2===0);" .
             "\$" . $loopCurrentVar . "->odd=!\$" . $loopCurrentVar . "->even;" .
             "\$" . $loopCurrentVar . "->remaining=\$" . $loopCurrentVar . "->length-" . $loopIterIdxVar . "-1;" .
-            "\$_zpte_loop=\$" . $loopCurrentVar . ";" .
-            "\$_zte_loop=\$_zpte_loop;";
+            "\$_zpte_loop=\$" . $loopCurrentVar . ";";
 
         return self::wrapCodeBlock($EOB, $travPrep .
             "if (sizeof(" . $travVar . ")>0){" .
@@ -7946,11 +7939,11 @@ private static function escapeHaltHtml($value)
     private static function loopStackPopCode($loopStackVar, $loopSavedVar)
     {
         // 双名恢复（ZPTE 正名批）：$_zpte_loop 规范名 + $_zpte_loop 兼容
-        // 别名始终指向同一对象；快照为 null 时两名一并 unset
+        // 快照为 null 时 unset 循环元数据变量
         return 'array_pop($' . $loopStackVar . ');'
-            . 'if(count($' . $loopStackVar . ')>0){$_zpte_loop=end($' . $loopStackVar . ');$_zte_loop=$_zpte_loop;}'
-            . 'elseif(isset($' . $loopSavedVar . ')&&$' . $loopSavedVar . '!==null){$_zpte_loop=$' . $loopSavedVar . ';$_zte_loop=$_zpte_loop;}'
-            . 'else{unset($_zpte_loop,$_zte_loop);}';
+            . 'if(count($' . $loopStackVar . ')>0){$_zpte_loop=end($' . $loopStackVar . ');}'
+            . 'elseif(isset($' . $loopSavedVar . ')&&$' . $loopSavedVar . '!==null){$_zpte_loop=$' . $loopSavedVar . ';}'
+            . 'else{unset($_zpte_loop);}';
     }
 
     /**
@@ -10171,7 +10164,7 @@ private static function escapeHaltHtml($value)
      * 错误码 / 行号 / 修复建议 / 源码片段，便于 IDE 插件与 CI 集成消费。
      *
      * 错误码表（基于结构扫描器诊断消息分类）：
-     *   规范码（ZPTE1xx，目录键 ZTE1xx 含变体后缀，legacy_code 过渡）：
+     *   规范码（ZPTE1xx，目录内部键 ZTE1xx 含变体后缀）：
      *   ZPTE101 未闭合块    ZPTE102 多余闭合    ZPTE103 交错嵌套
      *   ZTE104 分支位置     ZTE105 循环空态挂靠 ZTE106 switch 子块位置
      *   ZPTE107 重复 default ZPTE100 其他结构错误
@@ -10222,11 +10215,9 @@ private static function escapeHaltHtml($value)
                     $snippet = preg_replace('/^(.{0,160}).*$/su', '\\1…', $snippet);
                 }
             }
-            // code = 规范码（ZPTE1xx）；legacy_code = 历史码（ZTE1xx）——
-            // 一个 minor 周期的兼容字段：消费方按 code 匹配前先迁移
+            // code = 规范码（ZPTE1xx）——legacy_code 历史码字段已到期移除
             $out[] = array(
                 'code' => $zpteCode,
-                'legacy_code' => $familyOld,
                 'level' => 'error',
                 'line' => $line,
                 'message' => $message,

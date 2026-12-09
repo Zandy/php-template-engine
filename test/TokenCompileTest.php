@@ -294,8 +294,8 @@ class TokenCompileTest extends TestKit
         $this->shadowCase('loop 格式4 $k=>$v', '<!--{loop $pairs $k => $v}--><$k|$v><!--{/loop}-->', array('pairs' => $pairs));
         $this->shadowCase('loop 格式5 $k $v', '<!--{loop $pairs $k $v}-->-$k-$v-<!--{/loop}-->', array('pairs' => $pairs));
         $this->shadowCase('loop 格式6 $v', '<!--{loop $rows $r}-->#$r#<!--{/loop}-->', array('rows' => $rows));
-        // $_zte_loop 元数据
-        $this->shadowCase('循环索引元数据', '<!--{loop $rows AS $r}-->{$_zte_loop->index}:{$_zte_loop->first}:{$_zte_loop->last};<!--{/loop}-->', array('rows' => $rows));
+        // $_zpte_loop 元数据
+        $this->shadowCase('循环索引元数据', '<!--{loop $rows AS $r}-->{$_zpte_loop->index}:{$_zpte_loop->first}:{$_zpte_loop->last};<!--{/loop}-->', array('rows' => $rows));
         // 嵌套循环 + parent
         $this->shadowCase('嵌套循环', '<!--{loop $grid AS $cell}--><<!--{loop $cell AS $x}-->{{$x}}<!--{/loop}-->><!--{/loop}-->', array('grid' => $grid));
         // loop-else 空态与非空态

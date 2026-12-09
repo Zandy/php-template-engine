@@ -51,7 +51,7 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $sensitiveExp = var_export(array('password', 'passwd', 'pwd', 'secret', 'token', 'key', 'api_key'), true);
 
     // 引擎版本信息为编译期常量（协议版本/编译器版本不随请求变化）
-    $engineNameExp = var_export('Zandy_Template（编译器 ' . ZANDY_TEMPLATE_COMPILER_VERSION . '，扩展协议 ' . Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION . '）', true);
+    $engineNameExp = var_export('Zandy_Template（编译器 ' . ZANDY_TEMPLATE_COMPILER_VERSION . '，扩展协议 ' . Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION . '）', true);
 
     // 生成运行时门禁 + 运行时求值代码（内部变量统一 __zpte_db_ 前缀，用后即清）：
     // ① tpl_debug 未开启时零输出（fail-closed）

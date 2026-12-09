@@ -203,8 +203,7 @@ class IcuPluralTest extends TestKit
         $diags = Zandy_Template::validateDetailed('{$n, plural, =0 {无} one {1 个');
         $found = false;
         foreach ($diags as $d) {
-            if (isset($d['legacy_code']) && $d['legacy_code'] === 'ZTE110'
-                || (isset($d['code']) && $d['code'] === 'ZPTE110')) {
+            if (isset($d['code']) && $d['code'] === 'ZPTE110') {
                 $found = true;
             }
         }

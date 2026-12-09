@@ -90,8 +90,8 @@ class CoverageBlindSpotTest extends TestKit
         // 新名 $_zpte_loop：off 态按普通变量列出（非守卫）
         $r1 = Zandy_Template::audit('{$_zpte_loop->first}');
         $this->assertTrue(strpos(json_encode($r1, JSON_UNESCAPED_UNICODE), '守卫原样') === false, '新名 loop 元数据不应守卫', json_encode($r1, JSON_UNESCAPED_UNICODE));
-        // 旧名 $_zte_loop（兼容别名）：同口径
-        $r2 = Zandy_Template::audit('{$_zte_loop->first}');
+        // 旧名 $_zpte_loop（兼容别名）：同口径
+        $r2 = Zandy_Template::audit('{$_zpte_loop->first}');
         $this->assertTrue(strpos(json_encode($r2, JSON_UNESCAPED_UNICODE), '守卫原样') === false, '旧名 loop 元数据不应守卫', json_encode($r2, JSON_UNESCAPED_UNICODE));
     }
 

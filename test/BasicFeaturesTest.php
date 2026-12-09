@@ -442,14 +442,14 @@ class BasicFeaturesTest extends TestKit
     }
 
     /**
-     * 测试循环索引（使用内联模板测试 $_zte_loop 对象）
+     * 测试循环索引（使用内联模板测试 $_zpte_loop 对象）
      */
     public function testLoopIndexDemo()
     {
         $GLOBALS['items'] = array('A', 'B', 'C');
 
         // 使用内联模板测试循环索引信息
-        $template = '<!--{loop $items AS $item}-->索引: {$_zte_loop->index}, 迭代: {$_zte_loop->iteration}, 总数: {$_zte_loop->length}<!--{/loop}-->';
+        $template = '<!--{loop $items AS $item}-->索引: {$_zpte_loop->index}, 迭代: {$_zpte_loop->iteration}, 总数: {$_zpte_loop->length}<!--{/loop}-->';
         $result = $this->parseTemplate($template);
 
         $this->assertTrue(strpos($result, '索引: 0') !== false && strpos($result, '迭代: 1') !== false && strpos($result, '总数: 3') !== false, '循环索引测试');
@@ -636,7 +636,7 @@ class BasicFeaturesTest extends TestKit
     public function testContinueInLoop()
     {
         $GLOBALS['items'] = array('item1', 'item2', 'item3', 'item4', 'item5');
-        $template = '<!--{loop $items AS $item}--><!--{if $_zte_loop->index == 1}--><!--{continue}--><!--{/if}-->项目 {$_zte_loop->index}: {$item}<!--{/loop}-->';
+        $template = '<!--{loop $items AS $item}--><!--{if $_zpte_loop->index == 1}--><!--{continue}--><!--{/if}-->项目 {$_zpte_loop->index}: {$item}<!--{/loop}-->';
         $result = $this->parseTemplate($template);
 
         // index=1 时应该跳过，所以不应该包含 "项目 1: item2"

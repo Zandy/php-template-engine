@@ -77,7 +77,7 @@ class LoopTest extends TestKit
     }
 
     /**
-     * 测试3: $_zte_loop 对象 - index 和 iteration
+     * 测试3: $_zpte_loop 对象 - index 和 iteration
      */
     public function testLoopIndex()
     {
@@ -85,7 +85,7 @@ class LoopTest extends TestKit
         $GLOBALS['items'] = $items;
 
         $tempFile = $this->tplDir . 'test_loop_index.htm';
-        file_put_contents($tempFile, '<!--{loop $items AS $item}-->{$_zte_loop->index}:{$_zte_loop->iteration}<!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $items AS $item}-->{$_zpte_loop->index}:{$_zpte_loop->iteration}<!--{/loop}-->');
         $html = Zandy_Template::outString('test_loop_index.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
@@ -94,11 +94,11 @@ class LoopTest extends TestKit
         $this->assertTrue(strpos($html, '2:3') !== false, '应该包含"2:3"');
 
         unset($GLOBALS['items']);
-        echo "✓ 测试3通过：\$_zte_loop 对象 - index 和 iteration\n";
+        echo "✓ 测试3通过：\$_zpte_loop 对象 - index 和 iteration\n";
     }
 
     /**
-     * 测试4: $_zte_loop 对象 - first 和 last
+     * 测试4: $_zpte_loop 对象 - first 和 last
      */
     public function testLoopFirstLast()
     {
@@ -106,7 +106,7 @@ class LoopTest extends TestKit
         $GLOBALS['items'] = $items;
 
         $tempFile = $this->tplDir . 'test_loop_first_last.htm';
-        file_put_contents($tempFile, '<!--{loop $items AS $item}--><!--{if $_zte_loop->first}-->FIRST<!--{/if}-->{$item}<!--{if $_zte_loop->last}-->LAST<!--{/if}--><!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $items AS $item}--><!--{if $_zpte_loop->first}-->FIRST<!--{/if}-->{$item}<!--{if $_zpte_loop->last}-->LAST<!--{/if}--><!--{/loop}-->');
         $html = Zandy_Template::outString('test_loop_first_last.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
@@ -114,11 +114,11 @@ class LoopTest extends TestKit
         $this->assertTrue(strpos($html, 'LAST') !== false, '应该包含"LAST"');
 
         unset($GLOBALS['items']);
-        echo "✓ 测试4通过：\$_zte_loop 对象 - first 和 last\n";
+        echo "✓ 测试4通过：\$_zpte_loop 对象 - first 和 last\n";
     }
 
     /**
-     * 测试5: $_zte_loop 对象 - even 和 odd
+     * 测试5: $_zpte_loop 对象 - even 和 odd
      */
     public function testLoopEvenOdd()
     {
@@ -126,7 +126,7 @@ class LoopTest extends TestKit
         $GLOBALS['items'] = $items;
 
         $tempFile = $this->tplDir . 'test_loop_even_odd.htm';
-        file_put_contents($tempFile, '<!--{loop $items AS $item}--><!--{if $_zte_loop->even}-->EVEN<!--{else}-->ODD<!--{/if}--><!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $items AS $item}--><!--{if $_zpte_loop->even}-->EVEN<!--{else}-->ODD<!--{/if}--><!--{/loop}-->');
         $html = Zandy_Template::outString('test_loop_even_odd.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
@@ -134,11 +134,11 @@ class LoopTest extends TestKit
         $this->assertTrue(strpos($html, 'ODD') !== false, '应该包含"ODD"');
 
         unset($GLOBALS['items']);
-        echo "✓ 测试5通过：\$_zte_loop 对象 - even 和 odd\n";
+        echo "✓ 测试5通过：\$_zpte_loop 对象 - even 和 odd\n";
     }
 
     /**
-     * 测试6: $_zte_loop 对象 - remaining
+     * 测试6: $_zpte_loop 对象 - remaining
      */
     public function testLoopRemaining()
     {
@@ -146,7 +146,7 @@ class LoopTest extends TestKit
         $GLOBALS['items'] = $items;
 
         $tempFile = $this->tplDir . 'test_loop_remaining.htm';
-        file_put_contents($tempFile, '<!--{loop $items AS $item}-->{$_zte_loop->remaining}<!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $items AS $item}-->{$_zpte_loop->remaining}<!--{/loop}-->');
         $html = Zandy_Template::outString('test_loop_remaining.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
@@ -156,7 +156,7 @@ class LoopTest extends TestKit
         $this->assertTrue(strpos($html, '0') !== false, '应该包含剩余次数"0"');
 
         unset($GLOBALS['items']);
-        echo "✓ 测试6通过：\$_zte_loop 对象 - remaining\n";
+        echo "✓ 测试6通过：\$_zpte_loop 对象 - remaining\n";
     }
 
     /**
@@ -192,7 +192,7 @@ class LoopTest extends TestKit
 
         // 同一模板：loop-else 循环结束后紧跟一个新循环，其 parent 应为空（无幽灵父循环）
         $tempFile = $this->tplDir . 'test_loop_else_stack.htm';
-        file_put_contents($tempFile, '<!--{loop $stackItems AS $item}-->[{$item}]<!--{loop-else}-->EMPTY<!--{/loop}--><!--{loop $moreItems AS $m2}-->N{$_zte_loop->parent->index}<!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $stackItems AS $item}-->[{$item}]<!--{loop-else}-->EMPTY<!--{/loop}--><!--{loop $moreItems AS $m2}-->N{$_zpte_loop->parent->index}<!--{/loop}-->');
         $html = Zandy_Template::outString('test_loop_else_stack.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
@@ -215,7 +215,7 @@ class LoopTest extends TestKit
         $GLOBALS['categories'] = $categories;
 
         $tempFile = $this->tplDir . 'test_nested_loop.htm';
-        file_put_contents($tempFile, '<!--{loop $categories AS $cat}-->{$_zte_loop->index}<!--{loop $cat["items"] AS $item}-->{$_zte_loop->parent->index}<!--{/loop}--><!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $categories AS $cat}-->{$_zpte_loop->index}<!--{loop $cat["items"] AS $item}-->{$_zpte_loop->parent->index}<!--{/loop}--><!--{/loop}-->');
         $html = Zandy_Template::outString('test_nested_loop.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
@@ -227,7 +227,7 @@ class LoopTest extends TestKit
     }
 
     /**
-     * 测试8.5: 嵌套循环 - 外层循环的 $_zte_loop 元数据不被内层循环破坏
+     * 测试8.5: 嵌套循环 - 外层循环的 $_zpte_loop 元数据不被内层循环破坏
      *
      * 历史缺陷：所有循环共享同一内部"当前循环对象"变量，内层循环初始化会覆盖它，
      * 导致外层循环后续迭代的 index/iteration 静默错乱。
@@ -238,7 +238,7 @@ class LoopTest extends TestKit
         $GLOBALS['innerItems'] = array('1', '2');
 
         $tempFile = $this->tplDir . 'test_nested_idx.htm';
-        file_put_contents($tempFile, '<!--{loop $outerItems AS $o}-->O{$_zte_loop->iteration}:<!--{loop $innerItems AS $i}-->{$_zte_loop->iteration}<!--{/loop}-->|<!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $outerItems AS $o}-->O{$_zpte_loop->iteration}:<!--{loop $innerItems AS $i}-->{$_zpte_loop->iteration}<!--{/loop}-->|<!--{/loop}-->');
         $html = Zandy_Template::outString('test_nested_idx.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
@@ -260,7 +260,7 @@ class LoopTest extends TestKit
         $GLOBALS['travItems'] = new ArrayIterator(array('t1', 't2'));
 
         $tempFile = $this->tplDir . 'test_trav.htm';
-        file_put_contents($tempFile, '<!--{loop $travItems AS $ti}-->{$_zte_loop->iteration}:{$ti};<!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $travItems AS $ti}-->{$_zpte_loop->iteration}:{$ti};<!--{/loop}-->');
         $html = Zandy_Template::outString('test_trav.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
@@ -361,7 +361,7 @@ class LoopTest extends TestKit
         $GLOBALS['regions'] = $regions;
 
         $tempFile = $this->tplDir . 'test_three_level.htm';
-        file_put_contents($tempFile, '<!--{loop $regions AS $region}-->{$_zte_loop->index}<!--{loop $region[\'cities\'] AS $city}-->{$_zte_loop->parent->index}<!--{loop $city[\'districts\'] AS $district}-->{$_zte_loop->parent->parent->index}<!--{/loop}--><!--{/loop}--><!--{/loop}-->');
+        file_put_contents($tempFile, '<!--{loop $regions AS $region}-->{$_zpte_loop->index}<!--{loop $region[\'cities\'] AS $city}-->{$_zpte_loop->parent->index}<!--{loop $city[\'districts\'] AS $district}-->{$_zpte_loop->parent->parent->index}<!--{/loop}--><!--{/loop}--><!--{/loop}-->');
         $html = Zandy_Template::outString('test_three_level.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 

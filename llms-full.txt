@@ -15,7 +15,7 @@
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
 - Compiles to heredoc-wrapped PHP, cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
-- Current release: **v1.20.0** — published on Packagist as `zandy/php-template-engine`
+- Current release: **v1.20.1** — published on Packagist as `zandy/php-template-engine`
   ({\|func} function output, ICU plural/select blocks, collection pipeline filters,
   components & slots, four product-syntax forms, on-demand loop codegen, `--audit`)
 
@@ -2369,7 +2369,6 @@ array - 诊断列表，每项字段：
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `code` | string | 错误码（见下表，规范码 ZPTE1xx） |
-| `legacy_code` | string | 历史码 ZTE1xx（v1.18.0 起过渡保留一个 minor 周期；按码匹配的消费方请迁移到 `code`） |
 | `level` | string | `error` |
 | `line` | int | 模板行号（无法提取时为 0） |
 | `message` | string | 原始诊断消息（与 validate() 一致；语言随 `tpl_error_lang`，默认 zh） |
@@ -2380,7 +2379,7 @@ array - 诊断列表，每项字段：
 
 | 错误码 | 含义 |
 |---|---|
-| ZPTE101 | 未闭合块（历史码 ZTE101，`legacy_code` 字段过渡保留） |
+| ZPTE101 | 未闭合块 |
 | ZPTE102 | 多余闭合 |
 | ZPTE103 | 交错嵌套 |
 | ZPTE104 | 分支位置（elseif/else/重复 else） |
@@ -2388,7 +2387,7 @@ array - 诊断列表，每项字段：
 | ZPTE106 | switch 子块位置 |
 | ZPTE107 | 重复 default |
 | ZPTE110 | ICU 复数/选择块分支体未闭合（v1.19.0；validate 与编译期 fail-fast 同源） |
-| ZPTE100 | 其他结构错误（历史码 ZTE100，`legacy_code` 过渡保留） |
+| ZPTE100 | 其他结构错误 |
 
 ### 使用示例
 

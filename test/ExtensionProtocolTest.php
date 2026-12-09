@@ -52,9 +52,9 @@ class ExtensionProtocolTest extends TestKit
     /** 协议版本常量存在且形如 X.Y */
     private function testProtocolVersionConstant()
     {
-        $ok = defined('Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION')
-            && preg_match('/^\d+\.\d+$/', Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION) === 1;
-        $this->assertTrue($ok, '协议版本常量 ZTE_EXTENSION_PROTOCOL_VERSION 存在且形如 X.Y');
+        $ok = defined('Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION')
+            && preg_match('/^\d+\.\d+$/', Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION) === 1;
+        $this->assertTrue($ok, '协议版本常量 ZPTE_EXTENSION_PROTOCOL_VERSION 存在且形如 X.Y');
     }
 
     /** 内省 API：注册后可在对应桶中查到 */

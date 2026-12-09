@@ -3,7 +3,7 @@
  * 循环语义边界测试（正确性阶段 4：M1/M2/M3/M4/M5/M13/M14）
  *
  * 覆盖：
- *   M1  子模板内 loop 结束后恢复父级 $_zte_loop
+ *   M1  子模板内 loop 结束后恢复父级 $_zpte_loop
  *   M2  loop/foreach 数据源表达式只求值一次
  *   M3  loop 物化 Traversable 保留重复键的全部元素
  *   M4  空 Traversable 的 foreach-else 与 loop-else 行为一致
@@ -115,19 +115,19 @@ class SemanticsLoopTest extends TestKit
 
     public function run()
     {
-        // ── M1：子模板内的 loop 结束后恢复父级 $_zte_loop ──
+        // ── M1：子模板内的 loop 结束后恢复父级 $_zpte_loop ──
         $this->render('child_loop.htm', '<!--{loop $inner $x}-->c<!--{/loop}-->');
         $out = $this->render(
             'parent_loop.htm',
-            '<!--{loop $outer $o}-->O[<!--{template child_loop.htm}-->]after={$_zte_loop->index};<!--{/loop}-->',
+            '<!--{loop $outer $o}-->O[<!--{template child_loop.htm}-->]after={$_zpte_loop->index};<!--{/loop}-->',
             array('outer' => array('x', 'y'), 'inner' => array('i'))
         );
-        $this->assertTrue($out === 'O[c]after=0;O[c]after=1;', 'M1 子模板 loop 后父级 $_zte_loop 恢复（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue($out === 'O[c]after=0;O[c]after=1;', 'M1 子模板 loop 后父级 $_zpte_loop 恢复（实际: ' . var_export($out, true) . '）');
 
         // 片段缓存块内的 loop 同样不得清掉父级元数据（首次未命中执行内层 loop）
         $fragOut = $this->render(
             'parent_frag.htm',
-            '<!--{loop $outer $o}-->O<!--{cache key="m1frag" time="60"}--><!--{loop $inner $x}-->c<!--{/loop}--><!--{/cache}-->after={$_zte_loop->index};<!--{/loop}-->',
+            '<!--{loop $outer $o}-->O<!--{cache key="m1frag" time="60"}--><!--{loop $inner $x}-->c<!--{/loop}--><!--{/cache}-->after={$_zpte_loop->index};<!--{/loop}-->',
             array('outer' => array('x', 'y'), 'inner' => array('i'))
         );
         $this->assertTrue($fragOut === 'Ocafter=0;Ocafter=1;', 'M1 片段缓存块内 loop 后父级元数据恢复（实际: ' . var_export($fragOut, true) . '）');

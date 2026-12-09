@@ -5,10 +5,17 @@
 - **双门面补齐**：`Zpte` 显式转发渲染/配置/包含栈等 21 个静态方法——
   `Zpte::` 与 `Zandy_Template::` 双门面均可正常工作（examples 44 个示例
   已全面切到 `Zpte::`）
+- **兼容层到期移除**（均零影响/版本适配机制内）：
+  - `$_zte_loop` 产物变量旧名（世代戳 + 片段缓存世代感知保证产物与引擎
+    同版本，无新旧产物混合场景；模板请用 `$_zpte_loop`）
+  - `ZTE_EXTENSION_PROTOCOL_VERSION` 常量（无消费方；
+    `ZPTE_EXTENSION_PROTOCOL_VERSION` 在用）
+  - validate 输出的 `legacy_code` 历史码字段（原声明一个 minor 周期已
+    到期；消费方按 `code`（ZPTE1xx）匹配）
 - skills 文档类名对齐 Zpte 门面；文档一致性批次（syntax 点语法节中英 /
   英文升级指南 upgrading.en.md / skills 补 offset 与点语法陷阱）
 - CI 配置与忽略规则清理
-- **无行为变更**——渲染逻辑与产物与 v1.20.0 完全一致
+- 渲染逻辑与产物输出与 v1.20.0 一致（除上述兼容层移除）
 
 ## v1.20.0（2026-12-09）——默认产物形态 quote（并发 +96%）/ ICU offset / 点语法诊断 / 渲染热路径批次 / ZPTE 正名扫尾 / 安全治理
 

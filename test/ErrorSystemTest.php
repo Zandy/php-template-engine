@@ -6,7 +6,7 @@
  * 1. tpl_error_lang：默认 zh（金样另有守护）；'en' 输出英文文案 + 英文建议；
  *    非法值（fr）回退 zh；
  * 2. validateDetailed：code = ZPTE1xx 规范码（变体后缀归一为 3 位族码），
- *    legacy_code = ZTE1xx 历史码（一个 minor 周期的兼容字段）；
+ *    legacy_code 过渡字段已到期移除（v1.20.1）；
  * 3. tpl_error_mode='exception'：编译期结构错误抛 Zandy_Template_Error
  *    （进程内可捕获——halt/exit 时代的测试必须走子进程，这是可测试性收益
  *    的实证），载荷含 zpteCode/legacyCode/templateLine/suggestion/snippet；
@@ -78,15 +78,13 @@ class ErrorSystemTest extends TestKit
         Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
     }
 
-    /** 契约 2：规范码 ZPTE1xx + legacy_code 历史码（变体后缀归一为族码） */
+    /** 契约 2：规范码 ZPTE1xx（变体后缀归一为族码） */
     public function testCanonicalAndLegacyCodes()
     {
         $d = Zandy_Template::validateDetailed('<!--{loop $a as $b}--><!--{else}--><!--{/loop}-->');
         $this->assertEquals('ZPTE105', $d[0]['code'], '变体后缀归一为族码 ZPTE105');
-        $this->assertEquals('ZTE105', $d[0]['legacy_code'], 'legacy_code = 历史族码');
         $d2 = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
         $this->assertEquals('ZPTE101', $d2[0]['code'], 'EOF 族码 ZPTE101');
-        $this->assertEquals('ZTE101', $d2[0]['legacy_code'], 'legacy_code ZTE101');
     }
 
     /** 契约 3：exception 模式——进程内可捕获 + 结构化载荷（可测试性收益实证） */
@@ -119,16 +117,6 @@ class ErrorSystemTest extends TestKit
         $stderrNote = 'halt 默认模式不回归（exit 255）';
         $this->assertTrue(strpos($out, '未闭合') !== false || strpos($out, '模板语法错误') !== false,
             $stderrNote . "（实际: " . substr($out, 0, 100) . "）");
-    }
-
-    /** 契约 4：协议版本常量别名等值 */
-    public function testProtocolVersionAlias()
-    {
-        $this->assertEquals(
-            Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION,
-            Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION,
-            'ZPTE_/ZTE_ 协议版本常量等值'
-        );
     }
 
     /** 契约 5：fragment-cache 规范名 + 旧名包装 + 双常量门禁 */
@@ -240,7 +228,6 @@ class ErrorSystemTest extends TestKit
         $this->testInvalidLangFallsBackToChinese();
         $this->testCanonicalAndLegacyCodes();
         $this->testExceptionModePayload();
-        $this->testProtocolVersionAlias();
         $this->testFragmentCacheAliasFunctions();
         $this->testShortAliases();
         $this->testInstanceSetConfigChannel();

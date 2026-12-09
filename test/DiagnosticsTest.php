@@ -56,7 +56,6 @@ class DiagnosticsTest extends TestKit
         $d = Zandy_Template::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
         $this->assertTrue(count($d) === 2, '交错嵌套报告两个不匹配对');
         $this->assertTrue($d[0]['code'] === 'ZPTE103' && $d[1]['code'] === 'ZPTE103', '两条均为 ZPTE103');
-        $this->assertTrue($d[0]['legacy_code'] === 'ZTE103' && $d[1]['legacy_code'] === 'ZTE103', 'legacy_code 保留历史码 ZTE103');
 
         // ── 同消息去重 ──
         $d = Zandy_Template::validateDetailed('<!--{if $x}-->');
