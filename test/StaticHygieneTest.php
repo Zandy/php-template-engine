@@ -6,7 +6,7 @@
  * 例："$want（实际" 实际解析为变量 $want（实际 → 插值丢值 + Undefined variable。
  * 本套件用 token_get_all 扫描全仓 PHP，发现非 ASCII 变量名即失败。
  *
- * 不扫 .git / vendor / node_modules。
+ * 不扫 vendor / node_modules 及隐藏目录（.git、本地工作区）。
  */
 require_once __DIR__ . '/lib/TestKit.php';
 
@@ -25,10 +25,9 @@ class StaticHygieneTest extends TestKit
             }
             $path = $file->getPathname();
             $rel = str_replace('\\', '/', substr($path, strlen($root) + 1));
-            foreach (array('.git/', 'vendor/', 'node_modules/') as $skip) {
-                if (strpos($rel, $skip) === 0) {
-                    continue 2;
-                }
+            // 跳过依赖目录与一切隐藏目录（.git、本地工作区等）
+            if ($rel[0] === '.' || strpos($rel, 'vendor/') === 0 || strpos($rel, 'node_modules/') === 0) {
+                continue;
             }
             $tokens = token_get_all(file_get_contents($path));
             foreach ($tokens as $token) {
