@@ -15,7 +15,7 @@
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
 - Compiles to heredoc-wrapped PHP, cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
-- Current release: **v1.19.0** — published on Packagist as `zandy/php-template-engine`
+- Current release: **v1.20.0** — published on Packagist as `zandy/php-template-engine`
   ({\|func} function output, ICU plural/select blocks, collection pipeline filters,
   components & slots, four product-syntax forms, on-demand loop codegen, `--audit`)
 

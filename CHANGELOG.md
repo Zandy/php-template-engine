@@ -1,6 +1,6 @@
 # 更新日志
 
-## 未发布
+## v1.20.0（2026-12-09）——默认产物形态 quote（并发 +96%）/ ICU offset / 点语法诊断 / 渲染热路径批次 / ZPTE 正名扫尾 / 安全治理
 
 ### 模板头部指纹 TTL 缓存（并发批次 option A，多轮独立复核后实施）
 
@@ -132,6 +132,21 @@
 - offset=0（未写）时产物与历史形态逐字节一致（零 BC 影响）；
 - IcuPluralTest 新增 offset 组 12 用例（46 → 58 全绿）；
 - syntax.md ICU 节 offset 说明（原「v2 非目标」注记移除）。
+
+### 点语法编译期诊断（迁移引导，双路径 8 段同步）
+
+- `{$item.name}` / `{$item.5}`（$变量.裸键名链）识别为点语法形态，
+  编译期 halt + 迁移写法指引——历史形态是运行时 Fatal（PHP 8
+  Undefined constant）或静默垃圾输出（PHP 7.x/5.6 Warning + assumed
+  'name'）；`.5` 为 PHP 词法浮点字面量陷阱（产物 Parse error）；
+- 挂载 assertExpressionSyntax（全表达式入口一处生效）+ validate 8 段
+  同步（var/if/for/foreach/switch/case/set + dotSyntaxMessages 辅助——
+  双路径不漂移，L5 纪律）；
+- 零破坏实证：$a.$b 变量连接、$a . $b 带空格连接、1.5 浮点、下标/
+  箭头全放行（DotSyntaxDiagTest 23 用例全绿）；
+- 完整点语法实现（数组/对象访问语法）经双独立复核（40 条发现：
+  沙箱旁路/isset 编译期致命/代码执行面/数字链消歧/15+ 入口/5.6 兼容）
+  后止步——评估记录见 docs/research（独立仓）。
 
 ### 独立复核 后续批次与 CI 根因治理
 
