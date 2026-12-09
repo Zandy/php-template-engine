@@ -97,6 +97,32 @@ class DotSyntaxDiagTest extends TestKit
         $this->assertTrue(count($d3) === 0, '变量连接 $a.$b 零误报（保持 PHP 连接语义）');
         $d4 = Zandy_Template::validateDetailed('{$x + 1.5}');
         $this->assertTrue(count($d4) === 0, '浮点字面量零误报');
+
+        // 指令参数全段 validate 同步（L5：validate 覆盖对齐编译期，双路径不漂移）
+        $directiveCases = array(
+            array('if', '<!--{if $a.b}-->X<!--{/if}-->'),
+            array('for', '<!--{for $i = $a.b; $i < 3; $i++}-->X<!--{/for}-->'),
+            array('foreach', '<!--{foreach $a.b as $k => $v}-->X<!--{/foreach}-->'),
+            array('switch', '<!--{switch $a.5}--><!--{case 1}-->X<!--{/switch}-->'),
+            array('case', '<!--{switch $k}--><!--{case $a.name}-->X<!--{/switch}-->'),
+            array('set', '<!--{set $s = $a.b}-->'),
+        );
+        foreach ($directiveCases as $case) {
+            $d = Zandy_Template::validateDetailed($case[1]);
+            $hasDot = false;
+            foreach ($d as $item) {
+                if (strpos($item['message'], '检测到点语法') !== false) {
+                    $hasDot = true;
+                    break;
+                }
+            }
+            $this->assertTrue($hasDot, $case[0] . ' 指令参数点语法 validate 同步诊断');
+        }
+        // 合法连接零误报（指令参数）
+        $ok1 = Zandy_Template::validateDetailed('<!--{if $a . $b}-->X<!--{/if}-->');
+        $this->assertTrue(count($ok1) === 0, 'if 合法连接零误报');
+        $ok2 = Zandy_Template::validateDetailed('<!--{set $s = $a . 5}-->');
+        $this->assertTrue(count($ok2) === 0, 'set 合法连接零误报');
     }
 }
 

@@ -2937,6 +2937,25 @@ private static function escapeHaltHtml($value)
         return null;
     }
 
+    /**
+     * 点语法诊断消息（validate 路径——与编译期 assertExpressionSyntax
+     * 同一 detectDotSyntax 判定，双路径不漂移）
+     *
+     * @param string $expr 表达式原文
+     * @param int $line 模板行号
+     * @return array 诊断消息列表
+     * @access private
+     * @static
+     */
+    private static function dotSyntaxMessages($expr, $line)
+    {
+        $hit = self::detectDotSyntax($expr);
+        if ($hit !== null) {
+            return array('模板语法错误：检测到点语法 "' . $hit . '"（第 ' . $line . ' 行）——PHP 词法陷阱：.5 会被解析为浮点字面量、.键名 是连接裸常量。正确写法：数组键 $item[\'name\'] 或 $item[5]；对象属性 $obj->name；字符串拼接 $item . 5（带空格）');
+        }
+        return array();
+    }
+
     public static function assertExpressionSyntax($stmt, $line, $what)
     {
         // 点语法迁移引导诊断（先于语法校验——字母键形态是合法 PHP
@@ -9860,6 +9879,11 @@ private static function escapeHaltHtml($value)
                         $messages[] = '模板语法错误：检测到点语法 "' . $dotHit . '"（第 ' . $t['line'] . ' 行）——PHP 词法陷阱：.5 会被解析为浮点字面量、.键名 是连接裸常量。正确写法：数组键 $item[\'name\'] 或 $item[5]；对象属性 $obj->name；字符串拼接 $item . 5（带空格）';
                         return $messages;
                     }
+                    $dotHit = self::detectDotSyntax($expr);
+                    if ($dotHit !== null) {
+                        $messages[] = '模板语法错误：检测到点语法 "' . $dotHit . '"（第 ' . $t['line'] . ' 行）——点访问不在支持范围：数组键请写 $item[\'name\']，对象属性请写 $obj->name';
+                        return $messages;
+                    }
                     if (!self::isPhpStatementSyntaxValid('echo (' . $expr . ');')) {
                         $messages[] = '模板语法错误：输出表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                     }
@@ -9897,6 +9921,9 @@ private static function escapeHaltHtml($value)
                     $messages[] = '模板语法错误：\'' . $keyword . '\' 指令缺少条件表达式（第 ' . $t['line'] . ' 行）';
                 } elseif (!$sandboxActive) {
                     $expr = substr($body, strlen($keyword));
+                    foreach (self::dotSyntaxMessages($expr, $t['line']) as $dm) {
+                        $messages[] = $dm;
+                    }
                     if (!self::isPhpStatementSyntaxValid('if (' . $expr . '){}')) {
                         $messages[] = '模板语法错误：\'' . $keyword . '\' 条件表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                     }
@@ -9906,16 +9933,28 @@ private static function escapeHaltHtml($value)
             if ($t['name'] === 'for') {
                 if (!preg_match('/^for\s/i', $t['body'])) {
                     $messages[] = '模板语法错误：\'for\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）';
-                } elseif (!$sandboxActive && !self::isPhpStatementSyntaxValid('for (' . substr($t['body'], 4) . '){}')) {
-                    $messages[] = '模板语法错误：\'for\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                } elseif (!$sandboxActive) {
+                    $forExpr = substr($t['body'], 4);
+                    foreach (self::dotSyntaxMessages($forExpr, $t['line']) as $dm) {
+                        $messages[] = $dm;
+                    }
+                    if (!self::isPhpStatementSyntaxValid('for (' . $forExpr . '){}')) {
+                        $messages[] = '模板语法错误：\'for\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                    }
                 }
                 return $messages;
             }
             if ($t['name'] === 'foreach') {
                 if (!preg_match('/^foreach\s/i', $t['body'])) {
                     $messages[] = '模板语法错误：\'foreach\' 指令缺少循环表达式（第 ' . $t['line'] . ' 行）';
-                } elseif (!$sandboxActive && !self::isPhpStatementSyntaxValid('foreach (' . trim(substr($t['body'], 8)) . '){}')) {
-                    $messages[] = '模板语法错误：\'foreach\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                } elseif (!$sandboxActive) {
+                    $feExpr = trim(substr($t['body'], 8));
+                    foreach (self::dotSyntaxMessages($feExpr, $t['line']) as $dm) {
+                        $messages[] = $dm;
+                    }
+                    if (!self::isPhpStatementSyntaxValid('foreach (' . $feExpr . '){}')) {
+                        $messages[] = '模板语法错误：\'foreach\' 循环表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
+                    }
                 }
                 return $messages;
             }
@@ -9927,6 +9966,11 @@ private static function escapeHaltHtml($value)
                 return $messages;
             }
             if ($t['name'] === 'switch') {
+                if (!$sandboxActive) {
+                    foreach (self::dotSyntaxMessages(self::directiveArg($t, 7), $t['line']) as $dm) {
+                        $messages[] = $dm;
+                    }
+                }
                 if (!$sandboxActive && !self::isPhpStatementSyntaxValid('switch (' . self::directiveArg($t, 7) . '){}')) {
                     $messages[] = '模板语法错误：\'switch\' 表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                 }
@@ -9934,12 +9978,22 @@ private static function escapeHaltHtml($value)
             }
             if ($t['name'] === 'case' || $t['name'] === 'break-case') {
                 $caseExpr = self::directiveArg($t, $t['name'] === 'case' ? 5 : 11);
+                if (!$sandboxActive) {
+                    foreach (self::dotSyntaxMessages($caseExpr, $t['line']) as $dm) {
+                        $messages[] = $dm;
+                    }
+                }
                 if (!$sandboxActive && !self::isPhpStatementSyntaxValid('switch (0) { case ' . $caseExpr . ': }')) {
                     $messages[] = '模板语法错误：\'' . $t['name'] . '\' 表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
                 }
                 return $messages;
             }
             if ($t['name'] === 'set') {
+                if (!$sandboxActive && preg_match('/^set\s/i', $t['body'])) {
+                    foreach (self::dotSyntaxMessages(substr($t['body'], 4), $t['line']) as $dm) {
+                        $messages[] = $dm;
+                    }
+                }
                 if (!$sandboxActive && preg_match('/^set\s/i', $t['body'])
                     && !self::isPhpStatementSyntaxValid(substr($t['body'], 4) . ';')) {
                     $messages[] = '模板语法错误：\'set\' 赋值表达式不是合法的 PHP 表达式（第 ' . $t['line'] . ' 行）';
