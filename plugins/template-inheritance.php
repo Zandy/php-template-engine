@@ -533,6 +533,7 @@ Zandy_Template::registerDirective('parent', function ($content, $params, $contex
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_parse_blocks')) {
+    /** @deprecated 兼容转发——请用 zpte_parse_blocks（ZPTE 正名批旧名，将随退役段移除） */
     function zte_parse_blocks($content, $delimiterLeft, $delimiterRight)
     {
         return zpte_parse_blocks($content, $delimiterLeft, $delimiterRight);
@@ -540,6 +541,7 @@ if (!function_exists('zte_parse_blocks')) {
 }
 
 if (!function_exists('zte_replace_block')) {
+    /** @deprecated 兼容转发——请用 zpte_replace_block（ZPTE 正名批旧名，将随退役段移除） */
     function zte_replace_block($content, $blockName, $replacement, $delimiterLeft, $delimiterRight)
     {
         return zpte_replace_block($content, $blockName, $replacement, $delimiterLeft, $delimiterRight);
@@ -547,6 +549,7 @@ if (!function_exists('zte_replace_block')) {
 }
 
 if (!function_exists('zte_collect_inheritance_chain')) {
+    /** @deprecated 兼容转发——请用 zpte_collect_inheritance_chain（ZPTE 正名批旧名，将随退役段移除） */
     function zte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited, $delimiterLeft, $delimiterRight, &$chain, &$inheritGuards)
     {
         return zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
@@ -554,6 +557,7 @@ if (!function_exists('zte_collect_inheritance_chain')) {
 }
 
 if (!function_exists('zte_parse_inheritance')) {
+    /** @deprecated 兼容转发——请用 zpte_parse_inheritance（ZPTE 正名批旧名，将随退役段移除） */
     function zte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array())
     {
         return zpte_parse_inheritance($template, $tplDir, $cacheDir, $visited);
@@ -561,6 +565,7 @@ if (!function_exists('zte_parse_inheritance')) {
 }
 
 if (!function_exists('zte_preprocess_inheritance')) {
+    /** @deprecated 兼容转发——请用 zpte_preprocess_inheritance（ZPTE 正名批旧名，将随退役段移除） */
     function zte_preprocess_inheritance($template, $tplDir, $cacheDir)
     {
         return zpte_preprocess_inheritance($template, $tplDir, $cacheDir);

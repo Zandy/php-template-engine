@@ -1136,7 +1136,7 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
             $tagsCode = "            'tags' => " . $tagsExpr . ",\n";
         }
 
-        // 检查是否使用辅助函数（如果定义了 ZTE_FRAGMENT_CACHE_USE_HELPER）
+        // 检查是否使用辅助函数（ZPTE_FRAGMENT_CACHE_USE_HELPER 或旧名 ZTE_ 任一开启）
         $useHelper = (defined('ZPTE_FRAGMENT_CACHE_USE_HELPER') && ZPTE_FRAGMENT_CACHE_USE_HELPER) || (defined('ZTE_FRAGMENT_CACHE_USE_HELPER') && ZTE_FRAGMENT_CACHE_USE_HELPER);
 
         // 检查是否启用压缩（如果定义了 ZTE_FRAGMENT_CACHE_COMPRESS）
@@ -1803,6 +1803,7 @@ if (!function_exists('zpte_fragment_cache')) {
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_fragment_cache_stats')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_cache_stats（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_cache_stats($type, $key)
     {
         zpte_fragment_cache_stats($type, $key);
@@ -1814,6 +1815,7 @@ if (!function_exists('zte_fragment_cache_stats')) {
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_clear_all_fragment_cache')) {
+    /** @deprecated 兼容转发——请用 zpte_clear_all_fragment_cache（ZPTE 正名批旧名，将随退役段移除） */
     function zte_clear_all_fragment_cache($cacheDir = '')
     {
         return zpte_clear_all_fragment_cache($cacheDir);
@@ -1821,6 +1823,7 @@ if (!function_exists('zte_clear_all_fragment_cache')) {
 }
 
 if (!function_exists('zte_clear_cache_by_tag')) {
+    /** @deprecated 兼容转发——请用 zpte_clear_cache_by_tag（ZPTE 正名批旧名，将随退役段移除） */
     function zte_clear_cache_by_tag($tags, $cacheDir = '')
     {
         return zpte_clear_cache_by_tag($tags, $cacheDir);
@@ -1828,6 +1831,7 @@ if (!function_exists('zte_clear_cache_by_tag')) {
 }
 
 if (!function_exists('zte_fragment_cache')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_cache（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_cache($key, $time, $depends = null, $tags = null, $callback = null)
     {
         return zpte_fragment_cache($key, $time, $depends, $tags, $callback);
@@ -1835,6 +1839,7 @@ if (!function_exists('zte_fragment_cache')) {
 }
 
 if (!function_exists('zte_fragment_extract_between')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_extract_between（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_extract_between($content, $marker, $from = 0)
     {
         return zpte_fragment_extract_between($content, $marker, $from);
@@ -1842,6 +1847,7 @@ if (!function_exists('zte_fragment_extract_between')) {
 }
 
 if (!function_exists('zte_fragment_literal_spans')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_literal_spans（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_literal_spans($content)
     {
         return zpte_fragment_literal_spans($content);
@@ -1849,6 +1855,7 @@ if (!function_exists('zte_fragment_literal_spans')) {
 }
 
 if (!function_exists('zte_fragment_locate_heredocs')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_locate_heredocs（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_locate_heredocs($content)
     {
         return zpte_fragment_locate_heredocs($content);
@@ -1856,6 +1863,7 @@ if (!function_exists('zte_fragment_locate_heredocs')) {
 }
 
 if (!function_exists('zte_fragment_locate_markers')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_locate_markers（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_locate_markers($content, $blocks)
     {
         return zpte_fragment_locate_markers($content, $blocks);
@@ -1863,6 +1871,7 @@ if (!function_exists('zte_fragment_locate_markers')) {
 }
 
 if (!function_exists('zte_fragment_memo_flush')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_memo_flush（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_memo_flush()
     {
         return zpte_fragment_memo_flush();
@@ -1870,6 +1879,7 @@ if (!function_exists('zte_fragment_memo_flush')) {
 }
 
 if (!function_exists('zte_fragment_memo_get')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_memo_get（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_memo_get($file)
     {
         return zpte_fragment_memo_get($file);
@@ -1877,6 +1887,7 @@ if (!function_exists('zte_fragment_memo_get')) {
 }
 
 if (!function_exists('zte_fragment_memo_set')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_memo_set（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_memo_set($file, $raw)
     {
         return zpte_fragment_memo_set($file, $raw);
@@ -1884,6 +1895,7 @@ if (!function_exists('zte_fragment_memo_set')) {
 }
 
 if (!function_exists('zte_fragment_store_exists')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_store_exists（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_store_exists($file)
     {
         return zpte_fragment_store_exists($file);
@@ -1891,6 +1903,7 @@ if (!function_exists('zte_fragment_store_exists')) {
 }
 
 if (!function_exists('zte_fragment_store_read')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_store_read（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_store_read($file)
     {
         return zpte_fragment_store_read($file);
@@ -1898,6 +1911,7 @@ if (!function_exists('zte_fragment_store_read')) {
 }
 
 if (!function_exists('zte_fragment_store_write')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_store_write（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_store_write($file, $raw)
     {
         return zpte_fragment_store_write($file, $raw);
@@ -1905,6 +1919,7 @@ if (!function_exists('zte_fragment_store_write')) {
 }
 
 if (!function_exists('zte_fragment_unserialize')) {
+    /** @deprecated 兼容转发——请用 zpte_fragment_unserialize（ZPTE 正名批旧名，将随退役段移除） */
     function zte_fragment_unserialize($raw)
     {
         return zpte_fragment_unserialize($raw);
@@ -1912,6 +1927,7 @@ if (!function_exists('zte_fragment_unserialize')) {
 }
 
 if (!function_exists('zte_generate_fragment_cache_code')) {
+    /** @deprecated 兼容转发——请用 zpte_generate_fragment_cache_code（ZPTE 正名批旧名，将随退役段移除） */
     function zte_generate_fragment_cache_code($block, $parsedContent)
     {
         return zpte_generate_fragment_cache_code($block, $parsedContent);
@@ -1919,6 +1935,7 @@ if (!function_exists('zte_generate_fragment_cache_code')) {
 }
 
 if (!function_exists('zte_get_fragment_cache_stats')) {
+    /** @deprecated 兼容转发——请用 zpte_get_fragment_cache_stats（ZPTE 正名批旧名，将随退役段移除） */
     function zte_get_fragment_cache_stats()
     {
         return zpte_get_fragment_cache_stats();
@@ -1926,6 +1943,7 @@ if (!function_exists('zte_get_fragment_cache_stats')) {
 }
 
 if (!function_exists('zte_postprocess_fragment_cache')) {
+    /** @deprecated 兼容转发——请用 zpte_postprocess_fragment_cache（ZPTE 正名批旧名，将随退役段移除） */
     function zte_postprocess_fragment_cache($content, $tplDir = '', $cacheDir = '')
     {
         return zpte_postprocess_fragment_cache($content, $tplDir, $cacheDir);
@@ -1933,6 +1951,7 @@ if (!function_exists('zte_postprocess_fragment_cache')) {
 }
 
 if (!function_exists('zte_preprocess_fragment_cache')) {
+    /** @deprecated 兼容转发——请用 zpte_preprocess_fragment_cache（ZPTE 正名批旧名，将随退役段移除） */
     function zte_preprocess_fragment_cache($content, $tplDir = '', $cacheDir = '', $skipNested = false)
     {
         return zpte_preprocess_fragment_cache($content, $tplDir, $cacheDir, $skipNested);
@@ -1940,6 +1959,7 @@ if (!function_exists('zte_preprocess_fragment_cache')) {
 }
 
 if (!function_exists('zte_reset_fragment_cache_stats')) {
+    /** @deprecated 兼容转发——请用 zpte_reset_fragment_cache_stats（ZPTE 正名批旧名，将随退役段移除） */
     function zte_reset_fragment_cache_stats()
     {
         return zpte_reset_fragment_cache_stats();

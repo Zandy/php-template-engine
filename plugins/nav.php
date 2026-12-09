@@ -98,6 +98,7 @@ Zandy_Template::registerFunction('query_merge', function ($value, $params = '') 
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_nav_active')) {
+    /** @deprecated 兼容转发——请用 zpte_nav_active（ZPTE 正名批旧名，将随退役段移除） */
     function zte_nav_active($path, $hit = 'active', $uri = null)
     {
         return zpte_nav_active($path, $hit, $uri);
@@ -105,6 +106,7 @@ if (!function_exists('zte_nav_active')) {
 }
 
 if (!function_exists('zte_query_merge')) {
+    /** @deprecated 兼容转发——请用 zpte_query_merge（ZPTE 正名批旧名，将随退役段移除） */
     function zte_query_merge($base, $params)
     {
         return zpte_query_merge($base, $params);

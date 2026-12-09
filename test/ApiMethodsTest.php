@@ -1074,8 +1074,8 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
         $d = sys_get_temp_dir() . '/zpte_evalfb_' . uniqid() . '/';
         mkdir($d, 0777, true);
         // 产物形态对齐引擎真实输出：无开标签的 heredoc/纯 PHP 混合结构
-        file_put_contents($d . 'bad.php', 'if ($x is foo) { echo <<<ZTE_EOB' . "\n" . '内容' . "\n" . 'ZTE_EOB;' . "\n");
-        file_put_contents($d . 'good.php', '$v = 1; echo <<<ZTE_EOB' . "\n" . '内容$v' . "\n" . 'ZTE_EOB;' . "\n");
+        file_put_contents($d . 'bad.php', 'if ($x is foo) { echo <<<ZPTE_EOB' . "\n" . '内容' . "\n" . 'ZPTE_EOB;' . "\n");
+        file_put_contents($d . 'good.php', '$v = 1; echo <<<ZPTE_EOB' . "\n" . '内容$v' . "\n" . 'ZPTE_EOB;' . "\n");
 
         $m = new ReflectionMethod('Zandy_Template', 'check_syntax_with_eval');
         // PHP 8.1+ 反射默认可调私有方法，低版本必须显式 setAccessible

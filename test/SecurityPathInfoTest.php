@@ -157,7 +157,7 @@ class SecurityPathInfoTest extends TestKit
         $sandboxBody = "error_reporting(0);\nini_set('display_errors', '0');\n"
             . 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . self::siteConfCode($root, '"tpl_sandbox" => true') . "\n"
-            . '$GLOBALS["marker_secret"] = "ZTE_SECRET";' . "\n"
+            . '$GLOBALS["marker_secret"] = "ZPTE_SECRET";' . "\n"
             . '$render = Zandy_Template::outString("sandbox.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
             . "\$v = Zandy_Template::getTemplateVars();\n"
             . "\$e = Zandy_Template::getTemplateVars(array('user' => 'U'));\n"
@@ -174,7 +174,7 @@ class SecurityPathInfoTest extends TestKit
         $openBody = "error_reporting(0);\nini_set('display_errors', '0');\n"
             . 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . self::siteConfCode($root) . "\n"
-            . '$GLOBALS["marker_secret"] = "ZTE_SECRET";' . "\n"
+            . '$GLOBALS["marker_secret"] = "ZPTE_SECRET";' . "\n"
             . "\$v = Zandy_Template::getTemplateVars();\n"
             . "\$e = Zandy_Template::getTemplateVars(array('user' => 'U'));\n"
             . "echo 'V[' . implode(',', array_keys(\$v)) . ']E[' . implode(',', array_keys(\$e)) . ']';\n";

@@ -189,7 +189,7 @@ class SyntaxDimensionMatrixTest extends TestKit
             if (is_array($decoded)) {
                 break;
             }
-            if (getenv('ZTE_DUMP_RAW')) {
+            if (getenv('ZPTE_DUMP_RAW')) {
                 echo 'RAW[' . substr($raw, 0, 400) . ']';
             }
         }

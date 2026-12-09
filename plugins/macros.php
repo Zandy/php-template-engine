@@ -223,6 +223,7 @@ if (!function_exists('zpte_preprocess_macros')) {
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_get_macros')) {
+    /** @deprecated 兼容转发——请用 zpte_get_macros（ZPTE 正名批旧名，将随退役段移除） */
     function zte_get_macros()
     {
         return zpte_get_macros();
@@ -230,6 +231,7 @@ if (!function_exists('zte_get_macros')) {
 }
 
 if (!function_exists('zte_set_macros')) {
+    /** @deprecated 兼容转发——请用 zpte_set_macros（ZPTE 正名批旧名，将随退役段移除） */
     function zte_set_macros($macros)
     {
         return zpte_set_macros($macros);
@@ -237,6 +239,7 @@ if (!function_exists('zte_set_macros')) {
 }
 
 if (!function_exists('zte_clear_macros')) {
+    /** @deprecated 兼容转发——请用 zpte_clear_macros（ZPTE 正名批旧名，将随退役段移除） */
     function zte_clear_macros()
     {
         return zpte_clear_macros();
@@ -244,6 +247,7 @@ if (!function_exists('zte_clear_macros')) {
 }
 
 if (!function_exists('zte_preprocess_macros')) {
+    /** @deprecated 兼容转发——请用 zpte_preprocess_macros（ZPTE 正名批旧名，将随退役段移除） */
     function zte_preprocess_macros($content, $tplDir = '', $cacheDir = '')
     {
         return zpte_preprocess_macros($content, $tplDir, $cacheDir);

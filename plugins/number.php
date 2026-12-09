@@ -62,6 +62,7 @@ Zandy_Template::registerFunction('percent', function ($value, $params = '') {
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_number_filesize')) {
+    /** @deprecated 兼容转发——请用 zpte_number_filesize（ZPTE 正名批旧名，将随退役段移除） */
     function zte_number_filesize($bytes)
     {
         return zpte_number_filesize($bytes);

@@ -178,7 +178,7 @@ class SecurityHardeningTest extends TestKit
             'policy' => self::emptyPolicy(),
             'plugins' => array('filters.php'),
         );
-        $this->assertHalts('1.1 过滤器参数内函数调用被沙箱拦截', '{$a|merge:print("ZTE_PWNED")}', $opts);
+        $this->assertHalts('1.1 过滤器参数内函数调用被沙箱拦截', '{$a|merge:print("ZPTE_PWNED")}', $opts);
         $this->assertHalts('1.1 过滤器参数内超全局访问被沙箱拦截', '{$x|merge:$_SERVER["PATH"]}', $opts);
 
         $this->assertCompiles('1.1 过滤器参数为普通变量时放行', '{$a|merge:$b}', $opts);
@@ -234,12 +234,12 @@ class SecurityHardeningTest extends TestKit
         $opts = array('sandbox' => true, 'policy' => self::emptyPolicy());
         $this->assertHalts(
             '1.3 set 赋值的变量函数调用被策略拦截',
-            '<!--{set $fn = "sys" . "tem"}-->{$fn("echo ZTE_FN")}',
+            '<!--{set $fn = "sys" . "tem"}-->{$fn("echo ZPTE_FN")}',
             $opts
         );
         $this->assertHalts(
             '1.3 echo 形态的变量函数调用被策略拦截',
-            '{echo $fn("echo ZTE_FN")}',
+            '{echo $fn("echo ZPTE_FN")}',
             $opts
         );
         $allow = array(

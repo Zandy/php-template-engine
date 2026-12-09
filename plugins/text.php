@@ -106,6 +106,7 @@ Zandy_Template::registerFunction('mask', function ($value, $params = '') {
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_text_slug')) {
+    /** @deprecated 兼容转发——请用 zpte_text_slug（ZPTE 正名批旧名，将随退役段移除） */
     function zte_text_slug($s)
     {
         return zpte_text_slug($s);
@@ -113,6 +114,7 @@ if (!function_exists('zte_text_slug')) {
 }
 
 if (!function_exists('zte_text_excerpt')) {
+    /** @deprecated 兼容转发——请用 zpte_text_excerpt（ZPTE 正名批旧名，将随退役段移除） */
     function zte_text_excerpt($s, $length = 100)
     {
         return zpte_text_excerpt($s, $length);
@@ -120,6 +122,7 @@ if (!function_exists('zte_text_excerpt')) {
 }
 
 if (!function_exists('zte_text_mask')) {
+    /** @deprecated 兼容转发——请用 zpte_text_mask（ZPTE 正名批旧名，将随退役段移除） */
     function zte_text_mask($s, $head = 3, $tail = 4)
     {
         return zpte_text_mask($s, $head, $tail);

@@ -33,7 +33,7 @@ class ArchitectureP0Test extends TestKit
     }
 
     /**
-     * 子进程执行 PHP 片段（$zte_root 已定义，Template.php 已加载）
+     * 子进程执行 PHP 片段（$zpte_root 已定义，Template.php 已加载）
      *
      * 套件外壳保留并改名（runSnippet）：stderr 合流进 stdout（2>&1），与
      * TestKit::runPhp 的 stdout/stderr 分流形态不同，按套件现有行为为准；
@@ -47,7 +47,7 @@ class ArchitectureP0Test extends TestKit
         }
         $code = "<?php\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
-            . '$zte_root = ' . var_export($root, true) . ";\n"
+            . '$zpte_root = ' . var_export($root, true) . ";\n"
             . $body;
         $script = sys_get_temp_dir() . '/zpte_ap0_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
@@ -61,9 +61,9 @@ class ArchitectureP0Test extends TestKit
     private static function siteConfCode($extra = '')
     {
         return '$GLOBALS["siteConf"] = array('
-            . '"tplDir" => $zte_root . "/tpl/",'
-            . '"tplBaseDir" => $zte_root,'
-            . '"tplCacheBaseDir" => $zte_root . "/cache/"'
+            . '"tplDir" => $zpte_root . "/tpl/",'
+            . '"tplBaseDir" => $zpte_root,'
+            . '"tplCacheBaseDir" => $zpte_root . "/cache/"'
             . $extra
             . ");\n";
     }
@@ -140,7 +140,7 @@ class ArchitectureP0Test extends TestKit
         $body = self::siteConfCode(',"tpl_sandbox" => true')
             . 'require_once ' . var_export($baseDir . '/plugins/seo.php', true) . ";\n"
             . 'ob_start();'
-            . 'Zandy_Template::parse("X<!--{seo_jsonld \$GLOBALS[\"siteConf\"][\"tplBaseDir\"]}-->Y", $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . 'Zandy_Template::parse("X<!--{seo_jsonld \$GLOBALS[\"siteConf\"][\"tplBaseDir\"]}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_end_clean();'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body);
@@ -151,7 +151,7 @@ class ArchitectureP0Test extends TestKit
         $body = self::siteConfCode(',"tpl_sandbox" => true')
             . 'require_once ' . var_export($baseDir . '/plugins/seo.php', true) . ";\n"
             . 'ob_start();'
-            . 'Zandy_Template::parse("<!--{seo_meta title=\"\$GLOBALS[\'siteConf\']\"}-->", $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . 'Zandy_Template::parse("<!--{seo_meta title=\"\$GLOBALS[\'siteConf\']\"}-->", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_end_clean();'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body);
@@ -161,7 +161,7 @@ class ArchitectureP0Test extends TestKit
         // 沙箱下正常变量参数放行
         $body = self::siteConfCode(',"tpl_sandbox" => true')
             . 'require_once ' . var_export($baseDir . '/plugins/seo.php', true) . ";\n"
-            . 'Zandy_Template::parse("X<!--{seo_jsonld \$data}-->Y", $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . 'Zandy_Template::parse("X<!--{seo_jsonld \$data}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'PARSE_OK') !== false, 'P0-2 沙箱下 seo_jsonld 普通变量参数放行——实际: ' . substr($out, 0, 200));
@@ -169,7 +169,7 @@ class ArchitectureP0Test extends TestKit
         // 非沙箱模式保持既有行为（$ 表达式直通）
         $body = self::siteConfCode()
             . 'require_once ' . var_export($baseDir . '/plugins/seo.php', true) . ";\n"
-            . 'Zandy_Template::parse("X<!--{seo_jsonld \$data}-->Y", $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . 'Zandy_Template::parse("X<!--{seo_jsonld \$data}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'PARSE_OK') !== false, 'P0-2 非沙箱模式 seo_jsonld 保持既有行为——实际: ' . substr($out, 0, 200));
@@ -197,7 +197,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/custom-loop.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->A<!--{custom-loop \$x as \$y}-->B<!--{/custom-loop}-->C<!--{/literal}-->";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
@@ -208,7 +208,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/macros.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->L<!--{macro name=\"m\"}-->XX<!--{/macro}--><!--{call name=\"m\"}-->R<!--{/literal}-->";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
@@ -219,7 +219,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/macros.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{macro name=\"m\"}-->XX<!--{/macro}-->[<!--{call name=\"m\"}-->]";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
@@ -229,7 +229,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->P<!--{cache key=\"k1\" time=\"60\"}-->Q<!--{/cache}-->S<!--{/literal}-->";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out2 = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";'
@@ -246,7 +246,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"k2\" time=\"60\"}-->B<!--{/cache}-->C";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out2 = ob_get_clean();'
             . 'echo "OUT[" . $out . "]OUT2[" . $out2 . "]";';
@@ -265,10 +265,10 @@ class ArchitectureP0Test extends TestKit
             . '$paths = array();'
             . 'foreach (array("rand-a.example", "rand-b.example", "rand-c.example") as $h) {'
             . '    $_SERVER["HTTP_HOST"] = $h;'
-            . '    $paths[] = Zandy_Template::outCache("t.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
+            . '    $paths[] = Zandy_Template::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . '}'
             . 'echo "PATHS[" . implode("|", $paths) . "]\n";'
-            . '$dirs = glob($zte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
+            . '$dirs = glob($zpte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'sort($names);'
             . 'echo "DIRS[" . implode(",", $names) . "]\n";';
@@ -295,10 +295,10 @@ class ArchitectureP0Test extends TestKit
         // 4.2 白名单配置：名单内 host 独立目录，名单外归入 default
         $body = self::siteConfCode(',"tpl_cache_host_whitelist" => array("good.example")')
             . '$_SERVER["HTTP_HOST"] = "good.example";'
-            . 'Zandy_Template::outCache("t.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
+            . 'Zandy_Template::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . '$_SERVER["HTTP_HOST"] = "evil.example";'
-            . 'Zandy_Template::outCache("t.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
-            . '$dirs = glob($zte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
+            . 'Zandy_Template::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$dirs = glob($zpte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'sort($names);'
             . 'echo "DIRS[" . implode(",", $names) . "]";';
@@ -312,8 +312,8 @@ class ArchitectureP0Test extends TestKit
         $body = 'define("PROJECT_NAME", "mysite");'
             . self::siteConfCode()
             . '$_SERVER["HTTP_HOST"] = "whatever.example";'
-            . 'Zandy_Template::outCache("t.htm", $zte_root . "/tpl/", $zte_root . "/cache/", true);'
-            . '$dirs = glob($zte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
+            . 'Zandy_Template::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$dirs = glob($zpte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'echo "DIRS[" . implode(",", $names) . "]";';
         $root = self::makeRoot('zpte_ap0_');
@@ -367,11 +367,11 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"ob1\" time=\"60\"}-->B<!--{php}-->throw new RuntimeException(\"boom\");<!--{/php}-->C<!--{/cache}-->D";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . '$lvl = ob_get_level();'
             . 'try { eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "LEAK[" . (ob_get_level() - $lvl) . "]";'
-            . '$files = glob($zte_root . "/cache/fragments/*.cache");'
+            . '$files = glob($zpte_root . "/cache/fragments/*.cache");'
             . 'echo "FILES[" . count($files) . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'CAUGHT') !== false && strpos($out, 'LEAK[0]') !== false,
@@ -382,7 +382,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"ob2\" time=\"60\" if=\"0\"}-->B<!--{php}-->throw new RuntimeException(\"boom2\");<!--{/php}-->C<!--{/cache}-->D";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . '$lvl = ob_get_level();'
             . 'try { eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "LEAK[" . (ob_get_level() - $lvl) . "]";';
@@ -394,7 +394,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"ob3\" time=\"60\"}-->B{\$v}C<!--{/cache}-->D";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . '$v = "1"; ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $o1 = ob_get_clean();'
             . '$v = "2"; ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $o2 = ob_get_clean();'
             . 'echo "O1[" . $o1 . "]O2[" . $o2 . "]";';
@@ -413,14 +413,14 @@ class ArchitectureP0Test extends TestKit
             . 'Zandy_Template::registerDirective("zz-after", function ($c, $p, $ctx) { return $c; }, "after");'
             . 'Zandy_Template::registerDirective("zz-before", function ($c, $p, $ctx) { return $c; }, "before");'
             . '$tpl = "<b>{\$x}</b>";'
-            . 'Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . 'Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'echo "COUNT[" . $GLOBALS["__vc"] . "]";'
             . 'echo "LENS[" . implode(",", $GLOBALS["__vlen"]) . "]";'
             . 'echo "SRCLEN[" . strlen($tpl) . "]";'
             // 关闭校验后不得执行
             . '$GLOBALS["__vc"] = 0;'
             . 'Zandy_Template::setValidationEnabled(false);'
-            . 'Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/");'
+            . 'Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'echo "DISABLED[" . $GLOBALS["__vc"] . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'COUNT[1]') !== false,
@@ -449,7 +449,7 @@ class ArchitectureP0Test extends TestKit
             . 'Zandy_Template::registerDirective("zz-boom", function ($c, $p, $ctx) { throw new RuntimeException("plugin-boom"); }, "after");'
             . '$tpl = "A<!--{cache key=\"g1\" time=\"60\"}-->B<!--{/cache}--><!--{zz-boom}-->";'
             . '$GLOBALS["__zpte_fragment_tpl_file"] = "outer_sentinel";'
-            . 'try { Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/", "g.htm"); } catch (Exception $e) { echo "CAUGHT"; }'
+            . 'try { Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "g.htm"); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "BLOCKS[" . (isset($GLOBALS["__fragment_cache_blocks"]) ? "RESIDUAL" : "CLEAN") . "]";'
             . 'echo "TPLFILE[" . (isset($GLOBALS["__zpte_fragment_tpl_file"]) ? $GLOBALS["__zpte_fragment_tpl_file"] : "UNSET") . "]";'
             . 'echo "SKIP[" . (isset($GLOBALS["__zpte_skip_postprocess_fragment_cache"]) ? "RESIDUAL" : "CLEAN") . "]";';
@@ -467,7 +467,7 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"g2\" time=\"60\"}-->B<!--{/cache}-->";'
             . '$GLOBALS["__zpte_fragment_tpl_file"] = "outer_sentinel";'
-            . 'Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/", "g2.htm");'
+            . 'Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "g2.htm");'
             . 'echo "BLOCKS[" . (isset($GLOBALS["__fragment_cache_blocks"]) ? "RESIDUAL" : "CLEAN") . "]";'
             . 'echo "TPLFILE[" . (isset($GLOBALS["__zpte_fragment_tpl_file"]) ? $GLOBALS["__zpte_fragment_tpl_file"] : "UNSET") . "]";';
         $out = self::runSnippet($body);
@@ -486,7 +486,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{loop \$a as \$x}-->A<!--{/loop}--><!--{cache key=\"n1\" time=\"60\"}--><!--{loop \$b as \$y}-->B<!--{/loop}--><!--{/cache}--><!--{loop \$c as \$z}-->C<!--{/loop}-->";'
-            . '$compiled = Zandy_Template::parse($tpl, $zte_root . "/tpl/", $zte_root . "/cache/", "n.htm");'
+            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "n.htm");'
             . 'preg_match_all("/__zpte_loop_stack_([0-9a-f]{8})_\\d+__/", $compiled, $m);'
             . '$prefixes = array_values(array_unique($m[1]));'
             . 'echo "NPREFIX[" . count($prefixes) . "]";'

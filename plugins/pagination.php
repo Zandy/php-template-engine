@@ -100,6 +100,7 @@ Zandy_Template::registerFunction('page_links', function ($value, $params = '') {
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_pagination_links')) {
+    /** @deprecated 兼容转发——请用 zpte_pagination_links（ZPTE 正名批旧名，将随退役段移除） */
     function zte_pagination_links($current, $totalPages, $urlPattern, $window = 2)
     {
         return zpte_pagination_links($current, $totalPages, $urlPattern, $window);

@@ -666,7 +666,8 @@ class Zandy_Template
      * 历史模式遗漏 $GLOBALS 导致 `<!--{if $GLOBALS["siteConf"]...}-->` 直通。
      */
     const ZPTE_SUPERGLOBAL_PATTERN = '/\$_(GET|POST|REQUEST|SERVER|COOKIE|FILES|ENV|SESSION)\b|\$GLOBALS\b/';
-    /** @var string 旧名兼容别名（ZPTE 正名批，等值保留） */
+    /** @var string 旧名兼容别名（ZPTE 正名批，等值保留）
+     *  @deprecated 请用 ZPTE_SUPERGLOBAL_PATTERN（将随退役段移除） */
     const ZTE_SUPERGLOBAL_PATTERN = self::ZPTE_SUPERGLOBAL_PATTERN;
 
     /**
@@ -677,7 +678,8 @@ class Zandy_Template
      * 不破坏变更），插件可声明兼容的协议版本。
      */
     /** 扩展协议版本——规范名 ZPTE_EXTENSION_PROTOCOL_VERSION（本批正名）；
-     *  ZTE_EXTENSION_PROTOCOL_VERSION 保留为兼容别名（读取等值） */
+     *  ZTE_EXTENSION_PROTOCOL_VERSION 保留为兼容别名（读取等值）
+     *  @deprecated 请用 ZPTE_EXTENSION_PROTOCOL_VERSION（将随退役段移除） */
     const ZPTE_EXTENSION_PROTOCOL_VERSION = '1.0';
     const ZTE_EXTENSION_PROTOCOL_VERSION = '1.0';
 
@@ -936,7 +938,8 @@ private static function escapeHaltHtml($value)
      *     原文（增量收录，未收录项不受语言配置影响）。
      */
 
-    /** @var array 结构诊断消息目录（旧码 → zh/en 模板，{占位符} 由 params 填充） */
+    /** @var array 结构诊断消息目录（旧码 → zh/en 模板，{占位符} 由 params 填充）
+     *  @deprecated ZTE1xx 为历史码——legacy_code 过渡字段，新码 ZPTE1xx（将随退役段移除旧码） */
     private static $structMessageCatalog = array(
         'ZTE101' => array(
             'zh' => '模板语法错误：以下块指令未闭合（缺少对应的闭合标签）：{parts}',
@@ -2273,6 +2276,7 @@ private static function escapeHaltHtml($value)
     {
         // 旧扩展点 BC（ZPTE 正名批）：用户自定义 zte_error_handler 优先于
         // 引擎默认——旧覆盖语义保留；无覆盖时引擎默认挂 zpte_ 规范名
+        //（zte_error_handler 为 @deprecated 兼容钩子名——新代码请定义 zpte_error_handler）
         if (function_exists('zte_error_handler') && !function_exists('zpte_error_handler')) {
             $handlerName = 'zte_error_handler';
         } else {
@@ -5142,6 +5146,7 @@ private static function escapeHaltHtml($value)
         // 的循环元数据。仅在栈为空（本单元最外层 loop）时记录进入值。
         // 双名同步（ZPTE 正名批）：旧产物只设 $_zpte_loop、新产物双名同
         // 对象——进入本单元时对齐两名为同一对象，快照规范名
+        //（$_zte_loop 为 @deprecated 兼容名，产物侧请用 $_zpte_loop）
         $stack_init = "if(!isset(" . '$' . $loopStackVar . "))" . '$' . $loopStackVar . "=array();"
             . "if(count(" . '$' . $loopStackVar . ")===0){"
             . "if(!isset(\$_zpte_loop)&&isset(\$_zte_loop)){\$_zpte_loop=\$_zte_loop;}"

@@ -682,7 +682,7 @@ EOP
         // 未定义常量兜底：不在编译期拦截，遵循 PHP 语义——constant('未定义') 在
         // PHP 8+ 抛 Error（"Undefined constant"）；PHP 5.6–7.x 仅告警
         // "Couldn't find constant" 并返回 null（抛 Error 是 PHP 8.0 起的行为）
-        $r = $this->render("{'ZTE_TEST_UNDEFINED_CONST_XYZ'|constant}");
+        $r = $this->render("{'ZPTE_TEST_UNDEFINED_CONST_XYZ'|constant}");
         $all = $r['raw'] . "\n" . $r['stderr'];
         $this->assertTrue(strpos($all, '模板语法错误') === false, '未定义常量：编译期不拦截（与 {echo} 同哲学）', $this->brief($r));
         if (PHP_VERSION_ID >= 80000) {

@@ -139,6 +139,7 @@ Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $co
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_seo_meta_tags')) {
+    /** @deprecated 兼容转发——请用 zpte_seo_meta_tags（ZPTE 正名批旧名，将随退役段移除） */
     function zte_seo_meta_tags($attrs)
     {
         return zpte_seo_meta_tags($attrs);
@@ -146,6 +147,7 @@ if (!function_exists('zte_seo_meta_tags')) {
 }
 
 if (!function_exists('zte_seo_og_tags')) {
+    /** @deprecated 兼容转发——请用 zpte_seo_og_tags（ZPTE 正名批旧名，将随退役段移除） */
     function zte_seo_og_tags($attrs)
     {
         return zpte_seo_og_tags($attrs);
@@ -153,6 +155,7 @@ if (!function_exists('zte_seo_og_tags')) {
 }
 
 if (!function_exists('zte_seo_jsonld_tag')) {
+    /** @deprecated 兼容转发——请用 zpte_seo_jsonld_tag（ZPTE 正名批旧名，将随退役段移除） */
     function zte_seo_jsonld_tag($data)
     {
         return zpte_seo_jsonld_tag($data);
@@ -160,6 +163,7 @@ if (!function_exists('zte_seo_jsonld_tag')) {
 }
 
 if (!function_exists('zte_seo_parse_attrs')) {
+    /** @deprecated 兼容转发——请用 zpte_seo_parse_attrs（ZPTE 正名批旧名，将随退役段移除） */
     function zte_seo_parse_attrs($body)
     {
         return zpte_seo_parse_attrs($body);

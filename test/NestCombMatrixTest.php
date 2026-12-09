@@ -146,7 +146,7 @@ class NestCombMatrixTest extends TestKit
         @unlink($script);
         $raw = implode("\n", $lines);
         $decoded = json_decode($raw, true);
-        if (!is_array($decoded) && getenv('ZTE_DUMP_RAW')) { echo 'RAW[' . substr($raw, 0, 400) . ']'; }
+        if (!is_array($decoded) && getenv('ZPTE_DUMP_RAW')) { echo 'RAW[' . substr($raw, 0, 400) . ']'; }
         // 非 json 退出 = halt（编译期语法拦截等）——原样上报为失败形态
         return is_array($decoded) ? $decoded : array('ok' => false, 'err' => substr($raw, 0, 200));
     }

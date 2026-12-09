@@ -65,6 +65,7 @@ Zandy_Template::registerFunction('asset', function ($value, $params = '') {
  * @deprecated 语义：移除时机另行公告
  */
 if (!function_exists('zte_asset_url')) {
+    /** @deprecated 兼容转发——请用 zpte_asset_url（ZPTE 正名批旧名，将随退役段移除） */
     function zte_asset_url($path, $docroot = null)
     {
         return zpte_asset_url($path, $docroot);
