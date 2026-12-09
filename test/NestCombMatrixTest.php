@@ -99,7 +99,7 @@ class NestCombMatrixTest extends TestKit
      */
     private static function renderOne($tpl, $options = array())
     {
-        $root = self::makeRoot('zte_ncm_');
+        $root = self::makeRoot('zpte_ncm_');
         static $idx = 0;
         $file = "c{$idx}.htm";
         self::writeTemplate($root, $file, $tpl);
@@ -139,7 +139,7 @@ class NestCombMatrixTest extends TestKit
         $code .= "} catch (Throwable \$e) {\n"
             . "    echo json_encode(array('ok' => false, 'err' => \$e->getMessage()), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);\n"
             . "}\n";
-        $script = tempnam(sys_get_temp_dir(), 'zte_ncm_one_') . '.php';
+        $script = tempnam(sys_get_temp_dir(), 'zpte_ncm_one_') . '.php';
         file_put_contents($script, "<?php\n" . $code);
         $lines = array();
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' 2>&1', $lines);

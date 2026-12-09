@@ -27,7 +27,7 @@ class PerformanceTest extends TestKit
     public function __construct()
     {
         $this->tplDir = __DIR__ . '/../examples/templates/';
-        $this->cacheDir = sys_get_temp_dir() . '/zte_test_cache_' . uniqid() . '/';
+        $this->cacheDir = sys_get_temp_dir() . '/zpte_test_cache_' . uniqid() . '/';
 
         // 确保缓存目录存在
         if (!file_exists($this->cacheDir)) {
@@ -58,7 +58,7 @@ class PerformanceTest extends TestKit
         $template = str_repeat('<p>测试内容 {$var}</p>' . "\n", 100);
         $template .= '<!--{loop $items as $item}--><li>{$item}</li><!--{/loop}-->';
 
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_perf_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_perf_') . '.htm';
         file_put_contents($tempFile, $template);
 
         $tplDir = dirname($tempFile) . '/';
@@ -96,7 +96,7 @@ class PerformanceTest extends TestKit
 
         $template = '<!--{loop $items as $item}--><li>{$item}</li><!--{/loop}-->';
 
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_perf_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_perf_') . '.htm';
         file_put_contents($tempFile, $template);
         // 模板 mtime 拨到过去：freshness 判定是保守的 >=（模板与缓存同秒
         // 时无法区分先后，宁可重编译）——不拨 past 则同秒创建的缓存在
@@ -104,7 +104,7 @@ class PerformanceTest extends TestKit
         touch($tempFile, time() - 3600);
 
         $tplDir = dirname($tempFile) . '/';
-        $cacheDir = sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_cache_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
 
         // tplBaseDir 应该是包含 tplDir 的父目录
@@ -157,11 +157,11 @@ class PerformanceTest extends TestKit
 
         $template = '<!--{loop $large_array as $item}--><li>{$item}</li><!--{/loop}-->';
 
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_perf_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_perf_') . '.htm';
         file_put_contents($tempFile, $template);
 
         $tplDir = dirname($tempFile) . '/';
-        $cacheDir = sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_cache_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
 
         // tplBaseDir 应该是包含 tplDir 的父目录
@@ -198,7 +198,7 @@ class PerformanceTest extends TestKit
     {
         $template = '<p>测试内容 {$var}</p>';
 
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_perf_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_perf_') . '.htm';
         file_put_contents($tempFile, $template);
         // 模板 mtime 拨到过去：freshness 判定是保守的 >=（模板与缓存同秒时
         // 无法区分先后，宁可重编译）——不拨 past 则同秒创建的缓存必被判
@@ -206,7 +206,7 @@ class PerformanceTest extends TestKit
         touch($tempFile, time() - 3600);
 
         $tplDir = dirname($tempFile) . '/';
-        $cacheDir = sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_cache_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
 
         // tplBaseDir 应该是包含 tplDir 的父目录

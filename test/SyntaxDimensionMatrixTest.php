@@ -95,8 +95,8 @@ class SyntaxDimensionMatrixTest extends TestKit
         $code .= 'echo Zandy_Template::outString(' . var_export($main, true) . ', '
             . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'cache/', true)
             . ', false, ' . var_export($vars, true) . ');';
-        $script = tempnam(sys_get_temp_dir(), 'zte_sdm_run_') . '.php';
-        $errFile = tempnam(sys_get_temp_dir(), 'zte_sdm_err_') . '.log';
+        $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_') . '.php';
+        $errFile = tempnam(sys_get_temp_dir(), 'zpte_sdm_err_') . '.log';
         file_put_contents($script, "<?php\n" . $code);
         $lines = array();
         $exit = 0;
@@ -128,7 +128,7 @@ class SyntaxDimensionMatrixTest extends TestKit
      */
     private static function renderBatch(array $cases)
     {
-        $root = self::makeRoot('zte_sdm_');
+        $root = self::makeRoot('zpte_sdm_');
         $manifest = array();
         $idx = 0;
         foreach ($cases as $name => $c) {
@@ -173,8 +173,8 @@ class SyntaxDimensionMatrixTest extends TestKit
         // 渲染类 Throwable 已逐场景捕获进结果，重试只针对 JSON 解析失败
         $decoded = null;
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $script = tempnam(sys_get_temp_dir(), 'zte_sdm_run_') . '.php';
-            $errFile = tempnam(sys_get_temp_dir(), 'zte_sdm_err_') . '.log';
+            $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_') . '.php';
+            $errFile = tempnam(sys_get_temp_dir(), 'zpte_sdm_err_') . '.log';
             file_put_contents($script, "<?php\n" . $code);
             $lines = array();
             exec(
@@ -249,8 +249,8 @@ class SyntaxDimensionMatrixTest extends TestKit
      */
     private static function runPhpCapture($code)
     {
-        $script = tempnam(sys_get_temp_dir(), 'zte_sdm_run_') . '.php';
-        $errFile = tempnam(sys_get_temp_dir(), 'zte_sdm_err_') . '.log';
+        $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_') . '.php';
+        $errFile = tempnam(sys_get_temp_dir(), 'zpte_sdm_err_') . '.log';
         file_put_contents($script, "<?php\n" . $code);
         $lines = array();
         $exit = 0;
@@ -364,7 +364,7 @@ class SyntaxDimensionMatrixTest extends TestKit
         }
 
         // halt/静默语义场景：独立子进程（批内 halt 会终止整批）
-        $root = self::makeRoot('zte_sdm_t11_');
+        $root = self::makeRoot('zpte_sdm_t11_');
         $r = self::runScenario(
             $root,
             'main.htm',
@@ -379,7 +379,7 @@ class SyntaxDimensionMatrixTest extends TestKit
             '维度一 template缺失文件输出诊断页且中断后续内容',
             '实际输出 [' . substr($r['out'], 0, 120) . ']');
 
-        $root = self::makeRoot('zte_sdm_t12_');
+        $root = self::makeRoot('zpte_sdm_t12_');
         $r = self::runScenario(
             $root,
             'main.htm',
@@ -464,7 +464,7 @@ class SyntaxDimensionMatrixTest extends TestKit
                 'expect' => 'O[I]',
             ),
         );
-        $root = self::makeRoot('zte_sdm_nc_');
+        $root = self::makeRoot('zpte_sdm_nc_');
         self::writeTpl($root, 'main.htm', $nested['c_cache>cache嵌套不同key']['main']);
         $code = self::bootstrapCode($root);
         $code .= "require_once " . var_export(self::baseDir() . '/plugins/fragment-cache.php', true) . ";\n";
@@ -486,7 +486,7 @@ class SyntaxDimensionMatrixTest extends TestKit
             '实际 fragCount [' . (is_array($decoded) ? var_export($decoded[2], true) : '解析失败') . ']');
 
         // 同 key 嵌套（重名）：输出正确 + 两态一致 + 单缓存文件
-        $root = self::makeRoot('zte_sdm_ck_');
+        $root = self::makeRoot('zpte_sdm_ck_');
         self::writeTpl($root, 'main.htm', '<!--{cache key="same" time="60"}-->O[<!--{cache key="same" time="60"}-->I<!--{/cache}-->]<!--{/cache}-->');
         $code = self::bootstrapCode($root);
         $code .= "require_once " . var_export(self::baseDir() . '/plugins/fragment-cache.php', true) . ";\n";

@@ -28,7 +28,7 @@ class EdgeCasesTest extends TestKit
     public function __construct()
     {
         $this->tplDir = __DIR__ . '/../examples/templates/';
-        $this->cacheDir = sys_get_temp_dir() . '/zte_test_cache_' . uniqid() . '/';
+        $this->cacheDir = sys_get_temp_dir() . '/zpte_test_cache_' . uniqid() . '/';
 
         // 确保缓存目录存在
         if (!file_exists($this->cacheDir)) {
@@ -194,11 +194,11 @@ class EdgeCasesTest extends TestKit
         $largeTemplate = str_repeat('<p>这是内容行</p>' . "\n", 1000);
         $largeTemplate .= '{$test_var}';
 
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_large_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_large_') . '.htm';
         file_put_contents($tempFile, $largeTemplate);
 
         $tplDir = dirname($tempFile) . '/';
-        $cacheDir = sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_cache_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
 
         // tplBaseDir 应该是包含 tplDir 的父目录
@@ -296,11 +296,11 @@ class EdgeCasesTest extends TestKit
      */
     private function parseTemplate($template)
     {
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_test_') . '.htm';
         file_put_contents($tempFile, $template);
 
         $tplDir = dirname($tempFile) . '/';
-        $cacheDir = sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_cache_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
 
         // 设置必要的配置

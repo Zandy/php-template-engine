@@ -21,7 +21,7 @@ require_once __DIR__ . '/lib/TestKit.php';
 /**
  * 带副作用的数组数据源（计求值次数）
  */
-function zte_sem_src_array()
+function zpte_sem_src_array()
 {
     $GLOBALS['__zpte_sem_eval'] = (isset($GLOBALS['__zpte_sem_eval']) ? $GLOBALS['__zpte_sem_eval'] : 0) + 1;
     return array('a');
@@ -30,7 +30,7 @@ function zte_sem_src_array()
 /**
  * 带副作用的 Traversable 数据源（计求值次数）
  */
-function zte_sem_src_trav()
+function zpte_sem_src_trav()
 {
     $GLOBALS['__zpte_sem_eval'] = (isset($GLOBALS['__zpte_sem_eval']) ? $GLOBALS['__zpte_sem_eval'] : 0) + 1;
     return new ArrayIterator(array('a'));
@@ -39,7 +39,7 @@ function zte_sem_src_trav()
 /**
  * 空 Generator（PHP 5.6 兼容：不使用 IIFE 闭包立即调用）
  */
-function zte_sem_empty_gen()
+function zpte_sem_empty_gen()
 {
     if (false) {
         yield 1;
@@ -49,7 +49,7 @@ function zte_sem_empty_gen()
 /**
  * 重复键 Generator（物化时不得丢元素）
  */
-function zte_sem_dup_keys()
+function zpte_sem_dup_keys()
 {
     yield 1 => 'a';
     yield 1 => 'b';
@@ -63,7 +63,7 @@ class SemanticsLoopTest extends TestKit
 
     public function __construct()
     {
-        $this->tplDir = sys_get_temp_dir() . '/zte_semloop_' . uniqid() . '/';
+        $this->tplDir = sys_get_temp_dir() . '/zpte_semloop_' . uniqid() . '/';
         $this->cacheDir = $this->tplDir . 'cache/';
         mkdir($this->tplDir, 0777, true);
         mkdir($this->cacheDir, 0777, true);
@@ -105,7 +105,7 @@ class SemanticsLoopTest extends TestKit
         $code .= 'Zandy_Template::parse($tpl, ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
         $code .= "ob_end_clean();\n";
         $code .= "echo 'PARSE_OK';\n";
-        $script = sys_get_temp_dir() . '/zte_semloop_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_semloop_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
@@ -134,19 +134,19 @@ class SemanticsLoopTest extends TestKit
 
         // ── M2：数据源表达式只求值一次 ──
         $GLOBALS['__zpte_sem_eval'] = 0;
-        $out = $this->render('m2_loop.htm', '<!--{loop zte_sem_src_array() $v}-->X<!--{/loop}-->');
+        $out = $this->render('m2_loop.htm', '<!--{loop zpte_sem_src_array() $v}-->X<!--{/loop}-->');
         $this->assertTrue($out === 'X' && $GLOBALS['__zpte_sem_eval'] === 1, 'M2 loop 数组数据源求值 1 次（实际: ' . $GLOBALS['__zpte_sem_eval'] . '）');
 
         $GLOBALS['__zpte_sem_eval'] = 0;
-        $out = $this->render('m2_loop_trav.htm', '<!--{loop zte_sem_src_trav() $v}-->X<!--{/loop}-->');
+        $out = $this->render('m2_loop_trav.htm', '<!--{loop zpte_sem_src_trav() $v}-->X<!--{/loop}-->');
         $this->assertTrue($out === 'X' && $GLOBALS['__zpte_sem_eval'] === 1, 'M2 loop Traversable 数据源求值 1 次（实际: ' . $GLOBALS['__zpte_sem_eval'] . '）');
 
         $GLOBALS['__zpte_sem_eval'] = 0;
-        $out = $this->render('m2_foreach.htm', '<!--{foreach zte_sem_src_array() as $v}-->X<!--{/foreach}-->');
+        $out = $this->render('m2_foreach.htm', '<!--{foreach zpte_sem_src_array() as $v}-->X<!--{/foreach}-->');
         $this->assertTrue($out === 'X' && $GLOBALS['__zpte_sem_eval'] === 1, 'M2 foreach 数据源求值 1 次（实际: ' . $GLOBALS['__zpte_sem_eval'] . '）');
 
         // ── M3：重复键 Generator 物化后不丢元素 ──
-        $out = $this->render('m3_dup.htm', '<!--{loop zte_sem_dup_keys() $k $v}-->[{$k}={$v}]<!--{/loop}-->');
+        $out = $this->render('m3_dup.htm', '<!--{loop zpte_sem_dup_keys() $k $v}-->[{$k}={$v}]<!--{/loop}-->');
         $this->assertTrue($out === '[1=a][1=b][2=c]', 'M3 loop 物化 Traversable 保留重复键元素（实际: ' . var_export($out, true) . '）');
 
         // ── M4：空 Traversable 的空态分支一致 ──
@@ -169,8 +169,8 @@ class SemanticsLoopTest extends TestKit
             'm4_gen.htm',
             '<!--{loop $g1 $v}-->L<!--{loop-else}-->LE<!--{/loop}-->|<!--{foreach $g2 as $v}-->F<!--{foreach-else}-->FE<!--{/foreach}-->',
             array(
-                'g1' => zte_sem_empty_gen(),
-                'g2' => zte_sem_empty_gen(),
+                'g1' => zpte_sem_empty_gen(),
+                'g2' => zpte_sem_empty_gen(),
             )
         );
         $this->assertTrue($out === 'LE|FE', 'M4 空 Generator 的 loop-else/foreach-else 一致（实际: ' . var_export($out, true) . '）');

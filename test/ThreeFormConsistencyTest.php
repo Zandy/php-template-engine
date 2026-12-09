@@ -25,7 +25,7 @@ class ThreeFormConsistencyTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_3form_');
+        $this->root = self::makeRoot('zpte_3form_');
         @mkdir($this->root . 'tpl', 0777, true);
         require_once __DIR__ . '/../plugins/builtin.php'; // 全插件（cache/trans/filters）
         // 组件模板（component 场景用——与形态无关，预置一次；

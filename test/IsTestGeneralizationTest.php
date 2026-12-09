@@ -26,7 +26,7 @@ class IsTestGeneralizationTest extends TestKit
     private static function render($tpl, $data)
     {
         $code = 'chdir(' . var_export(dirname(__DIR__), true) . '); require "Template.php";'
-            . '$root = ' . var_export(sys_get_temp_dir() . '/zte_isg_' . uniqid() . '/', true) . ';'
+            . '$root = ' . var_export(sys_get_temp_dir() . '/zpte_isg_' . uniqid() . '/', true) . ';'
             . 'mkdir($root."tpl",0777,true); mkdir($root."cache",0777,true);'
             . '$GLOBALS["siteConf"] = array("tplDir" => $root."tpl/", "tplBaseDir" => $root, "tplCacheBaseDir" => $root."cache/");'
             . 'file_put_contents($root."tpl/c.htm", ' . var_export($tpl, true) . ');'
@@ -37,7 +37,7 @@ class IsTestGeneralizationTest extends TestKit
         // （shell_exec 返回 NULL）——Windows 改进程内渲染（8.x Throwable
         // 可捕获，子进程隔离的 5.6 fatal 风险不适用）；其余平台维持子进程
         if (PHP_OS_FAMILY === 'Windows') {
-            $root = sys_get_temp_dir() . '/zte_isg_' . uniqid() . '/';
+            $root = sys_get_temp_dir() . '/zpte_isg_' . uniqid() . '/';
             mkdir($root . 'tpl', 0777, true);
             mkdir($root . 'cache', 0777, true);
             $GLOBALS['siteConf'] = array('tplDir' => $root . 'tpl/', 'tplBaseDir' => $root, 'tplCacheBaseDir' => $root . 'cache/');

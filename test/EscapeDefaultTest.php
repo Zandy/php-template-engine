@@ -19,7 +19,7 @@ class EscapeDefaultTest extends TestKit
     public function run()
     {
         $n = 0;
-        $root = self::makeRoot('zte_esc_');
+        $root = self::makeRoot('zpte_esc_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $GLOBALS['siteConf'] = array(

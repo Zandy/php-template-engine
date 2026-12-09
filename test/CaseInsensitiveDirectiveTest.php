@@ -20,7 +20,7 @@ class CaseInsensitiveDirectiveTest extends TestKit
     public function run()
     {
         $n = 0;
-        $root = self::makeRoot('zte_ci_');
+        $root = self::makeRoot('zpte_ci_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $GLOBALS['siteConf'] = array(
@@ -105,7 +105,7 @@ class CaseInsensitiveDirectiveTest extends TestKit
             . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK";' . "\n";
-        $testFile = sys_get_temp_dir() . '/zte_ci_' . uniqid() . '.php';
+        $testFile = sys_get_temp_dir() . '/zpte_ci_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
         $output = array();
         exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output, $rc);

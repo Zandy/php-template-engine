@@ -32,7 +32,7 @@ class LoopWrapperSlimTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_loopw_');
+        $this->root = self::makeRoot('zpte_loopw_');
         $GLOBALS['siteConf'] = array(
             'tplDir' => $this->root . 'tpl/',
             'tplBaseDir' => $this->root . 'tpl/',

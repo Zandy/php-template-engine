@@ -2,8 +2,8 @@
 /**
  * 并发中危 + 架构 P1 修复回归测试（批次 3）
  *
- * 来源：/tmp/zte_conc_report.md（并发与生命周期专项审计，D-03 ~ D-09）
- *      /tmp/zte_arch/REPORT.md（架构审计 P1：B1/B2/B3/B4/B5/B8/B10/B11/B12）
+ * 来源：/tmp/zpte_conc_report.md（并发与生命周期专项审计，D-03 ~ D-09）
+ *      /tmp/zpte_arch/REPORT.md（架构审计 P1：B1/B2/B3/B4/B5/B8/B10/B11/B12）
  *
  * 覆盖：
  *   A 组（并发中危）
@@ -48,7 +48,7 @@ class ConcurrencyP1Test extends TestKit
 {
     private function makeEnv()
     {
-        $tplDir = sys_get_temp_dir() . '/zte_concp1_' . uniqid() . '/';
+        $tplDir = sys_get_temp_dir() . '/zpte_concp1_' . uniqid() . '/';
         mkdir($tplDir, 0777, true);
         mkdir($tplDir . 'cache/', 0777, true);
         $GLOBALS['siteConf'] = array(
@@ -62,7 +62,7 @@ class ConcurrencyP1Test extends TestKit
     /** 运行独立 PHP 脚本，返回 array(退出码, 输出) */
     private function runScript($code)
     {
-        $script = sys_get_temp_dir() . '/zte_concp1_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_concp1_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         $rc = 0;

@@ -16,7 +16,7 @@ class CompileLockTest extends TestKit
 {
     private function makeEnv()
     {
-        $tplDir = sys_get_temp_dir() . '/zte_lock_' . uniqid() . '/';
+        $tplDir = sys_get_temp_dir() . '/zpte_lock_' . uniqid() . '/';
         mkdir($tplDir, 0777, true);
         mkdir($tplDir . 'cache/', 0777, true);
         $GLOBALS['siteConf'] = array(

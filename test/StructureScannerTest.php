@@ -36,7 +36,7 @@ class StructureScannerTest extends TestKit
             . '$code = Zandy_Template::parse($template);' . "\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK:" . strlen($code);' . "\n";
-        $testFile = sys_get_temp_dir() . '/zte_scan_' . uniqid() . '.php';
+        $testFile = sys_get_temp_dir() . '/zpte_scan_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
         $output = array();
         $returnCode = 0;
@@ -251,7 +251,7 @@ class StructureScannerTest extends TestKit
             . '$code = Zandy_Template::parse($template);' . "\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK:" . strlen($code);' . "\n";
-        $testFile = sys_get_temp_dir() . '/zte_scan_' . uniqid() . '.php';
+        $testFile = sys_get_temp_dir() . '/zpte_scan_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
         $output = array();
         exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);

@@ -19,7 +19,7 @@ class QuotedFilenameTest extends TestKit
     public function run()
     {
         $n = 0;
-        $root = self::makeRoot('zte_qf_');
+        $root = self::makeRoot('zpte_qf_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $GLOBALS['siteConf'] = array(
@@ -58,7 +58,7 @@ class QuotedFilenameTest extends TestKit
             . '$root = ' . var_export($root, true) . ';'
             . '$GLOBALS["siteConf"] = array("tplDir" => $root."tpl/", "tplBaseDir" => $root, "tplCacheBaseDir" => $root."cache/");'
             . 'Zandy_Template::outString("trav.htm", $root."tpl/", $root."cache/", true, array(), null);';
-        $tFile = sys_get_temp_dir() . '/zte_qf_trav_' . uniqid() . '.php';
+        $tFile = sys_get_temp_dir() . '/zpte_qf_trav_' . uniqid() . '.php';
         // 本文件是完整 PHP 脚本（chdir+require+outString），非模板产物——
         // 恒以开标签前缀进 PHP 模式（不做产物形态模式化）
         file_put_contents($tFile, '<?php ' . $code);

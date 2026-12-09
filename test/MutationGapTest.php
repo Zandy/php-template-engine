@@ -24,7 +24,7 @@ class MutationGapTest extends TestKit
 
     public function __construct()
     {
-        $this->tplDir = sys_get_temp_dir() . '/zte_mgap_' . uniqid() . '/';
+        $this->tplDir = sys_get_temp_dir() . '/zpte_mgap_' . uniqid() . '/';
         $this->cacheDir = $this->tplDir . 'cache/';
         mkdir($this->tplDir, 0777, true);
         mkdir($this->cacheDir, 0777, true);
@@ -72,7 +72,7 @@ class MutationGapTest extends TestKit
         }
         $this->assertTrue($leak === 'LEAK', '前置：无沙箱编译可渲染（基线行为）');
         // 沙箱拦截为 halt（exit）——子进程隔离验证
-        $runner = sys_get_temp_dir() . '/zte_mgap_v04_' . uniqid() . '.php';
+        $runner = sys_get_temp_dir() . '/zpte_mgap_v04_' . uniqid() . '.php';
         file_put_contents($runner, '<?php
 require ' . var_export(dirname(__DIR__) . '/Template.php', true) . ';
 $GLOBALS["siteConf"] = array("tplBaseDir" => ' . var_export(dirname($this->tplDir), true) . ', "tplCacheBaseDir" => ' . var_export($this->cacheDir, true) . ', "tplDir" => ' . var_export($this->tplDir, true) . ');
@@ -110,7 +110,7 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         // ── V43：lang 键含单引号（产物不 ParseError）──
         $GLOBALS['_LANG'] = array("a'b" => '你好');
         $code = Zandy_Template::parse('{LANG a\'b}', $this->tplDir, $this->cacheDir);
-        $lintFile = sys_get_temp_dir() . '/zte_mgap_lint_' . uniqid() . '.php';
+        $lintFile = sys_get_temp_dir() . '/zpte_mgap_lint_' . uniqid() . '.php';
         // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
         file_put_contents($lintFile, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
@@ -137,7 +137,7 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         Zandy_Template::setValidationEnabled(false);
         $bad = '<!--{if $x}-->no close';
         $code = Zandy_Template::parse($bad, $this->tplDir, $this->cacheDir);
-        $lintFile = sys_get_temp_dir() . '/zte_mgap_voff_' . uniqid() . '.php';
+        $lintFile = sys_get_temp_dir() . '/zpte_mgap_voff_' . uniqid() . '.php';
         file_put_contents($lintFile, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
         unlink($lintFile);

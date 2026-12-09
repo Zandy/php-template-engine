@@ -42,7 +42,7 @@ class PipeFuncTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_pipefunc_');
+        $this->root = self::makeRoot('zpte_pipefunc_');
         $this->tplDir = $this->root . 'tpl/';
         $this->cacheDir = $this->root . 'cache/';
         $GLOBALS['siteConf'] = array(
@@ -520,8 +520,8 @@ EOP
         $this->expectHalt('{|foo bar}', '语法非法', '函数名后多余词 → 语法非法');
         $this->expectHalt('{|getcwd|nosuchfilter_zte}', '未注册的过滤器: "nosuchfilter_zte"', '未注册过滤器 → 编译期 halt（与管道同款诊断）');
         // 不预检函数存在性：语法合法即编译，运行期才报未定义函数
-        $this->expectHalt('{|zte_nosuch_function_123}', 'Call to undefined function', '未定义函数不在编译期拦截（运行期错误归用户）');
-        $r = $this->render('{|zte_nosuch_function_123}');
+        $this->expectHalt('{|zpte_nosuch_function_123}', 'Call to undefined function', '未定义函数不在编译期拦截（运行期错误归用户）');
+        $r = $this->render('{|zpte_nosuch_function_123}');
         $this->assertTrue(!$r['ok'] && strpos($r['raw'] . $r['stderr'], '模板语法错误') === false,
             '未定义函数：编译期无语法错误诊断');
     }
@@ -623,7 +623,7 @@ EOP
             $this->tplDir,
             $this->cacheDir
         );
-        $tmp = tempnam(sys_get_temp_dir(), 'zte_pf_prod_') . '.php';
+        $tmp = tempnam(sys_get_temp_dir(), 'zpte_pf_prod_') . '.php';
         file_put_contents($tmp, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
         @unlink($tmp);

@@ -24,7 +24,7 @@ class WithParamDiagnosticTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_wp_');
+        $root = self::makeRoot('zpte_wp_');
         $this->tplDir = $root . 'tpl/';
         $this->cacheDir = $root . 'cache/';
     }

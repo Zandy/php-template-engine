@@ -57,7 +57,7 @@ class SecurityPathInfoTest extends TestKit
     private function testTplBaseDirFailOpen()
     {
         // 1. 未配置 tplBaseDir：outEval 放行（历史行为）且 stderr 有一次性提示
-        $root = self::makeRoot('zte_pi_');
+        $root = self::makeRoot('zpte_pi_');
         file_put_contents($root . 'tpl/c3_open.htm', 'C3OK');
         $body = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)
             . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ");\n"
@@ -116,7 +116,7 @@ class SecurityPathInfoTest extends TestKit
 
     private function testAnonymousParseFragmentCache()
     {
-        $root = self::makeRoot('zte_pi_');
+        $root = self::makeRoot('zpte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $body = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
@@ -149,7 +149,7 @@ class SecurityPathInfoTest extends TestKit
 
     private function testSandboxVariableInjection()
     {
-        $root = self::makeRoot('zte_pi_');
+        $root = self::makeRoot('zpte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $sandboxTpl = $tplDir . 'sandbox.htm';
@@ -190,7 +190,7 @@ class SecurityPathInfoTest extends TestKit
 
     private function testErrorPagePathLeak()
     {
-        $root = self::makeRoot('zte_pi_');
+        $root = self::makeRoot('zpte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $rootTag = basename(rtrim($root, '/'));
@@ -261,7 +261,7 @@ class SecurityPathInfoTest extends TestKit
             return;
         }
 
-        $root = self::makeRoot('zte_pi_');
+        $root = self::makeRoot('zpte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         file_put_contents($tplDir . 'perm.htm', 'PERM');
@@ -319,7 +319,7 @@ class SecurityPathInfoTest extends TestKit
      */
     private static function compileWithPolicy($template, $policyCode)
     {
-        $root = self::makeRoot('zte_pi_');
+        $root = self::makeRoot('zpte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         $body = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
@@ -371,7 +371,7 @@ class SecurityPathInfoTest extends TestKit
 
     private function testTemplateNameValidation()
     {
-        $root = self::makeRoot('zte_pi_');
+        $root = self::makeRoot('zpte_pi_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
 

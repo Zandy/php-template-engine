@@ -21,7 +21,7 @@ class DoubleIncludeTest extends TestKit
     public function run()
     {
         $n = 0;
-        $dir = sys_get_temp_dir() . '/zte_di_' . uniqid() . '/';
+        $dir = sys_get_temp_dir() . '/zpte_di_' . uniqid() . '/';
         mkdir($dir, 0777, true);
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => dirname(__DIR__),

@@ -109,7 +109,7 @@ class V19Test extends TestKit
 
     private function testEngineOutStringAndValidate()
     {
-        $tplDir = sys_get_temp_dir() . '/zte_v110_' . uniqid() . '/';
+        $tplDir = sys_get_temp_dir() . '/zpte_v110_' . uniqid() . '/';
         mkdir($tplDir, 0777, true);
         mkdir($tplDir . 'cache/', 0777, true);
         file_put_contents($tplDir . 'hello.htm', 'HELLO={$name}');
@@ -202,7 +202,7 @@ class V19Test extends TestKit
     /** Engine 委托链：outCache 二次命中 / getLastSourceMap / registerDirective+registerFunction */
     private function testEngineDelegates()
     {
-        $tplDir = sys_get_temp_dir() . '/zte_v110d_' . uniqid() . '/';
+        $tplDir = sys_get_temp_dir() . '/zpte_v110d_' . uniqid() . '/';
         mkdir($tplDir, 0777, true);
         mkdir($tplDir . 'cache/', 0777, true);
         file_put_contents($tplDir . 'd.htm', 'D={$d}');
@@ -277,7 +277,7 @@ class V19Test extends TestKit
     private function testEngineSandboxOverlay()
     {
         $baseDir = dirname(__DIR__);
-        $f = sys_get_temp_dir() . '/zte_v110_' . uniqid() . '.php';
+        $f = sys_get_temp_dir() . '/zpte_v110_' . uniqid() . '.php';
         $code = '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . "\$engine = new Zandy_Template_Engine(array(\"tpl_sandbox\" => true));\n"
             . "ob_start();\n\$engine->parse('<!--{php}-->echo 1;<!--{/php}-->');\n";

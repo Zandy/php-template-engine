@@ -68,7 +68,7 @@ class DocAsTest extends TestKit
         }
         $this->assertTrue(count($spec) >= 20, '语法速查表覆盖核心语法面（≥20 条目，实际 ' . count($spec) . '）');
 
-        $tplDir = sys_get_temp_dir() . '/zte_doc_' . uniqid() . '/';
+        $tplDir = sys_get_temp_dir() . '/zpte_doc_' . uniqid() . '/';
         if (!is_dir($tplDir)) {
             mkdir($tplDir, 0777, true);
         }
@@ -137,7 +137,7 @@ class DocAsTest extends TestKit
     private function testLlmsFullSync()
     {
         $root = dirname(__DIR__);
-        $tmp = sys_get_temp_dir() . '/zte_llmsfull_' . uniqid() . '.txt';
+        $tmp = sys_get_temp_dir() . '/zpte_llmsfull_' . uniqid() . '.txt';
         $output = array();
         $rc = 0;
         exec('bash ' . escapeshellarg($root . '/scripts/build-llms-full.sh') . ' ' . escapeshellarg($tmp) . ' 2>&1', $output, $rc);

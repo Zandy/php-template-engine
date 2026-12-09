@@ -43,13 +43,13 @@ class ArchitectureP0Test extends TestKit
     {
         $baseDir = dirname(__DIR__);
         if ($root === null) {
-            $root = self::makeRoot('zte_ap0_');
+            $root = self::makeRoot('zpte_ap0_');
         }
         $code = "<?php\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . '$zte_root = ' . var_export($root, true) . ";\n"
             . $body;
-        $script = sys_get_temp_dir() . '/zte_ap0_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_ap0_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $output);
@@ -73,7 +73,7 @@ class ArchitectureP0Test extends TestKit
     // ─────────────────────────────────────────────
     private function testOutHtmlOutEvalBaseBoundary()
     {
-        $root = self::makeRoot('zte_ap0_');
+        $root = self::makeRoot('zpte_ap0_');
         self::writeFile($root . 'outside/secret.htm', 'SECRET-OUTSIDE-CONTENT');
         self::writeFile($root . 'tpl/ok.htm', 'OK-IN-BASE');
 
@@ -111,7 +111,7 @@ class ArchitectureP0Test extends TestKit
 
         // 模板根为文件系统根（tplDir=/tmp/xxx 时 dirname 得 "/"）：
         // 一切目录都在根内，不得因 rtrim 空串锚定 CWD 误判越界
-        $tmpTpl = sys_get_temp_dir() . '/zte_ap0_root_' . uniqid() . '/';
+        $tmpTpl = sys_get_temp_dir() . '/zpte_ap0_root_' . uniqid() . '/';
         @mkdir($tmpTpl, 0777, true);
         file_put_contents($tmpTpl . 'r.htm', 'ROOT-BASE-OK');
         $GLOBALS['siteConf'] = array(
@@ -178,7 +178,7 @@ class ArchitectureP0Test extends TestKit
         $rm = new ReflectionMethod('Zandy_Template', 'isCachePathSafe');
         $this->assertTrue($rm->isPublic(), 'P0-2 isCachePathSafe 为 public（插件可用）');
         if ($rm->isPublic()) {
-            $root = self::makeRoot('zte_ap0_');
+            $root = self::makeRoot('zpte_ap0_');
             self::writeFile($root . 'cache/in.php', 'x');
             self::writeFile($root . 'tpl/out.htm', 'x');
             $this->assertTrue(true === Zandy_Template::isCachePathSafe($root . 'cache/in.php', $root . 'cache/'), 'P0-2 isCachePathSafe：缓存目录内路径判定安全');
@@ -272,7 +272,7 @@ class ArchitectureP0Test extends TestKit
             . '$names = array_map("basename", $dirs);'
             . 'sort($names);'
             . 'echo "DIRS[" . implode(",", $names) . "]\n";';
-        $root = self::makeRoot('zte_ap0_');
+        $root = self::makeRoot('zpte_ap0_');
         self::writeFile($root . 'tpl/t.htm', 'HOST');
         $out = self::runSnippet($body, $root);
         $this->assertTrue(strpos($out, 'DIRS[default]') !== false,
@@ -302,7 +302,7 @@ class ArchitectureP0Test extends TestKit
             . '$names = array_map("basename", $dirs);'
             . 'sort($names);'
             . 'echo "DIRS[" . implode(",", $names) . "]";';
-        $root = self::makeRoot('zte_ap0_');
+        $root = self::makeRoot('zpte_ap0_');
         self::writeFile($root . 'tpl/t.htm', 'HOST');
         $out = self::runSnippet($body, $root);
         $this->assertTrue(strpos($out, 'DIRS[default,good.example]') !== false,
@@ -316,7 +316,7 @@ class ArchitectureP0Test extends TestKit
             . '$dirs = glob($zte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'echo "DIRS[" . implode(",", $names) . "]";';
-        $root = self::makeRoot('zte_ap0_');
+        $root = self::makeRoot('zpte_ap0_');
         self::writeFile($root . 'tpl/t.htm', 'HOST');
         $out = self::runSnippet($body, $root);
         $this->assertTrue(strpos($out, 'DIRS[mysite]') !== false,
@@ -332,11 +332,11 @@ class ArchitectureP0Test extends TestKit
         $saved = $GLOBALS['siteConf'];
         $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
         $GLOBALS['siteConf']['template_vars_whitelist'] = array();
-        $GLOBALS['zte_p5_secret'] = 'LEAKED';
+        $GLOBALS['zpte_p5_secret'] = 'LEAKED';
         $vars = Zandy_Template::getTemplateVars();
-        $this->assertTrue(!isset($vars['zte_p5_secret']), 'P0-5 whitelist 空白名单：不再回落 open（全局变量不泄漏）');
+        $this->assertTrue(!isset($vars['zpte_p5_secret']), 'P0-5 whitelist 空白名单：不再回落 open（全局变量不泄漏）');
         $this->assertTrue(isset($vars['siteConf']), 'P0-5 whitelist 空白名单：仍注入 siteConf');
-        unset($GLOBALS['zte_p5_secret']);
+        unset($GLOBALS['zpte_p5_secret']);
         $GLOBALS['siteConf'] = $saved;
 
         // 5.2 未识别的 mode（拼写错误）→ halt 明确报错（子进程）

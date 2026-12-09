@@ -35,7 +35,7 @@ class PluginDefectsTest extends TestKit
      */
     private static function runScenario($code)
     {
-        $script = sys_get_temp_dir() . '/zte_pd_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_pd_run_' . uniqid() . '.php';
         file_put_contents($script, "<?php\nerror_reporting(E_ALL);\n" . $code);
         $lines = array();
         $status = 0;
@@ -62,7 +62,7 @@ class PluginDefectsTest extends TestKit
     /** 继承场景：渲染入口模板，返回子进程输出 */
     private static function renderInheritance(array $files, $entry)
     {
-        $root = self::makeRoot('zte_pd_inh_');
+        $root = self::makeRoot('zpte_pd_inh_');
         foreach ($files as $name => $content) {
             self::writeTemplate($root, $name, $content);
         }
@@ -77,7 +77,7 @@ class PluginDefectsTest extends TestKit
     /** 片段缓存场景：同一编译产物连续渲染两次（miss + hit），同时回读缓存内容 */
     private static function renderFragment($template, array $vars)
     {
-        $root = self::makeRoot('zte_pd_frag_');
+        $root = self::makeRoot('zpte_pd_frag_');
         $code = self::scenarioBootstrap($root);
         $code .= '$tpl = ' . var_export($template, true) . ";\n";
         $code .= '$_cacheDir = ' . var_export($root . 'cache/', true) . ";\n";
@@ -241,7 +241,7 @@ class PluginDefectsTest extends TestKit
             );
             $cached = '';
             if (!empty($r['cacheFiles'])) {
-                $data = zte_fragment_unserialize(file_get_contents($r['cacheFiles'][0]));
+                $data = zpte_fragment_unserialize(file_get_contents($r['cacheFiles'][0]));
                 $cached = is_array($data) && isset($data['content']) ? $data['content'] : '';
             }
             $this->assertTrue(
@@ -279,7 +279,7 @@ class PluginDefectsTest extends TestKit
             );
             $cached = '';
             if (!empty($r['cacheFiles'])) {
-                $data = zte_fragment_unserialize(file_get_contents($r['cacheFiles'][0]));
+                $data = zpte_fragment_unserialize(file_get_contents($r['cacheFiles'][0]));
                 $cached = is_array($data) && isset($data['content']) ? $data['content'] : '';
             }
             $this->assertTrue(

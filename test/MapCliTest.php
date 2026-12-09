@@ -22,7 +22,7 @@ class MapCliTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_map_');
+        $root = self::makeRoot('zpte_map_');
         $this->tplDir = $root . 'tpl/';
         @mkdir($this->tplDir, 0777, true);
     }

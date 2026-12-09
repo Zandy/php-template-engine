@@ -155,8 +155,8 @@ class TokenCompileTest extends TestKit
         // 每条路径独立的冷缓存目录：片段缓存等运行期有状态插件的渲染结果
         // 依赖冷/热状态（实测同一产物冷热两次渲染即不一致），影子比对必须
         // 对齐"两个独立冷态渲染一致"这一等价主张
-        $oldCache = sys_get_temp_dir() . '/zte_shadow_old_' . uniqid() . '/';
-        $newCache = sys_get_temp_dir() . '/zte_shadow_new_' . uniqid() . '/';
+        $oldCache = sys_get_temp_dir() . '/zpte_shadow_old_' . uniqid() . '/';
+        $newCache = sys_get_temp_dir() . '/zpte_shadow_new_' . uniqid() . '/';
         foreach (array($oldCache, $newCache) as $d) {
             if (!is_dir($d)) {
                 mkdir($d, 0777, true);
@@ -242,7 +242,7 @@ class TokenCompileTest extends TestKit
     /** 产物 php -l（补 <?php 开标签后 lint） */
     private static function lintProduct($code)
     {
-        $f = sys_get_temp_dir() . '/zte_shadow_lint_' . uniqid() . '.php';
+        $f = sys_get_temp_dir() . '/zpte_shadow_lint_' . uniqid() . '.php';
         // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
         file_put_contents($f, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         $output = array();
@@ -329,7 +329,7 @@ class TokenCompileTest extends TestKit
         }
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => dirname(realpath(__DIR__ . '/templates')),
-            'tplCacheBaseDir' => sys_get_temp_dir() . '/zte_shadow_' . uniqid() . '/',
+            'tplCacheBaseDir' => sys_get_temp_dir() . '/zpte_shadow_' . uniqid() . '/',
             'tplDir' => realpath(__DIR__ . '/templates') . '/',
         );
         $GLOBALS['items'] = $items;
@@ -357,7 +357,7 @@ class TokenCompileTest extends TestKit
         $this->shadowCase('break 跳出循环', '<!--{loop $rows AS $r}--><!--{if $r == "r2"}--><!--{break}--><!--{/if}-->[{$r}]<!--{/loop}-->', array('rows' => array('r1', 'r2', 'r3')));
 
         // template / include / LANG 调试态：独立临时模板目录
-        $tmpTpl = sys_get_temp_dir() . '/zte_shadow_tpl_' . uniqid() . '/';
+        $tmpTpl = sys_get_temp_dir() . '/zpte_shadow_tpl_' . uniqid() . '/';
         mkdir($tmpTpl, 0777, true);
         file_put_contents($tmpTpl . 'inc_target.htm', '<P><!--{loop $rows AS $r}-->{{$r}}<!--{/loop}--></P>');
         file_put_contents($tmpTpl . 'raw.php', '<?php echo "RAWECHO";');
@@ -431,7 +431,7 @@ class TokenCompileTest extends TestKit
                     . "if (PHP_VERSION_ID < 80100) { \$rm->setAccessible(true); }\n"
                     . "\$rm->invoke(null, \$t);\n";
             }
-            $f = sys_get_temp_dir() . '/zte_uf_' . uniqid() . '.php';
+            $f = sys_get_temp_dir() . '/zpte_uf_' . uniqid() . '.php';
             file_put_contents($f, $code);
             $output = array();
             exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
@@ -571,7 +571,7 @@ class TokenCompileTest extends TestKit
     private static function renderViaSubprocess($mode, $content, $tplDir)
     {
         $baseDir = dirname(__DIR__);
-        $cacheDir = sys_get_temp_dir() . '/zte_sf_' . $mode . '_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_sf_' . $mode . '_' . uniqid() . '/';
         if (!is_dir($cacheDir)) {
             mkdir($cacheDir, 0777, true);
         }
@@ -596,7 +596,7 @@ class TokenCompileTest extends TestKit
                 . 'if (PHP_VERSION_ID < 80100) { $_rm->setAccessible(true); }' . "\n"
                 . '$_c = $_rm->invoke(null, $content, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n";
         }
-        $code .= '$_lw = sys_get_temp_dir() . "/zte_sf_lint_" . uniqid() . ".php";' . "\n"
+        $code .= '$_lw = sys_get_temp_dir() . "/zpte_sf_lint_" . uniqid() . ".php";' . "\n"
             // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落
             // HTML 模式（纯开标签前缀会把 HTML 当 PHP 解析）
             . 'file_put_contents($_lw, (Zandy_Template::productSyntaxMode() === "native" ? "<?php ?>" : "<?php ") . $_c);' . "\n"
@@ -611,7 +611,7 @@ class TokenCompileTest extends TestKit
             . 'catch (Throwable $e) { ob_end_clean(); echo "R|" . base64_encode(get_class($e) . ": " . $e->getMessage()); exit; }' . "\n"
             . 'catch (Exception $e) { ob_end_clean(); echo "R|" . base64_encode(get_class($e) . ": " . $e->getMessage()); exit; }' . "\n"
             . 'echo "R|" . base64_encode($_o);' . "\n";
-        $f = sys_get_temp_dir() . '/zte_sf_run_' . uniqid() . '.php';
+        $f = sys_get_temp_dir() . '/zpte_sf_run_' . uniqid() . '.php';
         file_put_contents($f, $code);
         $output = array();
         exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
@@ -678,7 +678,7 @@ class TokenCompileTest extends TestKit
     private function shadowPerfBaseline()
     {
         $tplDir = realpath(__DIR__ . '/templates') . '/';
-        $cacheDir = sys_get_temp_dir() . '/zte_shadow_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_shadow_' . uniqid() . '/';
         if (!is_dir($cacheDir)) {
             mkdir($cacheDir, 0777, true);
         }

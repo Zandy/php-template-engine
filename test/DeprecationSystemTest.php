@@ -23,7 +23,7 @@ class DeprecationSystemTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_dep_');
+        $root = self::makeRoot('zpte_dep_');
         $this->tplDir = $root . 'tpl/';
         $this->cacheDir = $root . 'cache/';
         @mkdir($this->tplDir, 0777, true);

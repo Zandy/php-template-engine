@@ -28,7 +28,7 @@ class ForElseSemanticsTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_forelse_');
+        $this->root = self::makeRoot('zpte_forelse_');
         $this->tplDir = $this->root . 'tpl/';
         $this->cacheDir = $this->root . 'cache/';
         $GLOBALS['siteConf'] = array(
@@ -251,7 +251,7 @@ class ForElseSemanticsTest extends TestKit
         $this->assertTrue($this->compile('<!--{for $i = 0; $i < 0; $i++}-->B<!--{for-else}-->E<!--{/for}-->') === $code,
             '产物确定性：同模板两次编译逐字节一致');
 
-        $tmp = tempnam(sys_get_temp_dir(), 'zte_fe_prod_') . '.php';
+        $tmp = tempnam(sys_get_temp_dir(), 'zpte_fe_prod_') . '.php';
         file_put_contents($tmp, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
         @unlink($tmp);

@@ -80,7 +80,7 @@ class Phase3Test extends TestKit
     {
         // 配对校验纳入块栈（子进程：halt 会 die）
         $baseDir = dirname(__DIR__);
-        $f = sys_get_temp_dir() . '/zte_p3_' . uniqid() . '.php';
+        $f = sys_get_temp_dir() . '/zpte_p3_' . uniqid() . '.php';
         file_put_contents($f, '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";ob_start();Zandy_Template::parse('<!--{literal}-->X');");
         $output = array();
         exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
@@ -137,7 +137,7 @@ class Phase3Test extends TestKit
         );
         $allOk = true;
         foreach ($cases as $c) {
-            $f = sys_get_temp_dir() . '/zte_p3_' . uniqid() . '.php';
+            $f = sys_get_temp_dir() . '/zpte_p3_' . uniqid() . '.php';
             $code = '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
                 . '$GLOBALS["siteConf"]["tpl_sandbox"] = true;' . "\n"
                 . 'ob_start();Zandy_Template::parse(' . var_export($c[1], true) . ");\n";
@@ -181,8 +181,8 @@ class Phase3Test extends TestKit
     private function testEvalFallbackSwitch()
     {
         // 副作用探针模板：php 块写标记文件——eval 兜底执行产物时标记出现
-        $marker = sys_get_temp_dir() . '/zte_eval_marker_' . uniqid();
-        $tplDir = sys_get_temp_dir() . '/zte_eval_' . uniqid() . '/';
+        $marker = sys_get_temp_dir() . '/zpte_eval_marker_' . uniqid();
+        $tplDir = sys_get_temp_dir() . '/zpte_eval_' . uniqid() . '/';
         @mkdir($tplDir, 0777, true);
         @mkdir($tplDir . 'cache/', 0777, true);
         file_put_contents($tplDir . 'side.htm', '<!--{php}-->file_put_contents(' . var_export($marker, true) . ", 'x')<!--{/php}-->OK");
@@ -199,7 +199,7 @@ class Phase3Test extends TestKit
                 . "Zandy_Template::outCache('side.htm', " . var_export($tplDir, true) . ", " . var_export($tplDir . 'cache/', true) . ");\n"
                 . "ob_end_clean();\n"
                 . "echo file_exists(" . var_export($marker, true) . ") ? 'MARKER_YES' : 'MARKER_NO';\n";
-            $f = sys_get_temp_dir() . '/zte_eval_' . uniqid() . '.php';
+            $f = sys_get_temp_dir() . '/zpte_eval_' . uniqid() . '.php';
             file_put_contents($f, $code);
             $output = array();
             exec('php -d opcache.enable=0 -d disable_functions=exec,shell_exec,proc_open,popen ' . escapeshellarg($f) . ' 2>&1', $output);

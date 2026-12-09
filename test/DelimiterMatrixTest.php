@@ -498,7 +498,7 @@ echo "FUZZ_DONE\n";
         $boot = '<?php
 error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED);
 $GLOBALS["__mtx_tplDir"] = ' . var_export($this->getFixtureDir(), true) . ';
-$GLOBALS["__mtx_cache"] = ' . var_export(sys_get_temp_dir() . '/zte_mtx_cache_' . uniqid() . '/', true) . ';
+$GLOBALS["__mtx_cache"] = ' . var_export(sys_get_temp_dir() . '/zpte_mtx_cache_' . uniqid() . '/', true) . ';
 @mkdir($GLOBALS["__mtx_cache"], 0777, true);
 ';
         return $boot . $code;
@@ -508,7 +508,7 @@ $GLOBALS["__mtx_cache"] = ' . var_export(sys_get_temp_dir() . '/zte_mtx_cache_' 
     private function getFixtureDir()
     {
         if ($this->fixtureDir === null) {
-            $this->fixtureDir = sys_get_temp_dir() . '/zte_mtx_fix_' . uniqid() . '/';
+            $this->fixtureDir = sys_get_temp_dir() . '/zpte_mtx_fix_' . uniqid() . '/';
             mkdir($this->fixtureDir, 0777, true);
         }
         return $this->fixtureDir;
@@ -525,7 +525,7 @@ $GLOBALS["__mtx_cache"] = ' . var_export(sys_get_temp_dir() . '/zte_mtx_cache_' 
     /** 运行独立 PHP 脚本，返回全部输出与退出码 */
     private function runScriptRaw($code)
     {
-        $script = sys_get_temp_dir() . '/zte_mtx_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_mtx_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         $rc = 0;
@@ -537,7 +537,7 @@ $GLOBALS["__mtx_cache"] = ' . var_export(sys_get_temp_dir() . '/zte_mtx_cache_' 
     /** 产物 php -l（补 <?php 开标签后 lint） */
     private function lintProduct($code)
     {
-        $f = sys_get_temp_dir() . '/zte_mtx_lint_' . uniqid() . '.php';
+        $f = sys_get_temp_dir() . '/zpte_mtx_lint_' . uniqid() . '.php';
         file_put_contents($f, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         $output = array();
         $rc = 0;

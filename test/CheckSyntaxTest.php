@@ -19,7 +19,7 @@ class CheckSyntaxTest extends TestKit
 
     public function __construct()
     {
-        $this->testDir = self::makeRoot('zte_cs_');
+        $this->testDir = self::makeRoot('zpte_cs_');
     }
 
     /**

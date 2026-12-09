@@ -21,7 +21,7 @@ class SemanticsCacheTest extends TestKit
 
     public function __construct()
     {
-        $this->tplDir = sys_get_temp_dir() . '/zte_semcache_' . uniqid() . '/';
+        $this->tplDir = sys_get_temp_dir() . '/zpte_semcache_' . uniqid() . '/';
         $this->cacheDir = $this->tplDir . 'cache/';
         mkdir($this->tplDir, 0777, true);
         mkdir($this->cacheDir, 0777, true);
@@ -36,7 +36,7 @@ class SemanticsCacheTest extends TestKit
     /** 运行独立 PHP 脚本，返回输出 */
     private function runScript($code)
     {
-        $script = sys_get_temp_dir() . '/zte_semcache_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_semcache_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output);

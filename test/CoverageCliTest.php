@@ -31,7 +31,7 @@ class CoverageCliTest extends TestKit
     /** 契约 2：可执行行近似（注释/空白剔除，代码行保留） */
     public function testCodeLinesApproximation()
     {
-        $root = self::makeRoot('zte_cov_');
+        $root = self::makeRoot('zpte_cov_');
         $file = $root . 'fixture.php';
         file_put_contents($file, "<?php\n// 注释行\n\$x = 1;\n\n/* 块注释 */\n\$y = \$x + 1;\necho \$y;\n");
         $lines = zpte_cov_code_lines($file);
@@ -45,7 +45,7 @@ class CoverageCliTest extends TestKit
     /** 契约 3：报告（覆盖率数值 + 连续未覆盖行归并区间 + 边界标注） */
     public function testReportRangesAndRate()
     {
-        $root = self::makeRoot('zte_cov_');
+        $root = self::makeRoot('zpte_cov_');
         $file = $root . 'target.php';
         file_put_contents($file, "<?php\n\$a = 1;\n\$b = 2;\n\$c = 3;\n\$d = 4;\n");
         // 可执行行近似 = L1..L5（<?php 起始行计入）；命中 L2/L3/L5 → 未覆盖 L1、L4

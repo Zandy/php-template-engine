@@ -24,7 +24,7 @@ class CollectionFiltersTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_cfl_');
+        $root = self::makeRoot('zpte_cfl_');
         $this->tplDir = $root . 'tpl/';
         $this->cacheDir = $root . 'cache/';
         @mkdir($this->tplDir, 0777, true);

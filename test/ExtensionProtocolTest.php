@@ -168,7 +168,7 @@ class ExtensionProtocolTest extends TestKit
             . "Zandy_Template::parse('X<!--{if \$a}-->FORBIDDEN<!--{/if}-->');\n"
             . "ob_end_clean();\n"
             . "echo 'PARSE_OK';\n";
-        $f = sys_get_temp_dir() . '/zte_proto_' . uniqid() . '.php';
+        $f = sys_get_temp_dir() . '/zpte_proto_' . uniqid() . '.php';
         file_put_contents($f, $code);
         $output = array();
         exec('php ' . escapeshellarg($f) . ' 2>&1', $output);

@@ -30,7 +30,7 @@ class TransIcuTest extends TestKit
         echo "========================================\n\n";
 
         $n = 0;
-        $dir = sys_get_temp_dir() . '/zte_icu_' . uniqid() . '/';
+        $dir = sys_get_temp_dir() . '/zpte_icu_' . uniqid() . '/';
         mkdir($dir . 'tpl', 0777, true);
         mkdir($dir . 'cache', 0777, true);
         $GLOBALS['siteConf'] = array(

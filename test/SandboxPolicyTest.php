@@ -22,7 +22,7 @@ class SandboxPolicyTest extends TestKit
         $code = "<?php chdir(" . var_export($baseDir, true) . ");\n"
             . "require_once " . var_export($baseDir . '/Template.php', true) . ";\n"
             . "\$GLOBALS[\"siteConf\"] = array(\"tpl_sandbox\" => true, \"tpl_sandbox_policy\" => " . $policyCode . ");\n"
-            . "\$tplDir = sys_get_temp_dir() . \"/zte_sp_\" . uniqid() . \"/\";\n"
+            . "\$tplDir = sys_get_temp_dir() . \"/zpte_sp_\" . uniqid() . \"/\";\n"
             . "@mkdir(\$tplDir, 0777, true);\n"
             . "\$GLOBALS[\"siteConf\"][\"tplDir\"] = \$tplDir;\n"
             . "\$GLOBALS[\"siteConf\"][\"tplBaseDir\"] = dirname(\$tplDir);\n"
@@ -32,7 +32,7 @@ class SandboxPolicyTest extends TestKit
             . "Zandy_Template::parse(" . var_export($template, true) . ");\n"
             . "ob_end_clean();\n"
             . "echo \"PARSE_OK\";\n";
-        $f = sys_get_temp_dir() . '/zte_sp_' . uniqid() . '.php';
+        $f = sys_get_temp_dir() . '/zpte_sp_' . uniqid() . '.php';
         file_put_contents($f, $code);
         $output = array();
         exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
@@ -43,7 +43,7 @@ class SandboxPolicyTest extends TestKit
     /** 进程内编译（放行用例：halt 不会发生） */
     private static function compileInProcess($template, $policy)
     {
-        $tplDir = sys_get_temp_dir() . '/zte_sp_' . uniqid() . '/';
+        $tplDir = sys_get_temp_dir() . '/zpte_sp_' . uniqid() . '/';
         @mkdir($tplDir, 0777, true);
         @mkdir($tplDir . 'cache/', 0777, true);
         $GLOBALS['siteConf'] = array(

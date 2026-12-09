@@ -2,8 +2,8 @@
 /**
  * fuzz 正确性修复回归测试（批次 1：F-01 ~ F-10）
  *
- * 来源：/tmp/zte_fuzz/REPORT.md（随机化模糊测试 4071 执行发现的 10 类
- * 正确性根因）与 /tmp/zte_fuzz/verify.php（29 条最小复现）。
+ * 来源：/tmp/zpte_fuzz/REPORT.md（随机化模糊测试 4071 执行发现的 10 类
+ * 正确性根因）与 /tmp/zpte_fuzz/verify.php（29 条最小复现）。
  *
  * 覆盖：
  *   F-01 tplDir 无尾斜杠时 extends/include 路径拼接缺分隔符
@@ -34,7 +34,7 @@ class FuzzCorrectnessTest extends TestKit
     {
         $this->baseDir = dirname(__DIR__);
         // F-01/F-02 夹具目录：父模板 + 原始 PHP 文件
-        $this->fixtureDir = sys_get_temp_dir() . '/zte_fuzzfix_' . uniqid() . '/';
+        $this->fixtureDir = sys_get_temp_dir() . '/zpte_fuzzfix_' . uniqid() . '/';
         mkdir($this->fixtureDir, 0777, true);
         file_put_contents($this->fixtureDir . 'parent.htm',
             '<html><head><title><!--{block name="title"}-->默认<!--{/block}--></title></head>'
@@ -52,7 +52,7 @@ class FuzzCorrectnessTest extends TestKit
             $tplDir = $this->fixtureDir;
         }
         if ($cacheDir === null) {
-            $cacheDir = sys_get_temp_dir() . '/zte_fuzzfix_cache_' . uniqid() . '/';
+            $cacheDir = sys_get_temp_dir() . '/zpte_fuzzfix_cache_' . uniqid() . '/';
         }
         $code = '<?php' . "\n"
             . 'chdir(' . var_export($this->baseDir, true) . ");\n"
@@ -86,7 +86,7 @@ class FuzzCorrectnessTest extends TestKit
         if ($tplDir === null) {
             $tplDir = $this->fixtureDir;
         }
-        $cacheDir = sys_get_temp_dir() . '/zte_fuzzfix_cache_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_fuzzfix_cache_' . uniqid() . '/';
         $code = '<?php' . "\n"
             . 'chdir(' . var_export($this->baseDir, true) . ");\n"
             . 'require_once ' . var_export($this->baseDir . '/Template.php', true) . ";\n"
@@ -125,7 +125,7 @@ class FuzzCorrectnessTest extends TestKit
     /** 运行独立 PHP 脚本，返回全部输出 */
     private function runScript($code)
     {
-        $script = sys_get_temp_dir() . '/zte_fuzzfix_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_fuzzfix_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
@@ -136,7 +136,7 @@ class FuzzCorrectnessTest extends TestKit
     /** 产物 php -l（补 <?php 开标签后 lint） */
     private function lintProduct($code)
     {
-        $f = sys_get_temp_dir() . '/zte_fuzzfix_lint_' . uniqid() . '.php';
+        $f = sys_get_temp_dir() . '/zpte_fuzzfix_lint_' . uniqid() . '.php';
         file_put_contents($f, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         $output = array();
         $rc = 0;
@@ -270,7 +270,7 @@ class FuzzCorrectnessTest extends TestKit
     private function testF04FragmentCacheDeterminism()
     {
         require_once $this->baseDir . '/plugins/builtin.php';
-        $cacheDir = sys_get_temp_dir() . '/zte_fuzzfix_det_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_fuzzfix_det_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => sys_get_temp_dir(),
@@ -500,7 +500,7 @@ class FuzzCorrectnessTest extends TestKit
                 $this->assertTrue($r['ok'] && $r['render'] === $expectValue, "复现 {$id}：渲染输出符合预期");
             } elseif ($expect === 'deterministic') {
                 // 同配置两次编译（产物含片段缓存运行期路径，缓存目录必须一致）
-                $sameCache = sys_get_temp_dir() . '/zte_fuzzfix_det_' . uniqid() . '/';
+                $sameCache = sys_get_temp_dir() . '/zpte_fuzzfix_det_' . uniqid() . '/';
                 $r1 = $this->compileInSubprocess($tpl, $tplDir, array(), $sameCache);
                 $r2 = $this->compileInSubprocess($tpl, $tplDir, array(), $sameCache);
                 $this->assertTrue($r1['ok'] && $r2['ok'] && $r1['product'] === $r2['product'], "复现 {$id}：两次编译产物逐字节一致");

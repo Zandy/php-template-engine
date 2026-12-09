@@ -36,7 +36,7 @@ class SecurityHardeningTest extends TestKit
      */
     public static function makeSandboxRoot()
     {
-        $root = sys_get_temp_dir() . '/zte_sh_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_sh_' . uniqid() . '/';
         @mkdir($root . 'tpl/', 0777, true);
         @mkdir($root . 'tpl/cache/', 0777, true);
         self::$localRoots[] = $root;
@@ -103,7 +103,7 @@ class SecurityHardeningTest extends TestKit
             $code .= "echo \"OUT[\" . \$rendered . \"]\";\n";
         }
 
-        $script = sys_get_temp_dir() . '/zte_sh_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_sh_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output);

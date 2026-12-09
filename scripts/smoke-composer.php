@@ -54,7 +54,7 @@ require $autoload;
 $t(class_exists('Zandy_Template'), '引擎类经 vendor autoload 加载');
 
 /* 2. 渲染冒烟：编译+执行+条件与输出指令 */
-$dir = sys_get_temp_dir() . '/zte_smoke_' . uniqid() . '/';
+$dir = sys_get_temp_dir() . '/zpte_smoke_' . uniqid() . '/';
 mkdir($dir . 'tpl', 0777, true);
 mkdir($dir . 'cache', 0777, true);
 $GLOBALS['siteConf'] = array(

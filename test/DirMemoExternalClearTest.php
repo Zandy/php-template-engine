@@ -30,7 +30,7 @@ class DirMemoExternalClearTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_dirmemo_');
+        $this->root = self::makeRoot('zpte_dirmemo_');
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $this->root . 'tpl/',
             'tplCacheBaseDir' => $this->root . 'cache/',

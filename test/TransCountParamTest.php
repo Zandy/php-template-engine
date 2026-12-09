@@ -28,7 +28,7 @@ class TransCountParamTest extends TestKit
             . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK";' . "\n";
-        $testFile = sys_get_temp_dir() . '/zte_trc_' . uniqid() . '.php';
+        $testFile = sys_get_temp_dir() . '/zpte_trc_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
         $output = array();
         exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);

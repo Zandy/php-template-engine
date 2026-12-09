@@ -27,7 +27,7 @@ class ProductSyntaxTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_psyn_');
+        $this->root = self::makeRoot('zpte_psyn_');
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $this->root . 'tpl/',
             'tplCacheBaseDir' => $this->root . 'cache/',

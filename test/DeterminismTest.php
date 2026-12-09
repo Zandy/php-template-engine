@@ -14,7 +14,7 @@ require_once __DIR__ . '/../plugins/filters.php'; // escape/upper 过滤器（�
 
 $GLOBALS['siteConf'] = array(
     'tplBaseDir' => sys_get_temp_dir(),
-    'tplCacheBaseDir' => sys_get_temp_dir() . '/zte_det_cache/',
+    'tplCacheBaseDir' => sys_get_temp_dir() . '/zpte_det_cache/',
     'tplDir' => sys_get_temp_dir() . '/',
 );
 
@@ -57,7 +57,7 @@ class DeterminismTest extends TestKit
         }
 
         // ── 渲染结果不受确定性化影响 ──
-        $tmpFile = tempnam(sys_get_temp_dir(), 'zte_det_') . '.htm';
+        $tmpFile = tempnam(sys_get_temp_dir(), 'zpte_det_') . '.htm';
         file_put_contents($tmpFile, $tpl);
         touch($tmpFile, time() - 3600);
         $GLOBALS['title'] = 'T';

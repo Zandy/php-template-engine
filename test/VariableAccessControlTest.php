@@ -26,7 +26,7 @@ class VariableAccessControlTest extends TestKit
     public function __construct()
     {
         $this->tplDir = __DIR__ . '/../examples/templates/';
-        $this->cacheDir = sys_get_temp_dir() . '/zte_test_cache_' . uniqid() . '/';
+        $this->cacheDir = sys_get_temp_dir() . '/zpte_test_cache_' . uniqid() . '/';
 
         // 确保缓存目录存在
         if (!file_exists($this->cacheDir)) {

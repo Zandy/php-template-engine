@@ -33,7 +33,7 @@ class ForeachElseNestingTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_fe_');
+        $root = self::makeRoot('zpte_fe_');
         $this->tplDir = $root . 'tpl/';
         $this->cacheDir = $root . 'cache/';
     }

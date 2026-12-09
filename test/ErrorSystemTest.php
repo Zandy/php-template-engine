@@ -25,7 +25,7 @@ class ErrorSystemTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_err_');
+        $root = self::makeRoot('zpte_err_');
         $this->tplDir = $root . 'tpl/';
         $this->cacheDir = $root . 'cache/';
         @mkdir($this->tplDir, 0777, true);
@@ -136,7 +136,7 @@ class ErrorSystemTest extends TestKit
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
         $this->assertTrue(function_exists('zpte_fragment_cache_stats'), '规范名函数存在');
-        $this->assertTrue(function_exists('zte_fragment_cache_stats'), '旧名包装存在');
+        $this->assertTrue(function_exists('zpte_fragment_cache_stats'), '旧名包装存在');
 
         // 旧名调用 → 规范名统计更新（转发成立）
         define('ZPTE_FRAGMENT_CACHE_DEBUG', true);

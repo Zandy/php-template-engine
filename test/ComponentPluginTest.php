@@ -35,7 +35,7 @@ class ComponentPluginTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_comp_');
+        $this->root = self::makeRoot('zpte_comp_');
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $this->root . 'tpl/',
             'tplCacheBaseDir' => $this->root . 'cache/',

@@ -23,7 +23,7 @@ class DisplayContextTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_dc_');
+        $root = self::makeRoot('zpte_dc_');
         $this->tplDir = $root . 'tpl/';
         $this->cacheDir = $root . 'cache/';
         $GLOBALS['siteConf'] = array(

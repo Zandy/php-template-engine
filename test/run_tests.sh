@@ -338,8 +338,8 @@ else
 fi
 echo "=========================================="
 
-# 清理本套件在系统临时目录的测试产物（zte_ 前缀）
+# 清理本套件在系统临时目录的测试产物（zpte_ 前缀）
 # 各套件的断言已在上方完成，此处仅做临时目录卫生，不掩盖任何失败
-find "$(php -r 'echo sys_get_temp_dir();')" -maxdepth 1 -name 'zte_*' -exec rm -rf {} + 2>/dev/null || true
+find "$(php -r 'echo sys_get_temp_dir();')" -maxdepth 1 -name 'zpte_*' -exec rm -rf {} + 2>/dev/null || true
 
 exit $FAILED

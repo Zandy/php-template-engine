@@ -18,7 +18,7 @@ class RuntimeErrorMapTest extends TestKit
 
     public function __construct()
     {
-        $this->tplDir = sys_get_temp_dir() . '/zte_errmap_' . uniqid() . '/';
+        $this->tplDir = sys_get_temp_dir() . '/zpte_errmap_' . uniqid() . '/';
         $this->cacheDir = $this->tplDir . 'cache/';
         mkdir($this->tplDir, 0777, true);
         mkdir($this->cacheDir, 0777, true);

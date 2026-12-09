@@ -381,7 +381,7 @@ class ChainedTestSyntaxTest extends TestKit
             . '$code = Zandy_Template::parse($template, ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ');' . "\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK\n" . base64_encode($code) . "\n";' . "\n";
-        $testFile = sys_get_temp_dir() . '/zte_chain_' . uniqid() . '.php';
+        $testFile = sys_get_temp_dir() . '/zpte_chain_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
         $output = array();
         exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);

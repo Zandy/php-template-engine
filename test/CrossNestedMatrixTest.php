@@ -27,7 +27,7 @@ class CrossNestedMatrixTest extends TestKit
     public function __construct()
     {
         $this->tplDir = realpath(__DIR__ . '/templates') . '/';
-        $this->cacheDir = sys_get_temp_dir() . '/zte_matrix_cache_' . uniqid() . '/';
+        $this->cacheDir = sys_get_temp_dir() . '/zpte_matrix_cache_' . uniqid() . '/';
         if (!is_dir($this->cacheDir)) {
             mkdir($this->cacheDir, 0777, true);
         }

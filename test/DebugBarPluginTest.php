@@ -19,7 +19,7 @@ class DebugBarPluginTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_dbar_');
+        $root = self::makeRoot('zpte_dbar_');
         $this->tplDir = $root . 'tpl/';
         $this->cacheDir = $root . 'cache/';
         @mkdir($this->tplDir, 0777, true);

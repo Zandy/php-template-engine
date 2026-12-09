@@ -28,7 +28,7 @@ class SemanticsCompileTest extends TestKit
 
     public function __construct()
     {
-        $this->tplDir = sys_get_temp_dir() . '/zte_semcompile_' . uniqid() . '/';
+        $this->tplDir = sys_get_temp_dir() . '/zpte_semcompile_' . uniqid() . '/';
         $this->cacheDir = $this->tplDir . 'cache/';
         mkdir($this->tplDir, 0777, true);
         mkdir($this->cacheDir, 0777, true);
@@ -86,7 +86,7 @@ class SemanticsCompileTest extends TestKit
         $code .= 'Zandy_Template::parse($tpl, ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
         $code .= "ob_end_clean();\n";
         $code .= "echo 'PARSE_OK';\n";
-        $script = sys_get_temp_dir() . '/zte_semcompile_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_semcompile_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
@@ -212,7 +212,7 @@ class SemanticsCompileTest extends TestKit
         $code .= 'require_once ' . var_export(dirname(__DIR__) . '/Template.php', true) . ";\n";
         $code .= '$e = new Zandy_Template_Engine(array("tplDir" => ' . var_export($this->tplDir, true) . ', "cacheDir" => ""));' . "\n";
         $code .= '$e->outString("m18.htm", array());' . "\n";
-        $script = sys_get_temp_dir() . '/zte_semcompile_m18_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_semcompile_m18_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
@@ -224,9 +224,9 @@ class SemanticsCompileTest extends TestKit
         file_put_contents($this->tplDir . 'm19_child.htm', '{$siteConf["tplDir"]}');
         touch($this->tplDir . 'm19_child.htm', time() - 3600);
         $out = $this->render('m19_parent.htm', '<!--{template m19_child.htm only}-->');
-        $this->assertTrue(is_string($out) && strpos($out, 'zte_semcompile_') !== false, 'M19 template only 保留 $siteConf（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue(is_string($out) && strpos($out, 'zpte_semcompile_') !== false, 'M19 template only 保留 $siteConf（实际: ' . var_export($out, true) . '）');
         $out = $this->render('m19_parent2.htm', '<!--{template m19_child.htm with=["x"=>1] only}-->');
-        $this->assertTrue(is_string($out) && strpos($out, 'zte_semcompile_') !== false, 'M19 template with only 保留 $siteConf（实际: ' . var_export($out, true) . '）');
+        $this->assertTrue(is_string($out) && strpos($out, 'zpte_semcompile_') !== false, 'M19 template with only 保留 $siteConf（实际: ' . var_export($out, true) . '）');
 
         // ── M20：纯 CR 行尾的指令行号 ──
         $diag = Zandy_Template::validateDetailed("L1\rL2\r<!--{if 1}-->\rL4");

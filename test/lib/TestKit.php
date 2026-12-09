@@ -60,7 +60,7 @@ class TestKit
     }
 
     /** 创建隔离临时根目录：root/tpl/ 模板目录 + root/cache/ 缓存目录 */
-    public static function makeRoot($prefix = 'zte_tk_')
+    public static function makeRoot($prefix = 'zpte_tk_')
     {
         $root = sys_get_temp_dir() . '/' . $prefix . uniqid() . '/';
         @mkdir($root . 'tpl/', 0777, true);
@@ -84,8 +84,8 @@ class TestKit
      */
     public static function runPhp($body, &$stderr = null)
     {
-        $script = tempnam(sys_get_temp_dir(), 'zte_tk_run_') . '.php';
-        $errFile = tempnam(sys_get_temp_dir(), 'zte_tk_err_') . '.log';
+        $script = tempnam(sys_get_temp_dir(), 'zpte_tk_run_') . '.php';
+        $errFile = tempnam(sys_get_temp_dir(), 'zpte_tk_err_') . '.log';
         file_put_contents($script, "<?php\n" . $body);
         $lines = array();
         exec(

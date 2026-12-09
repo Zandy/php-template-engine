@@ -37,7 +37,7 @@ class PerfRegressionTest extends TestKit
     /** 构造独立临时站点目录 */
     private function makeEnv()
     {
-        $root = sys_get_temp_dir() . '/zte_perf3_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_perf3_' . uniqid() . '/';
         mkdir($root . 'tpl/', 0777, true);
         mkdir($root . 'cache/', 0777, true);
         $GLOBALS['siteConf'] = array(
@@ -223,7 +223,7 @@ class PerfRegressionTest extends TestKit
 
         // 产物必须能通过 php -l（历史缺陷在此处报 Parse error）
         // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
-        $file = sys_get_temp_dir() . '/zte_perf3_product_' . getmypid() . '.php';
+        $file = sys_get_temp_dir() . '/zpte_perf3_product_' . getmypid() . '.php';
         file_put_contents($file, (Zandy_Template::productSyntaxMode() === 'native' ? "<?php ?>\n" : "<?php\n") . $code);
         $lines = array();
         $status = 0;
@@ -257,9 +257,9 @@ class PerfRegressionTest extends TestKit
         $oldLevel = error_reporting();
         error_reporting(E_ALL);
         set_error_handler('zpte_error_handler');
-        @trigger_error('zte_perf3 被 @ 抑制的告警', E_USER_WARNING);
+        @trigger_error('zpte_perf3 被 @ 抑制的告警', E_USER_WARNING);
         error_reporting(0);
-        trigger_error('zte_perf3 error_reporting(0) 告警', E_USER_WARNING);
+        trigger_error('zpte_perf3 error_reporting(0) 告警', E_USER_WARNING);
         error_reporting($oldLevel);
         restore_error_handler();
         clearstatcache(true, $log);
@@ -271,7 +271,7 @@ class PerfRegressionTest extends TestKit
         error_reporting(E_ALL);
         $displayErrors = ini_set('display_errors', '0');
         set_error_handler('zpte_error_handler');
-        trigger_error('zte_perf3 正常告警', E_USER_WARNING);
+        trigger_error('zpte_perf3 正常告警', E_USER_WARNING);
         restore_error_handler();
         ini_set('display_errors', $displayErrors);
         clearstatcache(true, $log);
@@ -284,7 +284,7 @@ class PerfRegressionTest extends TestKit
     /** D4：超过上限时轮转为 .1（只保留一代），主文件回到上限以内 */
     private function testErrorLogRotation()
     {
-        $dir = sys_get_temp_dir() . '/zte_perf3_log_' . getmypid() . '/';
+        $dir = sys_get_temp_dir() . '/zpte_perf3_log_' . getmypid() . '/';
         if (!is_dir($dir)) {
             mkdir($dir, 0777, true);
         }
@@ -305,7 +305,7 @@ class PerfRegressionTest extends TestKit
     /** D4：写入失败静默返回 false，不输出告警、不产生二次错误 */
     private function testErrorLogWriteFailureSilent()
     {
-        $bad = sys_get_temp_dir() . '/zte_perf3_missing_' . getmypid() . '/no/err.log';
+        $bad = sys_get_temp_dir() . '/zpte_perf3_missing_' . getmypid() . '/no/err.log';
         ob_start();
         $ok = Zandy_Template::appendErrorLog($bad, 'x', 100);
         $noise = ob_get_clean();

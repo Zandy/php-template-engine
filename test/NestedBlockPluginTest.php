@@ -114,7 +114,7 @@ class NestedBlockPluginTest extends TestKit
     /** 渲染模板文件（子进程 outString，走 TestKit 隔离设施） */
     private function renderFile(array $files, $name, array $vars)
     {
-        $root = self::makeRoot('zte_nb_');
+        $root = self::makeRoot('zpte_nb_');
         foreach ($files as $fn => $content) {
             self::writeTemplate($root, $fn, $content);
         }
@@ -124,7 +124,7 @@ class NestedBlockPluginTest extends TestKit
             . ', ' . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'cache/', true)
             . ", false, " . var_export($vars, true) . ");\n";
         $code .= 'echo "OUT[" . $out . "]";';
-        $script = tempnam(sys_get_temp_dir(), 'zte_nb_run_') . '.php';
+        $script = tempnam(sys_get_temp_dir(), 'zpte_nb_run_') . '.php';
         file_put_contents($script, "<?php\n" . $code);
         $descriptors = array(0 => array('pipe', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w'));
         $proc = proc_open('php ' . escapeshellarg($script), $descriptors, $pipes);

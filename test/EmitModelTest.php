@@ -30,7 +30,7 @@ class EmitModelTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_emit_');
+        $this->root = self::makeRoot('zpte_emit_');
         $GLOBALS['siteConf'] = array(
             'tplDir' => $this->root . 'tpl/',
             'tplBaseDir' => $this->root . 'tpl/',

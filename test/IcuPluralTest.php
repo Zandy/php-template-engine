@@ -28,7 +28,7 @@ class IcuPluralTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_icu_');
+        $this->root = self::makeRoot('zpte_icu_');
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $this->root . 'tpl/',
             'tplCacheBaseDir' => $this->root . 'cache/',
@@ -291,7 +291,7 @@ class IcuPluralTest extends TestKit
             $this->root . 'tpl/',
             $this->root . 'cache/'
         );
-        $tmp = tempnam(sys_get_temp_dir(), 'zte_icu_prod_') . '.php';
+        $tmp = tempnam(sys_get_temp_dir(), 'zpte_icu_prod_') . '.php';
         file_put_contents($tmp, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
         @unlink($tmp);

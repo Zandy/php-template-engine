@@ -21,7 +21,7 @@ class LoopTest extends TestKit
     public function __construct()
     {
         $this->oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
-        $this->root = self::makeRoot('zte_loop_');
+        $this->root = self::makeRoot('zpte_loop_');
         $this->tplDir = $this->root . 'tpl/';
         $this->cacheDir = $this->root . 'cache/';
         $GLOBALS['siteConf'] = array(

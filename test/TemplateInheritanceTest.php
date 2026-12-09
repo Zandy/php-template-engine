@@ -27,7 +27,7 @@ class TemplateInheritanceTest extends TestKit
         echo "Zandy_Template 模板继承功能单元测试\n";
         echo "========================================\n\n";
 
-        $this->root = self::makeRoot('zte_inh_');
+        $this->root = self::makeRoot('zpte_inh_');
         $this->tplDir = $this->root . 'tpl/';
         $this->cacheDir = $this->root . 'cache/';
 
@@ -219,7 +219,7 @@ TPL;
         $this->test("条件继承显式拒绝（不再静默取第一个字面量）", function () {
             // 历史缺陷：extends 表达式（$cond ? 'a.htm' : 'b.htm'）静默取第一个字面量，
             // 条件永远不生效且无告警。现编译期显式 halt 并说明替代方案。
-            $root = self::makeRoot('zte_cond_inh_');
+            $root = self::makeRoot('zpte_cond_inh_');
             mkdir($root . 'c', 0777, true);
             file_put_contents($root . 'a.htm', '<!--{block name="x"}-->P1<!--{/block}-->');
             file_put_contents($root . 'b.htm', '<!--{block name="x"}-->P2<!--{/block}-->');
@@ -231,7 +231,7 @@ TPL;
                 'tplDir' => $root . '/',
             );
 
-            $script = sys_get_temp_dir() . '/zte_cond_inh_scenario_' . uniqid() . '.php';
+            $script = sys_get_temp_dir() . '/zpte_cond_inh_scenario_' . uniqid() . '.php';
             file_put_contents($script, '<?php
 error_reporting(E_ALL);
 require ' . var_export(__DIR__ . '/../Template.php', true) . ';
@@ -429,12 +429,12 @@ TPL;
             // 通过检查函数是否存在和代码逻辑来验证
 
             // 验证预处理函数存在
-            if (!function_exists('zte_preprocess_inheritance')) {
+            if (!function_exists('zpte_preprocess_inheritance')) {
                 return false;
             }
 
             // 验证继承解析函数存在
-            if (!function_exists('zte_parse_inheritance')) {
+            if (!function_exists('zpte_parse_inheritance')) {
                 return false;
             }
 

@@ -135,7 +135,7 @@ class CoverageBlindSpotTest extends TestKit
     /** 缓存路径 Windows 保留字符清洗（* ? < > | " → _，parse 全链触发） */
     public function testCachePathReservedChars()
     {
-        $root = TestKit::makeRoot('zte_cov_');
+        $root = TestKit::makeRoot('zpte_cov_');
         $host = 'host|test';
         $tplDir = $root . 'tpl' . $host . '/';
         @mkdir($tplDir, 0755, true);

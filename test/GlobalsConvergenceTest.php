@@ -104,11 +104,11 @@ class GlobalsConvergenceTest extends TestKit
     /** 契约 2c：globalValue() 动态全局读与默认值 */
     public function testGlobalValueAccessor()
     {
-        unset($GLOBALS['zte_no_such_global']);
-        $this->assertTrue(Zandy_Template::globalValue('zte_no_such_global', 'd') === 'd', '缺失键返回默认值');
-        $GLOBALS['zte_no_such_global'] = 'v1';
-        $this->assertTrue(Zandy_Template::globalValue('zte_no_such_global') === 'v1', '存在的键实时读');
-        unset($GLOBALS['zte_no_such_global']);
+        unset($GLOBALS['zpte_no_such_global']);
+        $this->assertTrue(Zandy_Template::globalValue('zpte_no_such_global', 'd') === 'd', '缺失键返回默认值');
+        $GLOBALS['zpte_no_such_global'] = 'v1';
+        $this->assertTrue(Zandy_Template::globalValue('zpte_no_such_global') === 'v1', '存在的键实时读');
+        unset($GLOBALS['zpte_no_such_global']);
     }
     public function runAll()
     {

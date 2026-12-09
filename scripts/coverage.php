@@ -263,7 +263,7 @@ if (!is_file($target)) {
     exit(2);
 }
 
-$tmpDir = rtrim(sys_get_temp_dir(), '/\\') . '/zte_cov_' . uniqid();
+$tmpDir = rtrim(sys_get_temp_dir(), '/\\') . '/zpte_cov_' . uniqid();
 @mkdir($tmpDir, 0700, true);
 
 $self = __FILE__;

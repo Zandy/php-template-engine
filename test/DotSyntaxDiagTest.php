@@ -39,7 +39,7 @@ class DotSyntaxDiagTest extends TestKit
             array('set 赋值 {$a.b}', '<!--{set $s = $a.b}-->'),
             array('ICU 表达式 {$cfg.a}', '{$cfg.a, plural, offset:0 other {Y}}'),
         ) as $case) {
-            $root = self::makeRoot('zte_dot_');
+            $root = self::makeRoot('zpte_dot_');
             @mkdir($root . 'tpl', 0777, true);
             @mkdir($root . 'cache', 0777, true);
             $body = TestKit::bootstrapCode($root)
@@ -65,7 +65,7 @@ class DotSyntaxDiagTest extends TestKit
             array('箭头链 {$obj->name}', '{$obj->name}', '对象值'),
             array('下标 {$item["name"]}', '{$item["name"]}', '数组值'),
         ) as $idx => $case) {
-            $root = self::makeRoot('zte_dot_');
+            $root = self::makeRoot('zpte_dot_');
             @mkdir($root . 'tpl', 0777, true);
             @mkdir($root . 'cache', 0777, true);
             $body = TestKit::bootstrapCode($root)

@@ -27,7 +27,7 @@ class RawOutputGoldenTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_golden_');
+        $this->root = self::makeRoot('zpte_golden_');
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $this->root . 'tpl/',
             'tplCacheBaseDir' => $this->root . 'cache/',

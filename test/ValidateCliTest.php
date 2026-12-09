@@ -32,7 +32,7 @@ class ValidateCliTest extends TestKit
 
     private function makeTplDir($name, array $tpls)
     {
-        $base = sys_get_temp_dir() . '/zte_vcli_' . $name . '_' . uniqid();
+        $base = sys_get_temp_dir() . '/zpte_vcli_' . $name . '_' . uniqid();
         mkdir($base, 0777, true);
         foreach ($tpls as $file => $content) {
             if (!is_dir(dirname($base . '/' . $file))) {

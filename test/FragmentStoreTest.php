@@ -22,7 +22,7 @@ class FragmentStoreTest extends TestKit
     public function run()
     {
         $n = 0;
-        $cacheDir = sys_get_temp_dir() . '/zte_fsto_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_fsto_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
         $origConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
         $GLOBALS['siteConf'] = array(

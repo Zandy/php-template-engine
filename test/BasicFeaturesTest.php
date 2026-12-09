@@ -340,7 +340,7 @@ class BasicFeaturesTest extends TestKit
     public function testInclude()
     {
         // 创建一个临时 PHP 文件（与模板在同一目录）
-        $tempDir = sys_get_temp_dir() . '/zte_include_test_' . uniqid() . '/';
+        $tempDir = sys_get_temp_dir() . '/zpte_include_test_' . uniqid() . '/';
         mkdir($tempDir, 0777, true);
         $tempPhpFile = $tempDir . 'test_include.php';
         file_put_contents($tempPhpFile, '<?php echo "包含的文件内容";');
@@ -353,7 +353,7 @@ class BasicFeaturesTest extends TestKit
         $tplBaseDir = dirname($tempDir);
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $tplBaseDir,
-            'tplCacheBaseDir' => sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/',
+            'tplCacheBaseDir' => sys_get_temp_dir() . '/zpte_cache_' . uniqid() . '/',
             'tplDir' => $tempDir,
         );
 
@@ -378,7 +378,7 @@ class BasicFeaturesTest extends TestKit
     public function testIncludeOnce()
     {
         // 创建一个临时 PHP 文件（与模板在同一目录）
-        $tempDir = sys_get_temp_dir() . '/zte_include_once_test_' . uniqid() . '/';
+        $tempDir = sys_get_temp_dir() . '/zpte_include_once_test_' . uniqid() . '/';
         mkdir($tempDir, 0777, true);
         $tempPhpFile = $tempDir . 'test_include_once.php';
         // 使用静态变量确保只执行一次
@@ -392,7 +392,7 @@ class BasicFeaturesTest extends TestKit
         $tplBaseDir = dirname($tempDir);
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $tplBaseDir,
-            'tplCacheBaseDir' => sys_get_temp_dir() . '/zte_cache_' . uniqid() . '/',
+            'tplCacheBaseDir' => sys_get_temp_dir() . '/zpte_cache_' . uniqid() . '/',
             'tplDir' => $tempDir,
         );
 
@@ -737,12 +737,12 @@ class BasicFeaturesTest extends TestKit
      */
     private function parseTemplate($template)
     {
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_test_') . '.htm';
         file_put_contents($tempFile, $template);
 
         // 使用 realpath 规范化路径，避免相对路径问题
         $tplDir = realpath(dirname($tempFile)) . '/';
-        $cacheDir = realpath(sys_get_temp_dir()) . '/zte_cache_' . uniqid() . '/';
+        $cacheDir = realpath(sys_get_temp_dir()) . '/zpte_cache_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
 
         // 保存原有的 siteConf（如果存在）
@@ -990,7 +990,7 @@ class BasicFeaturesTest extends TestKit
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
 
-        $testCacheDir = sys_get_temp_dir() . '/zte_frag_gen_' . uniqid() . '/';
+        $testCacheDir = sys_get_temp_dir() . '/zpte_frag_gen_' . uniqid() . '/';
         mkdir($testCacheDir, 0777, true);
 
         $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
@@ -1018,7 +1018,7 @@ class BasicFeaturesTest extends TestKit
         $fragFile = $fragFiles[0];
 
         // 断言 1：缓存数据嵌入 compiler_version 字段且为当前世代
-        $data = zte_fragment_unserialize(file_get_contents($fragFile));
+        $data = zpte_fragment_unserialize(file_get_contents($fragFile));
         $this->assertTrue(is_array($data) && isset($data['compiler_version']) && $data['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
             '片段缓存数据应嵌入当前编译器世代');
 
@@ -1028,25 +1028,25 @@ class BasicFeaturesTest extends TestKit
         ob_get_clean();
 
         // 断言 2：模拟引擎升级（世代改为旧值）→ 应失效重渲染并写入当前世代
-        $data = zte_fragment_unserialize(file_get_contents($fragFile));
+        $data = zpte_fragment_unserialize(file_get_contents($fragFile));
         $data['compiler_version'] = '0.0.0-legacy';
         file_put_contents($fragFile, serialize($data));
         ob_start();
         eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out = ob_get_clean();
         $this->assertTrue(strpos($out, 'G1') !== false, '世代不匹配时应失效重渲染（输出正确内容）');
-        $data2 = zte_fragment_unserialize(file_get_contents($fragFile));
+        $data2 = zpte_fragment_unserialize(file_get_contents($fragFile));
         $this->assertTrue(isset($data2['compiler_version']) && $data2['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
             '失效重渲染后应写入当前世代');
 
         // 断言 3：模拟升级前旧格式（无 compiler_version 字段）→ 应失效重渲染补齐
-        $data3 = zte_fragment_unserialize(file_get_contents($fragFile));
+        $data3 = zpte_fragment_unserialize(file_get_contents($fragFile));
         unset($data3['compiler_version']);
         file_put_contents($fragFile, serialize($data3));
         ob_start();
         eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
-        $data4 = zte_fragment_unserialize(file_get_contents($fragFile));
+        $data4 = zpte_fragment_unserialize(file_get_contents($fragFile));
         $this->assertTrue(isset($data4['compiler_version']) && $data4['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
             '旧格式缓存（无世代字段）应失效重渲染并补齐世代字段');
 
@@ -1069,7 +1069,7 @@ class BasicFeaturesTest extends TestKit
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
 
-        $testCacheDir = sys_get_temp_dir() . '/zte_frag_s4_' . uniqid() . '/';
+        $testCacheDir = sys_get_temp_dir() . '/zpte_frag_s4_' . uniqid() . '/';
         mkdir($testCacheDir, 0777, true);
 
         $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
@@ -1116,7 +1116,7 @@ class BasicFeaturesTest extends TestKit
 
         // 测试场景1：基本缓存功能（字符串 key）
         // 使用固定的缓存目录，确保两次调用使用同一个目录
-        $testCacheDir = realpath(sys_get_temp_dir()) . '/zte_fragment_cache_test_' . uniqid() . '/';
+        $testCacheDir = realpath(sys_get_temp_dir()) . '/zpte_fragment_cache_test_' . uniqid() . '/';
         mkdir($testCacheDir, 0777, true);
         $fragmentCacheDir = $testCacheDir . 'fragments/';
 
@@ -1131,7 +1131,7 @@ class BasicFeaturesTest extends TestKit
         $template = '<!--{cache key="test1" time="60"}--><p>Cache Content: {$testVar}</p><!--{/cache}-->';
 
         // 第一次执行，应该生成缓存并输出内容
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_test_') . '.htm';
         file_put_contents($tempFile, $template);
         $tplDir = realpath(dirname($tempFile)) . '/';
         $GLOBALS['testVar'] = 'Value1';
@@ -1144,7 +1144,7 @@ class BasicFeaturesTest extends TestKit
         $this->assertTrue(strpos($result1, 'Cache Content: Value1') !== false, '片段缓存：基本功能（第一次执行）');
 
         // 第二次执行，应该从缓存读取
-        $tempFile2 = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
+        $tempFile2 = tempnam(sys_get_temp_dir(), 'zpte_test_') . '.htm';
         file_put_contents($tempFile2, $template);
         $tplDir2 = realpath(dirname($tempFile2)) . '/';
         $GLOBALS['testVar'] = 'Value2';
@@ -1199,7 +1199,7 @@ class BasicFeaturesTest extends TestKit
         $this->assertTrue(strpos($code, '3600') !== false, '片段缓存：默认 time');
 
         // 测试场景5：缓存目录自动创建
-        $testCacheDir5 = realpath(sys_get_temp_dir()) . '/zte_fragment_cache_test5_' . uniqid() . '/';
+        $testCacheDir5 = realpath(sys_get_temp_dir()) . '/zpte_fragment_cache_test5_' . uniqid() . '/';
         // 确保目录不存在
         if (is_dir($testCacheDir5)) {
             $this->rmdir($testCacheDir5);
@@ -1215,7 +1215,7 @@ class BasicFeaturesTest extends TestKit
         );
 
         $template = '<!--{cache key="test5" time="60"}--><p>Auto Create Dir</p><!--{/cache}-->';
-        $tempFile = tempnam(sys_get_temp_dir(), 'zte_test_') . '.htm';
+        $tempFile = tempnam(sys_get_temp_dir(), 'zpte_test_') . '.htm';
         file_put_contents($tempFile, $template);
         $tplDir = realpath(dirname($tempFile)) . '/';
         $code = Zandy_Template::parse($template, $tplDir, $testCacheDir5);
@@ -1254,7 +1254,7 @@ class BasicFeaturesTest extends TestKit
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
 
-        $testCacheDir = sys_get_temp_dir() . '/zte_frag_iso_' . uniqid() . '/';
+        $testCacheDir = sys_get_temp_dir() . '/zpte_frag_iso_' . uniqid() . '/';
         mkdir($testCacheDir, 0777, true);
 
         $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
@@ -1265,7 +1265,7 @@ class BasicFeaturesTest extends TestKit
         );
 
         $renderOne = function ($tpl) use ($testCacheDir) {
-            $tempFile = tempnam(sys_get_temp_dir(), 'zte_frag_') . '.htm';
+            $tempFile = tempnam(sys_get_temp_dir(), 'zpte_frag_') . '.htm';
             file_put_contents($tempFile, $tpl);
             $tplDir = realpath(dirname($tempFile)) . '/';
             $GLOBALS['siteConf']['tplDir'] = $tplDir;
@@ -1306,7 +1306,7 @@ class BasicFeaturesTest extends TestKit
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
 
-        $testCacheDir = sys_get_temp_dir() . '/zte_frag_z_' . uniqid() . '/';
+        $testCacheDir = sys_get_temp_dir() . '/zpte_frag_z_' . uniqid() . '/';
         mkdir($testCacheDir, 0777, true);
 
         $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
@@ -1359,7 +1359,7 @@ class BasicFeaturesTest extends TestKit
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
 
-        $testCacheDir = sys_get_temp_dir() . '/zte_frag_loop_' . uniqid() . '/';
+        $testCacheDir = sys_get_temp_dir() . '/zpte_frag_loop_' . uniqid() . '/';
         mkdir($testCacheDir, 0777, true);
 
         $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;

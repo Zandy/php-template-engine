@@ -22,7 +22,7 @@ class DevServerTest extends TestKit
 
     public function __construct()
     {
-        $root = self::makeRoot('zte_dsv_');
+        $root = self::makeRoot('zpte_dsv_');
         $this->tplDir = $root . 'tpl/';
         @mkdir($this->tplDir, 0777, true);
     }

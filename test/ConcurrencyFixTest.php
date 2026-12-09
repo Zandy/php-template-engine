@@ -2,7 +2,7 @@
 /**
  * 并发生命周期高危修复回归测试（批次 1：D-01 / D-02）
  *
- * 来源：/tmp/zte_conc_report.md（并发与生命周期专项审计）。
+ * 来源：/tmp/zpte_conc_report.md（并发与生命周期专项审计）。
  *
  * 覆盖：
  *   D-01 check_syntax 窗口 503——产物写完→php -l 期间产物被清缓存/部署删除，
@@ -24,7 +24,7 @@ class ConcurrencyFixTest extends TestKit
 {
     private function makeEnv()
     {
-        $tplDir = sys_get_temp_dir() . '/zte_concfix_' . uniqid() . '/';
+        $tplDir = sys_get_temp_dir() . '/zpte_concfix_' . uniqid() . '/';
         mkdir($tplDir, 0777, true);
         mkdir($tplDir . 'cache/', 0777, true);
         $GLOBALS['siteConf'] = array(
@@ -38,7 +38,7 @@ class ConcurrencyFixTest extends TestKit
     /** 运行独立 PHP 脚本，返回 array(退出码, 输出) */
     private function runScript($code)
     {
-        $script = sys_get_temp_dir() . '/zte_concfix_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_concfix_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         $rc = 0;

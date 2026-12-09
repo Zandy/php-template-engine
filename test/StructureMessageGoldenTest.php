@@ -35,7 +35,7 @@ class StructureMessageGoldenTest extends TestKit
             . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK";' . "\n";
-        $testFile = sys_get_temp_dir() . '/zte_gold_' . uniqid() . '.php';
+        $testFile = sys_get_temp_dir() . '/zpte_gold_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
         $output = array();
         exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
@@ -161,7 +161,7 @@ class StructureMessageGoldenTest extends TestKit
 
         // ---------- halt 退出码锁定（复核 Minor-2 补录） ----------
         // halt($msg, true) = 告警邮件 + 503 + exit(255)——退出码回归即告警链路断裂
-        $rcFile = sys_get_temp_dir() . '/zte_gold_rc_' . uniqid() . '.php';
+        $rcFile = sys_get_temp_dir() . '/zpte_gold_rc_' . uniqid() . '.php';
         file_put_contents($rcFile, '<?php chdir(' . var_export(dirname(__DIR__), true) . '); require ' . var_export(dirname(__DIR__) . '/Template.php', true) . '; Zandy_Template::parse(' . var_export('<!--{/if}-->', true) . ');');
         $junk = array();
         exec('php ' . escapeshellarg($rcFile) . ' 2>/dev/null', $junk, $haltRc);
@@ -205,7 +205,7 @@ class StructureMessageGoldenTest extends TestKit
             . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK";' . "\n";
-        $testFile = sys_get_temp_dir() . '/zte_goldraw_' . uniqid() . '.php';
+        $testFile = sys_get_temp_dir() . '/zpte_goldraw_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
         $output = array();
         exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);

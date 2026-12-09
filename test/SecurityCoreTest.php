@@ -61,13 +61,13 @@ class SecurityCoreTest extends TestKit
     {
         $baseDir = dirname(__DIR__);
         if ($root === null) {
-            $root = self::makeRoot('zte_sc_');
+            $root = self::makeRoot('zpte_sc_');
         }
         $code = "<?php\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . '$zte_root = ' . var_export($root, true) . ";\n"
             . $body;
-        $script = sys_get_temp_dir() . '/zte_sc_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_sc_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
@@ -85,7 +85,7 @@ class SecurityCoreTest extends TestKit
     private static function runTemplate($template, array $opts = array())
     {
         $baseDir = dirname(__DIR__);
-        $root = isset($opts['root']) ? $opts['root'] : self::makeRoot('zte_sc_');
+        $root = isset($opts['root']) ? $opts['root'] : self::makeRoot('zpte_sc_');
         $tplDir = $root . 'tpl/';
         $cacheDir = $root . 'cache/';
         @mkdir($tplDir, 0777, true);
@@ -124,7 +124,7 @@ class SecurityCoreTest extends TestKit
             $code .= "echo \"OUT[\" . \$rendered . \"]\";\n";
         }
 
-        $script = sys_get_temp_dir() . '/zte_sc_tpl_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_sc_tpl_' . uniqid() . '.php';
         file_put_contents($script, $code);
         $output = array();
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
@@ -403,7 +403,7 @@ class SecurityCoreTest extends TestKit
 
     private function testParamOverrideProtection()
     {
-        $root = self::makeRoot('zte_sc_');
+        $root = self::makeRoot('zpte_sc_');
         self::writeFile($root . 'tpl/a.htm', 'TPL-A');
         self::writeFile($root . 'decoy/secret.htm', 'SECRET-TEMPLATE');
         @mkdir($root . 'cache/', 0777, true);
@@ -510,7 +510,7 @@ class SecurityCoreTest extends TestKit
 
     private function testCacheKeys()
     {
-        $root = self::makeRoot('zte_sc_');
+        $root = self::makeRoot('zpte_sc_');
         self::writeFile($root . 'tpl/a.htm', 'A-{$x}');
         self::writeFile($root . 'tplB/a.htm', 'B-{$x}');
         @mkdir($root . 'tplB/', 0777, true);
@@ -544,7 +544,7 @@ class SecurityCoreTest extends TestKit
         $this->assertTrue(strpos($out, 'STR[DIFF]') !== false, '5.1 outCache 缓存键纳入 tpl_strict_variables');
 
         // H2：先无沙箱编译，再开沙箱不得复用旧产物
-        $root2 = self::makeRoot('zte_sc_');
+        $root2 = self::makeRoot('zpte_sc_');
         self::writeFile($root2 . 'tpl/s.htm', '{echo system("echo ZTE")}');
         $body = '$GLOBALS["siteConf"] = array('
             . '"tplDir" => $zte_root . "/tpl/",'

@@ -36,7 +36,7 @@ class ConcurrencyStressTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_cstress_');
+        $this->root = self::makeRoot('zpte_cstress_');
         require_once __DIR__ . '/../plugins/filters.php'; // |upper 过滤器链（既有套件同款加载）
     }
 

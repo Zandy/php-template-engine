@@ -26,7 +26,7 @@ class HotPathPerfBatchTest extends TestKit
 
     public function __construct()
     {
-        $this->root = self::makeRoot('zte_hotpath_');
+        $this->root = self::makeRoot('zpte_hotpath_');
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => $this->root . 'tpl/',
             'tplCacheBaseDir' => $this->root . 'cache/',

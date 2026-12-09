@@ -13,7 +13,7 @@ require_once __DIR__ . '/lib/TestKit.php';
 
 $GLOBALS['siteConf'] = array(
     'tplBaseDir' => sys_get_temp_dir(),
-    'tplCacheBaseDir' => sys_get_temp_dir() . '/zte_diag_cache/',
+    'tplCacheBaseDir' => sys_get_temp_dir() . '/zpte_diag_cache/',
     'tplDir' => sys_get_temp_dir() . '/',
 );
 if (!is_dir($GLOBALS['siteConf']['tplCacheBaseDir'])) {

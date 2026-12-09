@@ -29,7 +29,7 @@ class ApiMethodsTest extends TestKit
     public function __construct()
     {
         $this->tplDir = __DIR__ . '/../examples/templates/';
-        $this->cacheDir = sys_get_temp_dir() . '/zte_test_cache_' . uniqid() . '/';
+        $this->cacheDir = sys_get_temp_dir() . '/zpte_test_cache_' . uniqid() . '/';
 
         // 确保缓存目录存在
         if (!file_exists($this->cacheDir)) {
@@ -106,10 +106,10 @@ class ApiMethodsTest extends TestKit
     public function testInternalCompiledFileVarNotOverridable()
     {
         // 独立临时模板，内容固定，便于判断 include 目标是否被调包
-        $tmpTplDir = sys_get_temp_dir() . '/zte_lfi_tpl_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_lfi_tpl_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . 't.htm', 'NORMAL');
-        $evilFile = sys_get_temp_dir() . '/zte_lfi_evil_' . uniqid() . '.php';
+        $evilFile = sys_get_temp_dir() . '/zpte_lfi_evil_' . uniqid() . '.php';
         file_put_contents($evilFile, 'EVIL-INCLUDED');
 
         $originalSiteConf = $GLOBALS['siteConf'];
@@ -158,7 +158,7 @@ class ApiMethodsTest extends TestKit
      */
     public function testOutHtmlNoExtensionTemplateName()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_noext2_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_noext2_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . 'noext', 'NOEXT-CONTENT');
 
@@ -196,7 +196,7 @@ class ApiMethodsTest extends TestKit
     public function testOutHtmlTplDirWithoutTrailingSlash()
     {
         // 刻意使用不带尾斜杠的模板目录（与 README/docs 配置示例一致）
-        $tmpTplDir = rtrim(sys_get_temp_dir(), '/') . '/zte_notr_' . uniqid();
+        $tmpTplDir = rtrim(sys_get_temp_dir(), '/') . '/zpte_notr_' . uniqid();
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . '/t.htm', 'NOSLASH-TPLDIR');
 
@@ -225,7 +225,7 @@ class ApiMethodsTest extends TestKit
      */
     public function testOutHtmlSubdirTemplatesNoCollision()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_col2_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_col2_' . uniqid() . '/';
         mkdir($tmpTplDir . 'sub', 0777, true);
         mkdir($tmpTplDir . 'other', 0777, true);
         file_put_contents($tmpTplDir . 'sub/a.htm', 'AAA');
@@ -263,16 +263,16 @@ class ApiMethodsTest extends TestKit
     public function testOutCacheMissingBaseConfigHalts()
     {
         $cwdBefore = getcwd();
-        $workDir = sys_get_temp_dir() . '/zte_nocfg_' . uniqid() . '/';
+        $workDir = sys_get_temp_dir() . '/zpte_nocfg_' . uniqid() . '/';
         mkdir($workDir, 0777, true);
         chdir($workDir);
 
-        $script = sys_get_temp_dir() . '/zte_nocfg_scenario_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_nocfg_scenario_' . uniqid() . '.php';
         file_put_contents($script, '<?php
 error_reporting(E_ALL);
 require ' . var_export(__DIR__ . '/../Template.php', true) . ';
 $GLOBALS["siteConf"] = array(); // 故意缺失 tplBaseDir / tplCacheBaseDir
-$tplDir = sys_get_temp_dir() . "/zte_nocfg_tpl_" . uniqid() . "/";
+$tplDir = sys_get_temp_dir() . "/zpte_nocfg_tpl_" . uniqid() . "/";
 mkdir($tplDir, 0777, true);
 file_put_contents($tplDir . "t.htm", "NORMAL");
 Zandy_Template::outCache("t.htm", $tplDir, "", true);
@@ -300,7 +300,7 @@ Zandy_Template::outCache("t.htm", $tplDir, "", true);
      */
     public function testOutCacheNonexistentCacheDirNoSlash()
     {
-        $root = sys_get_temp_dir() . '/zte_newcache_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_newcache_' . uniqid() . '/';
         mkdir($root . 'tpl/c', 0777, true);
         file_put_contents($root . 'tpl/t.htm', 'NEWCACHE');
         // 全新缓存目录：位于配置 base 内部、尚不存在、多层嵌套、无尾斜杠（首次部署的典型形态）
@@ -314,7 +314,7 @@ Zandy_Template::outCache("t.htm", $tplDir, "", true);
         );
 
         // 历史行为会 halt（die），用子进程验证
-        $script = sys_get_temp_dir() . '/zte_newcache_scenario_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_newcache_scenario_' . uniqid() . '.php';
         file_put_contents($script, '<?php
 error_reporting(E_ALL);
 require ' . var_export(__DIR__ . '/../Template.php', true) . ';
@@ -358,7 +358,7 @@ echo "OK:" . $r;
      */
     public function testOutHtmlContentsModeReturnsContent()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_outm2_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_outm2_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . 't.htm', 'OK-{$x}');
 
@@ -387,7 +387,7 @@ echo "OK:" . $r;
      */
     public function testOutHtmlCacheExpiresByMaxTime()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_ttl_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_ttl_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . 't.htm', 'HTMLMAX');
 
@@ -431,7 +431,7 @@ echo "OK:" . $r;
      */
     public function testOutHtmlVarsCannotOverridePathParams()
     {
-        $root = sys_get_temp_dir() . '/zte_varp_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_varp_' . uniqid() . '/';
         mkdir($root . 'tpl/c', 0777, true);
         mkdir($root . 'outside', 0777, true);
         file_put_contents($root . 'tpl/t.htm', 'NORMAL');
@@ -478,8 +478,8 @@ echo "OK:" . $r;
      */
     public function testUnknownFilterGivesDiagnosableError()
     {
-        $script = sys_get_temp_dir() . '/zte_ufilter_' . uniqid() . '.php';
-        $probe = sys_get_temp_dir() . '/zte_ufilter_probe_' . uniqid() . '.txt';
+        $script = sys_get_temp_dir() . '/zpte_ufilter_' . uniqid() . '.php';
+        $probe = sys_get_temp_dir() . '/zpte_ufilter_probe_' . uniqid() . '.txt';
         file_put_contents($script, '<?php
 error_reporting(E_ALL);
 require ' . var_export(__DIR__ . '/../Template.php', true) . ';
@@ -517,7 +517,7 @@ file_put_contents(' . var_export($probe, true) . ', "PARSE-OK:" . var_export($co
      */
     public function testHostHeaderDotRunsCollapsed()
     {
-        $root = sys_get_temp_dir() . '/zte_dots_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_dots_' . uniqid() . '/';
         mkdir($root . 'tpl/c', 0777, true);
         file_put_contents($root . 'tpl/t.htm', 'DOTS');
 
@@ -562,12 +562,12 @@ file_put_contents(' . var_export($probe, true) . ', "PARSE-OK:" . var_export($co
      */
     public function testAlarmEmailLevelGating()
     {
-        $workDir = sys_get_temp_dir() . '/zte_alarm_' . uniqid() . '/';
+        $workDir = sys_get_temp_dir() . '/zpte_alarm_' . uniqid() . '/';
         mkdir($workDir, 0777, true);
         file_put_contents($workDir . 'tpl/t.htm', 'OK');
 
         // 子进程：定义 send_mail 收集器，用未定义变量模板触发 notice 级告警
-        $script = sys_get_temp_dir() . '/zte_alarm_scenario_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_alarm_scenario_' . uniqid() . '.php';
         file_put_contents($script, '<?php
 error_reporting(E_ALL);
 require ' . var_export(__DIR__ . '/../Template.php', true) . ';
@@ -632,7 +632,7 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
      */
     public function testCacheHitDoesNotRunSyntaxCheck()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_cshit_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_cshit_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         // 较大模板放大 php -l 与纯 include 的差异
         file_put_contents($tmpTplDir . 't.htm', '<h1>标题 {$v}</h1>' . str_repeat('<p>段落内容</p>', 300));
@@ -685,7 +685,7 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
      */
     public function testContentIntegrityCheckDetectsRewoundMtime()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_ci_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_ci_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . 't.htm', '版本E');
 
@@ -736,7 +736,7 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
      */
     public function testContentIntegrityCheckDisabledKeepsLegacyBehavior()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_ci2_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_ci2_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . 't.htm', '版本E');
 
@@ -780,13 +780,13 @@ echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
      */
     public function testContentIntegrityCheckViaConstant()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_ciconst_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_ciconst_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
-        $cacheDir = sys_get_temp_dir() . '/zte_ciconst_c_' . uniqid() . '/';
+        $cacheDir = sys_get_temp_dir() . '/zpte_ciconst_c_' . uniqid() . '/';
         mkdir($cacheDir, 0777, true);
 
         $enginePath = realpath(__DIR__ . '/../Template.php');
-        $script = sys_get_temp_dir() . '/zte_ciconst_run_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_ciconst_run_' . uniqid() . '.php';
         $code = '<?php
 define("TPL_CONTENT_INTEGRITY_CHECK", true);
 require ' . var_export($enginePath, true) . ';
@@ -823,7 +823,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testContentIntegrityCheckHitOverhead()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_ciperf_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_ciperf_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         // 较大模板与既有性能护栏同口径
         file_put_contents($tmpTplDir . 't.htm', '<h1>标题 {$v}</h1>' . str_repeat('<p>段落内容</p>', 300));
@@ -875,7 +875,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testErrorHandlerDoesNotSwallowWarnings()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_eh_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_eh_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => dirname($tmpTplDir),
@@ -896,7 +896,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
         ini_set('display_errors', '1');
         $prevLog = ini_get('error_log');
         if ($prevLog !== '') {
-            ini_set('error_log', sys_get_temp_dir() . '/zte_eh_phplog_' . uniqid());
+            ini_set('error_log', sys_get_temp_dir() . '/zpte_eh_phplog_' . uniqid());
         }
 
         // 触发编译/渲染期 warning：off 态 {$undef} → echo ($undef); → E_WARNING
@@ -951,7 +951,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testOpcacheInvalidateAfterCompile()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_opc_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_opc_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         $GLOBALS['siteConf'] = array(
             'tplBaseDir' => dirname($tmpTplDir),
@@ -999,7 +999,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testCompileCacheKeyIncludesCompilerVersion()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_salt_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_salt_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . 't.htm', '盐测试 {$v}');
 
@@ -1030,7 +1030,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testSameSecondTemplateEditStillInvalidates()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_same_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_same_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         file_put_contents($tmpTplDir . 't.htm', 'AAA');
 
@@ -1071,7 +1071,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testEvalFallbackSyntaxCheckActuallyChecks()
     {
-        $d = sys_get_temp_dir() . '/zte_evalfb_' . uniqid() . '/';
+        $d = sys_get_temp_dir() . '/zpte_evalfb_' . uniqid() . '/';
         mkdir($d, 0777, true);
         // 产物形态对齐引擎真实输出：无开标签的 heredoc/纯 PHP 混合结构
         file_put_contents($d . 'bad.php', 'if ($x is foo) { echo <<<ZTE_EOB' . "\n" . '内容' . "\n" . 'ZTE_EOB;' . "\n");
@@ -1106,7 +1106,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testHostHeaderInjectionCannotEscapeCacheBase()
     {
-        $root = sys_get_temp_dir() . '/zte_host_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_host_' . uniqid() . '/';
         mkdir($root . 'tpl/c', 0777, true);
         file_put_contents($root . 'tpl/t.htm', 'HOSTTEST');
 
@@ -1158,7 +1158,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testTplDirEqualToBaseDirWorks()
     {
-        $root = sys_get_temp_dir() . '/zte_eqbase_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_eqbase_' . uniqid() . '/';
         mkdir($root . 'c', 0777, true);
         file_put_contents($root . 't.htm', 'EQBASE');
 
@@ -1190,7 +1190,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testTraversalTemplateRejectedInOutHtmlAndEval()
     {
-        $root = sys_get_temp_dir() . '/zte_trav_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_trav_' . uniqid() . '/';
         mkdir($root . 'tpl/c', 0777, true);
         mkdir($root . 'outside', 0777, true);
         file_put_contents($root . 'tpl/t.htm', 'NORMAL');
@@ -1226,14 +1226,14 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
      */
     public function testOutCacheTraversalTemplateHalted()
     {
-        $root = sys_get_temp_dir() . '/zte_travc_' . uniqid() . '/';
+        $root = sys_get_temp_dir() . '/zpte_travc_' . uniqid() . '/';
         mkdir($root . 'tpl/c', 0777, true);
         mkdir($root . 'outside', 0777, true);
         file_put_contents($root . 'tpl/t.htm', 'NORMAL');
         file_put_contents($root . 'outside/secret.htm', '<!--{if 1}-->SECRET-EXEC<!--{/if}-->');
 
         // 子进程场景脚本
-        $script = sys_get_temp_dir() . '/zte_travc_scenario_' . uniqid() . '.php';
+        $script = sys_get_temp_dir() . '/zpte_travc_scenario_' . uniqid() . '.php';
         file_put_contents($script, '<?php
 error_reporting(E_ALL);
 require ' . var_export(__DIR__ . '/../Template.php', true) . ';
@@ -1435,7 +1435,7 @@ echo "ACCEPTED:" . var_export($r, true);
     public function testOutHtmlFallbackCacheDir()
     {
         // 用独立的临时模板，避免示例模板中无关警告干扰错误收集
-        $tmpTplDir = sys_get_temp_dir() . '/zte_fallback_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_fallback_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         $tmpTplName = 'fallback_' . uniqid() . '.htm';
         file_put_contents($tmpTplDir . $tmpTplName, '<!--{if $ok}-->{$msg}<!--{else}-->empty<!--{/if}-->');
@@ -1490,11 +1490,11 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutHtmlCacheHtmlDirStillHonored()
     {
-        $customHtmlDir = sys_get_temp_dir() . '/zte_custom_html_' . uniqid() . '/';
+        $customHtmlDir = sys_get_temp_dir() . '/zpte_custom_html_' . uniqid() . '/';
         mkdir($customHtmlDir, 0777, true);
 
         // 用独立的临时模板，避免干扰
-        $tmpTplDir = sys_get_temp_dir() . '/zte_custom_tpl_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_custom_tpl_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         $tmpTplName = 'custom_' . uniqid() . '.htm';
         file_put_contents($tmpTplDir . $tmpTplName, 'hello');
@@ -1530,12 +1530,12 @@ echo "ACCEPTED:" . var_export($r, true);
     public function testOutHtmlStringZeroParamTreatedAsString()
     {
         $oldCwd = getcwd();
-        $privateCwd = sys_get_temp_dir() . '/zte_zero_cwd_' . uniqid() . '/';
+        $privateCwd = sys_get_temp_dir() . '/zpte_zero_cwd_' . uniqid() . '/';
         mkdir($privateCwd, 0777, true);
         chdir($privateCwd);
 
         try {
-            $tmpTplDir = sys_get_temp_dir() . '/zte_zero_tpl_' . uniqid() . '/';
+            $tmpTplDir = sys_get_temp_dir() . '/zpte_zero_tpl_' . uniqid() . '/';
             mkdir($tmpTplDir, 0777, true);
             $tmpTplName = 'zero_' . uniqid() . '.htm';
             file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
@@ -1574,7 +1574,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutHtmlNonStringCacheDirFallsBack()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_nonstr_tpl_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_nonstr_tpl_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         $tmpTplName = 'nonstr_' . uniqid() . '.htm';
         file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
@@ -1622,13 +1622,13 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutHtmlCacheDirWithoutTrailingSlash()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_noslash_tpl_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_noslash_tpl_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         $tmpTplName = 'noslash_' . uniqid() . '.htm';
         file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
 
         // 刻意使用不带尾斜杠的缓存目录（与 README/docs 示例一致）
-        $tmpCacheBase = sys_get_temp_dir() . '/zte_noslash_cache_' . uniqid();
+        $tmpCacheBase = sys_get_temp_dir() . '/zpte_noslash_cache_' . uniqid();
         mkdir($tmpCacheBase, 0777, true);
 
         $originalSiteConf = $GLOBALS['siteConf'];
@@ -1661,7 +1661,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutHtmlInvalidCacheHtmlDirConfigFallsBack()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_badcfg_tpl_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_badcfg_tpl_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         $tmpTplName = 'badcfg_' . uniqid() . '.htm';
         file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');
@@ -1710,7 +1710,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutHtmlMissingTplDirReturnsFalseCleanly()
     {
-        $tmpTplDir = sys_get_temp_dir() . '/zte_notpl_tpl_' . uniqid() . '/';
+        $tmpTplDir = sys_get_temp_dir() . '/zpte_notpl_tpl_' . uniqid() . '/';
         mkdir($tmpTplDir, 0777, true);
         $tmpTplName = 'notpl_' . uniqid() . '.htm';
         file_put_contents($tmpTplDir . $tmpTplName, 'HELLO');

@@ -78,7 +78,7 @@ $total = count($cases);
 echo "穷举模板总数: {$total}（7 指令 × 深度 1-5 全序列）\n";
 
 // 生成批次清单（60/批）到独立临时目录
-$gateDir = sys_get_temp_dir() . '/zte_gate_' . uniqid() . '/';
+$gateDir = sys_get_temp_dir() . '/zpte_gate_' . uniqid() . '/';
 @mkdir($gateDir, 0777, true);
 $batches = array();
 foreach (array_chunk($cases, 60) as $bi => $chunk) {
