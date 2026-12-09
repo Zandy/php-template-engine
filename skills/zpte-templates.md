@@ -1,11 +1,11 @@
 ---
 name: zpte-templates
-description: 编写 ZPTE（Zandy PHP Template Engine，类 Zandy_Template）PHP 模板——语法规则、29 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 29 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
+description: 编写 ZPTE（Zandy PHP Template Engine，门面 Zpte / 实例 Zandy_Template_Engine）PHP 模板——语法规则、29 个内置过滤器、常见模式与陷阱。当用户要求编写/修改/调试本引擎模板时使用。Write ZPTE (Zandy PHP Template Engine) PHP templates — syntax rules, 29 built-in filters, common patterns and pitfalls. Use when the user asks to write/modify/debug templates for this engine.
 ---
 
 # ZPTE 模板编写指南
 
-ZPTE（Zandy PHP Template Engine，类 `Zandy_Template`；实例/静态短入口 `Zpte` / `ZpteEngine`）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
+ZPTE（Zandy PHP Template Engine，静态门面 `Zpte` / 实例 `Zandy_Template_Engine`）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
 逻辑用 HTML 注释包裹（`<!--{...}-->`），输出用花括号（`{...}`）——浏览器可直接预览未编译模板。
 
 ## 语法规则
@@ -85,10 +85,10 @@ map filter reduce sort column plural constant
 `tpl_lock_timeout`（编译锁超时）/ `tpl_include_max_depth`（包含深度上限）
 
 ## 调试工具
-- `Zandy_Template::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZPTE101-107（历史码 ZTE1xx 由 legacy_code 过渡）/行号/修复建议/源码片段）
-- `Zandy_Template::audit($tpl)` → 未转义输出点审计（XSS 风险面）
-- `Zandy_Template::getLastSourceMap()` → 产物行→模板行映射
-- `Zandy_Template::mapCompiledLine($line)` → 运行时异常行号反查模板行
+- `Zpte::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZPTE101-107（历史码 ZTE1xx 由 legacy_code 过渡）/行号/修复建议/源码片段）
+- `Zpte::audit($tpl)` → 未转义输出点审计（XSS 风险面）
+- `Zpte::getLastSourceMap()` → 产物行→模板行映射
+- `Zpte::mapCompiledLine($line)` → 运行时异常行号反查模板行
 - `scripts/validate.php <模板目录>` → 批量结构诊断 CLI（CI 闸门）
 
 

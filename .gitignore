@@ -20,7 +20,6 @@ desktop.ini
 .vscode/
 *.swp
 *.swo
-*~
 .project
 .classpath
 .settings/
@@ -58,9 +57,5 @@ config.local.php
 
 # Windows
 $RECYCLE.BIN/
-
-# Linux
-*~
-
 
 examples/cacheztec/

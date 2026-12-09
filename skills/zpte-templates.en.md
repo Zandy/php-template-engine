@@ -1,11 +1,11 @@
 ---
 name: zpte-templates
-description: Write ZPTE (Zandy PHP Template Engine, class Zandy_Template) PHP templates — syntax rules, 29 built-in filters, common patterns and pitfalls — engine class `Zandy_Template`, short entries `Zpte` / `ZpteEngine`) Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
+description: Write ZPTE (Zandy PHP Template Engine, static facade `Zpte` / instance `Zandy_Template_Engine`) PHP templates — syntax rules, 29 built-in filters, common patterns and pitfalls Use when the user asks to write, modify, or debug templates for this engine. 编写 ZPTE 模板时使用。
 ---
 
 # ZPTE Template Authoring Guide
 
-ZPTE (Zandy PHP Template Engine, class Zandy_Template) is a single-file template engine for PHP 5.6-8.6. Templates are a **pure HTML superset**:
+ZPTE (Zandy PHP Template Engine, static facade `Zpte` / instance `Zandy_Template_Engine`) is a single-file template engine for PHP 5.6-8.6. Templates are a **pure HTML superset**:
 logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`) — uncompiled templates preview directly in the browser.
 
 ## Syntax Rules
@@ -86,10 +86,10 @@ map filter reduce sort column plural constant
 `tpl_lock_timeout` (compile lock timeout) / `tpl_include_max_depth` (include depth limit)
 
 ## Debugging Tools
-- `Zandy_Template::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZPTE101-107 (legacy ZTE1xx in legacy_code) / line / fix suggestion / snippet)
-- `Zandy_Template::audit($tpl)` → unescaped-output audit (XSS surface)
-- `Zandy_Template::getLastSourceMap()` → compiled-line → template-line mapping
-- `Zandy_Template::mapCompiledLine($line)` → runtime-error line lookup back to template line
+- `Zpte::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZPTE101-107 (legacy ZTE1xx in legacy_code) / line / fix suggestion / snippet)
+- `Zpte::audit($tpl)` → unescaped-output audit (XSS surface)
+- `Zpte::getLastSourceMap()` → compiled-line → template-line mapping
+- `Zpte::mapCompiledLine($line)` → runtime-error line lookup back to template line
 - `scripts/validate.php <tplDir>` → batch structural diagnostics CLI (CI gate)
 
 
