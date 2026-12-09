@@ -62,7 +62,7 @@ class FusionAcceptanceSetTest extends TestKit
             'autoescape html 块' => '<!--{autoescape html}-->{$v}<!--{/autoescape}-->',
             'break 2 形态（F-06 字面保留，设计内放行）' => '<!--{loop $items AS $it}--><!--{break 2}--><!--{/loop}-->',
             '跨家族三层规范嵌套' => '<!--{loop $items AS $it}--><!--{if $a}--><!--{switch $b}--><!--{case 1}-->X<!--{break-case}--><!--{/switch}--><!--{/if}--><!--{/loop}-->',
-            'trans count 合法表达式' => '<!--{trans key="k" count="n-1"}-->X<!--{/trans}-->',
+            'trans count 合法表达式' => '<!--{trans key="k" count="n-1"}-->',
             // 复核补录高危形态（两审建议）
             '嵌套 switch 帧隔离（defaultSeen 不跨帧）' => '<!--{switch $a}--><!--{case 1}--><!--{switch $b}--><!--{default}-->Y<!--{/switch}--><!--{default}-->Z<!--{/switch}-->',
             'php 块内伪闭合（原始文本不参与校验）' => '<!--{php}--><!--{/if}--><!--{/php}-->',
@@ -101,7 +101,7 @@ class FusionAcceptanceSetTest extends TestKit
             'EOF 未闭合嵌套两块' => '<!--{if $a}--><!--{loop $items AS $it}-->',
             'EOF 未闭合 literal' => '<!--{literal}-->',
             'EOF 未闭合 autoescape' => '<!--{autoescape js}-->',
-            'trans count 空串' => '<!--{trans key="k" count=""}-->X<!--{/trans}-->',
+            'trans count 空串' => '<!--{trans key="k" count=""}-->',
             // 复核补录：switchAwaiting 翻转形态（首错=内核，锁定于金样）
             'switch 内首输出前嵌 if（switchAwaiting 规则）' => '<!--{switch $a}--><!--{if $b}--><!--{break-case}--><!--{/if}--><!--{/switch}-->',
         );
