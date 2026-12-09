@@ -31,4 +31,4 @@ $GLOBALS['nullVal'] = null;
 $GLOBALS['fnName'] = 'strtoupper';
 
 // 渲染输出
-echo Zandy_Template::outString('is_tests_demo.htm', $tplDir, $cacheDir);
+echo Zpte::outString('is_tests_demo.htm', $tplDir, $cacheDir);

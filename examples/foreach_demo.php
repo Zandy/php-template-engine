@@ -35,5 +35,5 @@ $GLOBALS['products'] = $products;
 $GLOBALS['emptyArray'] = $emptyArray;
 
 // 输出模板
-$html = Zandy_Template::outString('foreach_demo.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('foreach_demo.htm', $tplDir, $cacheDir);
 echo $html;

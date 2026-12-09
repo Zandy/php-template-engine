@@ -34,7 +34,7 @@ file_put_contents($tplDir . 'frag_store_demo.htm',
 
 /* ── 自定义存储：三个钩子（exists/read/write），键 = 片段缓存文件路径 ── */
 $myStore = array('data' => array(), 'puts' => 0);
-Zandy_Template::setFragmentCacheStore(array(
+Zpte::setFragmentCacheStore(array(
     'exists' => function ($file) use (&$myStore) {
         return isset($myStore['data'][$file]);
     },
@@ -49,16 +49,16 @@ Zandy_Template::setFragmentCacheStore(array(
 ));
 
 /* ── 第一次渲染：miss → 渲染 → 数据写入自定义存储 ── */
-$h1 = Zandy_Template::outString('frag_store_demo.htm', $tplDir, $cacheDir, true);
+$h1 = Zpte::outString('frag_store_demo.htm', $tplDir, $cacheDir, true);
 echo "第一次渲染: " . trim($h1) . "\n";
 echo "自定义存储条目: " . count($myStore['data']) . " 条（写入 " . $myStore['puts'] . " 次）\n\n";
 
 /* ── 第二次渲染：数据从自定义存储读取（时间戳不变 = 命中）── */
 sleep(1);
-$h2 = Zandy_Template::outString('frag_store_demo.htm', $tplDir, $cacheDir, false);
+$h2 = Zpte::outString('frag_store_demo.htm', $tplDir, $cacheDir, false);
 echo "第二次渲染: " . trim($h2) . "\n";
 echo "时间戳不变 = 第二次直接从自定义存储读取\n";
 
 /* ── 撤销委托：恢复默认文件存储 ── */
-Zandy_Template::setFragmentCacheStore(null);
+Zpte::setFragmentCacheStore(null);
 echo "\n已撤销委托（setFragmentCacheStore(null)），后续渲染回到默认文件存储。\n";

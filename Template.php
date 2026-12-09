@@ -11860,5 +11860,134 @@ if (!class_exists('Zpte', false)) {
         {
             return Zandy_Template::registerErrorMessages($lang, $messages, $suggestions);
         }
+
+        // —— 双门面补齐（v1.20.1）：以下显式转发与 Zandy_Template 静态层
+        //    用户面方法一一对应——Zpte:: 与 Zandy_Template:: 均可正常工作 ——
+
+        /** 渲染并输出（编译缓存 + 变量） */
+        public static function out($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC, $vars = null)
+        {
+            return Zandy_Template::out($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $cacheMod, $vars);
+        }
+
+        /** 渲染为字符串返回 */
+        public static function outString($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
+        {
+            return Zandy_Template::outString($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $vars);
+        }
+
+        /** 渲染并输出（HTML 缓存形态） */
+        public static function outHTML($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML, $vars = null)
+        {
+            return Zandy_Template::outHTML($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $outMod, $vars);
+        }
+
+        /** 渲染并输出（编译缓存，HTML 注释头形态） */
+        public static function outCache($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false)
+        {
+            return Zandy_Template::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+        }
+
+        /** 渲染并输出（eval 语法兜底形态） */
+        public static function outEval($tplFileName, $tplDir = '')
+        {
+            return Zandy_Template::outEval($tplFileName, $tplDir);
+        }
+
+        /** 编译模板源码为 PHP 产物源码 */
+        public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
+        {
+            return Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
+        }
+
+        /** 渲染并输出（模板包含通道） */
+        public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
+        {
+            return Zandy_Template::includeTemplate($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $vars);
+        }
+
+        /** 当前模板变量集（open 模式顶层提取 / 显式变量） */
+        public static function getTemplateVars($explicitVars = null)
+        {
+            return Zandy_Template::getTemplateVars($explicitVars);
+        }
+
+        /** 覆盖式写入整份 siteConf */
+        public static function setSiteConf($conf)
+        {
+            return Zandy_Template::setSiteConf($conf);
+        }
+
+        /** 单键写入 siteConf */
+        public static function setSiteConfValue($key, $value)
+        {
+            return Zandy_Template::setSiteConfValue($key, $value);
+        }
+
+        /** 单键移除 siteConf（回退引擎默认） */
+        public static function clearSiteConfValue($key)
+        {
+            return Zandy_Template::clearSiteConfValue($key);
+        }
+
+        /** 读取 siteConf 单键（缺省回退 default） */
+        public static function siteConfValue($key, $default = null)
+        {
+            return Zandy_Template::siteConfValue($key, $default);
+        }
+
+        /** 读取整份 siteConf（合并引擎默认后） */
+        public static function getSiteConf()
+        {
+            return Zandy_Template::getSiteConf();
+        }
+
+        /** 设置全局默认转义上下文（html/js/url/css） */
+        public static function setDefaultEscape($ctx)
+        {
+            return Zandy_Template::setDefaultEscape($ctx);
+        }
+
+        /** 读取全局默认转义上下文 */
+        public static function getDefaultEscape()
+        {
+            return Zandy_Template::getDefaultEscape();
+        }
+
+        /** 注册片段缓存存储钩子 */
+        public static function setFragmentCacheStore($hooks)
+        {
+            return Zandy_Template::setFragmentCacheStore($hooks);
+        }
+
+        /** 模板包含栈：入栈 */
+        public static function pushTemplateInclude($artifactPath, $tplName = '')
+        {
+            return Zandy_Template::pushTemplateInclude($artifactPath, $tplName);
+        }
+
+        /** 模板包含栈：出栈 */
+        public static function popTemplateInclude()
+        {
+            return Zandy_Template::popTemplateInclude();
+        }
+
+        /** 错误终止（调试栏/告警通道） */
+        public static function halt($msg, $send_email = false)
+        {
+            return Zandy_Template::halt($msg, $send_email);
+        }
+
+        /** 载入内置插件 */
+        public static function loadBuiltinPlugins()
+        {
+            return Zandy_Template::loadBuiltinPlugins();
+        }
+
+        /** 路径是否位于基准目录内（运行时安全校验） */
+        public static function isRuntimePathWithinBase($path, $base)
+        {
+            return Zandy_Template::isRuntimePathWithinBase($path, $base);
+        }
     }
 }

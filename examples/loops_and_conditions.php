@@ -73,5 +73,5 @@ $GLOBALS['categories'] = $categories;
 $GLOBALS['categoriesWithEmpty'] = $categoriesWithEmpty;
 
 // 输出模板
-$html = Zandy_Template::outString('loops.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('loops.htm', $tplDir, $cacheDir);
 echo $html;

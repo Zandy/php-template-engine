@@ -46,7 +46,7 @@ function renderUserProfile($userId)
     echo "方式1：赋值到全局（不推荐）\n";
     $GLOBALS['user'] = $user;
     $GLOBALS['posts'] = $posts;
-    $html = Zandy_Template::outString('basic.htm', $tplDir, $cacheDir);
+    $html = Zpte::outString('basic.htm', $tplDir, $cacheDir);
     echo $html;
     echo "\n";
 
@@ -55,7 +55,7 @@ function renderUserProfile($userId)
 
     // 方式2：显式传递（推荐）
     echo "方式2：显式传递（推荐）\n";
-    $html = Zandy_Template::outString('basic.htm', $tplDir, $cacheDir, false, [
+    $html = Zpte::outString('basic.htm', $tplDir, $cacheDir, false, [
         'user' => $user,
         'posts' => $posts,
     ]);
@@ -81,7 +81,7 @@ function renderPageDirect()
 
     // 推荐：使用 includeTemplate()，显式传递变量
     echo "使用 includeTemplate()，显式传递变量（推荐）\n";
-    Zandy_Template::includeTemplate('basic.htm', $tplDir, $cacheDir, false, [
+    Zpte::includeTemplate('basic.htm', $tplDir, $cacheDir, false, [
         'title' => $title,
         'content' => $content,
     ]);
@@ -106,8 +106,8 @@ function renderPageManual()
 
     // 使用 getTemplateVars() 辅助函数
     echo "使用 getTemplateVars() 手动控制\n";
-    $cacheFile = Zandy_Template::outCache('basic.htm', $tplDir, $cacheDir);
-    extract(Zandy_Template::getTemplateVars([
+    $cacheFile = Zpte::outCache('basic.htm', $tplDir, $cacheDir);
+    extract(Zpte::getTemplateVars([
         'title' => $title,
         'content' => $content,
     ]));
@@ -141,7 +141,7 @@ class PageController
 
         // 推荐：显式传递
         echo "类方法：使用 outString()，显式传递变量（推荐）\n";
-        return Zandy_Template::outString('basic.htm', $this->tplDir, $this->cacheDir, false, [
+        return Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'data' => $data,
         ]);
@@ -155,7 +155,7 @@ class PageController
 
         // 推荐：使用 includeTemplate()
         echo "类方法：使用 includeTemplate()，显式传递变量（推荐）\n";
-        Zandy_Template::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir, false, [
+        Zpte::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'data' => $data,
         ]);
@@ -192,7 +192,7 @@ echo "=== 场景5: 对比：面向过程 vs 函数内部 ===\n\n";
 // 面向过程使用（文件顶层）
 echo "面向过程使用（文件顶层）\n";
 $GLOBALS['title'] = '顶层变量';
-$html = Zandy_Template::outString('basic.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('basic.htm', $tplDir, $cacheDir);
 echo $html;
 echo "\n";
 
@@ -209,7 +209,7 @@ function renderInFunction()
     // $GLOBALS['title'] = $title;  // 不推荐：污染全局变量
 
     // 推荐：显式传递
-    $html = Zandy_Template::outString('basic.htm', $tplDir, $cacheDir, false, [
+    $html = Zpte::outString('basic.htm', $tplDir, $cacheDir, false, [
         'title' => $title,
     ]);
     return $html;

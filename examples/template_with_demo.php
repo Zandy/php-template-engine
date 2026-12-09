@@ -26,4 +26,4 @@ $GLOBALS['siteName'] = 'ZPTE 站点';
 $GLOBALS['user'] = 'Zandy';
 
 // 渲染输出
-echo Zandy_Template::outString('template_with_demo.htm', $tplDir, $cacheDir);
+echo Zpte::outString('template_with_demo.htm', $tplDir, $cacheDir);

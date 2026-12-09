@@ -32,7 +32,7 @@ file_put_contents($tplDir . 'trans_icu_demo.htm',
 
 /* 同一模板，count 从 1 到 6：俄语档位按 CLDR 规则自动切换 */
 foreach (array(1, 2, 3, 5, 11, 21) as $n) {
-    $html = Zandy_Template::outString('trans_icu_demo.htm', $tplDir, $cacheDir, true, array('n' => $n));
+    $html = Zpte::outString('trans_icu_demo.htm', $tplDir, $cacheDir, true, array('n' => $n));
     echo "n={$n} → " . trim($html) . "\n";
 }
 
@@ -40,5 +40,5 @@ foreach (array(1, 2, 3, 5, 11, 21) as $n) {
 file_put_contents($tplDir . 'classic.htm',
     '<!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->' . "\n"
 );
-$html = Zandy_Template::outString('classic.htm', $tplDir, $cacheDir, true, array('n' => 2));
+$html = Zpte::outString('classic.htm', $tplDir, $cacheDir, true, array('n' => 2));
 echo "传统三档 n=2 → " . trim($html) . "（zero/one/other，与语言无关）\n";

@@ -32,5 +32,5 @@ $_LANG = array(
 $GLOBALS['_LANG'] = $_LANG;
 
 // 输出模板
-$html = Zandy_Template::outString('lang_demo.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('lang_demo.htm', $tplDir, $cacheDir);
 echo $html;

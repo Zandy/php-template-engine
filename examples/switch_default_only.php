@@ -25,5 +25,5 @@ $value = 999;
 $GLOBALS['value'] = $value;
 
 // 输出模板
-$html = Zandy_Template::outString('switch_default_only.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('switch_default_only.htm', $tplDir, $cacheDir);
 echo $html;

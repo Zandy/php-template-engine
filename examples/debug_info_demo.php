@@ -47,7 +47,7 @@ echo "=== debug-info 插件使用示例 ===\n\n";
 // 示例 1: 基础调试信息
 echo "1. 基础调试信息（<!--{debug-info}-->）\n";
 echo "----------------------------------------\n";
-$html1 = Zandy_Template::outString('debug_info_demo.htm', $tplDir, $cacheDir, true);
+$html1 = Zpte::outString('debug_info_demo.htm', $tplDir, $cacheDir, true);
 echo $html1;
 echo "\n\n";
 
@@ -55,21 +55,21 @@ echo "\n\n";
 echo "2. 完整调试信息（<!--{debug-info full}-->）\n";
 echo "----------------------------------------\n";
 $GLOBALS['siteConf']['tpl_debug_full'] = true;
-$html2 = Zandy_Template::outString('debug_info_demo_full.htm', $tplDir, $cacheDir, true);
+$html2 = Zpte::outString('debug_info_demo_full.htm', $tplDir, $cacheDir, true);
 echo $html2;
 echo "\n\n";
 
 // 示例 3: 只显示变量信息
 echo "3. 只显示变量信息（<!--{debug-info vars}-->）\n";
 echo "----------------------------------------\n";
-$html3 = Zandy_Template::outString('debug_info_demo_vars.htm', $tplDir, $cacheDir, true);
+$html3 = Zpte::outString('debug_info_demo_vars.htm', $tplDir, $cacheDir, true);
 echo $html3;
 echo "\n\n";
 
 // 示例 4: 只显示错误堆栈
 echo "4. 只显示错误堆栈（<!--{debug-info stack}-->）\n";
 echo "----------------------------------------\n";
-$html4 = Zandy_Template::outString('debug_info_demo_stack.htm', $tplDir, $cacheDir, true);
+$html4 = Zpte::outString('debug_info_demo_stack.htm', $tplDir, $cacheDir, true);
 echo $html4;
 echo "\n\n";
 

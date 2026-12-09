@@ -23,7 +23,7 @@ echo "高级示例 1: 模板继承功能\n";
 echo "========================================\n\n";
 
 // 注册 extends 指令（在核心功能之前执行，以便处理继承）
-Zandy_Template::registerDirective('extends', function ($content, $params, $context) {
+Zpte::registerDirective('extends', function ($content, $params, $context) {
     // $params 应该是父模板的文件路径
     // 注意：这是一个简化实现，实际使用中需要处理文件加载和 block 替换
     $tplDir = $context['tplDir'];
@@ -36,7 +36,7 @@ Zandy_Template::registerDirective('extends', function ($content, $params, $conte
 }, 'before');
 
 // 注册 block 指令
-Zandy_Template::registerDirective('block', function ($content, $params, $context) {
+Zpte::registerDirective('block', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $blockName = trim($params);
 
@@ -57,7 +57,7 @@ TPL;
 echo "模板内容:\n";
 echo $template1 . "\n\n";
 
-$phpCode1 = Zandy_Template::parse($template1, __DIR__);
+$phpCode1 = Zpte::parse($template1, __DIR__);
 echo "解析后的 PHP 代码（部分）:\n";
 echo substr($phpCode1, 0, 500) . "...\n\n";
 
@@ -70,7 +70,7 @@ echo "高级示例 2: 组件系统\n";
 echo "========================================\n\n";
 
 // 注册 component 指令
-Zandy_Template::registerDirective('component', function ($content, $params, $context) {
+Zpte::registerDirective('component', function ($content, $params, $context) {
     $EOB = $context['EOB'];
 
     // 解析参数：component name="Button" props="$buttonProps"
@@ -105,7 +105,7 @@ $vars2 = ['buttonProps' => $buttonProps];
 echo "模板内容:\n";
 echo $template2 . "\n\n";
 
-$phpCode2 = Zandy_Template::parse($template2);
+$phpCode2 = Zpte::parse($template2);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode2 . "\n\n";
 
@@ -124,7 +124,7 @@ echo "========================================\n\n";
 
 // 注意：过滤器功能可以通过 {echo} 语法实现，但这里演示如何通过插件实现
 // 注册一个过滤器处理指令
-Zandy_Template::registerDirective('filter', function ($content, $params, $context) {
+Zpte::registerDirective('filter', function ($content, $params, $context) {
     $EOB = $context['EOB'];
 
     // 解析参数：filter $var upper|escape
@@ -173,7 +173,7 @@ $vars3 = ['text' => '<Hello World>'];
 echo "模板内容:\n";
 echo $template3 . "\n\n";
 
-$phpCode3 = Zandy_Template::parse($template3);
+$phpCode3 = Zpte::parse($template3);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode3 . "\n\n";
 
@@ -191,7 +191,7 @@ echo "高级示例 4: 条件循环（组合指令）\n";
 echo "========================================\n\n";
 
 // 注册一个条件循环指令，结合了 if 和 loop 的功能
-Zandy_Template::registerDirective('loop-if', function ($content, $params, $context) {
+Zpte::registerDirective('loop-if', function ($content, $params, $context) {
     $EOB = $context['EOB'];
 
     // 解析参数：loop-if $items $item $item['active'] == true
@@ -223,7 +223,7 @@ $vars4 = ['users' => $users];
 echo "模板内容:\n";
 echo $template4 . "\n\n";
 
-$phpCode4 = Zandy_Template::parse($template4);
+$phpCode4 = Zpte::parse($template4);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode4 . "\n\n";
 
@@ -241,7 +241,7 @@ echo "高级示例 5: 缓存指令\n";
 echo "========================================\n\n";
 
 // 注册一个缓存指令，用于缓存模板片段
-Zandy_Template::registerDirective('cache', function ($content, $params, $context) {
+Zpte::registerDirective('cache', function ($content, $params, $context) {
     $EOB = $context['EOB'];
 
     // 解析参数：cache key="user_list" ttl=3600
@@ -281,7 +281,7 @@ $vars5 = ['users' => $users];
 echo "模板内容:\n";
 echo $template5 . "\n\n";
 
-$phpCode5 = Zandy_Template::parse($template5);
+$phpCode5 = Zpte::parse($template5);
 echo "解析后的 PHP 代码（部分）:\n";
 echo substr($phpCode5, 0, 500) . "...\n\n";
 

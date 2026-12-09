@@ -320,7 +320,7 @@ php examples/auto_escape_demo.php
 返回填充数据后的 HTML 字符串（推荐）
 
 ```php
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 echo $html;
 ```
 
@@ -328,7 +328,7 @@ echo $html;
 返回编译后的缓存文件路径，然后 include
 
 ```php
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
 include $cacheFile;
 ```
 
@@ -337,10 +337,10 @@ include $cacheFile;
 
 ```php
 // 返回 HTML 内容
-$html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 
 // 返回缓存文件路径
-$cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 ```
 
 ## 模板语法

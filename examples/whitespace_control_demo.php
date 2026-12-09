@@ -25,4 +25,4 @@ $GLOBALS['show'] = true;
 $GLOBALS['items'] = array('苹果', '香蕉', '橙子');
 
 // 渲染输出
-echo Zandy_Template::outString('whitespace_control_demo.htm', $tplDir, $cacheDir);
+echo Zpte::outString('whitespace_control_demo.htm', $tplDir, $cacheDir);

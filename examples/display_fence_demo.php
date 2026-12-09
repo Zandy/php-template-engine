@@ -38,7 +38,7 @@ file_put_contents($tplDir . 'display_fence_demo.htm',
 
 /* 栅栏内 if 指令逐字输出（即使 $user 未定义也不报错不执行）；
  * 栅栏外同一指令正常执行 */
-$html = Zandy_Template::outString('display_fence_demo.htm', $tplDir, $cacheDir, true, array('user' => '张三'));
+$html = Zpte::outString('display_fence_demo.htm', $tplDir, $cacheDir, true, array('user' => '张三'));
 echo $html, "\n";
 
 /* 断言形态（教学自检） */

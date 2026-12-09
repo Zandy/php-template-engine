@@ -31,7 +31,7 @@ $vars1 = ['name' => 'hello world'];
 echo "模板内容:\n";
 echo $template1 . "\n\n";
 
-$phpCode1 = Zandy_Template::parse($template1);
+$phpCode1 = Zpte::parse($template1);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode1 . "\n\n";
 
@@ -56,7 +56,7 @@ $vars2 = ['name' => 'hello <script>alert("XSS")</script> world'];
 echo "模板内容:\n";
 echo $template2 . "\n\n";
 
-$phpCode2 = Zandy_Template::parse($template2);
+$phpCode2 = Zpte::parse($template2);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode2 . "\n\n";
 
@@ -81,7 +81,7 @@ $vars3 = ['text' => 'This is a long text that will be truncated'];
 echo "模板内容:\n";
 echo $template3 . "\n\n";
 
-$phpCode3 = Zandy_Template::parse($template3);
+$phpCode3 = Zpte::parse($template3);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode3 . "\n\n";
 
@@ -106,7 +106,7 @@ $vars4 = ['text' => 'HELLO WORLD THIS IS A TEST'];
 echo "模板内容:\n";
 echo $template4 . "\n\n";
 
-$phpCode4 = Zandy_Template::parse($template4);
+$phpCode4 = Zpte::parse($template4);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode4 . "\n\n";
 
@@ -131,7 +131,7 @@ $vars5 = ['user' => ['name' => 'john doe']];
 echo "模板内容:\n";
 echo $template5 . "\n\n";
 
-$phpCode5 = Zandy_Template::parse($template5);
+$phpCode5 = Zpte::parse($template5);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode5 . "\n\n";
 
@@ -157,7 +157,7 @@ $vars6 = ['name' => 'hello world'];
 echo "模板内容:\n";
 echo $template6 . "\n\n";
 
-$phpCode6 = Zandy_Template::parse($template6);
+$phpCode6 = Zpte::parse($template6);
 echo "解析后的 PHP 代码:\n";
 echo $phpCode6 . "\n\n";
 

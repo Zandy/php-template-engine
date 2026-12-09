@@ -31,5 +31,5 @@ foreach ($data as $key => $value) {
 }
 
 // 输出模板
-$html = Zandy_Template::outString('time_and_constants_demo.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('time_and_constants_demo.htm', $tplDir, $cacheDir);
 echo $html;

@@ -39,17 +39,17 @@ file_put_contents($tplDir . 'esc_off.htm',
 $payload = '<script>alert("XSS")</script>';
 
 /* ── 1. 关闭（历史默认行为）── */
-Zandy_Template::setDefaultEscape('');
-$html = Zandy_Template::outString('esc_off.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+Zpte::setDefaultEscape('');
+$html = Zpte::outString('esc_off.htm', $tplDir, $cacheDir, true, array('v' => $payload));
 echo "=== 转义关闭（历史行为）===\n" . trim($html) . "\n";
 echo "↑ 恶意内容原样直达浏览器（页面会执行脚本）\n\n";
 
 /* ── 2. 开启 html 默认转义（生产推荐）── */
-Zandy_Template::setDefaultEscape('html');
-$html = Zandy_Template::outString('esc_demo.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+Zpte::setDefaultEscape('html');
+$html = Zpte::outString('esc_demo.htm', $tplDir, $cacheDir, true, array('v' => $payload));
 echo "=== 默认转义 html ===\n" . trim($html) . "\n";
 echo "↑ 转义行安全展示；raw 行显式豁免\n\n";
 
 /* ── 3. 关闭恢复（BC 演示完毕）── */
-Zandy_Template::setDefaultEscape('');
+Zpte::setDefaultEscape('');
 echo "补充：转义上下文还有 js/url/css（autoescape 块与 setDefaultEscape 均可选），详见 security.md\n";

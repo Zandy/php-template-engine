@@ -32,5 +32,5 @@ foreach ($data as $key => $value) {
 }
 
 // 输出模板
-$html = Zandy_Template::outString('include_once_demo.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('include_once_demo.htm', $tplDir, $cacheDir);
 echo $html;

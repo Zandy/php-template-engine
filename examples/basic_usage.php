@@ -38,11 +38,11 @@ foreach ($data as $key => $value) {
 }
 
 echo "=== 方式1: outString() ===\n";
-$html = Zandy_Template::outString('basic.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('basic.htm', $tplDir, $cacheDir);
 echo $html;
 echo "\n\n";
 
 echo "=== 方式2: outCache() + include ===\n";
-$cacheFile = Zandy_Template::outCache('basic.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('basic.htm', $tplDir, $cacheDir);
 include $cacheFile;
 echo "\n";

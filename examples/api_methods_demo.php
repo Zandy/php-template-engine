@@ -32,34 +32,34 @@ foreach ($data as $key => $value) {
 }
 
 echo "=== 方式1: outString() - 返回 HTML 字符串（推荐）===\n";
-$html = Zandy_Template::outString('basic.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('basic.htm', $tplDir, $cacheDir);
 echo $html;
 echo "\n\n";
 
 echo "=== 方式2: outCache() - 返回缓存文件路径，然后 include ===\n";
-$cacheFile = Zandy_Template::outCache('basic.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('basic.htm', $tplDir, $cacheDir);
 include $cacheFile;
 echo "\n\n";
 
 echo "=== 方式3: out() - 通用方法，指定缓存模式 ===\n";
 // 返回 HTML 内容
-$html = Zandy_Template::out('basic.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('basic.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 echo $html;
 echo "\n\n";
 
 echo "=== 方式4: outHTML() - 返回 HTML 文件路径或内容 ===\n";
-$htmlFile = Zandy_Template::outHTML('basic.htm', $tplDir, $cacheDir);
+$htmlFile = Zpte::outHTML('basic.htm', $tplDir, $cacheDir);
 echo "HTML 文件路径: $htmlFile\n";
 echo "\n";
 
 // 返回 HTML 内容
-$htmlContent = Zandy_Template::outHTML('basic.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$htmlContent = Zpte::outHTML('basic.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 echo "HTML 内容:\n";
 echo $htmlContent;
 echo "\n\n";
 
 echo "=== 方式5: outEval() - 返回可 eval 的字符串 ===\n";
-$code = Zandy_Template::outEval('basic.htm', $tplDir);
+$code = Zpte::outEval('basic.htm', $tplDir);
 echo "生成的代码长度: " . strlen($code) . " 字节\n";
 echo "代码预览（前200字符）:\n";
 echo substr($code, 0, 200) . "...\n";

@@ -41,27 +41,27 @@ foreach ($testData as $key => $value) {
 echo "=== 测试 1: auto_escape 不设置（默认行为）===\n";
 unset($GLOBALS['siteConf']['auto_escape']);
 // 强制刷新缓存，确保使用正确的配置
-$html = Zandy_Template::outString('auto_escape_demo.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('auto_escape_demo.htm', $tplDir, $cacheDir, true);
 echo $html;
 echo "\n\n";
 
 echo "=== 测试 2: auto_escape=false（显式关闭）===\n";
 $GLOBALS['siteConf']['auto_escape'] = false;
 // 强制刷新缓存，确保使用正确的配置
-$html = Zandy_Template::outString('auto_escape_demo.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('auto_escape_demo.htm', $tplDir, $cacheDir, true);
 echo $html;
 echo "\n\n";
 
 echo "=== 测试 3: auto_escape=true（自动转义）===\n";
 $GLOBALS['siteConf']['auto_escape'] = true;
 // 强制刷新缓存，确保使用正确的配置
-$html = Zandy_Template::outString('auto_escape_demo.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('auto_escape_demo.htm', $tplDir, $cacheDir, true);
 echo $html;
 echo "\n\n";
 
 echo "=== 测试 4: auto_escape=true + raw 过滤器 ===\n";
 $GLOBALS['siteConf']['auto_escape'] = true;
 // 强制刷新缓存，确保使用正确的配置
-$html = Zandy_Template::outString('auto_escape_demo_raw.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('auto_escape_demo_raw.htm', $tplDir, $cacheDir, true);
 echo $html;
 echo "\n";

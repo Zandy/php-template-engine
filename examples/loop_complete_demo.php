@@ -22,8 +22,8 @@ $GLOBALS['siteConf'] = array(
 );
 
 // 清除缓存（如果方法存在）
-if (method_exists('Zandy_Template', 'clearCache')) {
-    Zandy_Template::clearCache($cacheDir);
+if (method_exists('Zpte', 'clearCache')) {
+    Zpte::clearCache($cacheDir);
 }
 
 // 准备测试数据
@@ -292,5 +292,5 @@ $GLOBALS['itemsWithStatus'] = $itemsWithStatus;
 echo "=== Loop 完整特性演示 ===\n\n";
 
 // 输出模板
-$html = Zandy_Template::outString('loop_complete_demo.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('loop_complete_demo.htm', $tplDir, $cacheDir);
 echo $html;

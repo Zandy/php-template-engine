@@ -46,6 +46,6 @@ $GLOBALS['currentUser'] = $currentUser;
 $GLOBALS['users'] = $users;
 
 // 渲染模板
-$html = Zandy_Template::outString('macros_demo.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('macros_demo.htm', $tplDir, $cacheDir);
 
 echo $html;

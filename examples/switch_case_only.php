@@ -18,5 +18,5 @@ $GLOBALS['siteConf'] = array(
 $value = 1;
 $GLOBALS['value'] = $value;
 
-$html = Zandy_Template::outString('switch_case_only.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('switch_case_only.htm', $tplDir, $cacheDir);
 echo $html;

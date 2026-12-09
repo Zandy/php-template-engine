@@ -31,5 +31,5 @@ $GLOBALS['value'] = $value;
 $GLOBALS['day'] = $day;
 
 // 输出模板
-$html = Zandy_Template::outString('switch_demo.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('switch_demo.htm', $tplDir, $cacheDir);
 echo $html;
