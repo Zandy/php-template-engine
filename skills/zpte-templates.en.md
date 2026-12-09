@@ -68,6 +68,9 @@ map filter reduce sort column plural constant
   text (slug/excerpt/mask) / number (filesize/money/percent) / nav / seo
 - Plugin argument convention: `$`-prefixed values pass through as expressions, everything
   else is a string literal; multiple arguments are comma-separated
+- ICU MessageFormat (v1.20): `{$n, plural, offset:N =0 {…} one {…} other {…}}` — offset:N is for
+  "including the speaker" cases (categories and =N exact matches are evaluated against the
+  value minus N; `#` shows the original count); plural blocks only
 
 ## Pitfalls (must follow)
 1. **The loop empty-state branch is `<!--{loop-else}-->`**, not `<!--{else}-->` (the latter belongs to if)
@@ -77,6 +80,8 @@ map filter reduce sort column plural constant
 5. Expressions are pass-through PHP — `{$obj->method()}` works, but sandboxed environments require the policy whitelist
 6. Custom directive/filter names must not collide with built-ins (registerDirective rejects them)
 7. Keep templates pure rendering — side effects in php blocks run twice under the eval fallback
+8. **No dot syntax `{$item.name}`** (compile-time error since v1.20) — array key `{$item['name']}`,
+   object property `{$item->name}`, numeric index `{$item[5]}`, concat `{$item . 5}` (with space)
 
 ## Compile Switches (siteConf)
 `auto_escape` (auto escaping) / `tpl_default_escape` (global default escaping context: html/js/url/css, v1.17) /

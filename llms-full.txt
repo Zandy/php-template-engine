@@ -394,6 +394,28 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 - 🔒 **推荐启用自动转义**：`$GLOBALS['siteConf']['auto_escape'] = true`
 - 📖 更多安全建议请参考 [安全指南](security.md)
 
+## 点语法诊断（v1.20+）
+
+`{$x.y}`（`$变量.裸键名`）形态自 **v1.20 起编译期报错**并给出迁移写法——
+历史行为是运行时 Fatal（PHP 8 `Undefined constant`）或静默垃圾输出
+（PHP 7.x Warning + assumed 'y'）：
+
+```html
+<!--  v1.19 及以前：运行时炸 / 静默垃圾 -->
+{$item.name}
+{$item.5}
+
+<!--  v1.20 迁移写法 -->
+{$item['name']}     <!-- 数组键 -->
+{$item->name}       <!-- 对象属性 -->
+{$item[5]}          <!-- 数字索引 -->
+{$item . 5}         <!-- 字符串拼接（带空格）或 {$item}5（静态文本） -->
+```
+
+- **不受影响**：`$a . $b`（带空格连接）、`$a.$b`（变量连接）、`1.5`（浮点）、
+  `$item['k']` / `$obj->p`（下标/箭头）全部照常。
+- `Zpte::validate($tpl)` 同样产出点语法诊断（不中断），可用作 CI 闸门。
+
 ## literal 字面块
 
 ### 语法

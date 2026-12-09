@@ -287,6 +287,28 @@ Template comments, whitespace control modifiers and literal blocks all follow th
 - 🔒 **enabling automatic escaping is recommended**: `$GLOBALS['siteConf']['auto_escape'] = true`
 - 📖 for more security advice see the [Security Guide](security.md)
 
+## Dot-syntax Diagnostics (v1.20+)
+
+The `{$x.y}` form (`$variable.bareword`) **fails at compile time since v1.20**
+with a migration hint — previously it was a runtime Fatal (PHP 8
+`Undefined constant`) or silent garbage output (PHP 7.x Warning + assumed 'y'):
+
+```html
+<!--  v1.19 and earlier: runtime failure / silent garbage -->
+{$item.name}
+{$item.5}
+
+<!--  v1.20 migration -->
+{$item['name']}     <!-- array key -->
+{$item->name}       <!-- object property -->
+{$item[5]}          <!-- numeric index -->
+{$item . 5}         <!-- string concat (with space) or {$item}5 (static text) -->
+```
+
+- **Unaffected**: `$a . $b` (spaced concat), `$a.$b` (variable concat), `1.5`
+  (float), `$item['k']` / `$obj->p` (subscript/arrow) all keep working.
+- `Zpte::validate($tpl)` also reports dot-syntax diagnostics (non-fatal) — usable as a CI gate.
+
 ## literal Block
 
 ### Syntax

@@ -86,6 +86,7 @@ LSP 中心架构的 IDE 生态（业界标准形态）：
 ## 快速参考
 
 - **快速开始**: 查看根目录的 [README.md](../README.md)
+- **升级指南**: [upgrading.en.md](upgrading.en.md)（English，v1.19→v1.20）
 - **语法速查**: [cheatsheet.md](cheatsheet.md) / [English](cheatsheet.en.md)
 - **场景配方**: [cookbook.md](cookbook.md) / [English](cookbook.en.md)
 - **使用指南**: [usage.md](usage.md)

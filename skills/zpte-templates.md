@@ -67,6 +67,8 @@ map filter reduce sort column plural constant
 - 按需插件（显式 require plugins/<名>.php）：pagination 分页 / asset 资源版本 /
   text（slug/excerpt/mask）/ number（filesize/money/percent）/ nav / seo
 - 插件参数约定：`$` 开头表达式直通，其余按字符串字面量；多参数逗号分隔
+- ICU 消息格式（v1.20）：`{$n, plural, offset:N =0 {…} one {…} other {…}}`——offset:N 用于
+  「算上说话者」场景（类别与 =N 档按减 N 后的值判定，`#` 显示原始 count）；仅 plural 支持
 
 ## 陷阱（必须遵守）
 1. **loop 的空态分支用 `<!--{loop-else}-->`**，不是 `<!--{else}-->`（后者是 if 的）
@@ -76,6 +78,8 @@ map filter reduce sort column plural constant
 5. 表达式是直通 PHP——`{$obj->method()}` 可用，但沙箱环境需在策略白名单内
 6. 自定义指令/过滤器名不得与内置名冲突（registerDirective 会拒绝）
 7. 模板应保持纯渲染——php 块写副作用操作在 eval 语法兜底下会双执行
+8. **禁止点语法 `{$item.name}`**（v1.20 起编译期报错）——数组键 `{$item['name']}`、对象属性
+   `{$item->name}`、数字索引 `{$item[5]}`、拼接 `{$item . 5}`（带空格）
 
 ## 编译开关（siteConf）
 `auto_escape`（自动转义）/ `tpl_default_escape`（全局默认转义上下文 html/js/url/css，v1.17）/
