@@ -86,7 +86,7 @@ jobs:
           php -r '$p = new PharData("/tmp/repo.tar"); $p->extractTo("/tmp/ex", null, true);'
       - name: fuzz 快速批（崩溃/挂起/OOM/产物语法错/渲染未捕获任一即门禁失败）
         run: |
-          cd /tmp/ex/php-template-engine
+          cd /tmp/ex/php-template-engine*
           php test/fuzz.php --count=500 --seed=20261208 --parallel=4 --no-minimize --out=/tmp/fuzz_ci | tail -12
           php -r '
             $s = json_decode(file_get_contents("/tmp/fuzz_ci/summary.json"), true);
