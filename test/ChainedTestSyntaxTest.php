@@ -26,7 +26,7 @@ class ChainedTestSyntaxTest extends TestKit
     public function __construct()
     {
         $this->tplDir = realpath(__DIR__ . '/../examples/templates/') . '/';
-        $this->cacheDir = realpath(__DIR__ . '/../examples/cacheztec/') . '/';
+        $this->cacheDir = realpath(__DIR__ . '/../examples/cachezptec/') . '/';
 
         $tplBaseDir = dirname($this->tplDir);
         $GLOBALS['siteConf'] = array(

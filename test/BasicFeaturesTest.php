@@ -37,7 +37,7 @@ class BasicFeaturesTest extends TestKit
         // 使用 realpath 规范化路径，避免相对路径问题
         $this->tplDir = realpath(__DIR__ . '/../examples/templates/') . '/';
         // 缓存目录被 git 忽略：干净检出时不存在，realpath 会返回 false 导致缓存写到 '/'
-        $cacheDirRaw = __DIR__ . '/../examples/cacheztec/';
+        $cacheDirRaw = __DIR__ . '/../examples/cachezptec/';
         if (!is_dir($cacheDirRaw)) {
             mkdir($cacheDirRaw, 0777, true);
         }
