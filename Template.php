@@ -821,6 +821,61 @@ private static function escapeHaltHtml($value)
     }
 
     /**
+     * 清除编译产物缓存（zptec 子树）
+     *
+     * 部署后/开发期全量重编译的运维入口；与片段缓存清理
+     * （zpte_clear_cache_by_tag / zpte_clear_all_fragment_cache）互补——
+     * 本方法只清编译产物（cacheDir/zptec/），不触碰片段缓存与其他文件。
+     *
+     * @param string $cacheDir 缓存目录（空 = 回退 siteConf.tplCacheBaseDir）
+     * @param string $tplFileName 模板名（空 = 全部产物；非空 = 仅该模板的产物）
+     * @return int 清除的产物文件数
+     * @access public
+     * @static
+     */
+    public static function clearCache($cacheDir = '', $tplFileName = '')
+    {
+        if ($cacheDir === '') {
+            $cacheDir = self::siteConfValue('tplCacheBaseDir', '');
+        }
+        if ($cacheDir === '') {
+            return 0;
+        }
+        $root = rtrim($cacheDir, '/') . '/zptec/';
+        if (!is_dir($root)) {
+            return 0;
+        }
+        $count = 0;
+        $rii = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($rii as $file) {
+            if (!$file->isFile()) {
+                continue;
+            }
+            // 按模板名过滤：产物文件名形如 <tpl>.<hash>.php[.lock/.md5]
+            if ($tplFileName !== '' && strpos($file->getFilename(), $tplFileName . '.') !== 0) {
+                continue;
+            }
+            if (@unlink($file->getPathname())) {
+                $count++;
+            }
+        }
+        // 清理空目录（CHILD_FIRST 保证子目录先空）
+        $dirs = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($dirs as $dir) {
+            if ($dir->isDir()) {
+                @rmdir($dir->getPathname());
+            }
+        }
+        return $count;
+    }
+
+    /**
      * 批量写入站点配置（键级合并，不覆盖未列出的键）
      *
      * @param array $conf 键值对
@@ -11924,6 +11979,12 @@ if (!class_exists('Zpte', false)) {
         public static function clearSiteConfValue($key)
         {
             return Zandy_Template::clearSiteConfValue($key);
+        }
+
+        /** 清除编译产物缓存（zptec 子树） */
+        public static function clearCache($cacheDir = '', $tplFileName = '')
+        {
+            return Zandy_Template::clearCache($cacheDir, $tplFileName);
         }
 
         /** 读取 siteConf 单键（缺省回退 default） */

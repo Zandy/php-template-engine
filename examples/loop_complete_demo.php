@@ -21,7 +21,7 @@ $GLOBALS['siteConf'] = array(
     'tplDir' => $tplDir,
 );
 
-// 清除缓存（如果方法存在）
+// 清除编译产物缓存（clearCache，v1.20.2 起双门面可用）
 if (method_exists('Zpte', 'clearCache')) {
     Zpte::clearCache($cacheDir);
 }
@@ -170,6 +170,7 @@ class MockCategoryObject implements ArrayAccess
     }
 
     // 实现 ArrayAccess 接口以支持数组访问语法：$obj->getCategories()['items']
+    #[\ReturnTypeWillChange]
     public function offsetGet($offset)
     {
         if ($offset === 'items') {
@@ -178,11 +179,13 @@ class MockCategoryObject implements ArrayAccess
         return null;
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetExists($offset)
     {
         return $offset === 'items';
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetSet($offset, $value)
     {
         if ($offset === 'items') {
@@ -190,6 +193,7 @@ class MockCategoryObject implements ArrayAccess
         }
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetUnset($offset)
     {
         if ($offset === 'items') {
@@ -222,6 +226,7 @@ class DataArrayAccess implements ArrayAccess
     }
 
     // 实现 ArrayAccess 接口以支持数组访问语法
+    #[\ReturnTypeWillChange]
     public function offsetGet($offset)
     {
         if ($offset === 'items') {
@@ -230,11 +235,13 @@ class DataArrayAccess implements ArrayAccess
         return null;
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetExists($offset)
     {
         return $offset === 'items';
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetSet($offset, $value)
     {
         if ($offset === 'items') {
@@ -242,6 +249,7 @@ class DataArrayAccess implements ArrayAccess
         }
     }
 
+    #[\ReturnTypeWillChange]
     public function offsetUnset($offset)
     {
         if ($offset === 'items') {

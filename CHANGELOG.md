@@ -1,5 +1,17 @@
 # 更新日志
 
+## v1.20.2（2026-12-10）
+
+- **clearCache 编译产物缓存清理 API**（双门面）：`Zpte::clearCache($cacheDir = '', $tplFileName = '')`
+  ——清 cacheDir/zptec 编译产物子树（部署/开发全量重编译运维入口，与片段
+  缓存清理 zpte_clear_cache_by_tag 互补）；第二参数可按模板名单清
+- 示例修复：loop_complete_demo 的 PHP 8.1+ Deprecated 警告（ArrayAccess
+  方法补 #[\ReturnTypeWillChange]，5.6/7.x 为注释无害）+ clearCache 调用
+  由守卫死代码转正式
+- ci：fuzz job 检出目录名通配（archive 顶层目录名带 -<sha> 后缀）
+- 附记：交错链式 is 测试（`$a is array and is not empty and $b is not null`）
+  经实证已完整支持（isTokenScanBody token 化早已落地，事项清单 #6/#7 销案）
+
 ## v1.20.1（2026-12-09）
 
 - **双门面补齐**：`Zpte` 显式转发渲染/配置/包含栈等 21 个静态方法——
