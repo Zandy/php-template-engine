@@ -986,6 +986,68 @@ class BasicFeaturesTest extends TestKit
      * - 旧格式（无字段，升级前产物）→ 失效重渲染补齐
      * - 世代匹配 → 正常命中，不重渲染
      */
+    /**
+     * 测试 clearCache 编译产物缓存清理（v1.20.2 双门面 API）
+     */
+    public function testClearCache()
+    {
+        // 准备：两个模板各编译出产物
+        file_put_contents($this->tplDir . 'cc_a.htm', 'A{$x}');
+        file_put_contents($this->tplDir . 'cc_b.htm', 'B{$x}');
+        Zandy_Template::outString('cc_a.htm', $this->tplDir, $this->cacheDir, true, array('x' => 1));
+        Zandy_Template::outString('cc_b.htm', $this->tplDir, $this->cacheDir, true, array('x' => 2));
+
+        $countArtifacts = function ($prefix) {
+            $n = 0;
+            $root = $this->cacheDir . 'zptec/';
+            if (!is_dir($root)) {
+                return 0;
+            }
+            $rii = new RecursiveIteratorIterator(
+                new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)
+            );
+            foreach ($rii as $f) {
+                if ($f->isFile() && strpos($f->getFilename(), $prefix) === 0) {
+                    $n++;
+                }
+            }
+            return $n;
+        };
+
+        // 1. 按模板名清：只清 cc_a.htm 产物，cc_b 保留
+        $beforeA = $countArtifacts('cc_a.htm.');
+        $beforeB = $countArtifacts('cc_b.htm.');
+        $n1 = Zandy_Template::clearCache($this->cacheDir, 'cc_a.htm');
+        $this->assertTrue($beforeA > 0 && $beforeB > 0, 'clearCache 前置：两模板均有产物');
+        $this->assertTrue($n1 > 0, 'clearCache 按名清返回清除数 > 0');
+        $this->assertTrue($countArtifacts('cc_a.htm.') === 0, 'clearCache 按名清后 cc_a 产物为 0');
+        $this->assertTrue($countArtifacts('cc_b.htm.') === $beforeB, 'clearCache 按名清后 cc_b 产物保留');
+
+        // 2. 全清
+        $n2 = Zandy_Template::clearCache($this->cacheDir);
+        $this->assertTrue($n2 > 0 && $countArtifacts('cc_') === 0, 'clearCache 全清后 cc_ 产物为 0');
+
+        // 3. 不存在目录返回 0
+        $this->assertTrue(Zandy_Template::clearCache('/nonexistent_zpte_dir_xyz/') === 0, 'clearCache 不存在目录返回 0');
+
+        // 4. cacheDir 空回退 siteConf.tplCacheBaseDir
+        file_put_contents($this->tplDir . 'cc_c.htm', 'C{$x}');
+        Zandy_Template::outString('cc_c.htm', $this->tplDir, $this->cacheDir, true, array('x' => 3));
+        $n4 = Zandy_Template::clearCache('');
+        $this->assertTrue($n4 > 0 && $countArtifacts('cc_c.htm.') === 0, 'clearCache 空 cacheDir 回退 siteConf 清理');
+
+        // 5. 双门面：Zpte::clearCache 同能
+        file_put_contents($this->tplDir . 'cc_d.htm', 'D{$x}');
+        Zpte::outString('cc_d.htm', $this->tplDir, $this->cacheDir, true, array('x' => 4));
+        $n5 = Zpte::clearCache($this->cacheDir, 'cc_d.htm');
+        $this->assertTrue($n5 > 0 && $countArtifacts('cc_d.htm.') === 0, 'Zpte::clearCache 双门面同能');
+
+        @unlink($this->tplDir . 'cc_a.htm');
+        @unlink($this->tplDir . 'cc_b.htm');
+        @unlink($this->tplDir . 'cc_c.htm');
+        @unlink($this->tplDir . 'cc_d.htm');
+    }
+
     public function testFragmentCacheGenerationInvalidation()
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
@@ -1462,6 +1524,7 @@ class BasicFeaturesTest extends TestKit
         $this->testForeachLoop();
         $this->testIfCondition();
         $this->testSwitch();
+        $this->testClearCache();
         $this->testTemplateInclude();
         $this->testTemplateComment();
         $this->testPhpBlock();

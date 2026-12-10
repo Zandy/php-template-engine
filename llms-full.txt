@@ -36,6 +36,7 @@
 Zandy_Template::parse($tplSource);                    // compile template source
 Zandy_Template::outCache($file, $tplDir, $cacheDir);  // compile file → cache path
 Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
+Zpte::clearCache($cacheDir);                              // purge compiled artifacts (v1.20.2)
 new Zandy_Template_Engine($config);                   // instantiated API (config object)
 Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
 Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZPTE1xx / line / suggestion / snippet (legacy_code ZTE1xx during transition)
@@ -2134,6 +2135,7 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
   - [siteConfValue()](#siteconfvalue)
   - [setSiteConfValue()](#setsiteconfvalue)
   - [clearSiteConfValue()](#clearsiteconfvalue)
+  - [clearCache()](#clearcache)
   - [setSiteConf()](#setsiteconf)
   - [onProduct()](#onproduct)
   - [serverHost()](#serverhost)
@@ -2951,6 +2953,36 @@ public static function setSiteConfValue(string $key, mixed $value): void
 #### 返回值
 
 无返回值。写入对引擎实时生效。
+
+### clearCache()
+
+清除编译产物缓存（cacheDir/zptec 子树——部署后/开发期全量重编译的运维入口；v1.20.2）
+
+#### 语法
+
+```php
+public static function clearCache(string $cacheDir = '', string $tplFileName = ''): int
+```
+
+#### 参数
+
+- `$cacheDir` (string) - 缓存目录（空 = 回退 siteConf.tplCacheBaseDir）
+- `$tplFileName` (string) - 模板名（空 = 全部产物；非空 = 仅该模板产物）
+
+#### 返回值
+
+- `int` - 清除的产物文件数
+
+#### 示例
+
+```php
+Zpte::clearCache();                  // 全清（回退 siteConf.tplCacheBaseDir）
+Zpte::clearCache('/path/cache/');    // 全清指定目录
+Zpte::clearCache('', 'index.htm');   // 只清 index.htm 的产物
+```
+
+> 只清编译产物（zptec 子树），不触碰片段缓存——片段缓存清理用
+> `zpte_clear_cache_by_tag()` / `zpte_clear_all_fragment_cache()`。
 
 ### clearSiteConfValue()
 

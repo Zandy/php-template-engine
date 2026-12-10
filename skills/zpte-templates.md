@@ -89,6 +89,7 @@ map filter reduce sort column plural constant
 `tpl_lock_timeout`（编译锁超时）/ `tpl_include_max_depth`（包含深度上限）
 
 ## 调试工具
+- `Zpte::clearCache($cacheDir = '', $tplFileName = '')` → 清编译产物缓存（部署/开发全量重编译；双门面）
 - `Zpte::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZPTE101-107（历史码 ZTE1xx 由 legacy_code 过渡）/行号/修复建议/源码片段）
 - `Zpte::audit($tpl)` → 未转义输出点审计（XSS 风险面）
 - `Zpte::getLastSourceMap()` → 产物行→模板行映射

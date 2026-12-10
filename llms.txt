@@ -31,6 +31,7 @@
 Zandy_Template::parse($tplSource);                    // compile template source
 Zandy_Template::outCache($file, $tplDir, $cacheDir);  // compile file → cache path
 Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
+Zpte::clearCache($cacheDir);                              // purge compiled artifacts (v1.20.2)
 new Zandy_Template_Engine($config);                   // instantiated API (config object)
 Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
 Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZPTE1xx / line / suggestion / snippet (legacy_code ZTE1xx during transition)

@@ -10,7 +10,7 @@
   由守卫死代码转正式
 - ci：fuzz job 检出目录名通配（archive 顶层目录名带 -<sha> 后缀）
 - 附记：交错链式 is 测试（`$a is array and is not empty and $b is not null`）
-  经实证已完整支持（isTokenScanBody token 化早已落地，事项清单 #6/#7 销案）
+  经实证已完整支持（isTokenScanBody token 化早已落地）
 
 ## v1.20.1（2026-12-09）
 
