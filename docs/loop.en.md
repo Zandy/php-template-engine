@@ -83,6 +83,12 @@
 ### 5. loop-else branch
 - The else branch is executed when the collection is empty
 - Syntax: `<!--{loop-else}-->`
+- **Restriction**: the else branch runs outside the loop and cannot use
+  `<!--{break}-->`/`<!--{continue}-->` to leave the loop itself (exact forms only —
+  `continue N`/`break N` are kept literally without a diagnostic; compile-time diagnostic
+  when no outer loop/switch is available; jumping an outer loop/switch is unaffected);
+  loops or switches emitted by plugins or `<!--{php}-->` blocks are not covered by this
+  check — use native PHP statements there (e.g. `break;` inside a php block)
 - Must come before `<!--{/loop}-->`
 - The empty state is judged by **zero iterations**: both an empty array and an empty Traversable (an iterator with zero elements) take the else branch
 - In deep nesting the else belongs to the nearest unclosed loop of the same family (wrong attachment is intercepted at compile time with ZPTE105);

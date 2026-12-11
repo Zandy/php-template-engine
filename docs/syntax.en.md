@@ -1517,6 +1517,12 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 - **Breaking out early is not an empty state**: once the body has executed (even if the first iteration ends with
   `<!--{break}-->`) the else body is skipped; early exit has dedicated forms — the `<!--{break}-->` /
   `<!--{continue}-->` directives, or `break;` inside a php block.
+- **Jump restriction in the else branch**: the else body runs outside the loop and cannot
+  use `<!--{break}-->`/`<!--{continue}-->` to leave the loop itself (exact forms only —
+  `continue N`/`break N` are kept literally without a diagnostic; compile-time diagnostic
+  when no outer loop/switch is available; jumping an outer loop/switch is unaffected);
+  loops or switches emitted by plugins or `<!--{php}-->` blocks are not covered by this
+  check — use native PHP statements there.
 - `<!--{for-else}-->` uses the same iteration flag as foreach-else to detect the empty state:
   `$had=false; for(…){ $had=true; …body… } if(!$had){ …else body… }`
   (v1.19.0 semantic fix: the historical implementation treated the tag as an "end-of-loop marker" —

@@ -7482,7 +7482,7 @@ private static function escapeHaltHtml($value)
                         }
                     }
                     if (!$hasContext) {
-                        self::halt('模板语法错误：\'' . $t['name'] . '\' 指令（第 ' . $t['line'] . ' 行）位于循环的空态分支（else）内，且无外层可继续的循环或 switch——该位置产物在循环外，' . $t['name'] . ' 非法', true);
+                        self::halt('模板语法错误：\'' . $t['name'] . '\' 指令（第 ' . $t['line'] . ' 行）位于循环的空态分支（else）内，且无指令级外层可继续的循环或 switch（插件或 php 块发射的循环或 switch 不参与此判定，此类上下文内请用原生语句）——该位置不在该循环的迭代体内，按指令级判定 ' . $t['name'] . ' 非法', true);
                     }
                 }
                 // 表达式承载指令：沙箱检查必须先于任何提前 continue
