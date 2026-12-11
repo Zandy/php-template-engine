@@ -19,11 +19,10 @@ $cacheDir = __DIR__ . '/cachezptec/';
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 if (!is_dir($tplDir)) {
     mkdir($tplDir, 0777, true);
@@ -49,13 +48,13 @@ Zpte::setFragmentCacheStore(array(
 ));
 
 /* ── 第一次渲染：miss → 渲染 → 数据写入自定义存储 ── */
-$h1 = Zpte::outString('frag_store_demo.htm', $tplDir, $cacheDir, true);
+$h1 = $engine->outString('frag_store_demo.htm', null, true);
 echo "第一次渲染: " . trim($h1) . "\n";
 echo "自定义存储条目: " . count($myStore['data']) . " 条（写入 " . $myStore['puts'] . " 次）\n\n";
 
 /* ── 第二次渲染：数据从自定义存储读取（时间戳不变 = 命中）── */
 sleep(1);
-$h2 = Zpte::outString('frag_store_demo.htm', $tplDir, $cacheDir, false);
+$h2 = $engine->outString('frag_store_demo.htm');
 echo "第二次渲染: " . trim($h2) . "\n";
 echo "时间戳不变 = 第二次直接从自定义存储读取\n";
 

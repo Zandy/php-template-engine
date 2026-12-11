@@ -19,16 +19,14 @@ require_once __DIR__ . '/../Template.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
-// 设置站点配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
-// 历史实现缺失此配置会静默回退 CWD，现会明确报错）
+// 实例化引擎（tplDir/cacheDir 便捷键——自动联动路径校验基准目录）
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 echo "========================================\n";
 echo "边界情况示例\n";
@@ -51,7 +49,7 @@ $template1 = <<<'TPL'
 <!--{/loop}-->
 TPL;
 
-$html1 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir, false, ['empty_array' => $GLOBALS['empty_array']]);
+$html1 = $engine->outString('edge_cases_demo.htm', ['empty_array' => $GLOBALS['empty_array']]);
 echo $html1;
 echo "\n\n";
 
@@ -72,7 +70,7 @@ $template2 = <<<'TPL'
 <!--{/if}-->
 TPL;
 
-$html2 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir, false, ['null_var' => $GLOBALS['null_var']]);
+$html2 = $engine->outString('edge_cases_demo.htm', ['null_var' => $GLOBALS['null_var']]);
 echo $html2;
 echo "\n\n";
 
@@ -93,7 +91,7 @@ $template3 = <<<'TPL'
 <!--{/if}-->
 TPL;
 
-$html3 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir, false, ['empty_string' => $GLOBALS['empty_string']]);
+$html3 = $engine->outString('edge_cases_demo.htm', ['empty_string' => $GLOBALS['empty_string']]);
 echo $html3;
 echo "\n\n";
 
@@ -111,7 +109,7 @@ $template4 = <<<'TPL'
 转义输出: {$special|escape}
 TPL;
 
-$html4 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir, false, ['special' => $GLOBALS['special']]);
+$html4 = $engine->outString('edge_cases_demo.htm', ['special' => $GLOBALS['special']]);
 echo $html4;
 echo "\n\n";
 
@@ -138,7 +136,7 @@ $template5 = <<<'TPL'
 <!--{/loop}-->
 TPL;
 
-$html5 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir, false, ['categories' => $GLOBALS['categories']]);
+$html5 = $engine->outString('edge_cases_demo.htm', ['categories' => $GLOBALS['categories']]);
 echo $html5;
 echo "\n\n";
 
@@ -165,7 +163,7 @@ $template6 = <<<'TPL'
 <!--{/loop}-->
 TPL;
 
-$html6 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir, false, ['data' => $GLOBALS['data']]);
+$html6 = $engine->outString('edge_cases_demo.htm', ['data' => $GLOBALS['data']]);
 echo $html6;
 echo "\n\n";
 
@@ -193,7 +191,7 @@ $template7 = <<<'TPL'
 <!--{/loop}-->
 TPL;
 
-$html7 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir, false, ['large_array' => $GLOBALS['large_array']]);
+$html7 = $engine->outString('edge_cases_demo.htm', ['large_array' => $GLOBALS['large_array']]);
 echo $html7;
 echo "\n\n";
 
@@ -212,7 +210,7 @@ $template8 = <<<'TPL'
 <!--{/if}-->
 TPL;
 
-$html8 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir);
+$html8 = $engine->outString('edge_cases_demo.htm');
 echo $html8;
 echo "\n\n";
 
@@ -236,7 +234,7 @@ $template9 = <<<'TPL'
 <!--{/if}-->
 TPL;
 
-$html9 = Zpte::outString('edge_cases_demo.htm', $tplDir, $cacheDir, false, ['array' => $GLOBALS['array']]);
+$html9 = $engine->outString('edge_cases_demo.htm', ['array' => $GLOBALS['array']]);
 echo $html9;
 echo "\n\n";
 

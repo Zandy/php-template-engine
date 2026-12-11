@@ -16,11 +16,10 @@ $cacheDir = __DIR__ . '/cachezptec/';
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 if (!is_dir($tplDir)) {
     mkdir($tplDir, 0777, true);
@@ -32,7 +31,7 @@ file_put_contents($tplDir . 'trans_icu_demo.htm',
 
 /* 同一模板，count 从 1 到 6：俄语档位按 CLDR 规则自动切换 */
 foreach (array(1, 2, 3, 5, 11, 21) as $n) {
-    $html = Zpte::outString('trans_icu_demo.htm', $tplDir, $cacheDir, true, array('n' => $n));
+    $html = $engine->outString('trans_icu_demo.htm', array('n' => $n), true);
     echo "n={$n} → " . trim($html) . "\n";
 }
 
@@ -40,5 +39,5 @@ foreach (array(1, 2, 3, 5, 11, 21) as $n) {
 file_put_contents($tplDir . 'classic.htm',
     '<!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->' . "\n"
 );
-$html = Zpte::outString('classic.htm', $tplDir, $cacheDir, true, array('n' => 2));
+$html = $engine->outString('classic.htm', array('n' => 2), true);
 echo "传统三档 n=2 → " . trim($html) . "（zero/one/other，与语言无关）\n";

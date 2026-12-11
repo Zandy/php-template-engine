@@ -17,14 +17,13 @@ require_once __DIR__ . '/../plugins/seo.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
-// 路径配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用）
+// 实例化引擎（tplDir/cacheDir 便捷键——自动联动路径校验基准目录）
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array_merge(isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array(), array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
+    'cacheDir' => $cacheDir,
 ));
 
 $GLOBALS['page'] = 5;
@@ -38,4 +37,4 @@ $GLOBALS['desc'] = '这是页面描述';
 $GLOBALS['ldData'] = array('@context' => 'https://schema.org', '@type' => 'Article', 'headline' => $GLOBALS['title']);
 
 // 渲染输出
-echo Zpte::outString('ondemand_plugins_demo.htm', $tplDir, $cacheDir);
+echo $engine->outString('ondemand_plugins_demo.htm');

@@ -320,7 +320,8 @@ php examples/auto_escape_demo.php
 返回填充数据后的 HTML 字符串（推荐）
 
 ```php
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$engine = Zpte::engine(array('tplDir' => $tplDir, 'cacheDir' => $cacheDir));
+$html = $engine->outString('template.htm', array('name' => 'World')); // 显式变量
 echo $html;
 ```
 
@@ -328,7 +329,8 @@ echo $html;
 返回编译后的缓存文件路径，然后 include
 
 ```php
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$engine = Zpte::engine(array('tplDir' => $tplDir, 'cacheDir' => $cacheDir));
+$cacheFile = $engine->outCache('template.htm');
 include $cacheFile;
 ```
 
@@ -336,11 +338,12 @@ include $cacheFile;
 通用输出方法，可指定输出模式
 
 ```php
+$engine = Zpte::engine(array('tplDir' => $tplDir, 'cacheDir' => $cacheDir));
 // 返回 HTML 内容
-$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = $engine->out('template.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 
 // 返回缓存文件路径
-$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = $engine->out('template.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 ```
 
 ## 模板语法

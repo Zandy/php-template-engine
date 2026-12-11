@@ -10,16 +10,14 @@ require_once __DIR__ . '/../Template.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
-// 设置站点配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
-// 历史实现缺失此配置会静默回退 CWD，现会明确报错）
+// 实例化引擎（tplDir/cacheDir 便捷键——自动联动路径校验基准目录）
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 // 准备数据
 $data = array(
@@ -38,11 +36,11 @@ foreach ($data as $key => $value) {
 }
 
 echo "=== 方式1: outString() ===\n";
-$html = Zpte::outString('basic.htm', $tplDir, $cacheDir);
+$html = $engine->outString('basic.htm');
 echo $html;
 echo "\n\n";
 
 echo "=== 方式2: outCache() + include ===\n";
-$cacheFile = Zpte::outCache('basic.htm', $tplDir, $cacheDir);
+$cacheFile = $engine->outCache('basic.htm');
 include $cacheFile;
 echo "\n";

@@ -16,11 +16,10 @@ $cacheDir = __DIR__ . '/cachezptec/';
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 if (!is_dir($tplDir)) {
     mkdir($tplDir, 0777, true);
@@ -38,7 +37,7 @@ file_put_contents($tplDir . 'display_fence_demo.htm',
 
 /* 栅栏内 if 指令逐字输出（即使 $user 未定义也不报错不执行）；
  * 栅栏外同一指令正常执行 */
-$html = Zpte::outString('display_fence_demo.htm', $tplDir, $cacheDir, true, array('user' => '张三'));
+$html = $engine->outString('display_fence_demo.htm', array('user' => '张三'), true);
 echo $html, "\n";
 
 /* 断言形态（教学自检） */

@@ -11,18 +11,17 @@ require_once __DIR__ . '/../Template.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
-// 路径配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用）
+// 实例化引擎（tplDir/cacheDir 便捷键——自动联动路径校验基准目录）
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array_merge(isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array(), array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
+    'cacheDir' => $cacheDir,
 ));
 
 $GLOBALS['show'] = true;
 $GLOBALS['items'] = array('苹果', '香蕉', '橙子');
 
 // 渲染输出
-echo Zpte::outString('whitespace_control_demo.htm', $tplDir, $cacheDir);
+echo $engine->outString('whitespace_control_demo.htm');

@@ -10,16 +10,14 @@ require_once __DIR__ . '/../Template.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
-// 设置站点配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
-// 历史实现缺失此配置会静默回退 CWD，现会明确报错）
+// 实例化引擎（tplDir/cacheDir 便捷键——自动联动路径校验基准目录）
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 // 准备数据
 $data = array(
@@ -32,34 +30,34 @@ foreach ($data as $key => $value) {
 }
 
 echo "=== 方式1: outString() - 返回 HTML 字符串（推荐）===\n";
-$html = Zpte::outString('basic.htm', $tplDir, $cacheDir);
+$html = $engine->outString('basic.htm');
 echo $html;
 echo "\n\n";
 
 echo "=== 方式2: outCache() - 返回缓存文件路径，然后 include ===\n";
-$cacheFile = Zpte::outCache('basic.htm', $tplDir, $cacheDir);
+$cacheFile = $engine->outCache('basic.htm');
 include $cacheFile;
 echo "\n\n";
 
 echo "=== 方式3: out() - 通用方法，指定缓存模式 ===\n";
 // 返回 HTML 内容
-$html = Zpte::out('basic.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = $engine->out('basic.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 echo $html;
 echo "\n\n";
 
 echo "=== 方式4: outHTML() - 返回 HTML 文件路径或内容 ===\n";
-$htmlFile = Zpte::outHTML('basic.htm', $tplDir, $cacheDir);
+$htmlFile = $engine->outHTML('basic.htm', null, false);
 echo "HTML 文件路径: $htmlFile\n";
 echo "\n";
 
 // 返回 HTML 内容
-$htmlContent = Zpte::outHTML('basic.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$htmlContent = $engine->outHTML('basic.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 echo "HTML 内容:\n";
 echo $htmlContent;
 echo "\n\n";
 
 echo "=== 方式5: outEval() - 返回可 eval 的字符串 ===\n";
-$code = Zpte::outEval('basic.htm', $tplDir);
+$code = $engine->outEval('basic.htm');
 echo "生成的代码长度: " . strlen($code) . " 字节\n";
 echo "代码预览（前200字符）:\n";
 echo substr($code, 0, 200) . "...\n";

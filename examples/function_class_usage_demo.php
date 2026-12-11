@@ -10,16 +10,14 @@ require_once __DIR__ . '/../Template.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
-// 设置站点配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
-// 历史实现缺失此配置会静默回退 CWD，现会明确报错）
+// 实例化引擎（tplDir/cacheDir 便捷键——自动联动路径校验基准目录）
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 // ============================================
 // 场景1：函数内部使用 outString()
@@ -28,8 +26,8 @@ echo "=== 场景1: 函数内部使用 outString() ===\n\n";
 
 function renderUserProfile($userId)
 {
-    $tplDir = __DIR__ . '/templates/';
-    $cacheDir = __DIR__ . '/cachezptec/';
+    global $engine;
+
 
     // 获取数据（局部变量）
     $user = array(
@@ -46,7 +44,7 @@ function renderUserProfile($userId)
     echo "方式1：赋值到全局（不推荐）\n";
     $GLOBALS['user'] = $user;
     $GLOBALS['posts'] = $posts;
-    $html = Zpte::outString('basic.htm', $tplDir, $cacheDir);
+    $html = $engine->outString('basic.htm');
     echo $html;
     echo "\n";
 
@@ -55,7 +53,7 @@ function renderUserProfile($userId)
 
     // 方式2：显式传递（推荐）
     echo "方式2：显式传递（推荐）\n";
-    $html = Zpte::outString('basic.htm', $tplDir, $cacheDir, false, [
+    $html = $engine->outString('basic.htm', [
         'user' => $user,
         'posts' => $posts,
     ]);
@@ -72,8 +70,8 @@ echo "=== 场景2: 函数内部使用 includeTemplate() ===\n\n";
 
 function renderPageDirect()
 {
-    $tplDir = __DIR__ . '/templates/';
-    $cacheDir = __DIR__ . '/cachezptec/';
+    global $engine;
+
 
     // 获取数据（局部变量）
     $title = '页面标题';
@@ -81,7 +79,7 @@ function renderPageDirect()
 
     // 推荐：使用 includeTemplate()，显式传递变量
     echo "使用 includeTemplate()，显式传递变量（推荐）\n";
-    Zpte::includeTemplate('basic.htm', $tplDir, $cacheDir, false, [
+    $engine->includeTemplate('basic.htm', [
         'title' => $title,
         'content' => $content,
     ]);
@@ -97,8 +95,8 @@ echo "=== 场景3: 函数内部使用 outCache() + getTemplateVars() ===\n\n";
 
 function renderPageManual()
 {
-    $tplDir = __DIR__ . '/templates/';
-    $cacheDir = __DIR__ . '/cachezptec/';
+    global $engine;
+
 
     // 获取数据（局部变量）
     $title = '手动控制';
@@ -106,8 +104,8 @@ function renderPageManual()
 
     // 使用 getTemplateVars() 辅助函数
     echo "使用 getTemplateVars() 手动控制\n";
-    $cacheFile = Zpte::outCache('basic.htm', $tplDir, $cacheDir);
-    extract(Zpte::getTemplateVars([
+    $cacheFile = $engine->outCache('basic.htm');
+    extract($engine->getTemplateVars([
         'title' => $title,
         'content' => $content,
     ]));
@@ -124,24 +122,17 @@ echo "=== 场景4: 类方法内部使用 ===\n\n";
 
 class PageController
 {
-    private $tplDir;
-    private $cacheDir;
-
-    public function __construct()
-    {
-        $this->tplDir = __DIR__ . '/templates/';
-        $this->cacheDir = __DIR__ . '/cachezptec/';
-    }
-
     public function render()
     {
+        global $engine;
+
         // 获取数据（局部变量）
         $user = $this->getUser();
         $data = $this->getData();
 
         // 推荐：显式传递
         echo "类方法：使用 outString()，显式传递变量（推荐）\n";
-        return Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir, false, [
+        return $engine->outString('basic.htm', [
             'user' => $user,
             'data' => $data,
         ]);
@@ -149,13 +140,15 @@ class PageController
 
     public function renderDirect()
     {
+        global $engine;
+
         // 获取数据（局部变量）
         $user = $this->getUser();
         $data = $this->getData();
 
         // 推荐：使用 includeTemplate()
         echo "类方法：使用 includeTemplate()，显式传递变量（推荐）\n";
-        Zpte::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir, false, [
+        $engine->includeTemplate('basic.htm', [
             'user' => $user,
             'data' => $data,
         ]);
@@ -192,15 +185,14 @@ echo "=== 场景5: 对比：面向过程 vs 函数内部 ===\n\n";
 // 面向过程使用（文件顶层）
 echo "面向过程使用（文件顶层）\n";
 $GLOBALS['title'] = '顶层变量';
-$html = Zpte::outString('basic.htm', $tplDir, $cacheDir);
+$html = $engine->outString('basic.htm');
 echo $html;
 echo "\n";
 
 // 函数内部使用
 function renderInFunction()
 {
-    $tplDir = __DIR__ . '/templates/';
-    $cacheDir = __DIR__ . '/cachezptec/';
+    global $engine;
 
     // 局部变量，不在 $GLOBALS 中
     $title = '函数内变量';
@@ -209,7 +201,7 @@ function renderInFunction()
     // $GLOBALS['title'] = $title;  // 不推荐：污染全局变量
 
     // 推荐：显式传递
-    $html = Zpte::outString('basic.htm', $tplDir, $cacheDir, false, [
+    $html = $engine->outString('basic.htm', [
         'title' => $title,
     ]);
     return $html;

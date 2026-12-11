@@ -18,11 +18,10 @@ $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
 // 设置必要的配置
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 // 准备数据
 $GLOBALS['userName'] = '张三';
@@ -52,9 +51,9 @@ echo "=== 模板片段缓存功能演示 ===\n\n";
 // 示例1：基本缓存
 echo "1. 基本缓存（key=\"basic\", time=\"60\"）\n";
 echo "   第一次执行（生成缓存）...\n";
-$html1 = Zpte::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
+$html1 = $engine->outString('fragment_cache_demo.htm');
 echo "   第二次执行（从缓存读取）...\n";
-$html2 = Zpte::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
+$html2 = $engine->outString('fragment_cache_demo.htm');
 // 校验：渲染非空、核心内容一致、片段缓存文件真实生成
 $fragFiles = glob($cacheDir . 'fragments/*.cache');
 demo_check('基本缓存功能正常（内容正确渲染且缓存文件已生成）',
@@ -65,29 +64,29 @@ demo_check('基本缓存功能正常（内容正确渲染且缓存文件已生�
 // 示例2：条件缓存
 echo "2. 条件缓存（if=\"\$isLoggedIn\"）\n";
 $GLOBALS['isLoggedIn'] = true;
-$html3 = Zpte::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
+$html3 = $engine->outString('fragment_cache_demo.htm');
 $GLOBALS['isLoggedIn'] = false;
-$html4 = Zpte::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
+$html4 = $engine->outString('fragment_cache_demo.htm');
 demo_check('条件缓存功能正常（登录/未登录两次渲染均非空）', $html3 !== '' && $html4 !== '');
 
 // 示例3：缓存依赖
 echo "3. 缓存依赖（depends=\"\$userVersion\"）\n";
 $GLOBALS['userVersion'] = 'v1.0';
-$html5 = Zpte::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
+$html5 = $engine->outString('fragment_cache_demo.htm');
 $GLOBALS['userVersion'] = 'legacy';
-$html6 = Zpte::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
+$html6 = $engine->outString('fragment_cache_demo.htm');
 demo_check('缓存依赖功能正常（版本变化时两次渲染均非空）', $html5 !== '' && $html6 !== '');
 
 // 示例4：缓存标签
 echo "4. 缓存标签（tags=\"user,profile\"）\n";
-$html7 = Zpte::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
+$html7 = $engine->outString('fragment_cache_demo.htm');
 echo "   清除标签为 'user' 的缓存...\n";
-zpte_clear_cache_by_tag('user');
-demo_check('缓存标签功能正常（渲染非空且标签清除可调用）', $html7 !== '');
+$cleared = zpte_clear_cache_by_tag('user', $cacheDir);
+demo_check('缓存标签功能正常（清除至少 1 个片段、渲染非空）', $cleared >= 1 && $html7 !== '');
 
 // 示例5：嵌套缓存
 echo "5. 嵌套缓存（外层缓存包含内层缓存）\n";
-$html8 = Zpte::outString('fragment_cache_demo.htm', $tplDir, $cacheDir);
+$html8 = $engine->outString('fragment_cache_demo.htm');
 demo_check('嵌套缓存功能正常（渲染非空）', $html8 !== '');
 
 // 示例6：调试模式（可选）

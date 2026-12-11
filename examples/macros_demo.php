@@ -15,16 +15,14 @@ require_once __DIR__ . '/../plugins/macros.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
-// 设置站点配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
-// 历史实现缺失此配置会静默回退 CWD，现会明确报错）
+// 实例化引擎（tplDir/cacheDir 便捷键——自动联动路径校验基准目录）
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
-);
+    'cacheDir' => $cacheDir,
+));
 
 // 准备数据
 $postDate = '2026-01-15 10:30:00';
@@ -46,6 +44,6 @@ $GLOBALS['currentUser'] = $currentUser;
 $GLOBALS['users'] = $users;
 
 // 渲染模板
-$html = Zpte::outString('macros_demo.htm', $tplDir, $cacheDir);
+$html = $engine->outString('macros_demo.htm');
 
 echo $html;

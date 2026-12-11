@@ -16,19 +16,18 @@ $cacheDir = __DIR__ . '/cachezptec/';
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array_merge(isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array(), array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
+    'cacheDir' => $cacheDir,
 ));
 
 // ① tpl_debug 关闭：零输出（fail-closed，生产安全默认）
-$out = Zpte::outString('debug_bar.htm', $tplDir, $cacheDir, false, array('name' => 'ZPTE'));
+$out = $engine->outString('debug_bar.htm', array('name' => 'ZPTE'));
 echo "① tpl_debug 关闭（fail-closed）：输出长度 ", strlen($out), "（应为正文长度，无调试栏）\n\n";
 
 // ② 开启调试：悬浮栏输出（无 JS，details 折叠，严格 CSP 页面可用）
 Zpte::setSiteConfValue('tpl_debug', true); // 收敛写入口（替代直写 $GLOBALS['siteConf']）
-$out = Zpte::outString('debug_bar.htm', $tplDir, $cacheDir, false, array('name' => 'ZPTE'));
+$out = $engine->outString('debug_bar.htm', array('name' => 'ZPTE'));
 echo "② tpl_debug 开启：输出含调试栏（", (strpos($out, 'zpte-debug-bar') !== false ? '是' : '否'), "）\n";
 echo "   模板形态：A + debug-bar + B —— 正文与调试栏共存\n\n";
 echo substr($out, 0, 420), "...\n\n";
@@ -40,7 +39,7 @@ echo "   片段缓存段在加载 plugins/fragment-cache.php 且产生命中后�
 Zpte::setSiteConfValue('tpl_debug_full', true);
 $GLOBALS['app'] = 'demo';
 $GLOBALS['password'] = 'S3cret';
-$out = Zpte::outString('debug_bar_full.htm', $tplDir, $cacheDir);
+$out = $engine->outString('debug_bar_full.htm');
 echo "③ full 形态（tpl_debug_full）：变量快照段输出（", (strpos($out, '变量快照') !== false ? '是' : '否'), "），password 值被掩码（", (strpos($out, 'S3cret') === false ? '是' : '否'), "）\n";
 unset($GLOBALS['app'], $GLOBALS['password']);
 

@@ -12,15 +12,13 @@ require_once __DIR__ . '/../plugins/debug-info.php';
 $tplDir = __DIR__ . '/templates/';
 $cacheDir = __DIR__ . '/cachezptec/';
 
-// 路径配置（tplBaseDir/tplCacheBaseDir/tplDir 供路径校验使用；
-// 历史实现缺失此配置会静默回退 CWD，现会明确报错）
+// 实例化引擎（tplDir/cacheDir 便捷键——自动联动路径校验基准目录）
 if (!is_dir($cacheDir)) {
     mkdir($cacheDir, 0777, true);
 }
-$GLOBALS['siteConf'] = array_merge(isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : array(), array(
-    'tplBaseDir' => dirname($tplDir),
-    'tplCacheBaseDir' => $cacheDir,
+$engine = Zpte::engine(array(
     'tplDir' => $tplDir,
+    'cacheDir' => $cacheDir,
 ));
 
 // 确保缓存目录存在
@@ -47,7 +45,7 @@ echo "=== debug-info 插件使用示例 ===\n\n";
 // 示例 1: 基础调试信息
 echo "1. 基础调试信息（<!--{debug-info}-->）\n";
 echo "----------------------------------------\n";
-$html1 = Zpte::outString('debug_info_demo.htm', $tplDir, $cacheDir, true);
+$html1 = $engine->outString('debug_info_demo.htm', null, true);
 echo $html1;
 echo "\n\n";
 
@@ -55,21 +53,21 @@ echo "\n\n";
 echo "2. 完整调试信息（<!--{debug-info full}-->）\n";
 echo "----------------------------------------\n";
 $GLOBALS['siteConf']['tpl_debug_full'] = true;
-$html2 = Zpte::outString('debug_info_demo_full.htm', $tplDir, $cacheDir, true);
+$html2 = $engine->outString('debug_info_demo_full.htm', null, true);
 echo $html2;
 echo "\n\n";
 
 // 示例 3: 只显示变量信息
 echo "3. 只显示变量信息（<!--{debug-info vars}-->）\n";
 echo "----------------------------------------\n";
-$html3 = Zpte::outString('debug_info_demo_vars.htm', $tplDir, $cacheDir, true);
+$html3 = $engine->outString('debug_info_demo_vars.htm', null, true);
 echo $html3;
 echo "\n\n";
 
 // 示例 4: 只显示错误堆栈
 echo "4. 只显示错误堆栈（<!--{debug-info stack}-->）\n";
 echo "----------------------------------------\n";
-$html4 = Zpte::outString('debug_info_demo_stack.htm', $tplDir, $cacheDir, true);
+$html4 = $engine->outString('debug_info_demo_stack.htm', null, true);
 echo $html4;
 echo "\n\n";
 
