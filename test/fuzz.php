@@ -225,6 +225,10 @@ function zpte_fuzz_token_pool()
         array('block', ' name="b' . mt_rand(1, 9) . '"'),
         array('when', ' ' . $pickExpr()),
         array('custom-loop', ' $list as $v'),
+        // v1.19 组件与槽
+        array('component', ' name="c' . mt_rand(1, 3) . '"'),
+        array('slot', ' name="s' . mt_rand(1, 3) . '"'),
+        array('embed', ' f' . mt_rand(1, 3) . '.htm'),
     );
     foreach ($opens as $o) {
         $tokens[] = '<!--{' . $sp() . $case($o[0]) . $o[1] . $sp() . '}-->';
@@ -238,13 +242,23 @@ function zpte_fuzz_token_pool()
     }
     // 闭合族（错位闭合由重组自然产生：/loop 配 if 等）
     $closes = array('/if', '/loop', '/foreach', '/for', '/switch', '/php',
-        '/literal', '/autoescape', '/block', '/end-when', '/custom-loop');
+        '/literal', '/autoescape', '/block', '/end-when', '/custom-loop',
+        '/component', '/slot');
     foreach ($closes as $c) {
         $tokens[] = '<!--{' . $sp() . $c . $sp() . '}-->';
     }
     // 输出形态
     $vars = array('{$a}', '{$a|default:"x"}', '{$a|upper}', '{$list|count}',
-        '{ $a }', '{$undefined_var}', '{静态}', '{$a[' . mt_rand(0, 3) . ']}');
+        '{ $a }', '{$undefined_var}', '{静态}', '{$a[' . mt_rand(0, 3) . ']}',
+        // v1.19/v1.20：ICU plural（含 offset）、{| 函数输出}、constant、集合管道、循环元数据
+        '{$n, plural, =0 {无} one {一} other {# 个}}',
+        '{$n, plural, offset:' . mt_rand(0, 3) . ' one {一} other {# 个}}',
+        '{|count($list)}', '{|strtoupper($a)}',
+        "{'PHP_VERSION'|constant}",
+        '{$list|sort}', '{$list|column:"k"}',
+        '{$_zpte_loop->index}', '{$_zpte_loop->first}',
+        // 点语法畸形（考验编译期点语法诊断路径）
+        '{$item.name}', '{$item.5}');
     foreach ($vars as $v) {
         $tokens[] = $v;
     }
@@ -379,6 +393,12 @@ function zpte_fuzz_gen_heavy()
             array('autoescape', ' html', '/autoescape'),
         );
         $fam = $families[mt_rand(0, count($families) - 1)];
+        // 循环家族（loop/foreach/for）深嵌套的渲染为指数复杂度（N^深度）——
+        // 深度限 25 防误报 hang（2^25≈3300 万迭代可接受，2^30 起超时）；
+        // 非循环家族（if/switch/php 等）保持原深度（无指数问题）
+        if (in_array($fam[0], array('loop', 'foreach', 'for'), true)) {
+            $depth = min($depth, 15);
+        }
         $tpl = str_repeat('<!--{' . $fam[0] . $fam[1] . '}-->', $depth);
         // 尾部闭合错位：少闭 / 多闭 / 错家族闭合（考验栈失衡与 ZTE102/103 路径）
         $mismatch = mt_rand(-3, 3);
