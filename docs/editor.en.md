@@ -23,12 +23,12 @@ A PHP stdIO JSON-RPC 2.0 server (zero Composer dependencies, PHP 5.6+).
 | LSP capability | Notes |
 |---|---|
 | Diagnostics (push) | Engine `validateDetailed()` — structured code/line/suggestion |
-| Completion | directives (incl. closing) / filters / is-tests, trigger chars `{ \| space / -` |
+| Completion | directives (incl. closing) / filters / is-tests, trigger chars `{ \| space / -`; `{\|` function output and ICU two-level completion (0.6.0); ICU `offset:N` clause completion and regex adaptation (0.6.1) |
 | Hover | Markdown docs for directives/filters/is-tests (bilingual) |
 | Definition | include/extends/template → tplDir-relative resolution (auto .htm); `component name="x.htm"` attribute value jumps to component template (0.6.0) |
 | Document symbols | block-directive hierarchy |
 | Folding | block ranges + literal regions |
-| semanticTokens | **delimiter-aware semantic highlighting** (shared implementation of the engine v1.14.0 configurable-delimiters feature); declaration modifier (block/macro definition directive names, 0.5.0); ICU block refinement (expression output / operation & selector keyword / branch body output with string strings) and `{\|` function-name filter (0.6.0) |
+| semanticTokens | **delimiter-aware semantic highlighting** (shared implementation of the engine v1.14.0 configurable-delimiters feature); declaration modifier (block/macro definition directive names, 0.5.0); ICU block refinement (expression output / operation & selector keyword / branch body output with string strings) and `{\|` function-name filter (0.6.0); ICU `offset` token coloring (0.6.1) |
 | completion | directives/filters/is-tests + `name="` value-context completion (block inheritance-chain ancestors, macro/call tplDir macros, 0.5.0) |
 | documentLink | include/include_once/template/extends paths clickable (tplDir + auto .htm + boundary guards) |
 | documentLink.resolve | large tplDir (>300 files) lazy resolution: initial response carries rawPath only, targets filled via documentLink/resolve (0.5.0) |
@@ -50,7 +50,7 @@ the engine's constant-guard semantics).
 The syntax surface added by engine v1.19.0 — `{|function output}`, `component` / `slot` / `embed`,
 ICU plural / select blocks, the new filters (map / filter / reduce / sort / column / plural / constant)
 and the `debug-bar` directive — **is now part of the zpte-language-server language data**
-(`data/zpte.json` 0.4.0: 55 directives / 39 filters / 11 is-tests, verified consistent with the engine
+(`data/zpte.json` 0.6.1 — data version shares the server version number since 0.6.1; 0.4.0 first covered the v1.19 syntax surface: 55 directives / 39 filters / 11 is-tests, verified consistent with the engine
 by `check-data.mjs`):
 
 | Capability | Status |
@@ -59,8 +59,8 @@ by `check-data.mjs`):
 | Completion / hover / signature help | ✅ Since language data 0.4.0 — the new directives and filters have completion entries and bilingual hover texts; **v1.19.0 syntax completion (LSP 0.4.1)**: `{\|` triggers function-name completion (high-frequency subset), `{\$expr, ` triggers plural/select operation completion, and after the operation segment the branch-selector completion (=0/one/…/other); ICU blocks and `{\|…}` output coloring are covered by TextMate/semanticTokens |
 | semanticTokens / folding / outline / references | ✅ LSP 0.6.0 — new block directive pairing/coloring landed (semanticTokens ICU/{\|} refinement, component template jump); per-platform syntax layers remain as highlight fallback |
 
-> The LSP software release (0.5.0) follows the LSP repository's own process; language data 0.4.0
-> is ready and ships with the next LSP release.
+> LSP 0.6.1 and language data 0.6.1 are both released (including ICU `offset:N` completion and
+> loop-metadata variable-name alignment); later capabilities follow the LSP repository process.
 
 ## Highlighting Responsibility Contract
 

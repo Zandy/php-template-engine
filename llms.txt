@@ -8,11 +8,12 @@
 
 - Single-file core `Template.php` + `plugins/` directory, no composer dependencies
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
-- Compiles to heredoc-wrapped PHP, cached in `tplCacheBaseDir`, with a concurrent compile lock
+- Compiles to PHP artifacts (default product syntax: quote — single-quoted echo merging; heredoc/nowdoc/native selectable), cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
-- Current release: **v1.20.2** — published on Packagist as `zandy/php-template-engine`
+- Current release: **v1.20.3** — published on Packagist as `zandy/php-template-engine`
   ({\|func} function output, ICU plural/select blocks, collection pipeline filters,
-  components & slots, four product-syntax forms, on-demand loop codegen, `--audit`)
+  components & slots, four product-syntax forms, on-demand loop codegen,
+  loop-else continue/break diagnostics, `--audit`)
 
 ## Documentation
 
@@ -87,7 +88,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 | `tpl_lock_timeout` | Compile lock wait timeout in seconds (default 30) |
 | `tpl_include_max_depth` | template nesting depth limit (default 32), cycle detection |
 | `template_vars_mode` | variable access mode (open/explicit/whitelist) |
-| `tpl_product_syntax` | compiled-product form: heredoc (default) / nowdoc (v1.19) |
+| `tpl_product_syntax` | compiled-product form: quote (default, v1.20.0) / heredoc / nowdoc / native |
 | `tpl_default_locale` | ICU plural-block CLDR category locale (v1.19) |
 
 ## Tools

@@ -1,5 +1,32 @@
 # 更新日志
 
+## v1.20.3（2026-12-11）
+
+- **循环空态分支 continue/break 编译期诊断**：精确形态的 `continue`/`break`
+  （body 与指令名相同）在无任何指令级可执行上下文时编译报错——按"最近可执行
+  上下文"判定：全部循环都已进入空态分支（else，产物在循环外）且无活跃 switch
+  才报；内层 else 作用于外层未进 else 的循环、switch 主体内均合法。
+  `continue N`/`break N` 按字面保留契约不诊断；插件或 `php` 块发射的循环或
+  switch 不参与判定
+- 文档：loop.md / loop.en.md 补充 else 分支跳出限制的精确边界（精确形态、
+  带层数写法、外层循环与外层 switch 的合法情形）；syntax.md / syntax.en.md
+  同步循环 else 语义说明
+- 回归测试：ForeachElseNestingTest 新增确定性用例（9 条断言：else + continue/break、
+  loop-else / for-else、双层 else 诊断、循环体/嵌套/switch/continue 2 不误报）
+- fuzz 战役扩大：token 池补 v1.19/v1.20 新语法；heavy 循环嵌套深度限 15
+  （防指数爆炸误报 hang）；`{|func}` 的 `Call to undefined function` 归入预期
+  （仅样本含 `{|` 时豁免，不掩盖引擎自身产物误调）
+- **examples 全面实例化**：33 个示例由 `$GLOBALS['siteConf']` + 静态门面迁移到
+  `Zpte::engine()` 实例模式；渲染调用参数按实例签名重排
+  （`outString(tpl, vars, force)` / `out(tpl, vars, force, mod)` 等），消除
+  静态/实例签名错位导致的显式变量丢失；`zpte_clear_cache_by_tag` 显式传
+  cacheDir；README API 示范同步。40 个示例 38 个可运行，`plugin_demo` /
+  `plugin_advanced_demo` 为既有过时（处理器写法与 v1.20 编译模型不兼容），
+  待按当前插件机制重写
+- 文档：循环产物变量旧名 `$_zte_loop` 的表述更正（v1.20.1 已移除，原"保留
+  兼容别名"表述过时）
+- 渲染输出与 v1.20.2 一致（本版为编译期诊断、文档与示例批次）
+
 ## v1.20.2（2026-12-10）
 
 - **clearCache 编译产物缓存清理 API**（双门面）：`Zpte::clearCache($cacheDir = '', $tplFileName = '')`

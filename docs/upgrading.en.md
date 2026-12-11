@@ -1,5 +1,28 @@
 # Upgrading ZPTE
 
+## From v1.20.2 to v1.20.3
+
+v1.20.3 adds **one compile-time diagnostic** (rendered output is unchanged):
+
+A precise-form `continue` / `break` (the directive body is exactly the
+directive name) placed where no directive-level executable context exists
+now fails with a precise engine diagnostic instead of the generic product-lint error. The check
+fires only when every enclosing loop has entered its empty-state branch
+(`loop-else` / `foreach-else` / `for-else`, whose body is emitted outside the
+loop) and no `switch` is active.
+
+- The judgement uses the nearest executable context: `continue` / `break`
+  inside an inner `else` may target an outer loop that has not entered its
+  else branch; inside a `switch` body `break` is valid.
+- `continue N` / `break N` keep the literal-retention contract and are not
+  diagnosed.
+- Loops or switches emitted by plugins or `php` blocks are not part of this
+  check — use native PHP statements in those contexts.
+
+Migration: move the statement into the loop body, or restructure the
+empty-state branch; for plugin/`php`-block contexts use native
+`continue` / `break`.
+
 ## From v1.19 to v1.20
 
 v1.20 introduces **one default behavior change** and **one new compile-time
