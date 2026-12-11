@@ -59,10 +59,9 @@
 - **Provided automatically**: no need to specify a name parameter manually
 - **Unified interface**: all loops use the `$_zpte_loop` object
 - **Nesting support**: access the parent loop through `$_zpte_loop->parent`
-- **Naming note (ZPTE rename batch)**: the canonical name is `$_zpte_loop`;
-  the legacy `$_zte_loop` remains as a compatibility alias — both names always
-  reference the same object. Existing templates keep working unchanged; new
-  templates should use the canonical name
+- **Naming note**: the loop metadata variable is `$_zpte_loop` (the legacy
+  `$_zte_loop` was removed in v1.20.1 — existing templates should switch to
+  the canonical name)
 
 ### 3. Loop index information
 - `$_zpte_loop->index` - current index (starting from 0)
