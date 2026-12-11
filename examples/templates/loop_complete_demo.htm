@@ -79,18 +79,18 @@
     </div>
 
     <!-- ========== 二、循环索引信息 ========== -->
-    <h2>二、循环索引信息（\$_zte_loop 对象）</h2>
+    <h2>二、循环索引信息（\$_zpte_loop 对象）</h2>
 
     <div class="section">
         <h3>2.1 基本索引信息</h3>
         <div class="result">
             <!--{loop $items AS $item}-->
                 <p>
-                    索引: {$_zte_loop->index},
-                    迭代: {$_zte_loop->iteration},
-                    总数: {$_zte_loop->length},
-                    <!--{if $_zte_loop->first}--><span class="first">[第一个]</span><!--{/if}-->
-                    <!--{if $_zte_loop->last}--><span class="last">[最后一个]</span><!--{/if}-->
+                    索引: {$_zpte_loop->index},
+                    迭代: {$_zpte_loop->iteration},
+                    总数: {$_zpte_loop->length},
+                    <!--{if $_zpte_loop->first}--><span class="first">[第一个]</span><!--{/if}-->
+                    <!--{if $_zpte_loop->last}--><span class="last">[最后一个]</span><!--{/if}-->
                     {$item}
                 </p>
             <!--{/loop}-->
@@ -101,8 +101,8 @@
         <h3>2.2 交替样式（even/odd）</h3>
         <div class="result">
             <!--{loop $items AS $item}-->
-                <div class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
-                    {$_zte_loop->iteration}. {$item}
+                <div class="<!--{if $_zpte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+                    {$_zpte_loop->iteration}. {$item}
                 </div>
             <!--{/loop}-->
         </div>
@@ -113,7 +113,7 @@
         <div class="result">
             <!--{loop $items AS $item}-->
                 <p>
-                    {$item} (还剩 {$_zte_loop->remaining} 项)
+                    {$item} (还剩 {$_zpte_loop->remaining} 项)
                 </p>
             <!--{/loop}-->
         </div>
@@ -167,12 +167,12 @@
         <h3>5.1 两层嵌套（使用 parent）</h3>
         <div class="result">
             <!--{loop $categories AS $category}-->
-                <h4>{$category['name']} (外层索引: {$_zte_loop->index})</h4>
+                <h4>{$category['name']} (外层索引: {$_zpte_loop->index})</h4>
                 <ul>
                     <!--{loop $category['items'] AS $item}-->
                         <li>
-                            外层索引: {$_zte_loop->parent->index},
-                            内层索引: {$_zte_loop->index},
+                            外层索引: {$_zpte_loop->parent->index},
+                            内层索引: {$_zpte_loop->index},
                             {$item}
                         </li>
                     <!--{/loop}-->
@@ -201,15 +201,15 @@
         <h3>5.3 三层嵌套循环</h3>
         <div class="result">
             <!--{loop $regions AS $region}-->
-                <h4>{$region['name']} (第1层索引: {$_zte_loop->index})</h4>
+                <h4>{$region['name']} (第1层索引: {$_zpte_loop->index})</h4>
                 <!--{loop $region['cities'] AS $city}-->
-                    <h5>{$city['name']} (第2层索引: {$_zte_loop->index}, 父索引: {$_zte_loop->parent->index})</h5>
+                    <h5>{$city['name']} (第2层索引: {$_zpte_loop->index}, 父索引: {$_zpte_loop->parent->index})</h5>
                     <ul>
                         <!--{loop $city['districts'] AS $district}-->
                             <li>
-                                第1层: {$_zte_loop->parent->parent->index},
-                                第2层: {$_zte_loop->parent->index},
-                                第3层: {$_zte_loop->index},
+                                第1层: {$_zpte_loop->parent->parent->index},
+                                第2层: {$_zpte_loop->parent->index},
+                                第3层: {$_zpte_loop->index},
                                 {$district['name']}
                             </li>
                         <!--{/loop}-->
@@ -299,9 +299,9 @@
         <h3>7.1 循环中使用 if/elseif/else</h3>
         <div class="result">
             <!--{loop $items AS $item}-->
-                <!--{if $_zte_loop->first}-->
+                <!--{if $_zpte_loop->first}-->
                     <div class="first-item">第一个: {$item}</div>
-                <!--{elseif $_zte_loop->last}-->
+                <!--{elseif $_zpte_loop->last}-->
                     <div class="last-item">最后一个: {$item}</div>
                 <!--{else}-->
                     <div class="normal-item">{$item}</div>
@@ -316,7 +316,7 @@
             <!--{loop $items AS $item}-->
                 <div>
                     {$item} - 
-                    <!--{switch $_zte_loop->index}-->
+                    <!--{switch $_zpte_loop->index}-->
                         <!--{case 0}-->
                             <span>索引为0</span>
                         <!--{case 1}-->
@@ -412,16 +412,16 @@
             <!--{loop $categories AS $category}-->
                 <div style="border: 1px solid #ccc; margin: 10px 0; padding: 10px;">
                     <h4>
-                        {$_zte_loop->iteration}. {$category['name']}
-                        <!--{if $_zte_loop->first}--><span style="color: green;">[第一个分类]</span><!--{/if}-->
-                        <!--{if $_zte_loop->last}--><span style="color: red;">[最后一个分类]</span><!--{/if}-->
+                        {$_zpte_loop->iteration}. {$category['name']}
+                        <!--{if $_zpte_loop->first}--><span style="color: green;">[第一个分类]</span><!--{/if}-->
+                        <!--{if $_zpte_loop->last}--><span style="color: red;">[最后一个分类]</span><!--{/if}-->
                     </h4>
                     <ul>
                         <!--{loop $category['items'] AS $item}-->
-                            <li class="<!--{if $_zte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
-                                <!--{if $_zte_loop->first}--><strong><!--{/if}-->
-                                {$_zte_loop->iteration}. {$item} (剩余: {$_zte_loop->remaining})
-                                <!--{if $_zte_loop->first}--></strong><!--{/if}-->
+                            <li class="<!--{if $_zpte_loop->even}-->even<!--{else}-->odd<!--{/if}-->">
+                                <!--{if $_zpte_loop->first}--><strong><!--{/if}-->
+                                {$_zpte_loop->iteration}. {$item} (剩余: {$_zpte_loop->remaining})
+                                <!--{if $_zpte_loop->first}--></strong><!--{/if}-->
                             </li>
                         <!--{loop-else}-->
                             <li style="color: #999; font-style: italic;">该分类下暂无商品</li>

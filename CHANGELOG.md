@@ -20,9 +20,12 @@
   `Zpte::engine()` 实例模式；渲染调用参数按实例签名重排
   （`outString(tpl, vars, force)` / `out(tpl, vars, force, mod)` 等），消除
   静态/实例签名错位导致的显式变量丢失；`zpte_clear_cache_by_tag` 显式传
-  cacheDir；README API 示范同步。40 个示例 38 个可运行，`plugin_demo` /
-  `plugin_advanced_demo` 为既有过时（处理器写法与 v1.20 编译模型不兼容），
-  待按当前插件机制重写
+  cacheDir；README API 示范同步
+- 示例模板中 3 个仍用旧名 `$_zte_loop` 的模板（40 处）修正为 `$_zpte_loop`，
+  消除未定义变量告警（loop_complete_demo 285 → 43 条，剩余为既有数组打印）
+- **插件示例重写**：plugin_demo / plugin_advanced_demo 的指令处理器由硬编码
+  heredoc 标记改为 `staticIslandClose` / `staticIslandOpen` 契约（四产物形态
+  自适应），修正显式变量插值；40 个示例全部可运行
 - 文档：循环产物变量旧名 `$_zte_loop` 的表述更正（v1.20.1 已移除，原"保留
   兼容别名"表述过时）
 - 渲染输出与 v1.20.2 一致（本版为编译期诊断、文档与示例批次）
@@ -42,7 +45,7 @@
 ## v1.20.1（2026-12-09）
 
 - **双门面补齐**：`Zpte` 显式转发渲染/配置/包含栈等 21 个静态方法——
-  `Zpte::` 与 `Zandy_Template::` 双门面均可正常工作（examples 44 个示例
+  `Zpte::` 与 `Zandy_Template::` 双门面均可正常工作（examples 40 个示例
   已全面切到 `Zpte::`）
 - **兼容层到期移除**（均零影响/版本适配机制内）：
   - `$_zte_loop` 产物变量旧名（世代戳 + 片段缓存世代感知保证产物与引擎

@@ -35,12 +35,24 @@ Zpte::registerDirective('custom-loop', function ($content, $params, $context) {
     if (preg_match('/^(\S+)\s+as\s+(\S+)$/i', $params, $matches)) {
         $arr = $matches[1];
         $item = $matches[2];
-        return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } echo <<<$EOB\r\n";
+        return Zandy_Template::staticIslandClose($EOB)
+            . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { "
+            . Zandy_Template::staticIslandOpen($EOB)
+            . $content
+            . Zandy_Template::staticIslandClose($EOB)
+            . " } } "
+            . Zandy_Template::staticIslandOpen($EOB);
     } else {
         // 简单格式：$arr
         $arr = $params;
         $item = '$item';
-        return "\r\n$EOB;\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} } echo <<<$EOB\r\n";
+        return Zandy_Template::staticIslandClose($EOB)
+            . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { "
+            . Zandy_Template::staticIslandOpen($EOB)
+            . $content
+            . Zandy_Template::staticIslandClose($EOB)
+            . " } } "
+            . Zandy_Template::staticIslandOpen($EOB);
     }
 }, 'after');
 
@@ -148,7 +160,7 @@ echo "========================================\n\n";
 Zpte::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 参考内置 if：先关闭当前 heredoc，然后开始 if 块
-    return "\r\n$EOB;\r\nif ($params){echo <<<$EOB\r\n";
+    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params){ " . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 
 // 注册 else-when 指令（单行语法，elseif 或 else）
@@ -156,16 +168,16 @@ Zpte::registerDirective('else-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 如果没有参数，则作为 else 处理
     if (empty(trim($params))) {
-        return "\r\n$EOB;\r\n}else{echo <<<$EOB\r\n";
+        return Zandy_Template::staticIslandClose($EOB) . "\r\n}else{ " . Zandy_Template::staticIslandOpen($EOB);
     }
-    return "\r\n$EOB;\r\n}elseif ($params){echo <<<$EOB\r\n";
+    return Zandy_Template::staticIslandClose($EOB) . "\r\n}elseif ($params){ " . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 
 // 注册 end-when 指令（单行语法，结束 if 块）
 Zpte::registerDirective('end-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 参考内置 /if：先关闭当前 heredoc，然后关闭 if 块
-    return "\r\n$EOB;\r\n}echo <<<$EOB\r\n";
+    return Zandy_Template::staticIslandClose($EOB) . "\r\n} " . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 
 $template3 = <<<'TPL'
@@ -201,16 +213,18 @@ echo "示例 4: 自定义输出指令（单行语法）\n";
 echo "========================================\n\n";
 
 // 注册一个单行指令，用于输出格式化的日期
-Zpte::registerDirective('date-format', function ($content, $params, $context) {
+Zpte::registerDirective('my-date-format', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params 应该是日期格式，例如 "Y-m-d"
     $format = !empty($params) ? $params : 'Y-m-d H:i:s';
-    return "\r\n$EOB;\r\necho date('$format'); echo <<<$EOB\r\n";
+    return Zandy_Template::staticIslandClose($EOB)
+        . "\r\necho date('" . addslashes($format) . "'); "
+        . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 
 $template4 = <<<'TPL'
-当前日期: <!--{date-format Y-m-d}-->
-当前时间: <!--{date-format H:i:s}-->
+当前日期: <!--{my-date-format Y-m-d}-->
+当前时间: <!--{my-date-format H:i:s}-->
 TPL;
 
 echo "模板内容:\n";
@@ -242,7 +256,7 @@ $template5 = <<<'TPL'
         <!--{else-when}-->
             <span class="status-inactive">非活跃</span>
         <!--{end-when}-->
-        <p>注册时间: <!--{date-format Y-m-d}--></p>
+        <p>注册时间: <!--{my-date-format Y-m-d}--></p>
     </div>
 <!--{/custom-loop}-->
 TPL;
@@ -284,7 +298,9 @@ Zpte::registerDirective('debug-info', function ($content, $params, $context) {
     ];
 
     $infoStr = htmlspecialchars(print_r($info, true));
-    return "\r\n$EOB;\r\necho '<pre>Debug Info:\\n$infoStr</pre>'; echo <<<$EOB\r\n";
+    return Zandy_Template::staticIslandClose($EOB)
+        . "\r\necho '<pre>Debug Info: " . addslashes($infoStr) . "</pre>'; "
+        . Zandy_Template::staticIslandOpen($EOB);
 }, 'after');
 
 $template6 = <<<'TPL'

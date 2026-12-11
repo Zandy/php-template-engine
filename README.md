@@ -96,7 +96,7 @@ $GLOBALS['siteConf'] = array(
 - ✅ **Full PHP syntax support**
 - ✅ **Automatic cache management**
 - ✅ **Path safety validation**
-- ✅ **Automatic loop metadata** via the `$_zte_loop` object
+- ✅ **Automatic loop metadata** via the `$_zpte_loop` object
 - ✅ **Variable scope isolation** (template with=/only parameter passing)
 - ✅ **Plugin system** — custom directives and function plugins (Extension Protocol v1.0 + six on-demand plugins)
 - ✅ **Template inheritance** — extends / block / parent
@@ -402,7 +402,7 @@ php scripts/validate.php ./templates --audit
 - ✅ **支持完整的 PHP 语法**
 - ✅ **自动缓存管理**
 - ✅ **路径安全验证**
-- ✅ **自动循环信息对象**，通过 `$_zte_loop` 对象访问循环索引信息
+- ✅ **自动循环信息对象**，通过 `$_zpte_loop` 对象访问循环索引信息
 - ✅ **变量作用域隔离**，避免变量污染（template with=/only 传参）
 - ✅ **插件系统**，支持自定义指令和函数插件（扩展协议 v1.0 + 按需插件六件）
 - ✅ **模板继承**，支持 extends、block、parent 等语法
@@ -416,7 +416,7 @@ php scripts/validate.php ./templates --audit
 - ✅ **运行时沙箱策略**（函数/方法/属性/静态四级白名单）
 - ✅ **默认转义开关**（`setDefaultEscape`——站点级输出转义策略）
 - ✅ **行号级结构诊断**（编译期拦截嵌套错误；validateDetailed 结构化诊断带错误码/建议/片段）
-- ✅ **错误体系现代化**：诊断码 ZPTE101-107（legacy_code 过渡）/ 错误文案中英双语（`tpl_error_lang`）/ 异常模式（`tpl_error_mode` → `Zandy_Template_Error` 进程内可捕获）
+- ✅ **错误体系现代化**：诊断码 ZPTE101-107 / 错误文案中英双语（`tpl_error_lang`）/ 异常模式（`tpl_error_mode` → `Zandy_Template_Error` 进程内可捕获）
 - ✅ **运行时错误模板行映射**（tpl_error_map）+ **批量诊断 CLI**（scripts/validate.php，CI 闸门）
 - ✅ **实例化 API**（`Zandy_Template_Engine`，与静态 API 双轨）——品牌门面 **`Zpte::engine(...)`** 创建实例，**`Zpte::validate(...)`** 等静态诊断直达
 - ✅ **AI 友好**：llms.txt / llms-full.txt / 可执行语法表（DocAsTest）

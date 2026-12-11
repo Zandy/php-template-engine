@@ -113,7 +113,7 @@ php examples/loop_complete_demo.php
 
 展示：
 - 所有 loop 格式和特性
-- 使用 `$_zte_loop` 对象访问循环索引信息
+- 使用 `$_zpte_loop` 对象访问循环索引信息
 - even/odd 交替样式
 - remaining 剩余次数
 - 嵌套循环和 parent 访问
