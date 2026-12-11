@@ -5,7 +5,7 @@
 > stability guarantees for all three extension points. Third-party plugins
 > should follow this protocol rather than reverse-engineering existing plugins.
 > Protocol version constant: `Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
-> (canonical name, v1.18.0; the legacy `ZTE_EXTENSION_PROTOCOL_VERSION` keeps the same value).
+> (canonical name, v1.18.0; the legacy `ZTE_EXTENSION_PROTOCOL_VERSION` was removed in v1.20.1).
 
 ## 1. The Three Extension Points
 
@@ -205,7 +205,7 @@ Registration (process start / plugin file load)
 Zandy_Template::getRegisteredDirectives();  // array('before'=>[name=>handler], 'after'=>[...])
 Zandy_Template::getRegisteredFunctions();   // same shape
 Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name; the legacy ZTE_ constant keeps the same value)
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name; the legacy ZTE_ constant was removed in v1.20.1)
 ```
 
 ## 8. Plugin Skeleton and Best Practices

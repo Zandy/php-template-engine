@@ -34,7 +34,7 @@ ZPTE（Zandy PHP Template Engine，静态门面 `Zpte` / 实例 `Zandy_Template_
 <!--{for $i=0; $i<3; $i++}-->...<!--{/for}-->     for-else 空态分支同款：...<!--{for-else}-->空<!--{/for}-->（零次迭代时执行，v1.19）
 <!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->
 ```
-循环内 `$_zte_loop` 对象：`index/iteration/first/last/length/even/odd/remaining/parent`
+循环内 `$_zpte_loop` 对象：`index/iteration/first/last/length/even/odd/remaining/parent`
 
 ### 块级特性
 ```
@@ -90,7 +90,7 @@ map filter reduce sort column plural constant
 
 ## 调试工具
 - `Zpte::clearCache($cacheDir = '', $tplFileName = '')` → 清编译产物缓存（部署/开发全量重编译；双门面）
-- `Zpte::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZPTE101-107（历史码 ZTE1xx 由 legacy_code 过渡）/行号/修复建议/源码片段）
+- `Zpte::validate($tpl)` → 结构诊断数组（不中断）；`validateDetailed()` → 结构化诊断（错误码 ZPTE101-107 / 行号 / 修复建议 / 源码片段）
 - `Zpte::audit($tpl)` → 未转义输出点审计（XSS 风险面）
 - `Zpte::getLastSourceMap()` → 产物行→模板行映射
 - `Zpte::mapCompiledLine($line)` → 运行时异常行号反查模板行

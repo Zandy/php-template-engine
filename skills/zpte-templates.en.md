@@ -34,7 +34,7 @@ line-leading ``` fence: display context — directives inside fences are output 
 <!--{for $i=0; $i<3; $i++}-->...<!--{/for}-->     for-else shares the empty-state form: ...<!--{for-else}-->empty<!--{/for}--> (runs on zero iterations, v1.19)
 <!--{switch $x}--><!--{case 'a'}-->A<!--{break-case 'b'}-->B<!--{default}-->D<!--{/switch}-->
 ```
-Inside loops, the `$_zte_loop` object: `index/iteration/first/last/length/even/odd/remaining/parent`
+Inside loops, the `$_zpte_loop` object: `index/iteration/first/last/length/even/odd/remaining/parent`
 
 ### Block Features
 ```
@@ -91,7 +91,7 @@ map filter reduce sort column plural constant
 `tpl_lock_timeout` (compile lock timeout) / `tpl_include_max_depth` (include depth limit)
 
 ## Debugging Tools
-- `Zpte::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZPTE101-107 (legacy ZTE1xx in legacy_code) / line / fix suggestion / snippet)
+- `Zpte::validate($tpl)` → structural diagnostics array (non-fatal); `validateDetailed()` → structured diagnostics (error codes ZPTE101-107 / line / fix suggestion / snippet)
 - `Zpte::audit($tpl)` → unescaped-output audit (XSS surface)
 - `Zpte::getLastSourceMap()` → compiled-line → template-line mapping
 - `Zpte::mapCompiledLine($line)` → runtime-error line lookup back to template line

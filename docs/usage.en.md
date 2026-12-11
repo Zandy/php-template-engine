@@ -723,7 +723,7 @@ $engine = Zpte::engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exce
 $engine->setConfig('tpl_error_lang', 'en'); // runtime switch (null = fall back)
 ```
 
-- Diagnostic codes: `ZPTE101-107` canonical (legacy `ZTE101-107` kept in the `legacy_code` field);
+- Diagnostic codes: `ZPTE101-107` canonical;
 - Deployment-fixed language: `define('ZPTE_ERROR_LANG', 'en')`;
 - Language-pack registration & full semantics: [api.en.md](api.en.md#registererrormessages).
 

@@ -100,7 +100,7 @@ php scripts/benchmark.php [sizeKB]               # benchmark
 
 ## Security
 
-- API: `Zandy_Template::validate($tpl)` / `validateDetailed($tpl)` (ZPTE100-107 / ZPTE110 canonical codes; legacy ZTE1xx kept in legacy_code)
+- API: `Zandy_Template::validate($tpl)` / `validateDetailed($tpl)` (ZPTE100-107 / ZPTE110 canonical codes)
 - Escape audit: `--audit` classifies `{$…}` output points three ways (escaped / raw / unannotated); the `audit()` API additionally covers the `{echo}` / `{|…}` direct-output forms (see security.en.md)
 - Sandbox: `tpl_sandbox` + `tpl_sandbox_policy` whitelist — `{|…}` is fail-closed under the sandbox; the boolean sandbox does not restrict function calls, so untrusted templates require a policy
 - Deprecation channel: `{time}` / `{now}` / `{date …}` / `{CONST}` trigger `E_USER_DEPRECATED` at compile time and are collected by `getDeprecations()` (once per key per process)

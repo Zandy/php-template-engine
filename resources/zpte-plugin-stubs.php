@@ -54,7 +54,7 @@ if (!function_exists('Zandy_Template_registerValidator_signature')) {
 
 if (!function_exists('Zandy_Template_loopMeta_shape')) {
     /**
-     * $_zte_loop 运行时对象形状（循环体内自动提供；嵌套经 parent 链）
+     * $_zpte_loop 运行时对象形状（循环体内自动提供；嵌套经 parent 链）
      * @property int    $index      0 起索引
      * @property int    $iteration  1 起次数
      * @property int    $length     元素总数

@@ -84,15 +84,12 @@ class CoverageBlindSpotTest extends TestKit
         $this->assertTrue(in_array('守卫原样', $types2, true), '$_zte_ 内部变量应列守卫原样', json_encode($r2, JSON_UNESCAPED_UNICODE));
     }
 
-    /** audit 4b：loop 元数据（用户模板合法输出）新旧名都按普通审计（A.3 契约） */
+    /** audit 4b：loop 元数据（用户模板合法输出）按普通审计（A.3 契约） */
     public function testAuditLoopMetadataNormalAudit()
     {
         // 新名 $_zpte_loop：off 态按普通变量列出（非守卫）
         $r1 = Zandy_Template::audit('{$_zpte_loop->first}');
         $this->assertTrue(strpos(json_encode($r1, JSON_UNESCAPED_UNICODE), '守卫原样') === false, '新名 loop 元数据不应守卫', json_encode($r1, JSON_UNESCAPED_UNICODE));
-        // 旧名 $_zpte_loop（兼容别名）：同口径
-        $r2 = Zandy_Template::audit('{$_zpte_loop->first}');
-        $this->assertTrue(strpos(json_encode($r2, JSON_UNESCAPED_UNICODE), '守卫原样') === false, '旧名 loop 元数据不应守卫', json_encode($r2, JSON_UNESCAPED_UNICODE));
     }
 
     /** audit 5：{|} 函数输出（v1.19）——无链按直出口径、|escape 链已转义豁免 */

@@ -5,7 +5,7 @@
 > 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
 > 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
 > 插件为逆向样本。协议版本常量：`Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
-> （规范名，v1.18.0；旧名 `ZTE_EXTENSION_PROTOCOL_VERSION` 等值保留）。
+> （规范名，v1.18.0；旧名 `ZTE_EXTENSION_PROTOCOL_VERSION` 已于 v1.20.1 移除）。
 
 ## 一、三个扩展点总览
 
@@ -196,7 +196,7 @@ Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = 
 Zandy_Template::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
 Zandy_Template::getRegisteredFunctions();   // 同上
 Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名等值保留）
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名已于 v1.20.1 移除）
 ```
 
 ## 八、插件骨架与最佳实践

@@ -722,7 +722,7 @@ $engine = Zpte::engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exce
 $engine->setConfig('tpl_error_lang', 'en'); // 运行中切换（null = 回退）
 ```
 
-- 诊断码：`ZPTE101-107` 规范码（历史码 `ZTE101-107` 由 `legacy_code` 字段过渡保留）；
+- 诊断码：`ZPTE101-107` 规范码；
 - 部署期固定语言：`define('ZPTE_ERROR_LANG', 'en')`；
 - 语言包注册与完整语义见 [api.md](api.md#registererrormessages)。
 

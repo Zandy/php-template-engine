@@ -283,18 +283,19 @@ array - diagnostic entries with fields:
 | Field | Type | Description |
 |---|---|---|
 | `code` | string | Error code (table below; canonical ZPTE1xx) |
-| `legacy_code` | string | Legacy code ZTE1xx (kept for one minor cycle since v1.18.0; consumers matching on codes should migrate to `code`) |
 | `level` | string | `error` |
 | `line` | int | Template line number (0 when not extractable) |
 | `message` | string | Original diagnostic message (same as validate(); language follows `tpl_error_lang`, zh by default) |
 | `suggestion` | string | Fix suggestion |
 | `snippet` | string | Source line snippet (truncated at 160 chars + …) |
 
+> Since v1.20.1 the `legacy_code` field is no longer returned (legacy ZTE1xx codes removed) — consumers should read `code` (ZPTE1xx) only.
+
 Error codes:
 
 | Code | Meaning |
 |---|---|
-| ZPTE101 | Unclosed block (legacy code ZTE101, kept in the `legacy_code` field during the transition) |
+| ZPTE101 | Unclosed block |
 | ZPTE102 | Unexpected close |
 | ZPTE103 | Interleaved nesting |
 | ZPTE104 | Branch placement (elseif/else/duplicate else) |
@@ -302,7 +303,7 @@ Error codes:
 | ZPTE106 | switch child placement |
 | ZPTE107 | Duplicate default |
 | ZPTE110 | Unclosed ICU plural/select block branch body (v1.19.0; validate and compile-time fail-fast share the same source) |
-| ZPTE100 | Other structural error (legacy code ZTE100, kept in `legacy_code`) |
+| ZPTE100 | Other structural error |
 
 ### Example
 
@@ -336,7 +337,7 @@ Audit list; each item is `array('line' => int, 'type' => string, 'snippet' => st
 
 | type | Meaning |
 |---|---|
-| `off态未转义` | `{$var}`, or a pipe with no escaping annotation (such as `{$v|upper}`), with `auto_escape` off, `tpl_default_escape` unset and outside an autoescape block — emitted verbatim |
+| `off态未转义` | `{$var}`, or a pipe with no escaping annotation (such as `{$v\|upper}`), with `auto_escape` off, `tpl_default_escape` unset and outside an autoescape block — emitted verbatim |
 | `echo直出` | `{echo expression}` |
 | `函数直出` | `{\|func}` with no chain, or a chain without `escape` / `raw` (category added in v1.19.0) |
 | `raw管道` | Explicit `\|raw` in the chain (including `{\|func\|raw}`) |
@@ -425,7 +426,7 @@ try {
     Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
 } catch (Zandy_Template_Error $e) {
     // $e->zpteCode      canonical diagnostic code (ZPTE1xx)
-    // $e->legacyCode    legacy code (ZTE1xx, compatibility field during the transition)
+    // $e->legacyCode    legacy code (ZTE1xx; exception payload only — removed from validateDetailed output)
     // $e->templateLine  template line (0 = unknown)
     // $e->suggestion    fix suggestion (current language)
     // $e->snippet       source snippet of the offending line
@@ -541,6 +542,7 @@ pack file then call — the engine core does zero I/O and scans no directories).
 
 ```php
 Zandy_Template::registerErrorMessages('ja', array(
+    // catalog key = diagnostic catalog code (with variant suffix; catalog code != diagnostic code)
     'ZTE101' => 'テンプレート構文エラー：閉じられていないブロック指令があります：{parts}',
 ), array(
     'ZPTE101' => '対応する閉じタグを追加してください（例：<!--{/if}-->）',
@@ -580,7 +582,6 @@ public static function getRegisteredValidators(): array   // array(callable, ...
 
 ```php
 Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name, v1.18.0)
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (compatibility alias, same value)
 ```
 
 ### Example

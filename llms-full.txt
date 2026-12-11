@@ -40,7 +40,7 @@ Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to
 Zpte::clearCache($cacheDir);                              // purge compiled artifacts (v1.20.2)
 new Zandy_Template_Engine($config);                   // instantiated API (config object)
 Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
-Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZPTE1xx / line / suggestion / snippet (legacy_code ZTE1xx during transition)
+Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZPTE1xx / line / suggestion / snippet
 Zandy_Template::mapCompiledLine($line);               // compiled line → template line (runtime error locating)
 Zandy_Template::checkExpressionAllowed($expr);        // expression policy check (for plugin authors)
 Zandy_Template::audit($tplSource);                    // unescaped-output audit
@@ -442,7 +442,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
-| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110，历史码 ZTE1xx 由 `legacy_code` 字段过渡保留）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
+| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
 | 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
 | 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
@@ -558,8 +558,7 @@ $diags = $engine->validate($tpl);                            // 结构诊断
 
 ### 结构校验
 
-分支体未闭合（平衡扫描到 EOF）给 `ZTE110`（规范码 `ZPTE110`）结构
-诊断；`validate()` 与编译期 fail-fast 同源报告。
+分支体未闭合（平衡扫描到 EOF）给出 `ZPTE110` 结构诊断；`validate()` 与编译期 fail-fast 同源报告。
 
 **`other` 分支为必需**（ICU MessageFormat 规范 mandatory——Java ICU /
 formatjs 同口径）：缺少时编译期与 validate 均报「缺少必需的 other
@@ -1850,7 +1849,7 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 > 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
 > 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
 > 插件为逆向样本。协议版本常量：`Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
-> （规范名，v1.18.0；旧名 `ZTE_EXTENSION_PROTOCOL_VERSION` 等值保留）。
+> （规范名，v1.18.0；旧名 `ZTE_EXTENSION_PROTOCOL_VERSION` 已于 v1.20.1 移除）。
 
 ## 一、三个扩展点总览
 
@@ -2041,7 +2040,7 @@ Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = 
 Zandy_Template::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
 Zandy_Template::getRegisteredFunctions();   // 同上
 Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名等值保留）
+Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名已于 v1.20.1 移除）
 ```
 
 ## 八、插件骨架与最佳实践
@@ -2383,6 +2382,8 @@ array - 诊断列表，每项字段：
 | `suggestion` | string | 修复建议 |
 | `snippet` | string | 出错行源码片段（超 160 字符截断加 …） |
 
+> v1.20.1 起不再返回 `legacy_code` 字段（历史码 ZTE1xx 已移除）——消费方统一读 `code`（ZPTE1xx）。
+
 错误码表：
 
 | 错误码 | 含义 |
@@ -2428,7 +2429,7 @@ public static function audit(string $template): array
 
 | type | 含义 |
 |---|---|
-| `off态未转义` | `{$var}` 或无转义声明的管道（如 `{$v|upper}`）在 `auto_escape` 关闭、`tpl_default_escape` 未设置且不在 autoescape 块内——原样输出 |
+| `off态未转义` | `{$var}` 或无转义声明的管道（如 `{$v\|upper}`）在 `auto_escape` 关闭、`tpl_default_escape` 未设置且不在 autoescape 块内——原样输出 |
 | `echo直出` | `{echo 表达式}` |
 | `函数直出` | `{\|函数}` 无链，或链上无 `escape` / `raw`（v1.19.0 新增类别） |
 | `raw管道` | 链上显式 `\|raw`（含 `{\|函数\|raw}`） |
@@ -2517,7 +2518,7 @@ try {
     Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
 } catch (Zandy_Template_Error $e) {
     // $e->zpteCode      规范诊断码（ZPTE1xx）
-    // $e->legacyCode    历史码（ZTE1xx，过渡期兼容字段）
+    // $e->legacyCode    历史码（ZTE1xx；仅异常载荷保留，validateDetailed 输出已移除）
     // $e->templateLine  模板行号（0 = 未知）
     // $e->suggestion    修复建议（当前语言）
     // $e->snippet       出错行源码片段
@@ -2669,7 +2670,6 @@ public static function getRegisteredValidators(): array   // array(callable, ...
 
 ```php
 Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名，v1.18.0）
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（兼容别名，等值保留）
 ```
 
 ### 使用示例
@@ -4282,7 +4282,7 @@ $engine = Zpte::engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exce
 $engine->setConfig('tpl_error_lang', 'en'); // 运行中切换（null = 回退）
 ```
 
-- 诊断码：`ZPTE101-107` 规范码（历史码 `ZTE101-107` 由 `legacy_code` 字段过渡保留）；
+- 诊断码：`ZPTE101-107` 规范码；
 - 部署期固定语言：`define('ZPTE_ERROR_LANG', 'en')`；
 - 语言包注册与完整语义见 [api.md](api.md#registererrormessages)。
 
@@ -5851,7 +5851,7 @@ php scripts/benchmark.php [sizeKB]               # 性能基准
 
 ## 安全
 
-- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 / ZPTE110 规范码，历史码 ZTE1xx 由 legacy_code 过渡）
+- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 / ZPTE110 规范码）
 - 转义审计：`--audit` 对 `{$…}` 输出点三分类（escaped / raw / unannotated）；API `audit()` 另覆盖 `{echo}` / `{|…}` 直出面（详见 security.md）
 - 沙箱：`tpl_sandbox` + `tpl_sandbox_policy` 白名单——`{|…}` 在沙箱下 fail-closed；布尔沙箱不限制函数调用，不可信模板必须配策略
 - 弃用通道：`{time}` / `{now}` / `{date …}` / `{CONST}` 编译期触发 `E_USER_DEPRECATED` 并计入 `getDeprecations()`（同键每进程一次）

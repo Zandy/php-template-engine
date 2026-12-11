@@ -290,6 +290,8 @@ array - 诊断列表，每项字段：
 | `suggestion` | string | 修复建议 |
 | `snippet` | string | 出错行源码片段（超 160 字符截断加 …） |
 
+> v1.20.1 起不再返回 `legacy_code` 字段（历史码 ZTE1xx 已移除）——消费方统一读 `code`（ZPTE1xx）。
+
 错误码表：
 
 | 错误码 | 含义 |
@@ -335,7 +337,7 @@ public static function audit(string $template): array
 
 | type | 含义 |
 |---|---|
-| `off态未转义` | `{$var}` 或无转义声明的管道（如 `{$v|upper}`）在 `auto_escape` 关闭、`tpl_default_escape` 未设置且不在 autoescape 块内——原样输出 |
+| `off态未转义` | `{$var}` 或无转义声明的管道（如 `{$v\|upper}`）在 `auto_escape` 关闭、`tpl_default_escape` 未设置且不在 autoescape 块内——原样输出 |
 | `echo直出` | `{echo 表达式}` |
 | `函数直出` | `{\|函数}` 无链，或链上无 `escape` / `raw`（v1.19.0 新增类别） |
 | `raw管道` | 链上显式 `\|raw`（含 `{\|函数\|raw}`） |
@@ -424,7 +426,7 @@ try {
     Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
 } catch (Zandy_Template_Error $e) {
     // $e->zpteCode      规范诊断码（ZPTE1xx）
-    // $e->legacyCode    历史码（ZTE1xx，过渡期兼容字段）
+    // $e->legacyCode    历史码（ZTE1xx；仅异常载荷保留，validateDetailed 输出已移除）
     // $e->templateLine  模板行号（0 = 未知）
     // $e->suggestion    修复建议（当前语言）
     // $e->snippet       出错行源码片段
@@ -576,7 +578,6 @@ public static function getRegisteredValidators(): array   // array(callable, ...
 
 ```php
 Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名，v1.18.0）
-Zandy_Template::ZTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（兼容别名，等值保留）
 ```
 
 ### 使用示例

@@ -335,7 +335,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
-| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110，历史码 ZTE1xx 由 `legacy_code` 字段过渡保留）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
+| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
 | 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
 | 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
@@ -451,8 +451,7 @@ $diags = $engine->validate($tpl);                            // 结构诊断
 
 ### 结构校验
 
-分支体未闭合（平衡扫描到 EOF）给 `ZTE110`（规范码 `ZPTE110`）结构
-诊断；`validate()` 与编译期 fail-fast 同源报告。
+分支体未闭合（平衡扫描到 EOF）给出 `ZPTE110` 结构诊断；`validate()` 与编译期 fail-fast 同源报告。
 
 **`other` 分支为必需**（ICU MessageFormat 规范 mandatory——Java ICU /
 formatjs 同口径）：缺少时编译期与 validate 均报「缺少必需的 other

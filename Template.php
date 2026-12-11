@@ -101,7 +101,7 @@ if (!class_exists('Zandy_Template_Error', false)) {
     {
         /** @var string 规范诊断码（ZPTE1xx） */
         public $zpteCode;
-        /** @var string 历史码（ZTE1xx，过渡期兼容字段） */
+        /** @var string 历史码（ZTE1xx；仅异常载荷保留，validateDetailed 输出已移除该字段） */
         public $legacyCode;
         /** @var int 模板行号（0 = 未知） */
         public $templateLine;
@@ -5136,10 +5136,10 @@ private static function escapeHaltHtml($value)
     }
 
     /**
-     * 处理 loop 指令（自动提供 $_zpte_loop 对象，兼容别名 $_zpte_loop）
+     * 处理 loop 指令（自动提供 $_zpte_loop 对象）
      *
-     * 自动生成 $_zpte_loop 对象（ZPTE 正名批：规范名；旧名 $_zpte_loop
-     * 为兼容别名，两名始终指向同一对象），包含循环索引信息
+     * 自动生成 $_zpte_loop 对象（v1.20.1 起单名；旧名 $_zte_loop 已移除），
+     * 包含循环索引信息
      * 支持嵌套循环，通过 $_zpte_loop->parent 访问父循环
      *
      * @param array $matches 正则匹配结果
@@ -8017,7 +8017,7 @@ private static function escapeHaltHtml($value)
      */
     private static function loopStackPopCode($loopStackVar, $loopSavedVar)
     {
-        // 双名恢复（ZPTE 正名批）：$_zpte_loop 规范名 + $_zpte_loop 兼容
+        // 单名恢复：$_zpte_loop
         // 快照为 null 时 unset 循环元数据变量
         return 'array_pop($' . $loopStackVar . ');'
             . 'if(count($' . $loopStackVar . ')>0){$_zpte_loop=end($' . $loopStackVar . ');}'
