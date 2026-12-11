@@ -7461,6 +7461,30 @@ private static function escapeHaltHtml($value)
                 // quote 形态：指令 PHP 发射前 flush 累加器（含左修剪后的
                 // 静态尾）——heredoc/nowdoc 形态恒空转
                 $flushEcho();
+                // 精确形态 continue/break 在无任何可执行上下文时编译期诊断
+                // （fuzz 2026-12 发现）：所有循环都已进入空态分支（else，产物在
+                // 循环外）且不在活跃 switch 内 → PHP 顶层 continue/break 非法。
+                // 注意嵌套：内层 else 里的 continue/break 可作用于外层未进 else 的
+                // 循环（合法），switch 主体内合法（break 退出 switch / continue 等价）
+                // ——因此按"最近可执行上下文"判断而非只看栈顶。
+                // 仅查精确形态 body === 指令名（与 F-06 字面保留契约对齐：continue N /
+                // break N 走字面保留）
+                if (($t['name'] === 'continue' || $t['name'] === 'break')
+                    && isset($t['body']) && $t['body'] === $t['name']
+                    && !empty($loopStack)) {
+                    $hasContext = !empty($switchStack);
+                    if (!$hasContext) {
+                        foreach ($loopStack as $loopFrame) {
+                            if (empty($loopFrame['elseSeen'])) {
+                                $hasContext = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!$hasContext) {
+                        self::halt('模板语法错误：\'' . $t['name'] . '\' 指令（第 ' . $t['line'] . ' 行）位于循环的空态分支（else）内，且无外层可继续的循环或 switch——该位置产物在循环外，' . $t['name'] . ' 非法', true);
+                    }
+                }
                 // 表达式承载指令：沙箱检查必须先于任何提前 continue
                 //（switch/trans 在下方有各自早退分支，历史位置导致检查不可达）
                 if ($sandbox || $sandboxPolicy !== null) {

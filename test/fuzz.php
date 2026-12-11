@@ -586,6 +586,9 @@ function zpte_fuzz_worker_main($taskPath)
     ));
 
     $tpl = base64_decode($task['tpl_b64']);
+    // {|...} 函数输出存在性：渲染期 undefined function 豁免仅限此类样本
+    //（直通 PHP 语义的预期错误；引擎自身产物误调不存在函数不含此标志）
+    $result['has_func_output'] = (strpos($tpl, '{|') !== false);
     $productPath = isset($task['product_path']) ? $task['product_path'] : null;
 
     // ---- 阶段 1：parse ----
@@ -881,6 +884,15 @@ function zpte_fuzz_classify($stdout, $stderr, $status, $durationMs, $timedOut, $
         }
         $renderStatus = isset($result['render_status']) ? $result['render_status'] : null;
         if ($renderStatus === 'unexpected') {
+            // {|func} 函数输出直通 PHP：callee 不存在 → PHP Error 是直通语义的
+            // 预期行为（与手写 PHP 一致），非引擎缺陷——归预期而非 render_uncaught。
+            // 豁免须限定样本含 {|（has_func_output）——引擎自身产物误调不存在
+            // 函数（无 {| 来源）仍归 render_uncaught 红灯，不被掩盖。
+            if (!empty($result['has_func_output'])
+                && stripos($result['render_msg'], 'Call to undefined function') !== false) {
+                return array_merge($base, array('category' => 'render_halt',
+                    'detail' => '渲染期直通 PHP 错误（预期，非引擎缺陷）: ' . $result['render_msg']));
+            }
             return array_merge($base, array('category' => 'render_uncaught',
                 'detail' => '渲染未捕获异常: ' . $result['unexpected_class'] . ': ' . $result['render_msg']));
         }

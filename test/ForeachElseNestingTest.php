@@ -159,6 +159,58 @@ class ForeachElseNestingTest extends TestKit
         $this->assertTrue(strpos($out2, 'a!,b!') !== false, "键引用写回契约（实际 {$out2}）");
     }
 
+    /** continue/break 在循环空态分支（else）内的诊断（fuzz 2026-12 发现；子进程测 halt） */
+    public function testContinueBreakInElseBranch()
+    {
+        $runTpl = function ($tpl) {
+            $f = $this->tplDir . 'cb_' . uniqid() . '.htm';
+            file_put_contents($f, $tpl);
+            $script = sys_get_temp_dir() . '/zpte_cb_' . uniqid() . '.php';
+            $baseDir = dirname(rtrim($this->tplDir, '/'));
+            $code = '<?php require ' . var_export(__DIR__ . '/../Template.php', true) . ';'
+                . 'Zandy_Template::setSiteConf(array("tplDir" => ' . var_export($this->tplDir, true)
+                . ', "tplBaseDir" => ' . var_export($baseDir, true)
+                . ', "tplCacheBaseDir" => ' . var_export($this->cacheDir, true) . '));'
+                . 'Zandy_Template::outString(' . var_export(basename($f), true) . ', "", "", true, array("l" => array(1), "o" => array(1), "i" => array(1)));'
+                . 'echo "RENDER_OK";';
+            file_put_contents($script, $code);
+            $out = array();
+            $rc = 0;
+            exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $out, $rc);
+            @unlink($script);
+            @unlink($f);
+            return array($rc, implode("\n", $out));
+        };
+
+        // 缺陷：空态分支内精确形态 continue/break → **新诊断** halt。
+        // 断言消息唯一片段「空态分支」（修复前走产物 lint 兜底 halt 不含此片段），
+        // 并断言**不是**产物 lint 的 Fatal 原文——确保测试能区分修复前后
+        list($rc1, $o1) = $runTpl('<!--{foreach $l as $v}-->x<!--{foreach-else}--><!--{continue}--><!--{/foreach}-->');
+        $this->assertTrue($rc1 !== 0 && strpos($o1, '空态分支') !== false && stripos($o1, "not in the 'loop'") === false,
+            'else 分支内 continue 应走新诊断（空态分支），而非产物 lint 兜底');
+        list($rc2, $o2) = $runTpl('<!--{foreach $l as $v}-->x<!--{foreach-else}--><!--{break}--><!--{/foreach}-->');
+        $this->assertTrue($rc2 !== 0 && strpos($o2, '空态分支') !== false && stripos($o2, "not in the 'loop'") === false,
+            'else 分支内 break 应走新诊断（空态分支）');
+        // 三家族（loop-else / for-else）空态分支同样诊断
+        list($rcL, $oL) = $runTpl('<!--{loop $l as $v}-->x<!--{loop-else}--><!--{continue}--><!--{/loop}-->');
+        $this->assertTrue($rcL !== 0 && strpos($oL, '空态分支') !== false, 'loop-else 分支内 continue 应诊断');
+        list($rcF, $oF) = $runTpl('<!--{for $i = 0; $i < 1; $i++}-->x<!--{for-else}--><!--{break}--><!--{/for}-->');
+        $this->assertTrue($rcF !== 0 && strpos($oF, '空态分支') !== false, 'for-else 分支内 break 应诊断');
+        // 双层都进 else：仍无上下文 → halt
+        list($rcN, $oN) = $runTpl('<!--{foreach $o as $oo}-->x<!--{foreach-else}--><!--{foreach $i as $ii}-->y<!--{foreach-else}--><!--{continue}--><!--{/foreach}--><!--{/foreach}--><!--{/foreach}-->');
+        $this->assertTrue($rcN !== 0 && strpos($oN, '空态分支') !== false, '双层 else 内 continue 应诊断');
+
+        // 合法：循环体内 / 内层 else + 外层循环 / switch 内 / continue 2（F-06 字面保留）
+        list($rc3, $o3) = $runTpl('<!--{foreach $l as $v}--><!--{if $v == 1}--><!--{continue}--><!--{/if}-->X<!--{/foreach}-->');
+        $this->assertTrue($rc3 === 0 && strpos($o3, 'RENDER_OK') !== false, '循环体内 continue 不误报');
+        list($rc4, $o4) = $runTpl('<!--{foreach $o as $oo}--><!--{foreach $i as $ii}-->x<!--{foreach-else}--><!--{continue}--><!--{/foreach}--><!--{/foreach}-->');
+        $this->assertTrue($rc4 === 0 && strpos($o4, 'RENDER_OK') !== false, '内层 else + 外层循环体 continue 不误报');
+        list($rc5, $o5) = $runTpl('<!--{foreach $l as $v}--><!--{switch 1}--><!--{case 1}--><!--{break}--><!--{/switch}--><!--{/foreach}-->');
+        $this->assertTrue($rc5 === 0 && strpos($o5, 'RENDER_OK') !== false, 'switch 内 break 不误报');
+        list($rc6, $o6) = $runTpl('<!--{foreach $l as $v}--><!--{foreach-else}--><!--{continue 2}--><!--{/foreach}-->');
+        $this->assertTrue($rc6 === 0 && strpos($o6, 'RENDER_OK') !== false, 'continue 2 字面保留不误报');
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -171,6 +223,7 @@ class ForeachElseNestingTest extends TestKit
         $this->testRefFormEmptyTraversable();
         $this->testRefFormWriteback();
         $this->testKeyedRefForm();
+        $this->testContinueBreakInElseBranch();
 
         $ok = $this->summary('foreach-else 深嵌套与空态语义');
         self::cleanupRoots();
