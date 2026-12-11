@@ -46,6 +46,8 @@ examples/
 │   ├── foreach_demo.htm
 │   ├── time_and_constants_demo.htm
 │   ├── template_comment_demo.htm
+│   ├── tools/                    # 模板 include 示例的辅助文件
+│   │   └── helper.php            # include / include_once 目标
 │   └── ...
 ├── tools/                       # 工具脚本
 │   ├── checkzteloop.php        # 检查模板中 loop 语法的工具

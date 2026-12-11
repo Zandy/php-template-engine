@@ -230,13 +230,16 @@ class DataArrayAccess implements ArrayAccess
         if ($offset === 'items') {
             return $this->items;
         }
+        if ($offset === 'categories') {
+            return array(array('items' => array('cat_item1', 'cat_item2')));
+        }
         return null;
     }
 
     #[\ReturnTypeWillChange]
     public function offsetExists($offset)
     {
-        return $offset === 'items';
+        return $offset === 'items' || $offset === 'categories';
     }
 
     #[\ReturnTypeWillChange]
@@ -280,7 +283,7 @@ $itemsWithStatus = array(
 );
 
 // 将数据放入全局变量
-$GLOBALS['items'] = $itemsWithStatus; // 使用包含 'status' 和 'name' 键的数组
+$GLOBALS['items'] = array('苹果', '香蕉', '橙子', '葡萄', '西瓜'); // 标量列表（基础循环演示）
 $GLOBALS['users'] = $users;
 $GLOBALS['categories'] = $categories;
 $GLOBALS['emptyArray'] = $emptyArray;

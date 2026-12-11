@@ -23,6 +23,8 @@ $engine = Zpte::engine(array(
 $data = array(
     'title' => 'API 方法示例',
     'content' => '这是主要内容。',
+    'user' => array('name' => '张三', 'email' => 'zhangsan@example.com', 'age' => 28),
+    'items' => array('商品A', '商品B', '商品C'),
 );
 
 foreach ($data as $key => $value) {

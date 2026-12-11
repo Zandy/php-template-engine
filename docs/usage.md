@@ -61,10 +61,9 @@ $GLOBALS['siteConf'] = array(
 - `tpl_lock_timeout` - 可选，编译锁等待总超时（秒），默认 30。持有者卡死
   （调试器冻结、`php -l`  hang、NFS 卡顿）时，等待方超时后降级为无锁编译并
   `error_log` 告警，不再无限期排队
-- `tpl_product_syntax` - 可选，产物静态块语法四形态：`'quote'`（默认，v1.20.0 起；产物体积 -32%、编译 2.1×、渲染四形态持平；纯 PHP 产物零模式切换），
-  产物 `echo <<<EOB` 形态，与历史版本逐字节一致）、`'nowdoc'`
-  （产物 `echo <<<'EOB'` 字面形态，静态文本零转义）、`'quote'`
-  （静态文本单引号 echo 合并形态）与 `'native'`（PHP 原生内联 HTML +
+- `tpl_product_syntax` - 可选，产物静态块语法四形态：`'quote'`（默认，v1.20.0 起；产物体积 -32%、编译 2.1×、渲染四形态持平；纯 PHP 产物零模式切换）、`'heredoc'`
+  （产物 `echo <<<EOB` 形态，与历史版本逐字节一致）、`'nowdoc'`
+  （产物 `echo <<<'EOB'` 字面形态，静态文本零转义）与 `'native'`（PHP 原生内联 HTML +
   `<?php ?>` 岛形态）。四形态渲染输出**逐字节一致**，差异在产物形态与
   编译体积/编译速度——v1.20.0 修正探针口径（worker opcache on）实测
   四形态渲染持平（100KB 单 worker 24.7-26.7K 渲染/s，±6%；历史口径的

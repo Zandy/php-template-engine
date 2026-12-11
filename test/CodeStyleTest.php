@@ -27,6 +27,7 @@ class CodeStyleTest extends TestKit
             $root . '/plugins/*.php',
             $root . '/examples/*.php',
             $root . '/examples/tools/*.php',
+            $root . '/examples/templates/tools/*.php',
             $root . '/scripts/*.php',
             $root . '/test/*.php',
         );

@@ -358,7 +358,7 @@
             <!--{/loop}-->
 
             <!--{loop $obj->getCategories()['items'] AS $item}-->
-                <p>{$item}</p>
+                <p>{$item['name']}</p>
             <!--{/loop}-->
         </div>
     </div>
@@ -384,7 +384,7 @@
     <div class="section">
         <h3>8.6 复杂条件表达式</h3>
         <div class="result">
-            <!--{loop array_filter($items, function($item) { return $item['status'] == 'active' && $item['count'] > 0 && !empty($item['tags']); }) AS $item}-->
+            <!--{loop array_filter($itemsWithStatus, function($item) { return $item['status'] == 'active' && $item['count'] > 0 && !empty($item['tags']); }) AS $item}-->
                 <p>{$item['name']}</p>
             <!--{/loop}-->
         </div>
@@ -394,7 +394,7 @@
         <h3>8.7 混合所有复杂特性</h3>
         <div class="result">
             <!--{loop array_merge(
-                $obj->getCategories()->filter(function($cat) { return $cat['active']; })->toArray(),
+                array_map(function($cat) { return $cat['name']; }, $obj->getCategories()->filter(function($cat) { return $cat['active']; })->toArray()),
                 array_map(function($item) { return $item['name']; }, $data['items']),
                 range(1, 5)
             ) AS $item}-->

@@ -21,13 +21,15 @@
   （`outString(tpl, vars, force)` / `out(tpl, vars, force, mod)` 等），消除
   静态/实例签名错位导致的显式变量丢失；`zpte_clear_cache_by_tag` 显式传
   cacheDir；README API 示范同步
-- 示例模板中 3 个仍用旧名 `$_zte_loop` 的模板（40 处）修正为 `$_zpte_loop`，
-  消除未定义变量告警（loop_complete_demo 285 → 43 条，剩余为既有数组打印）
+- 示例模板与脚本补齐模板所需变量（`basic.htm` 的 title/user/items、loop 对象
+  模拟数据等），创建缺失的 `templates/tools/helper.php`：40 个示例全部 exit 0
+  且**零 PHP 告警**（含 3 个模板 40 处 `$_zte_loop` → `$_zpte_loop` 修正）
 - **插件示例重写**：plugin_demo / plugin_advanced_demo 的指令处理器由硬编码
   heredoc 标记改为 `staticIslandClose` / `staticIslandOpen` 契约（四产物形态
   自适应），修正显式变量插值；40 个示例全部可运行
 - 文档：循环产物变量旧名 `$_zte_loop` 的表述更正（v1.20.1 已移除，原"保留
-  兼容别名"表述过时）
+  兼容别名"表述过时）；usage / performance 中英的产物四形态列表修正（重复项
+  与括号失衡）
 - 渲染输出与 v1.20.2 一致（本版为编译期诊断、文档与示例批次）
 
 ## v1.20.2（2026-12-10）

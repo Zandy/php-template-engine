@@ -34,6 +34,7 @@ function renderUserProfile($userId)
         'id' => $userId,
         'name' => '用户' . $userId,
         'email' => 'user' . $userId . '@example.com',
+        'age' => 20,
     );
     $posts = array(
         array('title' => '文章1', 'content' => '内容1'),
@@ -44,6 +45,8 @@ function renderUserProfile($userId)
     echo "方式1：赋值到全局（不推荐）\n";
     $GLOBALS['user'] = $user;
     $GLOBALS['posts'] = $posts;
+    $GLOBALS['title'] = '用户资料';
+    $GLOBALS['items'] = array('示例商品A', '示例商品B');
     $html = $engine->outString('basic.htm');
     echo $html;
     echo "\n";
@@ -56,6 +59,8 @@ function renderUserProfile($userId)
     $html = $engine->outString('basic.htm', [
         'user' => $user,
         'posts' => $posts,
+        'title' => '用户资料',
+        'items' => array('示例商品A', '示例商品B'),
     ]);
     echo $html;
     echo "\n\n";
@@ -82,6 +87,8 @@ function renderPageDirect()
     $engine->includeTemplate('basic.htm', [
         'title' => $title,
         'content' => $content,
+        'user' => array('name' => '示例用户', 'email' => 'demo@example.com', 'age' => 20),
+        'items' => array('示例1', '示例2'),
     ]);
     echo "\n\n";
 }
@@ -108,6 +115,8 @@ function renderPageManual()
     extract($engine->getTemplateVars([
         'title' => $title,
         'content' => $content,
+        'user' => array('name' => '示例用户', 'email' => 'demo@example.com', 'age' => 20),
+        'items' => array('示例1', '示例2'),
     ]));
     include $cacheFile;
     echo "\n\n";
@@ -135,6 +144,8 @@ class PageController
         return $engine->outString('basic.htm', [
             'user' => $user,
             'data' => $data,
+            'title' => '类数据',
+            'items' => array('项目1', '项目2'),
         ]);
     }
 
@@ -151,6 +162,8 @@ class PageController
         $engine->includeTemplate('basic.htm', [
             'user' => $user,
             'data' => $data,
+            'title' => '类数据',
+            'items' => array('项目1', '项目2'),
         ]);
     }
 
@@ -159,6 +172,7 @@ class PageController
         return array(
             'name' => '类用户',
             'email' => 'class@example.com',
+            'age' => 28,
         );
     }
 
@@ -185,6 +199,8 @@ echo "=== 场景5: 对比：面向过程 vs 函数内部 ===\n\n";
 // 面向过程使用（文件顶层）
 echo "面向过程使用（文件顶层）\n";
 $GLOBALS['title'] = '顶层变量';
+$GLOBALS['user'] = array('name' => '顶层用户', 'email' => 'top@example.com', 'age' => 30);
+$GLOBALS['items'] = array('顶层商品A', '顶层商品B');
 $html = $engine->outString('basic.htm');
 echo $html;
 echo "\n";
@@ -203,6 +219,8 @@ function renderInFunction()
     // 推荐：显式传递
     $html = $engine->outString('basic.htm', [
         'title' => $title,
+        'user' => array('name' => '示例用户', 'email' => 'demo@example.com', 'age' => 20),
+        'items' => array('示例1', '示例2'),
     ]);
     return $html;
 }
