@@ -10368,9 +10368,9 @@ private static function escapeHaltHtml($value)
             if ($t['kind'] === 'var') {
                 $expr = isset($t['expr']) ? $t['expr'] : '';
                 // A.3 复核修复：$_zpte_loop（循环元数据，用户模板合法输出）不算
-                // 守卫——按普通变量审计（off 态列出）；引擎内部变量守卫口径
-                // 双名（ZPTE 正名 + ZTE 兼容别名）非 loop 形态仍归守卫原样
-                // （产物内部变量唯一定期元数据，loop 双名都按普通审计）
+                // 守卫——按普通变量审计（off 态列出）；其余 $_zpte_* 引擎内部变量
+                // 归守卫原样。旧名 $_zte_loop 已于 v1.20.1 移除；$_zte_* 前缀
+                // 保留守卫口径（历史模板兜底）
                 $isInternalGuard = (strpos($expr, '$_zpte') !== false && strpos($expr, '$_zpte_loop') === false)
                     || (strpos($expr, '$_zte') !== false && strpos($expr, '$_zte_loop') === false);
                 if (strpos($expr, '=') !== false || strpos($expr, ';') !== false

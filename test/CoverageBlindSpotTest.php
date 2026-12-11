@@ -65,7 +65,7 @@ class CoverageBlindSpotTest extends TestKit
         $this->assertTrue(in_array('echo直出', $types, true), '{echo} 应列为 echo直出', json_encode($report, JSON_UNESCAPED_UNICODE));
     }
 
-    /** audit 4：守卫原样（引擎内部变量双名口径：新名 $_zpte_ 与旧名 $_zte_ 非 loop 形态） */
+    /** audit 4：守卫原样（$_zpte_* 归守卫；$_zte_* 旧前缀仅历史模板兜底，非 loop 形态） */
     public function testAuditGuardVerbatim()
     {
         // 新名口径（ZPTE 正名）

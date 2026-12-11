@@ -2433,7 +2433,7 @@ public static function audit(string $template): array
 | `echo直出` | `{echo 表达式}` |
 | `函数直出` | `{\|函数}` 无链，或链上无 `escape` / `raw`（v1.19.0 新增类别） |
 | `raw管道` | 链上显式 `\|raw`（含 `{\|函数\|raw}`） |
-| `守卫原样` | 标签体含 `=` / `;` 的输出（引擎原样保留不编译）或 `$_zte_*` 引擎内部变量（`$_zpte_loop` 循环元数据除外——用户合法输出，按普通变量审计） |
+| `守卫原样` | 标签体含 `=` / `;` 的输出（引擎原样保留不编译）或 `$_zpte_*` 引擎内部变量（loop 元数据 `$_zpte_loop` 及旧名 `$_zte_loop` 除外——用户合法输出，按普通变量审计；旧前缀 `$_zte_*` 仅历史模板兜底） |
 
 不计入：autoescape 块内、`auto_escape` 开启、`tpl_default_escape` 已设置、
 链含 `|escape` 的输出点；展示上下文（markdown 代码栅栏）先行 literal 化，
@@ -6371,7 +6371,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 
 引擎 v1.19.0 新增的语法面——`{|函数输出}`、`component` / `slot` / `embed`、ICU 复数块 /
 选择块、新过滤器（map / filter / reduce / sort / column / plural / constant）与 `debug-bar`
-指令——**已收录进 zpte-language-server 的语言数据**（`data/zpte.json` 0.6.1（数据版本自 0.6.1 起与服务器版本同号；0.4.0 首次收录 v1.19 语法面）：指令 55 /
+指令——**已收录进 zpte-language-server 的语言数据**（`data/zpte.json` 0.6.1；数据版本自 0.6.1 起与服务器版本同号，0.4.0 首次收录 v1.19 语法面；指令 55 /
 过滤器 39 / is 测试 11，与引擎 `check-data.mjs` 漂移检测一致）：
 
 | 能力 | 状态 |

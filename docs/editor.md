@@ -47,7 +47,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 
 引擎 v1.19.0 新增的语法面——`{|函数输出}`、`component` / `slot` / `embed`、ICU 复数块 /
 选择块、新过滤器（map / filter / reduce / sort / column / plural / constant）与 `debug-bar`
-指令——**已收录进 zpte-language-server 的语言数据**（`data/zpte.json` 0.6.1（数据版本自 0.6.1 起与服务器版本同号；0.4.0 首次收录 v1.19 语法面）：指令 55 /
+指令——**已收录进 zpte-language-server 的语言数据**（`data/zpte.json` 0.6.1；数据版本自 0.6.1 起与服务器版本同号，0.4.0 首次收录 v1.19 语法面；指令 55 /
 过滤器 39 / is 测试 11，与引擎 `check-data.mjs` 漂移检测一致）：
 
 | 能力 | 状态 |
