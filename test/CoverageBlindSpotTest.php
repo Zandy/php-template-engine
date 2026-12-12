@@ -90,6 +90,11 @@ class CoverageBlindSpotTest extends TestKit
         // 新名 $_zpte_loop：off 态按普通变量列出（非守卫）
         $r1 = Zandy_Template::audit('{$_zpte_loop->first}');
         $this->assertTrue(strpos(json_encode($r1, JSON_UNESCAPED_UNICODE), '守卫原样') === false, '新名 loop 元数据不应守卫', json_encode($r1, JSON_UNESCAPED_UNICODE));
+        $this->assertTrue(in_array('off态未转义', array_column($r1, 'type'), true), 'loop 元数据应按 off态未转义 列出', json_encode($r1, JSON_UNESCAPED_UNICODE));
+        // 旧名 $_zte_loop（v1.20.1 已移除，仅审计分类豁免兜底）：同口径
+        $r3 = Zandy_Template::audit('{$_zte_loop->first}');
+        $this->assertTrue(strpos(json_encode($r3, JSON_UNESCAPED_UNICODE), '守卫原样') === false, '旧名 loop 元数据不应守卫', json_encode($r3, JSON_UNESCAPED_UNICODE));
+        $this->assertTrue(in_array('off态未转义', array_column($r3, 'type'), true), '旧名 loop 元数据应按 off态未转义 列出', json_encode($r3, JSON_UNESCAPED_UNICODE));
     }
 
     /** audit 5：{|} 函数输出（v1.19）——无链按直出口径、|escape 链已转义豁免 */

@@ -23,7 +23,7 @@
   cacheDir；README API 示范同步
 - 示例模板与脚本补齐模板所需变量（`basic.htm` 的 title/user/items、loop 对象
   模拟数据等），创建缺失的 `templates/tools/helper.php`：40 个示例全部 exit 0
-  且**零 PHP 告警**（含 3 个模板 40 处 `$_zte_loop` → `$_zpte_loop` 修正）
+  且**零 PHP 告警**（含 3 个模板共 42 处 `$_zte_loop` → `$_zpte_loop` 修正：40 处变量引用 + 2 处章节标题）
 - **插件示例重写**：plugin_demo / plugin_advanced_demo 的指令处理器由硬编码
   heredoc 标记改为 `staticIslandClose` / `staticIslandOpen` 契约（四产物形态
   自适应），修正显式变量插值；40 个示例全部可运行

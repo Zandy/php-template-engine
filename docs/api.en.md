@@ -341,7 +341,7 @@ Audit list; each item is `array('line' => int, 'type' => string, 'snippet' => st
 | `echo直出` | `{echo expression}` |
 | `函数直出` | `{\|func}` with no chain, or a chain without `escape` / `raw` (category added in v1.19.0) |
 | `raw管道` | Explicit `\|raw` in the chain (including `{\|func\|raw}`) |
-| `守卫原样` | Output whose tag body contains `=` / `;` (really kept verbatim, uncompiled) or a `$_zpte_*` engine-internal variable (loop metadata `$_zpte_loop` and the legacy `$_zte_loop` excepted — legitimate user output, audited as a normal variable; the old `$_zte_*` prefix only covers historical templates) |
+| `守卫原样` | Output whose tag body contains `=` / `;` (really kept verbatim, uncompiled) or a `$_zpte_*` engine-internal variable (loop metadata `$_zpte_loop` and the historical `$_zte_loop` — removed in v1.20.1, exempt only in audit classification, no longer emitted at runtime — audited as normal user output; the old `$_zte_*` prefix only covers historical templates) |
 
 Not counted: output inside autoescape blocks, with `auto_escape` on, with `tpl_default_escape` set, or with
 `|escape` in the chain; display context (markdown code fences) is literalized first, same contract as validate.

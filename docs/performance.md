@@ -22,7 +22,7 @@ Zandy_Template 是一个**编译型模板引擎**，具有以下性能特性：
 - ✅ **编译时解析**：模板在首次使用时编译为 PHP 代码，后续直接执行 PHP
 - ✅ **零运行时开销**：编译后的代码是纯 PHP，性能接近原生 PHP
 - ✅ **智能缓存**：自动检测模板文件修改，只在必要时重新编译
-- ✅ **高效字符串处理**：产物静态块四形态可选（`tpl_product_syntax`，v1.19.0；**v1.20.0 起默认 quote**——产物 -32%/编译 2.1×）——heredoc（历史产物形态，可选保留）/ nowdoc（字面形态）/ quote（单引号 echo 合并）/ native（内联 HTML + PHP 岛）；四形态渲染输出逐字节一致；**v1.20.0 实测四形态同量级**——稳态（opcache 开启，200KB text-page headline 表；含复测）0.06–0.08ms，opcache 关闭或部署后 2s 保护窗 0.15–0.18ms；v1.19.0 快照曾测到窗口内 heredoc 0.87–0.91 vs native 0.38–0.40（-54~-58%），该差异在 v1.20.0 未复现（历史口径撤回，见 0.0c 节与基准仓）
+- ✅ **高效字符串处理**：产物静态块四形态可选（`tpl_product_syntax`，v1.19.0；**v1.20.0 起默认 quote**——产物 -32%/编译 2.1×）——heredoc（历史产物形态，可选保留）/ nowdoc（字面形态）/ quote（单引号 echo 合并）/ native（内联 HTML + PHP 岛）；四形态渲染输出逐字节一致；**稳态（opcache 开启）四形态持平**（v1.20.3 发布级复测 200KB text-page 0.06–0.08ms），**opcache 关闭或部署后 2s 保护窗仍有形态差异**：quote 0.46 / heredoc 0.84–0.92 / nowdoc 0.65–0.67 / native 0.35–0.39ms（CLI 行 native 较 heredoc -54%/-62%；FPM-prot2 的 native 0.72 为离群值；v1.19.0 快照同向），见 0.0c 节与基准仓
 
 **性能对比**：
 - 编译型模板引擎（Zandy_Template）：接近原生 PHP 性能
@@ -150,15 +150,20 @@ had 迭代标志、源物化与守卫簿记的**唯一消费者是 else 空态�
 
 **产物语法四形态**（`tpl_product_syntax`）：静态文本发射形态
 `quote`（**v1.20.0 起默认**——纯 PHP 产物零模式切换）/ `heredoc`（历史逐字节一致，可选）/ `nowdoc`（`echo <<<'EOB'` 字面形态，静态文本零转义）/ `native`（PHP 原生内联 HTML + `<?php ?>` 岛）——四形态渲染
-输出逐字节一致。**v1.20.0 实测四形态同量级**：稳态（opcache 开启，
-200KB text-page headline 表；含复测）0.06–0.08ms；opcache 关闭或部署后 2s 保护窗仍为
-0.15–0.18ms（cli-opcache-off 0.15/0.15/0.16/0.18；prot2
-0.16/0.15/0.16/0.15）。历史口径的窗口差异来自 v1.19.0 快照（heredoc
-0.87 / nowdoc 0.66 / quote 0.46 / native 0.40ms，native 较 heredoc
--54%；prot2 0.91 / 0.66 / 0.42 / 0.38ms，-58%），该失真在 v1.20.0
-未复现，已撤回。开关值纳入缓存键签名，切换自动失效重编译。（数据：
-基准仓 `results/2026-12-09-macos-php8.6-v1.20.0` 与
-`results/2026-12-06-macos-php8.6.md` 历史快照）
+输出逐字节一致。**稳态（opcache 开启，>99.9% 生产时间）四形态持平**：
+v1.20.3 发布级复测 200KB text-page 渲染 0.06–0.08ms（12-09 v1.20.0 同为
+0.06/0.06/0.07/0.07）。**opcache 关闭或部署后 2s 保护窗存在形态差异**（CLI 200KB text-page）：
+opcache-off quote 0.46 / heredoc 0.84 / nowdoc 0.67 / native 0.39ms
+（native -54%）；prot2 quote 0.46 / heredoc 0.92 / nowdoc 0.65 / native
+0.35ms（-62%）；FPM 同向（prot2 的 native 0.72 为离群值）。与 v1.19.0
+快照同向（0.87 / 0.66 / 0.46 / 0.40 与 0.91 / 0.66 / 0.42 / 0.38）；该差异
+仅在无 opcache 或部署后编译缓存失效的窗口出现，稳态循环/数据主导场景
+同样持平。
+注意：12-09 v1.20.0 测量的环境矩阵（0.14–0.19，环境间无区分）与其自身
+headline 矛盾，属失效测量，不应引用。开关值纳入缓存键签名，切换自动失效
+重编译。（数据：基准仓 `results/2026-12-11-macos-php8.6-v1.20.3`、
+`results/2026-12-06-macos-php8.6.md` 历史快照；prot2 逐形态数据见基准仓
+README 环境矩阵）
 
 ### 0.1 并发编译锁（内建）
 

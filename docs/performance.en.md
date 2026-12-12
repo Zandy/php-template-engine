@@ -22,10 +22,10 @@ Zandy_Template is a **compiled template engine** with the following performance 
 - ✅ **Smart caching**: template file changes are detected automatically, and recompilation happens only when necessary
 - ✅ **Efficient string handling**: four static-block product forms (`tpl_product_syntax`, v1.19.0) —
   quote (default since v1.20.0 — artifact -32%, compile 2.1×) / heredoc (historical form, kept as an option) / nowdoc (literal form) / native (inline HTML + PHP islands); all four render
-  byte-identical output. **The v1.20.0 re-test shows all four forms on the same order** — steady
-  state (opcache on, 200KB text-page headline table; incl. re-test) 0.06–0.08ms, and 0.15–0.18ms with opcache off or in the 2s
-  post-deploy window. The v1.19.0 snapshot measured window gaps of heredoc 0.87–0.91 vs native
-  0.38–0.40ms (-54~-58%), which did not reproduce on v1.20.0 (historical claim retracted — see section 0.0c)
+  byte-identical output. **In steady state (opcache on) the four forms are on par** (v1.20.3
+  release-grade re-test: 200KB text-page 0.06–0.08ms), **while opcache-off or the 2s post-deploy
+  window still shows per-form gaps**: quote 0.46 / heredoc 0.84–0.92 / nowdoc 0.65–0.67 /
+  native 0.35–0.39ms (CLI rows: native -54% opcache-off / -62% prot2 vs heredoc; FPM-prot2 native 0.72 is an outlier; the v1.19.0 snapshot agrees) — see section 0.0c
 
 **Performance comparison**:
 - Compiled template engines (Zandy_Template): performance close to native PHP
@@ -170,16 +170,23 @@ LoopWrapperSlimTest and the 32 golden-message cases).
 
 **Four product syntax forms** (`tpl_product_syntax`): static-text emission as
 `quote` (**default since v1.20.0** — pure-PHP artifact, zero mode switches) / `heredoc` (historical form, kept as an option) / `nowdoc` (literal form; `echo <<<'EOB'` with zero static-text escaping) / `native` (PHP-native inline HTML + `<?php ?>` islands)
-— all four render byte-identical output. **The v1.20.0 re-test shows all four
-forms on the same order**: steady state (opcache on, 200KB text-page headline table; incl. re-test) 0.06–0.08ms;
-with opcache off or in the 2s post-deploy window, 0.15–0.18ms (cli-opcache-off
-0.15/0.15/0.16/0.18; prot2 0.16/0.15/0.16/0.15). The historically reported
-window gaps come from the v1.19.0 snapshot (heredoc 0.87 / nowdoc 0.66 / quote
-0.46 / native 0.40ms, native -54% vs heredoc; prot2 0.91 / 0.66 / 0.42 / 0.38ms,
--58%); they did not reproduce on v1.20.0 and the claim is retracted. The switch
-value is part of the cache-key signature, so toggling invalidates old artifacts
-automatically. (Data: bench repository `results/2026-12-09-macos-php8.6-v1.20.0`
-and the `results/2026-12-06-macos-php8.6.md` historical snapshot.)
+— all four render byte-identical output. **In steady state (opcache on; production
+runs opcache-on >99.9% of the time) the four forms are on par**: the v1.20.3 release-grade
+re-test measures 200KB text-page render at 0.06–0.08ms (12-09 v1.20.0: 0.06/0.06/
+0.07/0.07). **With opcache off or in the 2s post-deploy window, per-form gaps
+remain** (CLI 200KB text-page): opcache-off quote 0.46 / heredoc 0.84 /
+nowdoc 0.67 / native 0.39ms (native -54% vs heredoc); prot2 quote 0.46 /
+heredoc 0.92 / nowdoc 0.65 / native 0.35ms (-62%); FPM agrees (prot2 native
+0.72 is an outlier). The same direction as the v1.19.0 snapshot (0.87/0.66/
+0.46/0.40 and 0.91/0.66/0.42/0.38, -54~-58%); the gap only appears without
+opcache or in the recompile window after a deploy, and loop/data-dominated
+scenes are on par in steady state. Note: the 12-09 v1.20.0
+environment matrix (0.14–0.19 with no separation between environments) contradicts
+its own headline and is an invalid measurement — do not cite it. The switch value
+is part of the cache-key signature, so toggling invalidates old artifacts
+automatically. (Data: bench repository `results/2026-12-11-macos-php8.6-v1.20.3`
+and `results/2026-12-06-macos-php8.6.md` historical snapshot; per-form prot2 rows
+in the bench README environment matrix.)
 
 ### 0.1 Concurrent Compile Lock (built in)
 

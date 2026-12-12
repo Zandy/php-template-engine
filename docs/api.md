@@ -341,7 +341,7 @@ public static function audit(string $template): array
 | `echo直出` | `{echo 表达式}` |
 | `函数直出` | `{\|函数}` 无链，或链上无 `escape` / `raw`（v1.19.0 新增类别） |
 | `raw管道` | 链上显式 `\|raw`（含 `{\|函数\|raw}`） |
-| `守卫原样` | 标签体含 `=` / `;` 的输出（引擎原样保留不编译）或 `$_zpte_*` 引擎内部变量（loop 元数据 `$_zpte_loop` 及旧名 `$_zte_loop` 除外——用户合法输出，按普通变量审计；旧前缀 `$_zte_*` 仅历史模板兜底） |
+| `守卫原样` | 标签体含 `=` / `;` 的输出（引擎原样保留不编译）或 `$_zpte_*` 引擎内部变量（loop 元数据 `$_zpte_loop` 及历史名 `$_zte_loop`——后者已于 v1.20.1 移除，仅在审计分类中豁免，运行时不再生成——按普通变量审计；旧前缀 `$_zte_*` 仅历史模板兜底） |
 
 不计入：autoescape 块内、`auto_escape` 开启、`tpl_default_escape` 已设置、
 链含 `|escape` 的输出点；展示上下文（markdown 代码栅栏）先行 literal 化，
