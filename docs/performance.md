@@ -161,9 +161,8 @@ opcache-off quote 0.46 / heredoc 0.84 / nowdoc 0.67 / native 0.39ms
 同样持平。
 注意：12-09 v1.20.0 测量的环境矩阵（0.14–0.19，环境间无区分）与其自身
 headline 矛盾，属失效测量，不应引用。开关值纳入缓存键签名，切换自动失效
-重编译。（数据：基准仓 `results/2026-12-11-macos-php8.6-v1.20.3`、
-`results/2026-12-06-macos-php8.6.md` 历史快照；prot2 逐形态数据见基准仓
-README 环境矩阵）
+重编译。（数据：基准仓 `results/2026-12-11-macos-php8.6-v1.20.3.md` 环境矩阵与
+`results/2026-12-06-macos-php8.6.md` 历史快照）
 
 ### 0.1 并发编译锁（内建）
 

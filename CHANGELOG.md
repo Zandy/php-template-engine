@@ -1,5 +1,24 @@
 # 更新日志
 
+## v1.20.4（2026-12-12）
+
+- **文档纠错：产物四形态性能口径**——v1.20.3 文档误将 12-09 失效环境矩阵
+  （与其自身 headline 矛盾、环境间无区分、不可复现）当作"窗口差异未复现"
+  的依据。据基准仓 `results/2026-12-11-macos-php8.6-v1.20.3` 发布级测量
+  据实修正：**稳态（opcache 开启）四形态持平**（200KB text-page
+  0.06–0.08ms）；**opcache 关闭或部署后 2s 保护窗仍有形态差异**——CLI
+  quote 0.46 / heredoc 0.84–0.92 / nowdoc 0.65–0.67 / native 0.35–0.39ms
+  （native 较 heredoc -54%/-62%；FPM 同向，prot2 的 native 0.72 为离群值），
+  与 v1.19.0 快照同向；performance/syntax/usage/versions 中英统一
+- 删除失效的 12-09 环境矩阵引用（"未复现"结论的失效依据）；基准数据出处
+  改为 12-11 发布级测量 + 12-06 历史快照（prot2 逐形态见基准仓 README
+  环境矩阵）
+- api 守卫说明精确化：`$_zte_loop` 为历史名（v1.20.1 移除，仅审计分类
+  豁免、运行时不再生成）
+- test：CoverageBlindSpotTest 补旧名豁免的 off态未转义 类型断言（18 通过）
+- v1.20.0 历史条目的 -57% 补"部署窗口径"注解（稳态四形态持平）
+- 渲染输出与引擎行为与 v1.20.3 一致（本版为纯文档/测试补丁）
+
 ## v1.20.3（2026-12-11）
 
 - **循环空态分支 continue/break 编译期诊断**：精确形态的 `continue`/`break`
@@ -262,7 +281,8 @@ GitHub runner 首次真实执行暴露）。构成（修复时按此清单逐项
   相比快 ~23%），指令/输出为 PHP 岛；静态文本**零转义**（`$` 与 `'`
   均字面）；含 `<?` 的内容段切出回退 echo 岛（防被当 PHP 开标签），
   岛闭合后首个换行被 PHP 吞噬由发射层补偿——text-page 渲染实测
-  0.91 → **0.39ms**（较 heredoc -57%，较 quote 再 -15%）；
+  0.91 → **0.39ms**（较 heredoc -57%，较 quote 再 -15%；该差距为 opcache
+  关闭/部署窗口径，稳态四形态持平——见 docs/performance.md 0.0c）；
 - 插件产物处理契约四形态化：`Zandy_Template::staticIslandClose()` /
   `staticIslandOpen()`（quote=闭合/重开单引号串，native=进入/退出 PHP
   岛）——片段缓存（quote 语句级拆分通道 + native 岛包裹通道）、

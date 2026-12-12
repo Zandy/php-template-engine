@@ -184,9 +184,9 @@ scenes are on par in steady state. Note: the 12-09 v1.20.0
 environment matrix (0.14–0.19 with no separation between environments) contradicts
 its own headline and is an invalid measurement — do not cite it. The switch value
 is part of the cache-key signature, so toggling invalidates old artifacts
-automatically. (Data: bench repository `results/2026-12-11-macos-php8.6-v1.20.3`
-and `results/2026-12-06-macos-php8.6.md` historical snapshot; per-form prot2 rows
-in the bench README environment matrix.)
+automatically. (Data: bench repository `results/2026-12-11-macos-php8.6-v1.20.3.md`
+environment matrix and the `results/2026-12-06-macos-php8.6.md` historical
+snapshot.)
 
 ### 0.1 Concurrent Compile Lock (built in)
 
