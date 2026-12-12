@@ -1442,7 +1442,7 @@ pagination / asset / text / number / nav / seo。
 | 共存期开始 | v1.9.0 | 实例化 API 上线（`Zandy_Template_Engine`），静态 API 全保留 |
 | 退役标记 | v1.9.0 提前入库，v1.10 起生效 | 静态编译/渲染入口 docblock 标记 `@deprecated`（IDE/静态分析可见，不删除、无运行时变化） |
 | 移除 | 未排期 | 静态入口退役时机另行公告（双轨保留中，迁移期写法见 usage.md） |
-| 生态迁移批 | v1.20.5 | 官方周边仓（框架桥/缓存适配/LSP）已迁移至 `Zpte` 门面（composer 约束 `^1.20.5`）——宿主项目可参照迁移 |
+| 生态迁移批 | v1.20.5 | 框架桥 / 缓存适配已迁移至 `Zpte` 门面（composer 约束 `^1.20.5`）；LSP/CLI 因需兼容任意版本引擎（enginePath/自包含 phar），保留 `Zandy_Template` 真实类名 |
 
 ### Engine 委托方法清单
 
