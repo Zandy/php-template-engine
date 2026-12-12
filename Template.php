@@ -12035,6 +12035,12 @@ if (!class_exists('Zpte', false)) {
             return Zandy_Template::getDefaultEscape();
         }
 
+        /** 结构校验开关（validate/validateDetailed 结构扫描的启用态） */
+        public static function setValidationEnabled($enable)
+        {
+            return Zandy_Template::setValidationEnabled($enable);
+        }
+
         /** 注册片段缓存存储钩子 */
         public static function setFragmentCacheStore($hooks)
         {
