@@ -101,7 +101,7 @@
   含产物路径，跨模板不可能碰撞）；
 - 实测（多轮独立复核修正口径，worker opcache on）：单 worker aged
   56 → 39µs（−30%）；并发 6 worker aged strict 92.8K/s（P1 基线
-  64.5-69.8K 上叠加，独立复核 反事实预估 +37~67% 区间内）；
+  64.5-69.8K 上叠加，反事实预估 +37~67% 区间内）；
 - **P1（默认形态切 quote）收益口径修正**：多轮独立复核发现并发探针
   worker 缺 opcache 透传——早前「并发 +96%」为 opcache-off 编译成本
   假象。修正口径（worker opcache on）：四形态渲染执行持平（±5%），
@@ -197,7 +197,7 @@
 - 保留不动：`$_zte_loop` 运行时别名、ZTE1xx legacy_code（v1.20 移除
   计划）；`ZTE-TPL-*`→已正名（见上）；`zte_*` 函数族（已合规双名）。
 
-### 独立复核 闭环（独立复核，中 2 + 低 5 全修）
+### 独立复核闭环（中 2 + 低 5 全修）
 
 - pagination/nav 手动单插件安装编译期 Fatal（编译期调用
   `zpte_filter_split_top` 未自举）——头部补 function_exists 守卫
@@ -235,7 +235,7 @@
   沙箱旁路/isset 编译期致命/代码执行面/数字链消歧/15+ 入口/5.6 兼容）
   后止步——评估记录见 docs/research（独立仓）。
 
-### 独立复核 后续批次与 CI 根因治理
+### 独立复核后续批次与 CI 根因治理
 
 - **debug-bar 变量快照排除超全局**（V2-09 同族安全治理）：open 模式
   快照含 $_SERVER——print_r 打出全部服务器环境（CI 实证：runner 注入容器 HOSTNAME=任务名，debug-bar 面板直接展示）——
@@ -310,7 +310,7 @@ GitHub runner 首次真实执行暴露）。构成（修复时按此清单逐项
   `foreach-else` / `for-else` 的循环发裸形态（PHP 原生 `foreach` 本就
   支持数组与 Traversable）；实测 200KB text-page 编译 1.57 → 0.86ms
   （-45%），渲染输出零变化；
-- for 家族同口径（独立复核 L1）：预扫描与 P3 同一循环，无
+- for 家族同口径（L1 复核）：预扫描与 P3 同一循环，无
   for-else 时 `compileForOpen` 收 `hadVar=null` 发裸 `for(...){`——
   迭代标志不再无条件物化；
 - **行为变化**：裸形态对 null / 标量数据源按 PHP 原生行为产生
@@ -577,7 +577,7 @@ GitHub runner 首次真实执行暴露）。构成（修复时按此清单逐项
   配对/embed/误用降级/串行/栈归零/缓存复用/单引号属性/空体默认槽/
   落点惰性/异常陈帧守卫/name 防劫持/裸 slot 周期），run_tests 0w 注册，
   builtin.php 纳入内置加载；
-- 非同源交叉复验（，只读，两轮）：首轮 8 项
+- 非同源交叉复验（只读，两轮）：首轮 8 项
   发现修复 5 项确认 + 3 项二轮跟进——render 双 catch（PHP 7+ Error
   路径栈/ob 复原）、单引号属性解析（preg 未匹配组填空串遮蔽——引号
   形态按含引号组首字符判别）、空体默认槽回退可达、slot 落点默认惰性
@@ -828,7 +828,7 @@ GitHub runner 首次真实执行暴露）。构成（修复时按此清单逐项
   编译出 `$tvn = ();`（产物 PHP Parse error），v1.15 会编译期 halt。
   修复：trans 编译分支对产物裸表达式加 `assertExpressionSyntax`
   （根因修复，`''/''/' '`语法非法全拦截；比 v1.15 窄正则更强）。
-  复核 审计发现，v1.15/HEAD 双向对照复证
+  审计发现，v1.15/HEAD 双向对照复证
 
 ### 工具与文档
 

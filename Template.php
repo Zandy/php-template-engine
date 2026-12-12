@@ -7533,7 +7533,7 @@ private static function escapeHaltHtml($value)
                     $tBody = $t['body'];
                     $gk = preg_match('/key\s*=\s*"([^"]*)"/', $tBody, $km) ? $km[1] : '';
                     $gc = preg_match('/count\s*=\s*"([^"]*)"/', $tBody, $cm) ? $cm[1] : '0';
-                    // V1.16 回归修复（2026-12-02，复核 审计发现）：B4
+                    // V1.16 回归修复（2026-12-02，审计发现）：B4
                     // 流式编译后诊断遍的 $dirs 缺 type 字段致参数检查静默空转，
                     // count="" 空串在此编译出非法 PHP（$tvn = ();）——恢复
                     // v1.15 的编译期拦截（根因修复：对产物裸表达式做语法校验，
@@ -9807,7 +9807,7 @@ private static function escapeHaltHtml($value)
     // 已删除——结构校验内联进 compileViaTokensCore（blockStackStep 逐 token
     // 执行 + blockStackFinalize EOF 检查），词法单遍。其编译路径的参数检查
     //（scanDirectiveParams）自 B4 起因 $dirs 缺 type 字段本就静默空转
-    //（复核 审计发现，trans count 修复 8ecf999 已按根因补回拦截）。
+    //（审计发现，trans count 修复 8ecf999 已按根因补回拦截）。
     // 诊断 API 仍用下方物化形态 scanDirectiveStructure（validate/validateDetailed）。
 
     private static function scanDirectiveStructure($s, &$diagnostics = null)
