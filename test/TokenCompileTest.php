@@ -700,9 +700,12 @@ class TokenCompileTest extends TestKit
         echo "  [性能基线] token 编译器 {$newMed}ms（139KB 中位数）\n";
         // 旧正则流水线已删除（v1.11.0），无对照方——守绝对灾难级回归。
         // 阈值按解释器代际分级：PHP 5.6/7.0 老解释器对现代代码天然慢
-        // 20-60×（5.6 实测读数带 408-531ms），灾难判定不变——本测试曾
-        // 捕获 3925ms 的 O(N×L) 左修剪实现退化（见 CHANGELOG 正确性修复段）
-        $perfGate = PHP_VERSION_ID < 70100 ? 2500 : 500;
+        // 20-60×（5.6 实测读数带 408-531ms）；CI runner 再慢 5-10×
+        //（观测 3905ms），灾难级退化是超线性（本地 3925ms → CI 预计
+        // >20000ms），故 CI 分档上浮不削弱灾难判定——本测试曾捕获
+        // 3925ms 的 O(N×L) 左修剪实现退化（见 CHANGELOG 正确性修复段）
+        $isCi = getenv('CI') !== false;
+        $perfGate = PHP_VERSION_ID < 70100 ? ($isCi ? 6000 : 2500) : 500;
         $this->assertTrue($newMed < $perfGate, 'token 编译器无灾难级编译性能回归（139KB <' . $perfGate . "ms；本地基线 8-17ms，CI runner 慢 5-10 倍）");
     }
 

@@ -24,7 +24,7 @@ jobs:
       CI_SERVER_URL: ${{ github.server_url }}
       CI_REPO: ${{ github.repository }}
     container:
-      image: docker.m.daocloud.io/library/php:${{ matrix.php }}-cli
+      image: php:${{ matrix.php }}-cli
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -75,7 +75,7 @@ jobs:
     name: fuzz 抽样（500 样本稳健性门禁）
     runs-on: ubuntu-latest
     container:
-      image: docker.m.daocloud.io/library/php:8.6-cli
+      image: php:8.6-cli
     timeout-minutes: 20
     steps:
       - name: 检出代码（PHP 原生拉取解包）
