@@ -11,8 +11,8 @@
   （native 较 heredoc -54%/-62%；FPM 同向，prot2 的 native 0.72 为离群值），
   与 v1.19.0 快照同向；performance/syntax/usage/versions 中英统一
 - 删除失效的 12-09 环境矩阵引用（"未复现"结论的失效依据）；基准数据出处
-  改为 12-11 发布级测量 + 12-06 历史快照（prot2 逐形态见基准仓 README
-  环境矩阵）
+  改为 12-11 发布级测量环境矩阵 + 12-06 历史快照（其 prot2 逐形态数据见
+  基准仓 README 环境矩阵）
 - api 守卫说明精确化：`$_zte_loop` 为历史名（v1.20.1 移除，仅审计分类
   豁免、运行时不再生成）
 - test：CoverageBlindSpotTest 补旧名豁免的 off态未转义 类型断言（18 通过）
