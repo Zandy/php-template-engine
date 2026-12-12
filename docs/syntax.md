@@ -345,6 +345,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | ICU 复数 locale | `tpl_default_locale => 'ru'` | v1.19.0：ICU 复数块（`{$n, plural, …}`）的 CLDR 类别判定语言，渲染时读取；未配置按英文式规则（n=1 → one） |
 | 转义审计 | `php scripts/validate.php <目录> --audit [--json]` | v1.19.0：`{$…}` 输出点三分类（escaped / raw / unannotated）的信息性报告，退出码不受审计点影响；API `Zandy_Template::audit()` 另覆盖 `{echo}` / `{\|…}` 直出面——详见 security.md |
 | eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
+| 跳过 exec 档语法检查 | `tpl_skip_exec_lint`（设为 `true` 声明） | 默认关：声明后 `check_syntax` 跳过 `php -l`（exec）档、opcache 档失败直接走 eval 兜底。供 php-wasm 等受限运行时声明——exec 函数存在但调用即抛 popen/proc_open 不支持异常（穿透运行时使请求挂起），必须从源头不调用；官方 playground 已声明 |
 
 ## 实例化 API（v1.9+，v1.10 起静态入口 @deprecated）
 

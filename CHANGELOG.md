@@ -1,5 +1,19 @@
 # 更新日志
 
+## v1.20.6（未发布）
+
+- **受限运行时语法检查降级开关**：新增 siteConf `tpl_skip_exec_lint`——声明后
+  `check_syntax` 跳过 `php -l`（exec）档、直接走 eval 兜底。修复 php-wasm 等
+  exec 不可用环境（exec 函数存在但调用即抛 popen/proc_open 不支持异常，且
+  异常穿透 JS 桥导致 wasm 请求挂起永不返回）下编译悬挂的问题；组件渲染
+  （`Zpte::engine` 实例 overlay 会以实例配置覆盖 siteConf）经 component 插件
+  继承宿主声明；opcache_get_status 不可信的 SAPI 以 compile_file 实际结果
+  为准（成功即采用，失败清态降级 exec 档）
+- **eval 探针内联**：`check_syntax_with_eval` 原 require 的
+  `Template_parse_error_70/56.php` 探针内联进 `Template.php`（两个探针
+  文件随之移除）——eval 兜底不再依赖随包探针文件，纯 `Template.php`
+  单文件交付场景（php-wasm playground，PHP ≥ 8.4）同样可用
+
 ## v1.20.5（2026-12-12）
 
 - **Zpte 门面补 `setValidationEnabled` 转发**（转发数达 32）——框架桥 /

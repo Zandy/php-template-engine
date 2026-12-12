@@ -3615,20 +3615,44 @@ private static function escapeHaltHtml($value)
             if ($opcache_enabled) {
                 $result = self::check_syntax_with_opcache($filename, $error_message, $error_line);
             } else {
-                // OPcache 未启用，继续尝试下一个方法
-                $result = false;
+                // w08（php-wasm 实证）：部分 SAPI 的 opcache_get_status 返回
+                // false 但 opcache_compile_file 实际可用——状态不可信时仍尝试
+                // 编译；失败则清态降级下一优先级（opcache 真关闭环境 compile
+                // 亦失败 → exec 档，与既有行为一致；php-wasm 场景编译成功，
+                // 不再落入 exec 档 → 不触发 popen 不支持导致的请求死锁）
+                $result = self::check_syntax_with_opcache($filename, $error_message, $error_line);
+                if ($result === false) {
+                    $error_message = null;
+                    $error_line = 0;
+                }
             }
         } else {
             $result = false;
         }
 
         // 如果 opcache 检查失败（未启用或函数不存在），继续下一个优先级
+        // siteConf tpl_skip_exec_lint=true：受限运行时（php-wasm 等）声明跳过 exec 档——
+        // exec 函数虽存在，但运行时不支持 popen/proc_open 时调用会使 wasm 挂起永不返回
+        //（JS 桥异步异常不可被 PHP try/catch 捕获），必须从源头不调用
+        $exec_unavailable = !function_exists('exec') || self::siteConfValue('tpl_skip_exec_lint') === true; // safe_mode 已于 PHP 5.4 移除，无需检查
         if ($result === false && empty($error_message)) {
             // 优先级2: 使用 php -l 命令 (安全，独立进程检查)
-            if (function_exists('exec')) { // safe_mode 已于 PHP 5.4 移除，无需检查
-                $result = self::check_syntax_with_php_cli($filename, $error_message, $error_line);
-            } // 优先级3: 使用 eval 兜底 (不安全，但兼容性最好)
-            else {
+            if (!$exec_unavailable) {
+                try {
+                    $result = self::check_syntax_with_php_cli($filename, $error_message, $error_line);
+                } catch (Throwable $lint_e) {
+                    // 受限运行时（wasm / 禁 exec 的 SAPI 等）：exec 函数存在但调用即抛
+                    //（php-wasm 场景——弹 popen/proc_open 不支持异常，JS 桥挂起永不返回）
+                    // ——按"exec 不可用"处理：清态后落入优先级3 eval 兜底，不让异常穿透
+                    $exec_unavailable = true;
+                    $result = false;
+                    $error_message = null;
+                    $error_line = 0;
+                    error_log('Zandy_Template: php -l 语法检查不可用（exec 调用抛异常：' . $lint_e->getMessage() . '），降级至 eval 兜底优先级');
+                }
+            }
+            // 优先级3: 使用 eval 兜底 (不安全，但兼容性最好)
+            if ($exec_unavailable && $result === false && empty($error_message)) {
                 // eval 兜底开关（v1.11.0）：eval 会完整执行一次编译产物（与
                 // include 副作用等价）——含写操作的模板每编译周期双触发。
                 // siteConf.tpl_eval_fallback=false 关闭：双缺环境降级为
@@ -3872,6 +3896,13 @@ private static function escapeHaltHtml($value)
             }
         }
 
+        // w08：受限运行时（php-wasm）下 PHP_BINARY 为空串——回退字面量
+        // 'php'（PATH 查找语义；php-wasm 的沙箱 shell 按命令名解析），
+        // 避免生成空二进制名的命令串导致 spawn 失败挂起
+        if (!is_string($path) || $path === '') {
+            $path = 'php';
+        }
+
         // 检测 opcache 扩展是否存在但 CLI 未启用
         $opcache_extension_loaded = extension_loaded('Zend OPcache') || extension_loaded('opcache');
         $opcache_cli_enabled = ini_get('opcache.enable_cli');
@@ -3977,10 +4008,30 @@ private static function escapeHaltHtml($value)
         ob_start();
         $parse_error = null;
 
+        // 以下探针原为 require Template_parse_error_70/56.php——已内联
+        //（单文件承诺：eval 兜底不再依赖随包 helper，纯 Template.php 交付
+        // 场景——如 php-wasm playground——同样可用 eval 兜底）
         if (PHP_VERSION_ID >= 70000) {
-            require __DIR__ . '/Template_parse_error_70.php';
+            // PHP 7.0+：语法错误抛 ParseError（Error 家族），逐类捕获
+            try {
+                @eval($evalstr);
+            } catch (ParseError $e) {
+                $parse_error = $e;
+            } catch (Error $e) {
+                $parse_error = $e;
+            } catch (Exception $e) {
+                $parse_error = $e;
+            }
         } else {
-            require __DIR__ . '/Template_parse_error_56.php';
+            // PHP 5.6：语法错误不抛异常，error_get_last 比对判定
+            //（error_clear_last 为 7.0+，5.6 无此函数——记录调用前快照，
+            // 值全等比较视为历史残留，避免同进程上次 E_PARSE 污染本次判定）
+            $prev_error = error_get_last();
+            @eval($evalstr);
+            $error = error_get_last();
+            if ($error && $error !== $prev_error && ($error['type'] === E_PARSE || $error['type'] === E_COMPILE_ERROR)) {
+                Zandy_Template::$evalError = $error;
+            }
         }
 
         $obcontent = ob_get_clean();

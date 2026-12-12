@@ -271,6 +271,13 @@ if (!function_exists('zpte_component_render')) {
             if ($cacheDir !== '') {
                 $engineConf['tplCacheBaseDir'] = $cacheDir;
             }
+            // 受限运行时声明继承（tpl_skip_exec_lint）：withSiteConf overlay 会
+            // 以实例配置替换 $GLOBALS['siteConf']——宿主声明不继承则实例 lint
+            // 的 exec 档在 php-wasm 等环境使请求挂起（组件渲染死锁），显式继承
+            $skipExecLint = Zandy_Template::siteConfValue('tpl_skip_exec_lint');
+            if ($skipExecLint !== null) {
+                $engineConf['tpl_skip_exec_lint'] = $skipExecLint;
+            }
             $engine = Zpte::engine($engineConf);
             $engine->includeTemplate($frame['tpl'], $frame['attrs']);
             // 组件模板发射遗留的未配平 ob 层：丢弃（end_clean 不 flush——
