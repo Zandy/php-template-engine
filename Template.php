@@ -41,14 +41,14 @@
  * <!--{include tpl/footer.htm}-->
  *
  * 输出方式：
- * 1. include Zandy_Template::outCache($tplFileName, $tplDir);
- * 2. echo Zandy_Template::outHTML($tplFileName, $tplDir);
- * 3. eval(Zandy_Template::outEval($tplFileName, $tplDir));
+ * 1. include Zpte::outCache($tplFileName, $tplDir);
+ * 2. echo Zpte::outHTML($tplFileName, $tplDir);
+ * 3. eval(Zpte::outEval($tplFileName, $tplDir));
  *
  * 或者使用通用方法：
- * include_once(Zandy_Template::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_PHPC));
- * echo Zandy_Template::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
- * eval(Zandy_Template::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_EVAL));
+ * include_once(Zpte::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_PHPC));
+ * echo Zpte::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+ * eval(Zpte::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_EVAL));
  *
  * 此文件最后有更多使用方法例子
  */
@@ -159,8 +159,15 @@ if (version_compare(PHP_VERSION, '7.0.0', '<') && empty(ini_get('date.timezone')
     }
 }
 
-class Zandy_Template
+class Zpte
 {
+    /** 自标识指纹（撞名受控报错用；v1.21 反转后随真身保留） */
+    const ZPTE_ENGINE_ID = 'zpte-engine-id-1';
+    /** 实例工厂：Zpte::engine(array('tplDir' => ...)) → 引擎实例 */
+    public static function engine($config = array())
+    {
+        return new ZpteEngine(is_array($config) ? $config : array());
+    }
     /**
      * 构造函数（PHP 5+）
      *
@@ -1558,19 +1565,19 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 返回 PHP 缓存文件路径（用于 include）
-     * $cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+     * $cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
      * include $cacheFile;
      *
      * // 返回 HTML 文件路径
-     * $htmlFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+     * $htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
      * echo file_get_contents($htmlFile);
      *
      * // 返回 HTML 内容字符串
-     * $html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
+     * $html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
      * echo $html;
      *
      * // 返回可 eval 的 PHP 代码
-     * $code = Zandy_Template::out('template.htm', $tplDir, false, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+     * $code = Zpte::out('template.htm', $tplDir, false, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
      * eval($code);
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
@@ -1579,7 +1586,7 @@ private static function escapeHaltHtml($value)
         // HTML_CONTENTS(8) 不在下方 $mods 位掩码内（7 & 8 = 0），
         // 必须先于 switch 判断，否则该模式永远落入 default 返回 PHP 缓存路径
         if ($cacheMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) {
-            return Zandy_Template::outHTML(
+            return Zpte::outHTML(
                 $tplFileName,
                 $tplDir,
                 $cacheDir,
@@ -1591,9 +1598,9 @@ private static function escapeHaltHtml($value)
         $mods = ZANDY_TEMPLATE_CACHE_MOD_PHPC | ZANDY_TEMPLATE_CACHE_MOD_HTML | ZANDY_TEMPLATE_CACHE_MOD_EVAL;
         switch ($mods & $cacheMod) {
             case ZANDY_TEMPLATE_CACHE_MOD_PHPC:
-                return Zandy_Template::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+                return Zpte::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
             case ZANDY_TEMPLATE_CACHE_MOD_HTML:
-                return Zandy_Template::outHTML(
+                return Zpte::outHTML(
                     $tplFileName,
                     $tplDir,
                     $cacheDir,
@@ -1602,9 +1609,9 @@ private static function escapeHaltHtml($value)
                     $vars
                 );
             case ZANDY_TEMPLATE_CACHE_MOD_EVAL:
-                return Zandy_Template::outEval($tplFileName, $tplDir);
+                return Zpte::outEval($tplFileName, $tplDir);
             default:
-                return Zandy_Template::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
+                return Zpte::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
         }
     }
 
@@ -1621,15 +1628,15 @@ private static function escapeHaltHtml($value)
      * 使用示例：
      * // 方式1：使用全局变量（向后兼容）
      * $GLOBALS['user'] = $user;
-     * $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+     * $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
      *
      * // 方式2：显式传递变量（更安全）
-     * $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+     * $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
      *
      * // 方式3：配置白名单模式
      * self::siteConfValue('template_vars_mode') = 'whitelist';
      * self::siteConfValue('template_vars_whitelist') = ['user', 'data'];
-     * $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+     * $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function outString($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
@@ -2159,16 +2166,16 @@ private static function escapeHaltHtml($value)
      * 使用示例：
      * // 方式1：使用全局变量（向后兼容）
      * $GLOBALS['user'] = $user;
-     * Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+     * Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
      *
      * // 方式2：显式传递变量（更安全，推荐用于函数/类方法内部）
-     * Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+     * Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
      *
      * // 方式3：配置白名单模式
      * self::siteConfValue('template_vars_mode') = 'whitelist';
      * self::siteConfValue('template_vars_whitelist') = ['user', 'data'];
      * $GLOBALS['user'] = $user;
-     * Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+     * Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
      *
      * @param string $tplFileName 模板文件名
      * @param string $tplDir 模板目录
@@ -2211,16 +2218,16 @@ private static function escapeHaltHtml($value)
      *
      * 使用示例：
      * // 方式1：显式传递变量（推荐）
-     * $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-     * extract(Zandy_Template::getTemplateVars(['user' => $user]));
+     * $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+     * extract(Zpte::getTemplateVars(['user' => $user]));
      * include $cacheFile;
      *
      * // 方式2：使用配置模式
      * self::siteConfValue('template_vars_mode') = 'whitelist';
      * self::siteConfValue('template_vars_whitelist') = ['user', 'data'];
      * $GLOBALS['user'] = $user;
-     * $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-     * extract(Zandy_Template::getTemplateVars());  // 使用配置的白名单
+     * $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+     * extract(Zpte::getTemplateVars());  // 使用配置的白名单
      * include $cacheFile;
      *
      * @param array|null $explicitVars 显式传递的变量（可选，如果提供则只使用这些变量，忽略全局变量配置）
@@ -2247,14 +2254,14 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 基本用法
-     * $cacheFile = Zandy_Template::outCache('header.htm', '/path/to/templates/', '/path/to/cache/');
+     * $cacheFile = Zpte::outCache('header.htm', '/path/to/templates/', '/path/to/cache/');
      * if ($cacheFile) {
-     *     extract(Zandy_Template::getTemplateVars());
+     *     extract(Zpte::getTemplateVars());
      *     include $cacheFile;
      * }
      *
      * // 强制刷新缓存
-     * $cacheFile = Zandy_Template::outCache('header.htm', $tplDir, $cacheDir, true);
+     * $cacheFile = Zpte::outCache('header.htm', $tplDir, $cacheDir, true);
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function outCache($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false)
@@ -2369,17 +2376,17 @@ private static function escapeHaltHtml($value)
                 $filename = sys_get_temp_dir() . "/zpte_error_handler." . date("Ymd") . ".log";
                 $data = array(
                     'datetime: ' . date("Y-m-d H:i:s"),
-                    '$errno: ' . Zandy_Template::friendlyErrorType($errno),
+                    '$errno: ' . Zpte::friendlyErrorType($errno),
                     '$errstr: ' . print_r($errstr, true),
                     '$errfile: ' . print_r($errfile, true),
                     '$errline: ' . print_r($errline, true)
                 );
                 $log_error = join("\n", $data) . "\n----\n";
                 if ($serious) {
-                    Zandy_Template::sendAlarmEmail($log_error, $errno);
+                    Zpte::sendAlarmEmail($log_error, $errno);
                 }
                 // D4：10MB 上限 + 单代轮转；写入失败静默（不得引发二次错误）
-                Zandy_Template::appendErrorLog($filename, $log_error);
+                Zpte::appendErrorLog($filename, $log_error);
 
                 // 返回 false：标准错误处理继续执行（display_errors/error_log 配置生效）。
                 // 历史实现无返回值（隐式 null = "已处理"），warning 被完全吞掉，
@@ -2553,9 +2560,9 @@ private static function escapeHaltHtml($value)
             self::$cacheArtifactPathMemo[$pathMemoKey] = array($cacheDirBuilt, $cacheRealFilename);
         }
         $cacheRealDir = dirname($cacheRealFilename) . DIRECTORY_SEPARATOR;
-        $cacheRealDir = Zandy_Template::adjustPath($cacheRealDir);
+        $cacheRealDir = Zpte::adjustPath($cacheRealDir);
         if (!file_exists($cacheRealDir)) {
-            Zandy_Template::mkdir($cacheRealDir, 0755, true);
+            Zpte::mkdir($cacheRealDir, 0755, true);
         }
         // 纵深防御：写入/删除目标必须位于缓存根目录内且不是符号链接
         //（每次渲染执行——TOCTOU 防线，红线）
@@ -2651,7 +2658,7 @@ private static function escapeHaltHtml($value)
         if (function_exists('html_compress')) {
             $s = html_compress($s);
         }
-        $r = Zandy_Template::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
+        $r = Zpte::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
         // M11：产物头记录模板名（嵌套运行时错误可标注真实子模板）；
         // 同时登记本产物的 source map 供异常行号反查
         $nameTag = str_replace(array('*/', '<?', '?>'), array('* /', '< ?', '? >'), (string)$tplFileName);
@@ -3609,8 +3616,8 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 检查编译后的缓存文件语法（语法错误会 halt，进程终止）
-     * $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-     * $result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
+     * $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+     * $result = Zpte::check_syntax($cacheFile, 'template.htm');
      * // 能执行到这里即语法正确（$result === true）
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
@@ -4050,7 +4057,7 @@ private static function escapeHaltHtml($value)
             @eval($evalstr);
             $error = error_get_last();
             if ($error && $error !== $prev_error && ($error['type'] === E_PARSE || $error['type'] === E_COMPILE_ERROR)) {
-                Zandy_Template::$evalError = $error;
+                Zpte::$evalError = $error;
             }
         }
 
@@ -4150,13 +4157,13 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 返回文件路径
-     * $htmlFile = Zandy_Template::outHTML('page.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+     * $htmlFile = Zpte::outHTML('page.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
      * if ($htmlFile) {
      *     echo file_get_contents($htmlFile);
      * }
      *
      * // 返回 HTML 内容
-     * $html = Zandy_Template::outHTML('page.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
+     * $html = Zpte::outHTML('page.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
      * echo $html;
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
@@ -4260,7 +4267,7 @@ private static function escapeHaltHtml($value)
                 ob_start();
                 try {
                     $s = file_get_contents($f);
-                    $parsed = Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
+                    $parsed = Zpte::parse($s, $tplDir, $cacheDir, $tplFileName);
                     self::evalTemplateScope($parsed, self::extractTemplateVars($vars));
                     $r = ob_get_clean();
                 } catch (Exception $__zpte_e) {
@@ -4281,7 +4288,7 @@ private static function escapeHaltHtml($value)
                 // 产物真实路径为 $cacheDir . <basename>.<md5>.htm，目录即 $cacheDir
                 $cacheRealDir = dirname($cacheRealFilename);
                 if (!file_exists($cacheRealDir)) {
-                    Zandy_Template::mkdir($cacheRealDir, 0755, true);
+                    Zpte::mkdir($cacheRealDir, 0755, true);
                 }
                 // 纵深防御：写入/删除目标必须位于缓存目录内且不是符号链接
                 if (!self::isCachePathSafe($cacheRealFilename, $cacheDir)) {
@@ -4334,7 +4341,7 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 基本用法
-     * $code = Zandy_Template::outEval('template.htm', $tplDir);
+     * $code = Zpte::outEval('template.htm', $tplDir);
      * if ($code) {
      *     extract(['user' => $user, 'data' => $data]);
      *     eval($code);
@@ -4342,7 +4349,7 @@ private static function escapeHaltHtml($value)
      *
      * // 在函数内部使用（避免全局变量污染）
      * function renderTemplate($tplFile, $tplDir, $vars) {
-     *     $code = Zandy_Template::outEval($tplFile, $tplDir);
+     *     $code = Zpte::outEval($tplFile, $tplDir);
      *     if ($code) {
      *         extract($vars);
      *         eval($code);
@@ -4375,7 +4382,7 @@ private static function escapeHaltHtml($value)
                 return false;
             }
             $s = file_get_contents($f);
-            $r = Zandy_Template::parse($s, $tplDir, '', $tplFileName);
+            $r = Zpte::parse($s, $tplDir, '', $tplFileName);
             return $r;
         } else {
             return false;
@@ -6073,7 +6080,7 @@ private static function escapeHaltHtml($value)
      * @return string 规范化后的路径（统一为正斜杠）
      *
      * @example
-     * $path = Zandy_Template::normalizePath('path\\to//dir\\subdir');
+     * $path = Zpte::normalizePath('path\\to//dir\\subdir');
      * // 结果: 'path/to/dir/subdir'
      */
     public static function normalizePath($path)
@@ -6093,7 +6100,7 @@ private static function escapeHaltHtml($value)
      * @return string 调整后的目录路径
      *
      * @example
-     * $path = Zandy_Template::adjustDir('path/to//dir\\subdir');
+     * $path = Zpte::adjustDir('path/to//dir\\subdir');
      * // 结果: 'path/to/dir/subdir' (Unix) 或 'path\to\dir\subdir' (Windows)
      */
     public static function adjustDir($dir)
@@ -6121,10 +6128,10 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 创建单层目录
-     * Zandy_Template::mkdir('/path/to/dir', 0755);
+     * Zpte::mkdir('/path/to/dir', 0755);
      *
      * // 递归创建多层目录
-     * Zandy_Template::mkdir('/path/to/deep/nested/dir', 0755, true);
+     * Zpte::mkdir('/path/to/deep/nested/dir', 0755, true);
      */
     public static function mkdir($pathname, $mode = 0755, $recursive = null, $context = null)
     {
@@ -6141,7 +6148,7 @@ private static function escapeHaltHtml($value)
             self::$dirExistMemo[$pathname] = true;
             return true;
         }
-        $pathname = Zandy_Template::adjustDir($pathname);
+        $pathname = Zpte::adjustDir($pathname);
         if (PHP_VERSION >= '5.0.0') {
             // v1.14.0：@ 抑制 + 结果复核——并发冷启动时多进程同时 mkdir
             // 会有一个收到 "File exists" 警告（旧实现无 @ 会打进页面）
@@ -6187,15 +6194,15 @@ private static function escapeHaltHtml($value)
      * @return string 规范化后的路径
      *
      * @example
-     * $path = Zandy_Template::adjustPath('/a/b/c/d/.././e/f');
+     * $path = Zpte::adjustPath('/a/b/c/d/.././e/f');
      * // 结果: '/a/b/c/e/f'
      *
-     * $path = Zandy_Template::adjustPath('C:\\a\\b\\c\\..\\d');
+     * $path = Zpte::adjustPath('C:\\a\\b\\c\\..\\d');
      * // 结果: 'C:\a\b\d' (Windows)
      */
     public static function adjustPath($path)
     {
-        $b = explode(DIRECTORY_SEPARATOR, Zandy_Template::adjustDir($path));
+        $b = explode(DIRECTORY_SEPARATOR, Zpte::adjustDir($path));
         $c = array();
         if (substr($b[0], -1) == ':') {
             for ($i = 0; $i < sizeof($b); $i++) {
@@ -6248,7 +6255,7 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 通常在 halt() 方法中调用
-     * Zandy_Template::sendAlarmEmail('模板编译失败: ' . $error);
+     * Zpte::sendAlarmEmail('模板编译失败: ' . $error);
      */
     public static function sendAlarmEmail($msg, $level = E_USER_ERROR)
     {
@@ -6308,10 +6315,10 @@ private static function escapeHaltHtml($value)
      * @return string 错误类型名称（如 'E_ERROR', 'E_WARNING'）
      *
      * @example
-     * $errorType = Zandy_Template::friendlyErrorType(E_ERROR);
+     * $errorType = Zpte::friendlyErrorType(E_ERROR);
      * // 结果: 'E_ERROR'
      *
-     * $errorType = Zandy_Template::friendlyErrorType(E_WARNING);
+     * $errorType = Zpte::friendlyErrorType(E_WARNING);
      * // 结果: 'E_WARNING'
      */
     public static function friendlyErrorType($type)
@@ -6398,7 +6405,7 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 注册一个自定义循环指令（在核心功能之后执行）
-     * Zandy_Template::registerDirective('custom-loop', function($content, $params, $context) {
+     * Zpte::registerDirective('custom-loop', function($content, $params, $context) {
      *     // $params 是 "<!--{custom-loop $items}-->" 中的 "$items"
      *     // $content 是开始和结束标签之间的内容
      *     $EOB = $context['EOB'];
@@ -6406,7 +6413,7 @@ private static function escapeHaltHtml($value)
      * });
      *
      * // 注册一个预处理指令（在核心功能之前执行）
-     * Zandy_Template::registerDirective('pre-process', function($content, $params, $context) {
+     * Zpte::registerDirective('pre-process', function($content, $params, $context) {
      *     return "<?php pre_process($params); ?>";
      * }, 'before');
      */
@@ -6482,7 +6489,7 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 注册一个 upper 过滤器（在核心功能之后执行）
-     * Zandy_Template::registerFunction('upper', function($value, $params = '') {
+     * Zpte::registerFunction('upper', function($value, $params = '') {
      *     return "strtoupper($value)";
      * });
      * // 使用：{$var|upper} 会被解析为 {echo strtoupper($var)}
@@ -6529,10 +6536,10 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 禁用验证（生产环境）
-     * Zandy_Template::setValidationEnabled(false);
+     * Zpte::setValidationEnabled(false);
      *
      * // 启用验证（开发环境）
-     * Zandy_Template::setValidationEnabled(true);
+     * Zpte::setValidationEnabled(true);
      */
     public static function setValidationEnabled($enable)
     {
@@ -6560,10 +6567,10 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 注册验证回调
-     * Zandy_Template::registerValidator(function($template) {
+     * Zpte::registerValidator(function($template) {
      *     // 验证逻辑，如果验证失败，调用 halt() 终止执行
      *     if (strpos($template, 'invalid') !== false) {
-     *         Zandy_Template::halt("验证失败", true);
+     *         Zpte::halt("验证失败", true);
      *     }
      * });
      */
@@ -7636,8 +7643,8 @@ private static function escapeHaltHtml($value)
                     if ($tLocale !== '') {
                         // ICU 模式：CLDR 基数类别选形（zero/one/two/few/many/other）
                         // 类别变体缺失回退 other；lang 串优先关系不变
-                        $tCode .= '$' . $tv . 'cat = Zandy_Template::transPluralCategory(' . var_export($tLocale, true) . ', $' . $tv . 'n);'
-                            . '$' . $tv . 's = Zandy_Template::transPickVariant(' . var_export(array('zero' => $gz, 'one' => $go, 'two' => $tw, 'few' => $gf, 'many' => $gm, 'other' => $gt), true) . ', $' . $tv . 'cat);';
+                        $tCode .= '$' . $tv . 'cat = Zpte::transPluralCategory(' . var_export($tLocale, true) . ', $' . $tv . 'n);'
+                            . '$' . $tv . 's = Zpte::transPickVariant(' . var_export(array('zero' => $gz, 'one' => $go, 'two' => $tw, 'few' => $gf, 'many' => $gm, 'other' => $gt), true) . ', $' . $tv . 'cat);';
                     } else {
                         // 传统三档：zero/one/other（无 locale 属性时产物与历史形态逐字节一致）
                         $tCode .= '$' . $tv . 's = ($' . $tv . 'n == 0 ? ' . var_export($gz, true) . ' : ($' . $tv . 'n == 1 ? ' . var_export($go, true) . ' : ' . var_export($gt, true) . '));';
@@ -8564,19 +8571,19 @@ private static function escapeHaltHtml($value)
                         $tplDirExp = var_export($tplDir, true);
                         $cacheDirExp = var_export($cacheDir, true);
                         $paramsMsg = var_export($arg . ', ' . $tplDir . ', ' . $cacheDir, true);
-                        $includeCode = "\$tpl_{$md5} = Zandy_Template::outCache({$vExp}, {$tplDirExp}, {$cacheDirExp});"
-                            . "if(empty(\$tpl_{$md5})){Zandy_Template::halt('template file: ' . \$tpl_{$md5} . '; gettype: ' . gettype(\$tpl_{$md5}) . '; params:' . {$paramsMsg});}"
+                        $includeCode = "\$tpl_{$md5} = Zpte::outCache({$vExp}, {$tplDirExp}, {$cacheDirExp});"
+                            . "if(empty(\$tpl_{$md5})){Zpte::halt('template file: ' . \$tpl_{$md5} . '; gettype: ' . gettype(\$tpl_{$md5}) . '; params:' . {$paramsMsg});}"
                             // D-07：产物在 outCache 返回后被并发删除（清缓存窗口）——
                             // require 前 is_file 复检，缺失重编译一次，仍缺失明确 halt
                             //（历史直接 require：E_COMPILE_ERROR 不可捕获，进程终止）。
                             // 复检前 clearstatcache——PHP stat 缓存会让 is_file 对
                             // 已删除文件返回陈旧 true
                             . "clearstatcache(true, \$tpl_{$md5});"
-                            . "if(!is_file(\$tpl_{$md5})){\$tpl_{$md5} = Zandy_Template::outCache({$vExp}, {$tplDirExp}, {$cacheDirExp});}"
-                            . "if(!is_file(\$tpl_{$md5})){Zandy_Template::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：' . \$tpl_{$md5}, true);}"
+                            . "if(!is_file(\$tpl_{$md5})){\$tpl_{$md5} = Zpte::outCache({$vExp}, {$tplDirExp}, {$cacheDirExp});}"
+                            . "if(!is_file(\$tpl_{$md5})){Zpte::halt('模板编译产物缺失（并发清缓存竞态，重试后仍不存在）：' . \$tpl_{$md5}, true);}"
                             // D-08：运行期包含栈（环/深度检测）——push 后 try/finally
                             // 保证异常路径同样出栈（PHP 5.5+ finally，5.6 矩阵可用）
-                            . "Zandy_Template::pushTemplateInclude(\$tpl_{$md5}, {$vExp});"
+                            . "Zpte::pushTemplateInclude(\$tpl_{$md5}, {$vExp});"
                             . "try{"
                             . ($withExpr !== null
                                 // 上下文继承 + with 覆盖（with 优先），独立作用域
@@ -8585,13 +8592,13 @@ private static function escapeHaltHtml($value)
                                 ? ($onlyMode
                                     ? "\$__zpte_with_{$md5}__ = array_merge(" . $onlySiteConfExpr . ", (array)(" . $withExpr . "));"
                                     : "\$__zpte_with_{$md5}__ = array_merge(get_defined_vars(), (array)(" . $withExpr . "));")
-                                . "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, \$__zpte_with_{$md5}__);"
+                                . "\${$md5} = Zpte::includeCompiledWithVars(\$tpl_{$md5}, \$__zpte_with_{$md5}__);"
                                 : ($onlyMode
                                     // 裸 only：仅站内配置 + 空上下文隔离包含
-                                    ? "\${$md5} = Zandy_Template::includeCompiledWithVars(\$tpl_{$md5}, " . $onlySiteConfExpr . ");"
+                                    ? "\${$md5} = Zpte::includeCompiledWithVars(\$tpl_{$md5}, " . $onlySiteConfExpr . ");"
                                     : "\${$md5} = require \$tpl_{$md5};"))
-                            . "}finally{Zandy_Template::popTemplateInclude();}"
-                            . "if(\${$md5}===false){Zandy_Template::halt('template file: ' . {$tplDirExp} . {$vExp} . '<br><br>include compiled file failed.', true);}";
+                            . "}finally{Zpte::popTemplateInclude();}"
+                            . "if(\${$md5}===false){Zpte::halt('template file: ' . {$tplDirExp} . {$vExp} . '<br><br>include compiled file failed.', true);}";
                         return self::wrapCodeBlock($EOB, $includeCode);
                     }
                 }
@@ -8719,8 +8726,8 @@ private static function escapeHaltHtml($value)
         $code = '$' . $var . ' = ' . $pathExpr . ';'
             . '$' . $var . 'real = realpath($' . $var . ');'
             . 'if ($' . $var . 'real !== false) {'
-            . 'if (!Zandy_Template::isRuntimePathWithinBase($' . $var . 'real, ' . var_export($base, true) . ')) {'
-            . 'Zandy_Template::halt(' . var_export('include 路径越界（模板目录之外，第 ' . $t['line'] . ' 行）：', true) . ' . $' . $var . ', true);}'
+            . 'if (!Zpte::isRuntimePathWithinBase($' . $var . 'real, ' . var_export($base, true) . ')) {'
+            . 'Zpte::halt(' . var_export('include 路径越界（模板目录之外，第 ' . $t['line'] . ' 行）：', true) . ' . $' . $var . ', true);}'
             . '$' . $var . ' = $' . $var . 'real;}'
             . $keyword . ' $' . $var . ';';
         return self::wrapCodeBlock($EOB, $code);
@@ -8787,7 +8794,7 @@ private static function escapeHaltHtml($value)
         $code = '$' . $v . ' = (' . $expr . ');' . "\r\n";
         if ($op === 'plural') {
             $catArg = $icuOffset !== 0 ? ('($' . $v . ' - ' . $icuOffset . ')') : ('$' . $v);
-            $code .= '$' . $v . 'c = Zandy_Template::transPluralCategory(Zandy_Template::siteConfValue(\'tpl_default_locale\'), ' . $catArg . ');' . "\r\n";
+            $code .= '$' . $v . 'c = Zpte::transPluralCategory(Zpte::siteConfValue(\'tpl_default_locale\'), ' . $catArg . ');' . "\r\n";
             // M7 复核修复：=N 精确档优先于类别——生成代码前把分支重排为
             // 「所有 =N 在前、类别/other 在后」（原按源码顺序，=N 写在类别
             // 后面时被类别先匹配，与 ICU 语义/文档冲突）
@@ -11423,7 +11430,7 @@ private static function escapeHaltHtml($value)
      *
      * @example
      * // 方式 1：使用自动加载方法
-     * Zandy_Template::loadBuiltinPlugins();
+     * Zpte::loadBuiltinPlugins();
      *
      * // 方式 2：直接 require 插件文件
      * require_once __DIR__ . '/plugins/builtin.php';
@@ -11641,7 +11648,7 @@ class ZpteEngine
      */
     private function withSiteConf($callback)
     {
-        $prev = Zandy_Template::siteConfRaw();
+        $prev = Zpte::siteConfRaw();
         $sc = is_array($prev) ? $prev : array();
         foreach ($this->config as $k => $v) {
             $sc[$k] = $v;
@@ -11687,7 +11694,7 @@ class ZpteEngine
      * 未在 Engine 定义为真静态方法的调用，转发到引擎静态层
      * （Zandy_Template 同名方法）——Zpte::validate() /
      * Zpte::validateDetailed() / Zpte::registerDirective() /
-     * Zpte::registerErrorMessages() 等与 Zandy_Template:: 完全等价。
+     * Zpte::registerErrorMessages() 等与 Zpte:: 完全等价。
      *
      * 口径：目标方法在静态层不存在时，由 PHP 原生抛 undefined method
      * （与原生调用语义一致，不做额外包装）。
@@ -11698,13 +11705,13 @@ class ZpteEngine
      */
     public static function __callStatic($name, $args)
     {
-        return call_user_func_array(array('Zandy_Template', $name), $args);
+        return call_user_func_array(array('Zpte', $name), $args);
     }
 
 
     /**
      * 实例配置写入（实例通道的"单独设置"——对应静态通道的
-     * Zandy_Template::setSiteConfValue / clearSiteConfValue）
+     * Zpte::setSiteConfValue / clearSiteConfValue）
      *
      * 写入即对后续渲染生效（配置经叠加机制在渲染回调期合并进
      * siteConf，与构造参数同通道）。$value 传 null = 从实例配置
@@ -11733,7 +11740,7 @@ class ZpteEngine
     public function parse($template)
     {
         return $this->withSiteConf(function () use ($template) {
-            return Zandy_Template::parse($template, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''));
+            return Zpte::parse($template, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''));
         });
     }
 
@@ -11742,7 +11749,7 @@ class ZpteEngine
     public function outString($tplFileName, $vars = null, $forceRefreshCache = false)
     {
         return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $vars) {
-            return Zandy_Template::outString($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $vars);
+            return Zpte::outString($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $vars);
         });
     }
 
@@ -11750,7 +11757,7 @@ class ZpteEngine
     public function outCache($tplFileName, $forceRefreshCache = false)
     {
         return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache) {
-            return Zandy_Template::outCache($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache);
+            return Zpte::outCache($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache);
         });
     }
 
@@ -11758,7 +11765,7 @@ class ZpteEngine
     public function validate($template)
     {
         return $this->withSiteConf(function () use ($template) {
-            return Zandy_Template::validate($template);
+            return Zpte::validate($template);
         });
     }
 
@@ -11766,26 +11773,26 @@ class ZpteEngine
     public function validateDetailed($template)
     {
         return $this->withSiteConf(function () use ($template) {
-            return Zandy_Template::validateDetailed($template);
+            return Zpte::validateDetailed($template);
         });
     }
 
     /** 读取最近一次编译的 source map（委托静态） */
     public function getLastSourceMap()
     {
-        return Zandy_Template::getLastSourceMap();
+        return Zpte::getLastSourceMap();
     }
 
     /** 注册自定义指令（委托静态注册表；L14 复核修复：补 $options 转发——弃用标记等元数据实例层可用） */
     public function registerDirective($name, callable $handler, $position = 'after', $options = array())
     {
-        return Zandy_Template::registerDirective($name, $handler, $position, $options);
+        return Zpte::registerDirective($name, $handler, $position, $options);
     }
 
     /** 注册自定义函数/过滤器（委托静态注册表；L14 复核修复：补 $options 转发） */
     public function registerFunction($name, callable $handler, $position = 'after', $options = array())
     {
-        return Zandy_Template::registerFunction($name, $handler, $position, $options);
+        return Zpte::registerFunction($name, $handler, $position, $options);
     }
 
     /**
@@ -11802,7 +11809,7 @@ class ZpteEngine
     public function out($tplFileName, $vars = null, $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC)
     {
         return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $cacheMod, $vars) {
-            return Zandy_Template::out($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $cacheMod, $vars);
+            return Zpte::out($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $cacheMod, $vars);
         });
     }
 
@@ -11810,7 +11817,7 @@ class ZpteEngine
     public function outHTML($tplFileName, $vars = null, $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML)
     {
         return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $outMod, $vars) {
-            return Zandy_Template::outHTML($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $outMod, $vars);
+            return Zpte::outHTML($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $outMod, $vars);
         });
     }
 
@@ -11818,7 +11825,7 @@ class ZpteEngine
     public function outEval($tplFileName)
     {
         return $this->withSiteConf(function () use ($tplFileName) {
-            return Zandy_Template::outEval($tplFileName, (string)$this->getConfig('tplDir', ''));
+            return Zpte::outEval($tplFileName, (string)$this->getConfig('tplDir', ''));
         });
     }
 
@@ -11826,7 +11833,7 @@ class ZpteEngine
     public function includeTemplate($tplFileName, $vars = null, $forceRefreshCache = false)
     {
         return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $vars) {
-            return Zandy_Template::includeTemplate($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $vars);
+            return Zpte::includeTemplate($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $vars);
         });
     }
 
@@ -11834,7 +11841,7 @@ class ZpteEngine
     public function getTemplateVars($explicitVars = null)
     {
         return $this->withSiteConf(function () use ($explicitVars) {
-            return Zandy_Template::getTemplateVars($explicitVars);
+            return Zpte::getTemplateVars($explicitVars);
         });
     }
 
@@ -11842,7 +11849,7 @@ class ZpteEngine
     public function check_syntax($filename, $tplName = '')
     {
         return $this->withSiteConf(function () use ($filename, $tplName) {
-            return Zandy_Template::check_syntax($filename, $tplName);
+            return Zpte::check_syntax($filename, $tplName);
         });
     }
 
@@ -11850,70 +11857,70 @@ class ZpteEngine
     public function audit($template)
     {
         return $this->withSiteConf(function () use ($template) {
-            return Zandy_Template::audit($template);
+            return Zpte::audit($template);
         });
     }
 
     /** 注册校验器（委托静态注册表） */
     public function registerValidator(callable $validator)
     {
-        return Zandy_Template::registerValidator($validator);
+        return Zpte::registerValidator($validator);
     }
 
     /** 带显式变量包含编译产物（委托静态） */
     public function includeCompiledWithVars($compiledFile, $vars)
     {
-        return Zandy_Template::includeCompiledWithVars($compiledFile, $vars);
+        return Zpte::includeCompiledWithVars($compiledFile, $vars);
     }
 
     /** 产物行号 → 模板行号反查（委托静态） */
     public function mapCompiledLine($compiledLine, $sourceMap = null)
     {
-        return Zandy_Template::mapCompiledLine($compiledLine, $sourceMap);
+        return Zpte::mapCompiledLine($compiledLine, $sourceMap);
     }
 
     /** 校验总开关（委托静态） */
     public function setValidationEnabled($enable)
     {
-        return Zandy_Template::setValidationEnabled($enable);
+        return Zpte::setValidationEnabled($enable);
     }
 
     /** 校验总开关状态（委托静态） */
     public function isValidationEnabled()
     {
-        return Zandy_Template::isValidationEnabled();
+        return Zpte::isValidationEnabled();
     }
 
     /** 已注册指令内省（委托静态） */
     public function getRegisteredDirectives()
     {
-        return Zandy_Template::getRegisteredDirectives();
+        return Zpte::getRegisteredDirectives();
     }
 
     /** 已注册函数/过滤器内省（委托静态） */
     public function getRegisteredFunctions()
     {
-        return Zandy_Template::getRegisteredFunctions();
+        return Zpte::getRegisteredFunctions();
     }
 
     /** 已注册校验器内省（委托静态） */
     public function getRegisteredValidators()
     {
-        return Zandy_Template::getRegisteredValidators();
+        return Zpte::getRegisteredValidators();
     }
 
     /** 沙箱表达式检查（委托静态，实例配置叠加） */
     public function checkExpressionAllowed($expr, $line = 0)
     {
         return $this->withSiteConf(function () use ($expr, $line) {
-            return Zandy_Template::checkExpressionAllowed($expr, $line);
+            return Zpte::checkExpressionAllowed($expr, $line);
         });
     }
 
     /** 加载内置插件（委托静态） */
     public function loadBuiltinPlugins()
     {
-        return Zandy_Template::loadBuiltinPlugins();
+        return Zpte::loadBuiltinPlugins();
     }
 }
 
@@ -11921,228 +11928,6 @@ class ZpteEngine
 // 均为真身（声明见上）；旧名经 compat 区 class_alias 等同可用。
 // 静态门面另立 Zpte 类（见下）——静态便捷入口不占用实例类名。
 
-/**
- * Zpte 静态门面（ZPTE 正名批——品牌短入口）
- *
- * 两类职责：
- *   - 静态便捷入口：validate / validateDetailed / audit /
- *     mapCompiledLine / getLastSourceMap / registerDirective /
- *     registerFunction / registerValidator / registerErrorMessages
- *     （转发引擎静态层，与 Zandy_Template:: 完全等价）；
- *   - 实例工厂：Zpte::engine(array($config)) 返回
- *     ZpteEngine 实例（实例真身类 ZpteEngine）。
- *
- * 为什么门面独立成类：PHP 单类不能同名共存实例与静态方法——
- * Engine 的 validate/validateDetailed 等是实例方法（承载实例配置
- * 叠加语义），静态门面必须另立。
- */
-if (!class_exists('Zpte', false)) {
-    class Zpte
-    {
-        /** 自标识指纹（撞名受控报错用；v1.21 反转后随真身保留） */
-        const ZPTE_ENGINE_ID = 'zpte-engine-id-1';
-
-        public static function __callStatic($name, $args)
-        {
-            // 受限转发：本门面未显式列出的静态全量转发 Zandy_Template
-            //（与 ZpteEngine::__callStatic 同构）。php-wasm 等
-            // 受限运行时亦可经此调用插件/内部静态，无需逐个显式转发。
-            return call_user_func_array(array('Zandy_Template', $name), $args);
-        }
-
-        /** 实例工厂：Zpte::engine(array('tplDir' => ...)) → 引擎实例 */
-        public static function engine($config = array())
-        {
-            return new ZpteEngine(is_array($config) ? $config : array());
-        }
-
-        public static function validate($template)
-        {
-            return Zandy_Template::validate($template);
-        }
-
-        public static function validateDetailed($template)
-        {
-            return Zandy_Template::validateDetailed($template);
-        }
-
-        public static function audit($template)
-        {
-            return Zandy_Template::audit($template);
-        }
-
-        public static function mapCompiledLine($line)
-        {
-            return Zandy_Template::mapCompiledLine($line);
-        }
-
-        public static function getLastSourceMap()
-        {
-            return Zandy_Template::getLastSourceMap();
-        }
-
-        public static function registerDirective($name, $handler, $position = 'after', $options = array())
-        {
-            return Zandy_Template::registerDirective($name, $handler, $position, $options);
-        }
-
-        public static function registerFunction($name, $handler, $position = 'after', $options = array())
-        {
-            return Zandy_Template::registerFunction($name, $handler, $position, $options);
-        }
-
-        public static function registerValidator($validator)
-        {
-            return Zandy_Template::registerValidator($validator);
-        }
-
-        public static function registerErrorMessages($lang, array $messages = array(), array $suggestions = array())
-        {
-            return Zandy_Template::registerErrorMessages($lang, $messages, $suggestions);
-        }
-
-        // —— 双门面补齐（v1.20.1）：以下显式转发与 Zandy_Template 静态层
-        //    用户面方法一一对应——Zpte:: 与 Zandy_Template:: 均可正常工作 ——
-
-        /** 渲染并输出（编译缓存 + 变量） */
-        public static function out($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC, $vars = null)
-        {
-            return Zandy_Template::out($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $cacheMod, $vars);
-        }
-
-        /** 渲染为字符串返回 */
-        public static function outString($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
-        {
-            return Zandy_Template::outString($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $vars);
-        }
-
-        /** 渲染并输出（HTML 缓存形态） */
-        public static function outHTML($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML, $vars = null)
-        {
-            return Zandy_Template::outHTML($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $outMod, $vars);
-        }
-
-        /** 渲染并输出（编译缓存，HTML 注释头形态） */
-        public static function outCache($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false)
-        {
-            return Zandy_Template::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-        }
-
-        /** 渲染并输出（eval 语法兜底形态） */
-        public static function outEval($tplFileName, $tplDir = '')
-        {
-            return Zandy_Template::outEval($tplFileName, $tplDir);
-        }
-
-        /** 编译模板源码为 PHP 产物源码 */
-        public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
-        {
-            return Zandy_Template::parse($s, $tplDir, $cacheDir, $tplFileName);
-        }
-
-        /** 渲染并输出（模板包含通道） */
-        public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
-        {
-            return Zandy_Template::includeTemplate($tplFileName, $tplDir, $cacheDir, $forceRefreshCache, $vars);
-        }
-
-        /** 当前模板变量集（open 模式顶层提取 / 显式变量） */
-        public static function getTemplateVars($explicitVars = null)
-        {
-            return Zandy_Template::getTemplateVars($explicitVars);
-        }
-
-        /** 覆盖式写入整份 siteConf */
-        public static function setSiteConf($conf)
-        {
-            return Zandy_Template::setSiteConf($conf);
-        }
-
-        /** 单键写入 siteConf */
-        public static function setSiteConfValue($key, $value)
-        {
-            return Zandy_Template::setSiteConfValue($key, $value);
-        }
-
-        /** 单键移除 siteConf（回退引擎默认） */
-        public static function clearSiteConfValue($key)
-        {
-            return Zandy_Template::clearSiteConfValue($key);
-        }
-
-        /** 清除编译产物缓存（zptec 子树） */
-        public static function clearCache($cacheDir = '', $tplFileName = '')
-        {
-            return Zandy_Template::clearCache($cacheDir, $tplFileName);
-        }
-
-        /** 读取 siteConf 单键（缺省回退 default） */
-        public static function siteConfValue($key, $default = null)
-        {
-            return Zandy_Template::siteConfValue($key, $default);
-        }
-
-        /** 读取整份 siteConf（合并引擎默认后） */
-        public static function getSiteConf()
-        {
-            return Zandy_Template::getSiteConf();
-        }
-
-        /** 设置全局默认转义上下文（html/js/url/css） */
-        public static function setDefaultEscape($ctx)
-        {
-            return Zandy_Template::setDefaultEscape($ctx);
-        }
-
-        /** 读取全局默认转义上下文 */
-        public static function getDefaultEscape()
-        {
-            return Zandy_Template::getDefaultEscape();
-        }
-
-        /** 结构校验开关（validate/validateDetailed 结构扫描的启用态） */
-        public static function setValidationEnabled($enable)
-        {
-            return Zandy_Template::setValidationEnabled($enable);
-        }
-
-        /** 注册片段缓存存储钩子 */
-        public static function setFragmentCacheStore($hooks)
-        {
-            return Zandy_Template::setFragmentCacheStore($hooks);
-        }
-
-        /** 模板包含栈：入栈 */
-        public static function pushTemplateInclude($artifactPath, $tplName = '')
-        {
-            return Zandy_Template::pushTemplateInclude($artifactPath, $tplName);
-        }
-
-        /** 模板包含栈：出栈 */
-        public static function popTemplateInclude()
-        {
-            return Zandy_Template::popTemplateInclude();
-        }
-
-        /** 错误终止（调试栏/告警通道） */
-        public static function halt($msg, $send_email = false)
-        {
-            return Zandy_Template::halt($msg, $send_email);
-        }
-
-        /** 载入内置插件 */
-        public static function loadBuiltinPlugins()
-        {
-            return Zandy_Template::loadBuiltinPlugins();
-        }
-
-        /** 路径是否位于基准目录内（运行时安全校验） */
-        public static function isRuntimePathWithinBase($path, $base)
-        {
-            return Zandy_Template::isRuntimePathWithinBase($path, $base);
-        }
-    }
-}
 
 
 // [COMPAT-BEGIN] Zandy_Template 兼容层（v1.21 反转批）——旧名与新名等同使用
@@ -12153,4 +11938,5 @@ class_alias('ZpteError', 'Zandy_Template_Error');
 class_alias('ZpteRuntimeException', 'Zandy_Template_RuntimeException');
 class_alias('ZpteSandboxPolicy', 'Zandy_Template_SandboxPolicy');
 class_alias('ZpteEngine', 'Zandy_Template_Engine');
+class_alias('Zpte', 'Zandy_Template');
 // [COMPAT-END]
