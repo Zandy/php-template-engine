@@ -298,7 +298,7 @@ class ConcurrencyP1Test extends TestKit
             'A-3 outHTML 并发冷启动只解析 1 次（6 进程实际 ' . count($lines) . ' 次）'
         );
         // 产物内容正确
-        $html = Zpte::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/', false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, array('x' => 'V'));
+        $html = Zpte::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/', false, ZPTE_CACHE_MOD_HTML_CONTENTS, array('x' => 'V'));
         $this->assertTrue(
             is_string($html) && strpos($html, 'A') !== false,
             'A-3 outHTML 并发后产物内容正确（HTML_CONTENTS 模式可读）'
@@ -816,7 +816,7 @@ class ConcurrencyP1Test extends TestKit
         file_put_contents($tplDir . 'sub/a.htm', 'A={$x}');
         $htmlCacheDir = $tplDir . 'cache/html/';
         mkdir($htmlCacheDir, 0777, true);
-        $r = Zpte::outHTML('sub/a.htm', $tplDir, $htmlCacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
+        $r = Zpte::outHTML('sub/a.htm', $tplDir, $htmlCacheDir, false, ZPTE_CACHE_MOD_HTML, array('x' => 'V'));
         $this->assertTrue(
             is_string($r) && is_file($r),
             'B-13 outHTML 子目录模板渲染成功'
@@ -827,7 +827,7 @@ class ConcurrencyP1Test extends TestKit
         );
         // 缓存目录不存在时按真实产物路径创建（历史靠错误 mkdir 碰巧创建 cacheDir）
         $freshDir = $tplDir . 'cache/html2/';
-        $r2 = Zpte::outHTML('sub/a.htm', $tplDir, $freshDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
+        $r2 = Zpte::outHTML('sub/a.htm', $tplDir, $freshDir, false, ZPTE_CACHE_MOD_HTML, array('x' => 'V'));
         $this->assertTrue(
             is_string($r2) && is_file($r2) && is_dir($freshDir) && !is_dir($freshDir . 'sub'),
             'B-13 缓存目录不存在时 outHTML 按真实产物路径创建目录并成功'

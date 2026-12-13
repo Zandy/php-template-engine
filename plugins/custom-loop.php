@@ -27,8 +27,8 @@ if (!class_exists('Zandy_Template')) {
 
 // 注册验证回调（在插件处理之前执行）
 Zandy_Template::registerValidator(function ($s, $protectedRanges = null) {
-    $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-    $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+    $delimiterLeft = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+    $delimiterRight = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
 
     // 匹配所有 custom-loop 和 /custom-loop 指令及其位置
     $pattern = "/$delimiterLeft(custom-loop|\\/custom-loop)(?:\\s+(.*?))?$delimiterRight/si";

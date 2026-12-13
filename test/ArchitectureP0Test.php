@@ -85,7 +85,7 @@ class ArchitectureP0Test extends TestKit
             'tplDir' => $root . 'tpl/',
         );
 
-        $out = Zpte::outHTML('secret.htm', $root . 'outside/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('secret.htm', $root . 'outside/', $root . 'cache/', true, ZPTE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(false === $out, 'P0-1 outHTML：tplDir 越出 tplBaseDir 返回 false（与 outCache 同边界）');
         $this->assertTrue(!is_string($out) || strpos($out, 'SECRET-OUTSIDE-CONTENT') === false, 'P0-1 outHTML：不得读取模板根外文件内容');
 
@@ -94,7 +94,7 @@ class ArchitectureP0Test extends TestKit
         $this->assertTrue(!is_string($code) || strpos($code, 'SECRET-OUTSIDE-CONTENT') === false, 'P0-1 outEval：不得返回模板根外文件的编译代码');
 
         // 模板根内：正常渲染（回归）
-        $out = Zpte::outHTML('ok.htm', $root . 'tpl/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('ok.htm', $root . 'tpl/', $root . 'cache/', true, ZPTE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(is_string($out) && strpos($out, 'OK-IN-BASE') !== false, 'P0-1 outHTML：模板根内正常渲染');
         $code = Zpte::outEval('ok.htm', $root . 'tpl/');
         $this->assertTrue(is_string($code) && strpos($code, 'OK-IN-BASE') !== false, 'P0-1 outEval：模板根内正常返回编译代码');
@@ -104,7 +104,7 @@ class ArchitectureP0Test extends TestKit
             'tplCacheBaseDir' => $root . 'cache/',
             'tplDir' => $root . 'tpl/',
         );
-        $out = Zpte::outHTML('secret.htm', $root . 'outside/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('secret.htm', $root . 'outside/', $root . 'cache/', true, ZPTE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(is_string($out) && strpos($out, 'SECRET-OUTSIDE-CONTENT') !== false, 'P0-1 未配置 tplBaseDir 时 outHTML 保持历史行为');
         $code = Zpte::outEval('secret.htm', $root . 'outside/');
         $this->assertTrue(is_string($code) && strpos($code, 'SECRET-OUTSIDE-CONTENT') !== false, 'P0-1 未配置 tplBaseDir 时 outEval 保持历史行为');
@@ -119,7 +119,7 @@ class ArchitectureP0Test extends TestKit
             'tplCacheBaseDir' => $root . 'cache/',
             'tplDir' => $tmpTpl,
         );
-        $out = Zpte::outHTML('r.htm', $tmpTpl, $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('r.htm', $tmpTpl, $root . 'cache/', true, ZPTE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(is_string($out) && strpos($out, 'ROOT-BASE-OK') !== false, 'P0-1 模板根为文件系统根时 outHTML 正常（不误判越界）');
         $code = Zpte::outEval('r.htm', $tmpTpl);
         $this->assertTrue(is_string($code) && strpos($code, 'ROOT-BASE-OK') !== false, 'P0-1 模板根为文件系统根时 outEval 正常（不误判越界）');

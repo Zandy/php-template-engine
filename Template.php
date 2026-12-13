@@ -46,9 +46,9 @@
  * 3. eval(Zpte::outEval($tplFileName, $tplDir));
  *
  * 或者使用通用方法：
- * include_once(Zpte::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_PHPC));
- * echo Zpte::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
- * eval(Zpte::out($tplName, $tplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_EVAL));
+ * include_once(Zpte::out($tplName, $tplDir, '', false, ZPTE_CACHE_MOD_PHPC));
+ * echo Zpte::out($tplName, $tplDir, '', false, ZPTE_CACHE_MOD_HTML);
+ * eval(Zpte::out($tplName, $tplDir, '', false, ZPTE_CACHE_MOD_EVAL));
  *
  * 此文件最后有更多使用方法例子
  */
@@ -69,10 +69,10 @@ if (class_exists('Zpte', false)
     die('ZPTE 致命错误：当前进程已存在同名类 Zpte 且非本引擎（自标识指纹缺失或不符）——请将宿主侧类改名后重试');
 }
 defined('Zandy_Template') || define('Zandy_Template', true);
-defined('ZANDY_TEMPLATE_CACHE_MOD_PHPC') || define('ZANDY_TEMPLATE_CACHE_MOD_PHPC', 1); // parsed a file and return the result file name
-defined('ZANDY_TEMPLATE_CACHE_MOD_HTML') || define('ZANDY_TEMPLATE_CACHE_MOD_HTML', 2); // cache as a html file and return the html file name
-defined('ZANDY_TEMPLATE_CACHE_MOD_EVAL') || define('ZANDY_TEMPLATE_CACHE_MOD_EVAL', 4); // parsed a file and return as a string for eval
-defined('ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS') || define('ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS', 8); // cache as a html file and return the html file content
+defined('ZPTE_CACHE_MOD_PHPC') || define('ZPTE_CACHE_MOD_PHPC', 1); // parsed a file and return the result file name
+defined('ZPTE_CACHE_MOD_HTML') || define('ZPTE_CACHE_MOD_HTML', 2); // cache as a html file and return the html file name
+defined('ZPTE_CACHE_MOD_EVAL') || define('ZPTE_CACHE_MOD_EVAL', 4); // parsed a file and return as a string for eval
+defined('ZPTE_CACHE_MOD_HTML_CONTENTS') || define('ZPTE_CACHE_MOD_HTML_CONTENTS', 8); // cache as a html file and return the html file content
 /**
  * 模板分隔符定义
  *
@@ -85,10 +85,10 @@ defined('ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS') || define('ZANDY_TEMPLATE_CACH
  */
 // define 守卫：允许用户在 require 本文件之前预定义覆盖（定界符任意可配置）。
 // 注意：覆盖值在首次编译时经 validateDelimiterConfig() 校验（空串/NUL 拒绝）
-defined('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT') || define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '<!--{'); // 逻辑控制语句左分隔符
-defined('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT') || define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '}-->'); // 逻辑控制语句右分隔符
-defined('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT') || define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{'); // 变量输出左分隔符
-defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
+defined('ZPTE_DELIMITER_LOGIC_LEFT') || define('ZPTE_DELIMITER_LOGIC_LEFT', '<!--{'); // 逻辑控制语句左分隔符
+defined('ZPTE_DELIMITER_LOGIC_RIGHT') || define('ZPTE_DELIMITER_LOGIC_RIGHT', '}-->'); // 逻辑控制语句右分隔符
+defined('ZPTE_DELIMITER_VAR_LEFT') || define('ZPTE_DELIMITER_VAR_LEFT', '{'); // 变量输出左分隔符
+defined('ZPTE_DELIMITER_VAR_RIGHT') || define('ZPTE_DELIMITER_VAR_RIGHT', '}'); // 变量输出右分隔符
 
 // 编译产物世代号——不是项目发布版本（两者独立）。
 // 判断标准：这条变更会不会让同一个模板编译出不同的 PHP 代码？
@@ -98,20 +98,8 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
 // v1.19.0 bump：{| 函数输出} 新语法（原按字面输出的 {|…} 改编译为 echo 调用）
 // + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
-define('ZANDY_TEMPLATE_COMPILER_VERSION', '1797081600'); // 世代 bump：默认产物形态 heredoc → quote（升级全量新缓存文件名，旧产物隔离）
+define('ZPTE_COMPILER_VERSION', '1797081600'); // 世代 bump：默认产物形态 heredoc → quote（升级全量新缓存文件名，旧产物隔离）
 
-// ── ZPTE 短名常量别名（ZPTE 正名批）：ZANDY_TEMPLATE_* 的同值镜像 ──
-// 与类别名（Zpte/ZpteError）同哲学：宿主已自定义同名常量时让位。
-// 新代码建议用 ZPTE_*；ZANDY_TEMPLATE_* 双轨保留（退役另行公告）。
-defined('ZPTE_CACHE_MOD_PHPC') || define('ZPTE_CACHE_MOD_PHPC', ZANDY_TEMPLATE_CACHE_MOD_PHPC);
-defined('ZPTE_CACHE_MOD_HTML') || define('ZPTE_CACHE_MOD_HTML', ZANDY_TEMPLATE_CACHE_MOD_HTML);
-defined('ZPTE_CACHE_MOD_EVAL') || define('ZPTE_CACHE_MOD_EVAL', ZANDY_TEMPLATE_CACHE_MOD_EVAL);
-defined('ZPTE_CACHE_MOD_HTML_CONTENTS') || define('ZPTE_CACHE_MOD_HTML_CONTENTS', ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
-defined('ZPTE_DELIMITER_LOGIC_LEFT') || define('ZPTE_DELIMITER_LOGIC_LEFT', ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT);
-defined('ZPTE_DELIMITER_LOGIC_RIGHT') || define('ZPTE_DELIMITER_LOGIC_RIGHT', ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT);
-defined('ZPTE_DELIMITER_VAR_LEFT') || define('ZPTE_DELIMITER_VAR_LEFT', ZANDY_TEMPLATE_DELIMITER_VAR_LEFT);
-defined('ZPTE_DELIMITER_VAR_RIGHT') || define('ZPTE_DELIMITER_VAR_RIGHT', ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT);
-defined('ZPTE_COMPILER_VERSION') || define('ZPTE_COMPILER_VERSION', ZANDY_TEMPLATE_COMPILER_VERSION);
 
 /**
  * ZPTE 结构化错误异常（tpl_error_mode = 'exception' 时替代 halt/exit）
@@ -1546,69 +1534,69 @@ private static function escapeHaltHtml($value)
      * 通用输出方法：根据缓存模式返回不同的结果
      *
      * 这是一个通用方法，根据 $cacheMod 参数调用不同的输出方法：
-     * - ZANDY_TEMPLATE_CACHE_MOD_PHPC (1): 返回 PHP 缓存文件路径（用于 include）
-     * - ZANDY_TEMPLATE_CACHE_MOD_HTML (2): 返回 HTML 文件路径
-     * - ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS (8): 返回 HTML 内容字符串
-     * - ZANDY_TEMPLATE_CACHE_MOD_EVAL (4): 返回可 eval 的 PHP 代码字符串
+     * - ZPTE_CACHE_MOD_PHPC (1): 返回 PHP 缓存文件路径（用于 include）
+     * - ZPTE_CACHE_MOD_HTML (2): 返回 HTML 文件路径
+     * - ZPTE_CACHE_MOD_HTML_CONTENTS (8): 返回 HTML 内容字符串
+     * - ZPTE_CACHE_MOD_EVAL (4): 返回可 eval 的 PHP 代码字符串
      *
      * @param string $tplFileName 模板文件名（如 'header.htm'）
      * @param string $tplDir 模板目录路径（可选，默认使用 self::siteConfValue('tplDir')）
      * @param string $cacheDir 缓存目录路径（可选，默认使用 self::siteConfValue('tplCacheBaseDir')）
      * @param bool $forceRefreshCache 是否强制刷新缓存（默认 false）
-     * @param int $cacheMod 缓存模式（默认 ZANDY_TEMPLATE_CACHE_MOD_PHPC）：
-     *   - ZANDY_TEMPLATE_CACHE_MOD_PHPC (1): 返回 PHP 缓存文件路径
-     *   - ZANDY_TEMPLATE_CACHE_MOD_HTML (2): 返回 HTML 文件路径
-     *   - ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS (8): 返回 HTML 内容字符串
-     *   - ZANDY_TEMPLATE_CACHE_MOD_EVAL (4): 返回可 eval 的 PHP 代码字符串
+     * @param int $cacheMod 缓存模式（默认 ZPTE_CACHE_MOD_PHPC）：
+     *   - ZPTE_CACHE_MOD_PHPC (1): 返回 PHP 缓存文件路径
+     *   - ZPTE_CACHE_MOD_HTML (2): 返回 HTML 文件路径
+     *   - ZPTE_CACHE_MOD_HTML_CONTENTS (8): 返回 HTML 内容字符串
+     *   - ZPTE_CACHE_MOD_EVAL (4): 返回可 eval 的 PHP 代码字符串
      * @param array|null $vars 显式传递的变量（可选，仅用于 HTML 模式）
      * @return string|false 根据 $cacheMod 返回文件路径、内容字符串或 PHP 代码，失败返回 false
      *
      * @example
      * // 返回 PHP 缓存文件路径（用于 include）
-     * $cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+     * $cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZPTE_CACHE_MOD_PHPC);
      * include $cacheFile;
      *
      * // 返回 HTML 文件路径
-     * $htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+     * $htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZPTE_CACHE_MOD_HTML);
      * echo file_get_contents($htmlFile);
      *
      * // 返回 HTML 内容字符串
-     * $html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
+     * $html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
      * echo $html;
      *
      * // 返回可 eval 的 PHP 代码
-     * $code = Zpte::out('template.htm', $tplDir, false, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+     * $code = Zpte::out('template.htm', $tplDir, false, false, ZPTE_CACHE_MOD_EVAL);
      * eval($code);
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
-    public static function out($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC, $vars = null)
+    public static function out($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $cacheMod = ZPTE_CACHE_MOD_PHPC, $vars = null)
     {
         // HTML_CONTENTS(8) 不在下方 $mods 位掩码内（7 & 8 = 0），
         // 必须先于 switch 判断，否则该模式永远落入 default 返回 PHP 缓存路径
-        if ($cacheMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) {
+        if ($cacheMod & ZPTE_CACHE_MOD_HTML_CONTENTS) {
             return Zpte::outHTML(
                 $tplFileName,
                 $tplDir,
                 $cacheDir,
                 $forceRefreshCache,
-                ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS,
+                ZPTE_CACHE_MOD_HTML_CONTENTS,
                 $vars
             );
         }
-        $mods = ZANDY_TEMPLATE_CACHE_MOD_PHPC | ZANDY_TEMPLATE_CACHE_MOD_HTML | ZANDY_TEMPLATE_CACHE_MOD_EVAL;
+        $mods = ZPTE_CACHE_MOD_PHPC | ZPTE_CACHE_MOD_HTML | ZPTE_CACHE_MOD_EVAL;
         switch ($mods & $cacheMod) {
-            case ZANDY_TEMPLATE_CACHE_MOD_PHPC:
+            case ZPTE_CACHE_MOD_PHPC:
                 return Zpte::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
-            case ZANDY_TEMPLATE_CACHE_MOD_HTML:
+            case ZPTE_CACHE_MOD_HTML:
                 return Zpte::outHTML(
                     $tplFileName,
                     $tplDir,
                     $cacheDir,
                     $forceRefreshCache,
-                    ZANDY_TEMPLATE_CACHE_MOD_HTML,
+                    ZPTE_CACHE_MOD_HTML,
                     $vars
                 );
-            case ZANDY_TEMPLATE_CACHE_MOD_EVAL:
+            case ZPTE_CACHE_MOD_EVAL:
                 return Zpte::outEval($tplFileName, $tplDir);
             default:
                 return Zpte::outCache($tplFileName, $tplDir, $cacheDir, $forceRefreshCache);
@@ -2553,7 +2541,7 @@ private static function escapeHaltHtml($value)
             // 免去重复计算——热路径微优化，见 outCache memoKey 处注释）
             $cacheRealFilename = $cacheDir2x . $tplFileName . '.'
                 . substr($configSig, 0, 12) . '.'
-                . md5($tplDir2 . $tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|' . $hostTag) . '.php';
+                . md5($tplDir2 . $tplFileName . '|' . ZPTE_COMPILER_VERSION . '|' . $hostTag) . '.php';
             if (count(self::$cacheArtifactPathMemo) > 128) {
                 self::$cacheArtifactPathMemo = array();
             }
@@ -4149,25 +4137,25 @@ private static function escapeHaltHtml($value)
      * @param string $tplDir 模板目录路径（可选，默认使用 self::siteConfValue('tplDir')）
      * @param string $cacheDir 缓存目录路径（可选，仅非空字符串视为有效目录，带或不带尾斜杠均可。缺省时依次回退 self::siteConfValue('cacheHTMLDir') → self::siteConfValue('tplCacheBaseDir')）
      * @param bool $forceRefreshCache 是否强制刷新缓存（默认 false）
-     * @param int $outMod 输出模式（默认 ZANDY_TEMPLATE_CACHE_MOD_HTML）：
-     *   - ZANDY_TEMPLATE_CACHE_MOD_HTML (2): 返回 HTML 文件路径
-     *   - ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS (8): 返回 HTML 内容字符串
+     * @param int $outMod 输出模式（默认 ZPTE_CACHE_MOD_HTML）：
+     *   - ZPTE_CACHE_MOD_HTML (2): 返回 HTML 文件路径
+     *   - ZPTE_CACHE_MOD_HTML_CONTENTS (8): 返回 HTML 内容字符串
      * @param array|null $vars 显式传递的变量（可选，如果提供则只使用这些变量，忽略全局变量配置）
      * @return string|false 根据 $outMod 返回文件路径或内容字符串，失败返回 false
      *
      * @example
      * // 返回文件路径
-     * $htmlFile = Zpte::outHTML('page.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+     * $htmlFile = Zpte::outHTML('page.htm', $tplDir, $cacheDir, false, ZPTE_CACHE_MOD_HTML);
      * if ($htmlFile) {
      *     echo file_get_contents($htmlFile);
      * }
      *
      * // 返回 HTML 内容
-     * $html = Zpte::outHTML('page.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
+     * $html = Zpte::outHTML('page.htm', $tplDir, $cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
      * echo $html;
      * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
-    public static function outHTML($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML, $vars = null)
+    public static function outHTML($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $outMod = ZPTE_CACHE_MOD_HTML, $vars = null)
     {
         // V2-13：文件系统调用前校验模板名（NUL 字节 / 超长）
         self::validateTemplateName($tplFileName);
@@ -4225,7 +4213,7 @@ private static function escapeHaltHtml($value)
         // auto_escape/sandbox 等配置变化不得复用旧 HTML 产物。
         $cacheRealFilename = $cacheDir . $tplBase . '.'
             . md5(
-                $tplFileName . '|' . ZANDY_TEMPLATE_COMPILER_VERSION
+                $tplFileName . '|' . ZPTE_COMPILER_VERSION
                 . '|' . $tplDir . '|' . self::currentHostTag()
                 . '|' . self::compileConfigSignature()
             ) . '.htm';
@@ -4314,13 +4302,13 @@ private static function escapeHaltHtml($value)
             }
             // 统一读路径：缓存命中 / 双重检查复用 / 本次渲染后——需要内容而
             // $r 尚未取得时从产物读取（@：并发删除竞态按失败处理，告警不入页面）
-            if (($outMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) && $r === null) {
+            if (($outMod & ZPTE_CACHE_MOD_HTML_CONTENTS) && $r === null) {
                 if (!self::isCachePathSafe($cacheRealFilename, $cacheDir)) {
                     return false;
                 }
                 $r = @file_get_contents($cacheRealFilename);
             }
-            if ($outMod & ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS) {
+            if ($outMod & ZPTE_CACHE_MOD_HTML_CONTENTS) {
                 return $r; // return html contents
             }
             return $cacheRealFilename; // return html filename
@@ -4512,10 +4500,10 @@ private static function escapeHaltHtml($value)
         self::validateDelimiterConfig();
 
         // 预编译分隔符模式
-        $left = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-        $right = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
-        $varLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
-        $varRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
+        $left = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+        $right = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
+        $varLeft = preg_quote(ZPTE_DELIMITER_VAR_LEFT, '/');
+        $varRight = preg_quote(ZPTE_DELIMITER_VAR_RIGHT, '/');
 
         self::$compiledPatterns = [
             'delimiters' => [
@@ -4531,8 +4519,8 @@ private static function escapeHaltHtml($value)
             // 多字符右定界符（如 -->）时排除首字符是不动点近似（表达式内出现
             // 该字符属极端形态，由字面回退语义兜底）
             'output_patterns' => self::buildOutputPatterns(
-                ZANDY_TEMPLATE_DELIMITER_VAR_LEFT,
-                ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT
+                ZPTE_DELIMITER_VAR_LEFT,
+                ZPTE_DELIMITER_VAR_RIGHT
             ),
         ];
     }
@@ -4556,10 +4544,10 @@ private static function escapeHaltHtml($value)
             return;
         }
         $names = array(
-            'ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT',
-            'ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT',
-            'ZANDY_TEMPLATE_DELIMITER_VAR_LEFT',
-            'ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT',
+            'ZPTE_DELIMITER_LOGIC_LEFT',
+            'ZPTE_DELIMITER_LOGIC_RIGHT',
+            'ZPTE_DELIMITER_VAR_LEFT',
+            'ZPTE_DELIMITER_VAR_RIGHT',
         );
         foreach ($names as $name) {
             $value = constant($name);
@@ -4570,8 +4558,8 @@ private static function escapeHaltHtml($value)
                 self::halt('模板定界符配置错误：' . $name . ' 含 NUL 字节——定界符不允许包含 NUL（空字节可绕过文件系统与协议层校验）', true);
             }
         }
-        $logicLeft = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $varLeft = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
+        $logicLeft = ZPTE_DELIMITER_LOGIC_LEFT;
+        $varLeft = ZPTE_DELIMITER_VAR_LEFT;
         $endsWithVar = ($logicLeft !== $varLeft && $varLeft !== ''
             && strlen($logicLeft) >= strlen($varLeft)
             && substr($logicLeft, -strlen($varLeft)) === $varLeft);
@@ -4647,7 +4635,7 @@ private static function escapeHaltHtml($value)
         self::initCompiledPatterns();
         return isset(self::$compiledPatterns['delimiters'][$type])
             ? self::$compiledPatterns['delimiters'][$type]
-            : preg_quote(constant('ZANDY_TEMPLATE_DELIMITER_' . strtoupper(str_replace('_', '_', $type))), '/');
+            : preg_quote(constant('ZPTE_DELIMITER_' . strtoupper(str_replace('_', '_', $type))), '/');
     }
 
     /**
@@ -4691,8 +4679,8 @@ private static function escapeHaltHtml($value)
     {
         // 独立词法路径（audit/scanDirectiveStructure 直连）可能尚未初始化缓存
         self::initCompiledPatterns();
-        $lq = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
-        $rq = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+        $lq = ZPTE_DELIMITER_VAR_LEFT;
+        $rq = ZPTE_DELIMITER_VAR_RIGHT;
         // CI run 2308 性能修复（O(n²) 词法探测）：PCRE 的 `\G`+offset 并非
         // 「只在 offset 尝试」——探测失败后引擎从 offset 逐位置推进扫完剩余
         // 全串（每次匹配 O(剩余长度)，16000 个 var 标签 × 平均 1MB = O(n²)，
@@ -5039,7 +5027,7 @@ private static function escapeHaltHtml($value)
             return '模板语法错误：\'{| 函数输出}\'（第 ' . $line . ' 行）括号不配对——( [ { 与 ) ] } 必须成对、字符串字面量必须闭合；实际：{|' . $snippet;
         }
         return '模板语法错误：\'{| 函数输出}\'（第 ' . $line . ' 行）未闭合——\'{|\' 之后缺少配对的右定界符 '
-            . self::escapeHaltHtml(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT)
+            . self::escapeHaltHtml(ZPTE_DELIMITER_VAR_RIGHT)
             . '（字符串字面量未闭合或括号未配对会使标签体延伸至文末）；实际：{|' . $snippet;
     }
 
@@ -5201,7 +5189,7 @@ private static function escapeHaltHtml($value)
                         }
                     }
                     // 检查是否遇到右分隔符（LOGIC 右定界符常量驱动——历史硬编码 }-->）
-                    if (preg_match('/^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '/', $remaining, $m, PREG_OFFSET_CAPTURE)) {
+                    if (preg_match('/^' . preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/') . '/', $remaining, $m, PREG_OFFSET_CAPTURE)) {
                         if ($m[0][1] === 0) { // 确保右定界符在当前位置
                             return trim(substr($text, $exprStart, $pos - $exprStart));
                         }
@@ -6065,7 +6053,7 @@ private static function escapeHaltHtml($value)
             $expr = ($negate ? '!' : '') . $funcMap[$testType] . '(' . $var . ')';
         }
 
-        return ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . $matches[1] . " " . $expr . ($rest ? " " . $rest : "") . " " . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        return ZPTE_DELIMITER_LOGIC_LEFT . $matches[1] . " " . $expr . ($rest ? " " . $rest : "") . " " . ZPTE_DELIMITER_LOGIC_RIGHT;
     }
 
     // }}}
@@ -6657,9 +6645,9 @@ private static function escapeHaltHtml($value)
     private static function lexTokenStreamGen($s, &$diagnostics = null)
     {
         $collecting = $diagnostics !== null;
-        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
-        $vLeft = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
+        $left = ZPTE_DELIMITER_LOGIC_LEFT;
+        $right = ZPTE_DELIMITER_LOGIC_RIGHT;
+        $vLeft = ZPTE_DELIMITER_VAR_LEFT;
         $leftLen = strlen($left);
         $rightLen = strlen($right);
 
@@ -6934,7 +6922,7 @@ private static function escapeHaltHtml($value)
                 $tok['icu_op'] = $hit['op'];
                 // 尾部减原始 VAR_RIGHT 长度（bodyEnd 含右定界符；delimiters
                 // 缓存是 preg_quote 形态，长度会多减导致 body 尾部污染）
-                $tok['icu_body'] = substr($s, $hit['bodyStart'], $hit['bodyEnd'] - $hit['bodyStart'] - strlen(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT));
+                $tok['icu_body'] = substr($s, $hit['bodyStart'], $hit['bodyEnd'] - $hit['bodyStart'] - strlen(ZPTE_DELIMITER_VAR_RIGHT));
             } elseif ($kind === 'icu_unclosed') {
                 $tok['icu_expr'] = $hit['expr'];
                 $tok['icu_op'] = $hit['op'];
@@ -7872,9 +7860,9 @@ private static function escapeHaltHtml($value)
             //（‹php› 岛外）——岛内的 PHP 表达式（位或 |、数组 {} 等）
             // 不得参与匹配。按 ‹php› 朴素切分 HTML 游程（岛串内的
             // 定界符序列属病态模板，诊断宁可漏报不误报）
-            $stage13Lq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
-            $stage13Rq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
-            $stage13NoDelim = '[^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
+            $stage13Lq = preg_quote(ZPTE_DELIMITER_VAR_LEFT, '/');
+            $stage13Rq = preg_quote(ZPTE_DELIMITER_VAR_RIGHT, '/');
+            $stage13NoDelim = '[^' . preg_quote(ZPTE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZPTE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
             $strPat = '/' . $stage13Lq . '\$' . $stage13NoDelim . '\|(' . $stage13NoDelim . '+)' . $stage13Rq . '/';
             // HTML 游程切分：开标签进岛、闭合标签出岛（产物由编译器机器生成，
             // 岛标签形态已知；echo 守护岛字符串内无闭合标签序列）
@@ -7934,9 +7922,9 @@ private static function escapeHaltHtml($value)
             // 产物 PHP 表达式（htmlspecialchars 位或 |、for 包装 {}）不
             // 得参与匹配（全产物扫描曾把 ENT_QUOTES | ENT_SUBSTITUTE 误
             // 报为过滤器链）。heredoc 形态由分段状态机天然隔离代码段。
-            $stage13Lq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
-            $stage13Rq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
-            $stage13NoDelim = '[^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
+            $stage13Lq = preg_quote(ZPTE_DELIMITER_VAR_LEFT, '/');
+            $stage13Rq = preg_quote(ZPTE_DELIMITER_VAR_RIGHT, '/');
+            $stage13NoDelim = '[^' . preg_quote(ZPTE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZPTE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
             $strPat = '/' . $stage13Lq . '\$' . $stage13NoDelim . '\|(' . $stage13NoDelim . '+)' . $stage13Rq . '/';
             $outLen = strlen($out);
             for ($si = 0; $si < $outLen; $si++) {
@@ -7988,9 +7976,9 @@ private static function escapeHaltHtml($value)
                     // 遗留的 {$var|filter}：未注册过滤器 → 编译期点名诊断
                     //（检测正则由 VAR 定界符常量驱动——历史硬编码 { }，
                     // 自定义 VAR 定界符组合的遗留管道同样要被点名）
-                    $stage13Lq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT, '/');
-                    $stage13Rq = preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT, '/');
-                    $stage13NoDelim = '[^' . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
+                    $stage13Lq = preg_quote(ZPTE_DELIMITER_VAR_LEFT, '/');
+                    $stage13Rq = preg_quote(ZPTE_DELIMITER_VAR_RIGHT, '/');
+                    $stage13NoDelim = '[^' . preg_quote(ZPTE_DELIMITER_VAR_LEFT[0], '/') . preg_quote(ZPTE_DELIMITER_VAR_RIGHT[0], '/') . ']*';
                     if (preg_match_all('/' . $stage13Lq . '\$' . $stage13NoDelim . '?\|(' . $stage13NoDelim . '+)' . $stage13Rq . '/s', $part, $fm)) {
                         // 诊断准确性（L4 顺手修）：正则贪婪回溯会让链捕获只
                         // 得尾段（{$v|nosuch|lower} 抓 lower）——变量段改非
@@ -8383,8 +8371,8 @@ private static function escapeHaltHtml($value)
         // （引号/括号感知），链逐段查注册表（与旧正则同语义：首段必须
         // 是注册过滤器，全链注册才接管编译；任一未注册 → 原文保留给
         // 阶段 13 点名）。
-        $lq = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
-        $rq = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+        $lq = ZPTE_DELIMITER_VAR_LEFT;
+        $rq = ZPTE_DELIMITER_VAR_RIGHT;
         $lLen = strlen($lq);
         $rLen = strlen($rq);
         if (substr($raw, 0, $lLen) !== $lq || substr($raw, -$rLen) !== $rq) {
@@ -8433,8 +8421,8 @@ private static function escapeHaltHtml($value)
         $raw = $t['raw'];
         $converted = self::convertIsTests($raw);
         if ($converted !== $raw) {
-            $leftC = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-            $rightC = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+            $leftC = ZPTE_DELIMITER_LOGIC_LEFT;
+            $rightC = ZPTE_DELIMITER_LOGIC_RIGHT;
             if (substr($converted, 0, strlen($leftC)) === $leftC
                 && substr($converted, -strlen($rightC)) === $rightC
             ) {
@@ -9375,8 +9363,8 @@ private static function escapeHaltHtml($value)
         if (stripos($s, 'is') === false) {
             return $s;
         }
-        $delimiterLeft = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $delimiterRight = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $delimiterLeft = ZPTE_DELIMITER_LOGIC_LEFT;
+        $delimiterRight = ZPTE_DELIMITER_LOGIC_RIGHT;
         $delimiterLeftPattern = preg_quote($delimiterLeft, '/');
         $delimiterRightPattern = preg_quote($delimiterRight, '/');
 
@@ -9496,8 +9484,8 @@ private static function escapeHaltHtml($value)
      */
     public static function matchLeadingExtends($s)
     {
-        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $left = ZPTE_DELIMITER_LOGIC_LEFT;
+        $right = ZPTE_DELIMITER_LOGIC_RIGHT;
         $len = strlen($s);
         $pos = 0;
         while (true) {
@@ -9557,8 +9545,8 @@ private static function escapeHaltHtml($value)
     {        if (strpos($s, '```') === false && strpos($s, '~~~') === false) {
             return $s;
         }
-        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $left = ZPTE_DELIMITER_LOGIC_LEFT;
+        $right = ZPTE_DELIMITER_LOGIC_RIGHT;
         $litOpen = $left . 'literal' . $right;
         $litClose = $left . '/literal' . $right;
         $leftQ = preg_quote($left, '/');
@@ -9701,8 +9689,8 @@ private static function escapeHaltHtml($value)
         if (strpos($s, 'literal') === false) {
             return $ranges;
         }
-        $leftQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-        $rightQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $leftQ = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+        $rightQ = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
         if (preg_match_all('/(' . $leftQ . '-?literal-?' . $rightQ . ').*?(' . $leftQ . '-?\/literal-?' . $rightQ . ')/is', $s, $litM, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
             foreach ($litM as $lm) {
                 $ranges[] = array($lm[0][1], $lm[0][1] + strlen($lm[0][0]));
@@ -9747,8 +9735,8 @@ private static function escapeHaltHtml($value)
             // 才判定为越位（行号按原文 offset 计算，与历史一致）
             $litRanges = array();
             if (strpos($s, 'literal') !== false) {
-                $leftQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-                $rightQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+                $leftQ = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+                $rightQ = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
                 if (preg_match_all('/(' . $leftQ . '-?literal-?' . $rightQ . ').*?(' . $leftQ . '-?\/literal-?' . $rightQ . ')/is', $s, $litM, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
                     foreach ($litM as $lm) {
                         $litRanges[] = array($lm[0][1], $lm[0][1] + strlen($lm[0][0]));
@@ -10252,8 +10240,8 @@ private static function escapeHaltHtml($value)
     {
         $messages = array();
         $raw = isset($t['raw']) ? $t['raw'] : '';
-        $lq = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
-        $rq = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+        $lq = ZPTE_DELIMITER_VAR_LEFT;
+        $rq = ZPTE_DELIMITER_VAR_RIGHT;
         if (substr($raw, 0, strlen($lq)) !== $lq || substr($raw, -strlen($rq)) !== $rq) {
             return $messages;
         }
@@ -11194,8 +11182,8 @@ private static function escapeHaltHtml($value)
      */
     private static function replaceBlockDirectivesBalanced($s, $name, $handler, $context, $EOB)
     {
-        $left = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $right = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $left = ZPTE_DELIMITER_LOGIC_LEFT;
+        $right = ZPTE_DELIMITER_LOGIC_RIGHT;
         $closeSeq = $left . '/' . $name . $right;
         // 开标签正则与历史形态一致（参数可选、si 修饰）；name 前的 '/' 使
         // 闭合标签不会被本正则误匹配
@@ -11320,8 +11308,8 @@ private static function escapeHaltHtml($value)
         // literal 开/闭标签正则由 LOGIC 定界符常量驱动（历史硬编码 <!--{...}-->，
         // 定界符任意组合下必须跟随 LOGIC_LEFT/RIGHT，如 [[literal]]...[[/literal]]；
         // -? 为空白控制修饰符适配，与历史语义一致）
-        $leftQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-        $rightQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $leftQ = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+        $rightQ = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
         return preg_replace_callback(
             '/(' . $leftQ . '-?literal-?' . $rightQ . ').*?(' . $leftQ . '-?\/literal-?' . $rightQ . ')/is',
             function ($m) use (&$guards) {
@@ -11692,7 +11680,7 @@ class ZpteEngine
      * 静态门面转发（ZPTE 正名批）：Zpte::/Engine:: 的静态便捷入口
      *
      * 未在 Engine 定义为真静态方法的调用，转发到引擎静态层
-     * （Zandy_Template 同名方法）——Zpte::validate() /
+     * ——Zpte::validate() /
      * Zpte::validateDetailed() / Zpte::registerDirective() /
      * Zpte::registerErrorMessages() 等与 Zpte:: 完全等价。
      *
@@ -11803,10 +11791,10 @@ class ZpteEngine
      * @param string $tplFileName 模板文件名
      * @param array|null $vars 显式变量
      * @param bool $forceRefreshCache 是否强制刷新缓存
-     * @param int $cacheMod 输出模式（ZANDY_TEMPLATE_CACHE_MOD_*）
+     * @param int $cacheMod 输出模式（ZPTE_CACHE_MOD_*）
      * @return mixed 依模式返回产物路径 / HTML 内容 / PHP 代码
      */
-    public function out($tplFileName, $vars = null, $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC)
+    public function out($tplFileName, $vars = null, $forceRefreshCache = false, $cacheMod = ZPTE_CACHE_MOD_PHPC)
     {
         return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $cacheMod, $vars) {
             return Zpte::out($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $cacheMod, $vars);
@@ -11814,7 +11802,7 @@ class ZpteEngine
     }
 
     /** 渲染为 HTML 缓存（委托 outHTML，实例配置叠加） */
-    public function outHTML($tplFileName, $vars = null, $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML)
+    public function outHTML($tplFileName, $vars = null, $forceRefreshCache = false, $outMod = ZPTE_CACHE_MOD_HTML)
     {
         return $this->withSiteConf(function () use ($tplFileName, $forceRefreshCache, $outMod, $vars) {
             return Zpte::outHTML($tplFileName, (string)$this->getConfig('tplDir', ''), (string)$this->getConfig('cacheDir', ''), $forceRefreshCache, $outMod, $vars);
@@ -11939,4 +11927,15 @@ class_alias('ZpteRuntimeException', 'Zandy_Template_RuntimeException');
 class_alias('ZpteSandboxPolicy', 'Zandy_Template_SandboxPolicy');
 class_alias('ZpteEngine', 'Zandy_Template_Engine');
 class_alias('Zpte', 'Zandy_Template');
+
+// ── ZANDY_TEMPLATE_* 常量镜像（compat）——旧名同值，宿主已定义时让位 ──
+defined('ZANDY_TEMPLATE_CACHE_MOD_PHPC') || define('ZANDY_TEMPLATE_CACHE_MOD_PHPC', ZPTE_CACHE_MOD_PHPC);
+defined('ZANDY_TEMPLATE_CACHE_MOD_HTML') || define('ZANDY_TEMPLATE_CACHE_MOD_HTML', ZPTE_CACHE_MOD_HTML);
+defined('ZANDY_TEMPLATE_CACHE_MOD_EVAL') || define('ZANDY_TEMPLATE_CACHE_MOD_EVAL', ZPTE_CACHE_MOD_EVAL);
+defined('ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS') || define('ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS', ZPTE_CACHE_MOD_HTML_CONTENTS);
+defined('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT') || define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', ZPTE_DELIMITER_LOGIC_LEFT);
+defined('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT') || define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', ZPTE_DELIMITER_LOGIC_RIGHT);
+defined('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT') || define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', ZPTE_DELIMITER_VAR_LEFT);
+defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', ZPTE_DELIMITER_VAR_RIGHT);
+defined('ZANDY_TEMPLATE_COMPILER_VERSION') || define('ZANDY_TEMPLATE_COMPILER_VERSION', ZPTE_COMPILER_VERSION);
 // [COMPAT-END]

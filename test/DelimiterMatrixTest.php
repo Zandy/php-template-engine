@@ -2,8 +2,8 @@
 /**
  * 定界符组合矩阵回归测试（定界符任意可配置特性）
  *
- * 4 个定界符常量（ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT/RIGHT、
- * ZANDY_TEMPLATE_DELIMITER_VAR_LEFT/RIGHT）在任意合理值组合下，引擎
+ * 4 个定界符常量（ZPTE_DELIMITER_LOGIC_LEFT/RIGHT、
+ * ZPTE_DELIMITER_VAR_LEFT/RIGHT）在任意合理值组合下，引擎
  * 全部语法面必须正常工作。覆盖三类消歧形态：
  *   - 分离形态：LOGIC 与 VAR 左定界符互不重叠（默认 <!--{ }--> 等）
  *   - 同位形态：两者相同或互为前缀（{ }、[[ ]]）——输出形态优先探测
@@ -218,10 +218,10 @@ class DelimiterMatrixTest extends TestKit
         $this->assertTrue(!$r['halted'] && $r['msg'] === 'OK', '守卫：LOGIC_LEFT 以 VAR_LEFT 结尾 → 允许配置且消歧正确（' . $this->clip($r['msg']) . '）');
 
         // require 前外部预定义：引擎守卫不覆盖既有常量
-        $script = 'define("ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT", "[[");
-define("ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT", "]]");
-define("ZANDY_TEMPLATE_DELIMITER_VAR_LEFT", "[[");
-define("ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT", "]]");
+        $script = 'define("ZPTE_DELIMITER_LOGIC_LEFT", "[[");
+define("ZPTE_DELIMITER_LOGIC_RIGHT", "]]");
+define("ZPTE_DELIMITER_VAR_LEFT", "[[");
+define("ZPTE_DELIMITER_VAR_RIGHT", "]]");
 require_once ' . var_export($this->baseDir . '/Template.php', true) . ';
 $tplDir = $GLOBALS["__mtx_tplDir"];
 $cache = $GLOBALS["__mtx_cache"] . uniqid("g") . "/";
@@ -231,10 +231,10 @@ $GLOBALS["siteConf"] = array(
     "tplCacheBaseDir" => $cache,
     "tplDir" => $tplDir,
 );
-$okConst = constant("ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT") === "[["
-    && constant("ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT") === "]]"
-    && constant("ZANDY_TEMPLATE_DELIMITER_VAR_LEFT") === "[["
-    && constant("ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT") === "]]";
+$okConst = constant("ZPTE_DELIMITER_LOGIC_LEFT") === "[["
+    && constant("ZPTE_DELIMITER_LOGIC_RIGHT") === "]]"
+    && constant("ZPTE_DELIMITER_VAR_LEFT") === "[["
+    && constant("ZPTE_DELIMITER_VAR_RIGHT") === "]]";
 $v = "hello";
 $code = Zpte::parse("[[\$v]]", $tplDir, $cache);
 ob_start();
@@ -330,10 +330,10 @@ echo ($okConst && $out === "hello") ? "GUARD_OK" : "GUARD_FAIL:" . $out;
                 $cv[0]
             );
         }
-        $script = 'define("ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT", ' . var_export($delims[0], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT", ' . var_export($delims[1], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_VAR_LEFT", ' . var_export($delims[2], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT", ' . var_export($delims[3], true) . ');
+        $script = 'define("ZPTE_DELIMITER_LOGIC_LEFT", ' . var_export($delims[0], true) . ');
+define("ZPTE_DELIMITER_LOGIC_RIGHT", ' . var_export($delims[1], true) . ');
+define("ZPTE_DELIMITER_VAR_LEFT", ' . var_export($delims[2], true) . ');
+define("ZPTE_DELIMITER_VAR_RIGHT", ' . var_export($delims[3], true) . ');
 chdir(' . var_export($this->baseDir, true) . ');
 require_once ' . var_export($this->baseDir . '/Template.php', true) . ';
 require_once ' . var_export($this->baseDir . '/plugins/builtin.php', true) . ';
@@ -426,10 +426,10 @@ $code = Zpte::parse("A", $tplDir, $cache);
 echo "PARSE_OK";
 ';
         }
-        $script = 'define("ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT", ' . var_export($override[0], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT", ' . var_export($override[1], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_VAR_LEFT", ' . var_export($override[2], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT", ' . var_export($override[3], true) . ');
+        $script = 'define("ZPTE_DELIMITER_LOGIC_LEFT", ' . var_export($override[0], true) . ');
+define("ZPTE_DELIMITER_LOGIC_RIGHT", ' . var_export($override[1], true) . ');
+define("ZPTE_DELIMITER_VAR_LEFT", ' . var_export($override[2], true) . ');
+define("ZPTE_DELIMITER_VAR_RIGHT", ' . var_export($override[3], true) . ');
 chdir(' . var_export($this->baseDir, true) . ');
 require_once ' . var_export($this->baseDir . '/Template.php', true) . ';
 ' . $renderPart . '
@@ -445,10 +445,10 @@ require_once ' . var_export($this->baseDir . '/Template.php', true) . ';
     private function runFuzzOne($delims, $tpl)
     {
         $result = array('status' => 'FAIL', 'lint' => false, 'render1' => null, 'render2' => null, 'msg' => '');
-        $script = 'define("ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT", ' . var_export($delims[0], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT", ' . var_export($delims[1], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_VAR_LEFT", ' . var_export($delims[2], true) . ');
-define("ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT", ' . var_export($delims[3], true) . ');
+        $script = 'define("ZPTE_DELIMITER_LOGIC_LEFT", ' . var_export($delims[0], true) . ');
+define("ZPTE_DELIMITER_LOGIC_RIGHT", ' . var_export($delims[1], true) . ');
+define("ZPTE_DELIMITER_VAR_LEFT", ' . var_export($delims[2], true) . ');
+define("ZPTE_DELIMITER_VAR_RIGHT", ' . var_export($delims[3], true) . ');
 chdir(' . var_export($this->baseDir, true) . ');
 require_once ' . var_export($this->baseDir . '/Template.php', true) . ';
 require_once ' . var_export($this->baseDir . '/plugins/builtin.php', true) . ';

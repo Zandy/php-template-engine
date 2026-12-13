@@ -154,8 +154,8 @@ if (!function_exists('zpte_fragment_literal_spans')) {
     {
         // literal 开/闭标签正则由 LOGIC 定界符常量驱动（与
         // Zandy_Template::protectLiteralBlocks 同构；-? 空白控制适配）
-        $leftQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-        $rightQ = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+        $leftQ = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+        $rightQ = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
         $openPattern = '/' . $leftQ . '-?literal-?' . $rightQ . '/is';
         $closePattern = '/' . $leftQ . '-?\/literal-?' . $rightQ . '/is';
         $spans = array();
@@ -183,8 +183,8 @@ if (!function_exists('zpte_preprocess_fragment_cache')) {
         // 注意：不再跳过嵌套的缓存块，而是递归处理它们
         // 这样可以支持嵌套缓存
 
-        $delimiterLeft = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $delimiterRight = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $delimiterLeft = ZPTE_DELIMITER_LOGIC_LEFT;
+        $delimiterRight = ZPTE_DELIMITER_LOGIC_RIGHT;
         $delimiterLeftPattern = preg_quote($delimiterLeft, '/');
         $delimiterRightPattern = preg_quote($delimiterRight, '/');
 
@@ -1217,7 +1217,7 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
                 "            'key' => " . $cacheKeyExpr . ",\n" .
                 // 编译器世代：引擎升级（bump 世代）后片段缓存自动失效重渲染，
                 // 杜绝升级后片段输出仍为旧编译逻辑产物（与编译缓存世代盐同一语义）
-                "            'compiler_version' => ZANDY_TEMPLATE_COMPILER_VERSION,\n";
+                "            'compiler_version' => ZPTE_COMPILER_VERSION,\n";
 
             if ($enableCompress) {
                 $generateCacheCode .= "            'compressed' => \$fragmentCacheCompressed,\n";
@@ -1311,7 +1311,7 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
             (PHP_VERSION_ID >= 70000
                 ? "    \$fragmentCacheData = \$fragmentCacheRaw === false ? false : @unserialize(\$fragmentCacheRaw, array('allowed_classes' => false));\n"
                 : "    \$fragmentCacheData = \$fragmentCacheRaw === false ? false : @unserialize(\$fragmentCacheRaw);\n") .
-            "    if (\$fragmentCacheData && is_array(\$fragmentCacheData) && isset(\$fragmentCacheData['expire']) && \$fragmentCacheData['expire'] > time() && isset(\$fragmentCacheData['compiler_version']) && \$fragmentCacheData['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION) {\n" .
+            "    if (\$fragmentCacheData && is_array(\$fragmentCacheData) && isset(\$fragmentCacheData['expire']) && \$fragmentCacheData['expire'] > time() && isset(\$fragmentCacheData['compiler_version']) && \$fragmentCacheData['compiler_version'] === ZPTE_COMPILER_VERSION) {\n" .
             "        \$fragmentCacheValid = true;\n" .
             "        // 如果内容被压缩，需要解压\n";
 

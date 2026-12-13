@@ -83,7 +83,7 @@ class SemanticsCacheTest extends TestKit
         $htmlLevel = ob_get_level();
         for ($i = 0; $i < 3; $i++) {
             try {
-                Zpte::outHTML('m7_html.htm', $this->tplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+                Zpte::outHTML('m7_html.htm', $this->tplDir, $this->cacheDir, true, ZPTE_CACHE_MOD_HTML_CONTENTS);
             } catch (Exception $e) {
                 // 预期
             }
@@ -143,9 +143,9 @@ class SemanticsCacheTest extends TestKit
         // ── M17：outHTML 同一秒修改后失效 ──
         file_put_contents($this->tplDir . 'm17.htm', 'H1');
         touch($this->tplDir . 'm17.htm', time() - 3600);
-        $out = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, true, ZPTE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue($out === 'H1', 'M17 outHTML 同秒失效测试：首渲染 H1');
-        $htmlCache = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $htmlCache = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
         $sameSecond = time();
         touch($this->tplDir . 'm17.htm', $sameSecond);
         touch($htmlCache, $sameSecond);
@@ -153,7 +153,7 @@ class SemanticsCacheTest extends TestKit
         touch($this->tplDir . 'm17.htm', $sameSecond);
         touch($htmlCache, $sameSecond);
         clearstatcache();
-        $out = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue($out === 'H2', 'M17 outHTML 同秒内容修改后失效（实际: ' . var_export($out, true) . '）');
 
         $this->rmdir($this->tplDir);

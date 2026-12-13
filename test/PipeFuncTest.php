@@ -548,18 +548,18 @@ EOP
     public function testCustomDelimiters()
     {
         // 多字符 VAR 定界符（[[{ … }]]）：字面量里的 } 不终止标签
-        $d1 = "define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '[['); define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', ']]');\n"
-            . "define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '[[{'); define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '}]]');\n";
+        $d1 = "define('ZPTE_DELIMITER_LOGIC_LEFT', '[['); define('ZPTE_DELIMITER_LOGIC_RIGHT', ']]');\n"
+            . "define('ZPTE_DELIMITER_VAR_LEFT', '[[{'); define('ZPTE_DELIMITER_VAR_RIGHT', '}]]');\n";
         $this->expectOutput("[[if \$ok]]X[[/if]][[{|str_repeat:'ab', 2}]]", 'Xabab', '定界符 [[{ }]]：{|} 标记跟随 VAR_LEFT',
             array('ok' => true), array(), '', $d1);
         $this->expectOutput("[[{|str_replace('}', '', 'a}b')}]]", 'ab', '定界符 [[{ }]]：字面量里的 } 不截断标签',
             array(), array(), '', $d1);
         // 同位形态（逻辑与输出都是 { }）：{|} 与 {if}、CSS 花括号三态并存
-        $d2 = "define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '{'); define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '}');\n";
+        $d2 = "define('ZPTE_DELIMITER_LOGIC_LEFT', '{'); define('ZPTE_DELIMITER_LOGIC_RIGHT', '}');\n";
         $this->expectOutput('{if $ok}{|str_repeat:\'ab\', 2}{/if}{color:red}', 'abab{color:red}',
             '同位形态：{|} / {if} / CSS 花括号三态并存', array('ok' => true), array(), '', $d2);
         // 右定界符以非括号字符开头（{$ … $}）
-        $d3 = "define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', '{\$'); define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '\$}');\n";
+        $d3 = "define('ZPTE_DELIMITER_VAR_LEFT', '{\$'); define('ZPTE_DELIMITER_VAR_RIGHT', '\$}');\n";
         $this->expectOutput("A{\$|str_repeat:'ab', 2\$}B", 'AababB', '定界符 {$ $}：标记为 {$|',
             array(), array(), '', $d3);
     }

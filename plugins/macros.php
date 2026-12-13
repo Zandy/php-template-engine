@@ -74,8 +74,8 @@ if (!function_exists('zpte_get_macros')) {
 if (!function_exists('zpte_preprocess_macros')) {
     function zpte_preprocess_macros($content, $tplDir = '', $cacheDir = '')
     {
-        $delimiterLeft = ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT;
-        $delimiterRight = ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT;
+        $delimiterLeft = ZPTE_DELIMITER_LOGIC_LEFT;
+        $delimiterRight = ZPTE_DELIMITER_LOGIC_RIGHT;
         $delimiterLeftPattern = preg_quote($delimiterLeft, '/');
         $delimiterRightPattern = preg_quote($delimiterRight, '/');
 

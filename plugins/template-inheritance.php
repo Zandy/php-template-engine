@@ -419,8 +419,8 @@ function zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited
 if (!function_exists('zpte_parse_inheritance')) {
 function zpte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array())
 {
-    $delimiterLeft = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/');
-    $delimiterRight = preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/');
+    $delimiterLeft = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+    $delimiterRight = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
 
     $chain = array();
     $inheritGuards = array();

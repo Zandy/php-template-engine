@@ -475,7 +475,7 @@ class SecurityCoreTest extends TestKit
             . '"tplCacheBaseDir" => $zpte_root . "/cache/",'
             . '"cacheHTMLDir" => $zpte_root . "/cache/"'
             . ");\n"
-            . 'Zpte::outHTML("c2.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);';
+            . 'Zpte::outHTML("c2.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZPTE_CACHE_MOD_HTML);';
         $out = self::runSnippet($body, $root);
         $this->assertTrue(
             !file_exists($target),
@@ -572,13 +572,13 @@ class SecurityCoreTest extends TestKit
             . '"tplCacheBaseDir" => $zpte_root . "/cache/",'
             . '"cacheHTMLDir" => $zpte_root . "/cache/"'
             . ");\n"
-            . '$p1 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
-            . '$p2 = Zpte::outHTML("a.htm", $zpte_root . "/tplB/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
+            . '$p1 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZPTE_CACHE_MOD_HTML);'
+            . '$p2 = Zpte::outHTML("a.htm", $zpte_root . "/tplB/", $zpte_root . "/cache/", true, ZPTE_CACHE_MOD_HTML);'
             . 'echo "DIR[" . ($p1 === $p2 ? "SAME" : "DIFF") . "]";'
             . '$_SERVER["HTTP_HOST"] = "a.example.com";'
-            . '$p3 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
+            . '$p3 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZPTE_CACHE_MOD_HTML);'
             . '$_SERVER["HTTP_HOST"] = "b.example.com";'
-            . '$p4 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
+            . '$p4 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZPTE_CACHE_MOD_HTML);'
             . 'echo "HOST[" . ($p3 === $p4 ? "SAME" : "DIFF") . "]";';
         $out = self::runSnippet($body, $root);
         $this->assertTrue(strpos($out, 'DIR[DIFF]') !== false, '5.3 outHTML 缓存键纳入 tplDir（H3）');

@@ -1081,7 +1081,7 @@ class BasicFeaturesTest extends TestKit
 
         // 断言 1：缓存数据嵌入 compiler_version 字段且为当前世代
         $data = zpte_fragment_unserialize(file_get_contents($fragFile));
-        $this->assertTrue(is_array($data) && isset($data['compiler_version']) && $data['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+        $this->assertTrue(is_array($data) && isset($data['compiler_version']) && $data['compiler_version'] === ZPTE_COMPILER_VERSION,
             '片段缓存数据应嵌入当前编译器世代');
 
         // 二次渲染：世代匹配，正常命中
@@ -1098,7 +1098,7 @@ class BasicFeaturesTest extends TestKit
         $out = ob_get_clean();
         $this->assertTrue(strpos($out, 'G1') !== false, '世代不匹配时应失效重渲染（输出正确内容）');
         $data2 = zpte_fragment_unserialize(file_get_contents($fragFile));
-        $this->assertTrue(isset($data2['compiler_version']) && $data2['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+        $this->assertTrue(isset($data2['compiler_version']) && $data2['compiler_version'] === ZPTE_COMPILER_VERSION,
             '失效重渲染后应写入当前世代');
 
         // 断言 3：模拟升级前旧格式（无 compiler_version 字段）→ 应失效重渲染补齐
@@ -1109,7 +1109,7 @@ class BasicFeaturesTest extends TestKit
         eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
         $data4 = zpte_fragment_unserialize(file_get_contents($fragFile));
-        $this->assertTrue(isset($data4['compiler_version']) && $data4['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
+        $this->assertTrue(isset($data4['compiler_version']) && $data4['compiler_version'] === ZPTE_COMPILER_VERSION,
             '旧格式缓存（无世代字段）应失效重渲染并补齐世代字段');
 
         if ($originalSiteConf !== null) {

@@ -176,7 +176,7 @@ class ApiMethodsTest extends TestKit
             return true;
         });
 
-        $out = Zpte::outHTML('noext', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('noext', $tmpTplDir, $this->cacheDir, true, ZPTE_CACHE_MOD_HTML_CONTENTS);
 
         restore_error_handler();
         error_reporting($oldReporting);
@@ -208,7 +208,7 @@ class ApiMethodsTest extends TestKit
         );
 
         // 注意第三个参数传不带尾斜杠的模板目录
-        $out = Zpte::outHTML('t.htm', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('t.htm', $tmpTplDir, $this->cacheDir, true, ZPTE_CACHE_MOD_HTML_CONTENTS);
 
         $GLOBALS['siteConf'] = $originalSiteConf;
 
@@ -242,8 +242,8 @@ class ApiMethodsTest extends TestKit
         );
 
         // 不强制刷新（走真实的 mtime 失效判断路径）
-        Zpte::outHTML('sub/a.htm', $tmpTplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
-        $cacheFile = Zpte::outHTML('other/a.htm', $tmpTplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        Zpte::outHTML('sub/a.htm', $tmpTplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
+        $cacheFile = Zpte::outHTML('other/a.htm', $tmpTplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
         $content = is_string($cacheFile) && is_file($cacheFile) ? file_get_contents($cacheFile) : '';
 
         $GLOBALS['siteConf'] = $originalSiteConf;
@@ -369,7 +369,7 @@ echo "OK:" . $r;
             'tplDir' => $tmpTplDir,
         );
 
-        $r = Zpte::out('t.htm', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, array('x' => 'X'));
+        $r = Zpte::out('t.htm', $tmpTplDir, $this->cacheDir, true, ZPTE_CACHE_MOD_HTML_CONTENTS, array('x' => 'X'));
 
         $GLOBALS['siteConf'] = $originalSiteConf;
 
@@ -399,7 +399,7 @@ echo "OK:" . $r;
         );
 
         // 首次渲染（force）生成缓存
-        $cacheFile = Zpte::outHTML('t.htm', $tmpTplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $cacheFile = Zpte::outHTML('t.htm', $tmpTplDir, $this->cacheDir, true, ZPTE_CACHE_MOD_HTML);
         $this->assertTrue(is_string($cacheFile) && is_file($cacheFile), 'outHTML() TTL 测试：缓存文件生成');
 
         // 模板 mtime 早于缓存（排除 mtime 失效条件），缓存 mtime 早于默认 3h TTL
@@ -410,7 +410,7 @@ echo "OK:" . $r;
         $touchedMtime = filemtime($cacheFile);
 
         // 不强制刷新——唯一可能的触发器是 TTL 过期
-        Zpte::outHTML('t.htm', $tmpTplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        Zpte::outHTML('t.htm', $tmpTplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
         clearstatcache();
         $newMtime = filemtime($cacheFile);
 
@@ -446,18 +446,18 @@ echo "OK:" . $r;
         );
 
         // 场景 1：vars 覆盖 tplDir + tplFileName → 不得读取执行模板目录之外的文件
-        $out = Zpte::outHTML('t.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS,
+        $out = Zpte::outHTML('t.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZPTE_CACHE_MOD_HTML_CONTENTS,
             array('tplDir' => $root . 'outside/', 'tplFileName' => 'secret.htm'));
         $this->assertTrue(!is_string($out) || strpos($out, 'SECRET-EXEC') === false, 'vars 不得覆盖 tplDir/tplFileName 突破穿越校验');
 
         // 场景 2：vars 覆盖 cacheDir → HTML 缓存不得写到配置目录之外
         $evilCache = $root . 'outside/evilcache';
-        Zpte::outHTML('t.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML,
+        Zpte::outHTML('t.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZPTE_CACHE_MOD_HTML,
             array('cacheDir' => $evilCache));
         $this->assertTrue(!is_dir($evilCache), 'vars 不得覆盖 cacheDir 把缓存写到配置目录之外；实际: ' . var_export(is_dir($evilCache), true));
 
         // 场景 3：正常 vars 注入仍然有效
-        $out = Zpte::outHTML('t2.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS,
+        $out = Zpte::outHTML('t2.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZPTE_CACHE_MOD_HTML_CONTENTS,
             array('x' => 'VARS-OK'));
         $this->assertTrue(is_string($out) && strpos($out, 'VARS-OK') !== false, '正常 vars 注入不受影响');
 
@@ -993,7 +993,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
     /**
      * 测试编译缓存键包含编译器世代盐（评审升级安全性）
      *
-     * 键 = md5(模板绝对路径 . '|' . ZANDY_TEMPLATE_COMPILER_VERSION)。
+     * 键 = md5(模板绝对路径 . '|' . ZPTE_COMPILER_VERSION)。
      * 引擎编译行为变更（bump 世代）后旧键缓存自动失效全量重编译，
      * 杜绝升级后带病缓存继续运行。
      */
@@ -1013,7 +1013,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
         $cacheFile = Zpte::outCache('t.htm', $tmpTplDir, $this->cacheDir, true);
         // 键输入是引擎规范化后的路径（realpath 形态，如 macOS /tmp → /private/tmp）；
         // P0-4 起 host 标识纳入键盐（CLI 无 HTTP_HOST 时统一为 cli）
-        $expectedHash = md5(realpath($tmpTplDir . 't.htm') . '|' . ZANDY_TEMPLATE_COMPILER_VERSION . '|cli');
+        $expectedHash = md5(realpath($tmpTplDir . 't.htm') . '|' . ZPTE_COMPILER_VERSION . '|cli');
         $this->assertTrue(strpos($cacheFile, '.' . $expectedHash . '.php') !== false,
             '缓存文件名应含编译器世代盐 hash；实际: ' . $cacheFile . '，期望含: ' . $expectedHash);
 
@@ -1203,7 +1203,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
             'tplDir' => $root . 'tpl/',
         );
 
-        $out = Zpte::outHTML('../outside/secret.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('../outside/secret.htm', $root . 'tpl/', $root . 'tpl/c/', true, ZPTE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(false === $out, 'outHTML() 穿越模板名应返回 false');
         $this->assertTrue(!is_string($out) || strpos($out, 'SECRET-EXEC') === false, 'outHTML() 不得读取执行穿越模板');
 
@@ -1354,7 +1354,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutPhpcMode()
     {
-        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_PHPC);
 
         $this->assertTrue(!empty($result) && file_exists($result), 'out() PHPC 模式');
         $this->assertTrue(strpos($result, '.php') !== false, 'out() PHPC 模式返回 PHP 文件');
@@ -1367,7 +1367,7 @@ echo "ACCEPTED:" . var_export($r, true);
     {
         $GLOBALS['test_var'] = 'HTML 模式测试';
 
-        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
 
         $this->assertTrue(!empty($result), 'out() HTML 模式');
         unset($GLOBALS['test_var']);
@@ -1378,7 +1378,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutEvalMode()
     {
-        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_EVAL);
 
         $this->assertTrue(!empty($result) && is_string($result), 'out() EVAL 模式');
         $this->assertTrue(strpos($result, '<?php') !== false || strpos($result, 'echo') !== false, 'out() EVAL 模式返回 PHP 代码');
@@ -1391,7 +1391,7 @@ echo "ACCEPTED:" . var_export($r, true);
     {
         $GLOBALS['test_var'] = 'outHTML 测试';
 
-        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
 
         $this->assertTrue(!empty($result), 'outHTML() 返回文件路径');
         unset($GLOBALS['test_var']);
@@ -1404,7 +1404,7 @@ echo "ACCEPTED:" . var_export($r, true);
     {
         $GLOBALS['test_var'] = 'outHTML 内容测试';
 
-        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
 
         $this->assertTrue(!empty($result) && is_string($result), 'outHTML() 返回内容');
         unset($GLOBALS['test_var']);
@@ -1419,7 +1419,7 @@ echo "ACCEPTED:" . var_export($r, true);
             'user' => array('name' => '赵六')
         );
 
-        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, $vars);
+        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS, $vars);
 
         $this->assertTrue(!empty($result) && is_string($result), 'outHTML() 显式传递变量');
     }
@@ -1460,7 +1460,7 @@ echo "ACCEPTED:" . var_export($r, true);
             return true;
         });
 
-        $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '', false, ZPTE_CACHE_MOD_HTML);
 
         restore_error_handler();
         error_reporting($oldReporting);
@@ -1507,7 +1507,7 @@ echo "ACCEPTED:" . var_export($r, true);
             'tplDir' => $tmpTplDir,
         );
 
-        $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '', false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '', false, ZPTE_CACHE_MOD_HTML);
 
         // 恢复原配置
         $GLOBALS['siteConf'] = $originalSiteConf;
@@ -1548,7 +1548,7 @@ echo "ACCEPTED:" . var_export($r, true);
                 'tplDir' => $tmpTplDir,
             );
 
-            $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '0', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+            $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '0', true, ZPTE_CACHE_MOD_HTML);
 
             $GLOBALS['siteConf'] = $originalSiteConf;
 
@@ -1596,7 +1596,7 @@ echo "ACCEPTED:" . var_export($r, true);
 
         $allLandedInCacheDir = true;
         foreach (array(0, false, null) as $badParam) {
-            $result = Zpte::outHTML($tmpTplName, $tmpTplDir, $badParam, true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+            $result = Zpte::outHTML($tmpTplName, $tmpTplDir, $badParam, true, ZPTE_CACHE_MOD_HTML);
             if (strpos((string)$result, $this->cacheDir) !== 0) {
                 $allLandedInCacheDir = false;
             }
@@ -1638,7 +1638,7 @@ echo "ACCEPTED:" . var_export($r, true);
             'tplDir' => $tmpTplDir,
         );
 
-        $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '', true, ZPTE_CACHE_MOD_HTML);
 
         // 恢复原配置
         $GLOBALS['siteConf'] = $originalSiteConf;
@@ -1684,7 +1684,7 @@ echo "ACCEPTED:" . var_export($r, true);
                 'tplDir' => $tmpTplDir,
             );
 
-            $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+            $result = Zpte::outHTML($tmpTplName, $tmpTplDir, '', true, ZPTE_CACHE_MOD_HTML);
             if (strpos((string)$result, $this->cacheDir) !== 0) {
                 $allLandedInCacheDir = false;
             }
@@ -1729,7 +1729,7 @@ echo "ACCEPTED:" . var_export($r, true);
             return true;
         });
 
-        $result = Zpte::outHTML($tmpTplName, '', '', true, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $result = Zpte::outHTML($tmpTplName, '', '', true, ZPTE_CACHE_MOD_HTML);
 
         restore_error_handler();
         error_reporting($oldReporting);
