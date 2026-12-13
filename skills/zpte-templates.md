@@ -85,7 +85,7 @@ map filter reduce sort column plural constant
 `auto_escape`（自动转义）/ `tpl_default_escape`（全局默认转义上下文 html/js/url/css，v1.17）/
 `tpl_sandbox`（沙箱）/ `tpl_sandbox_policy`（策略对象）/
 `tpl_strict_variables`（严格变量）/ `template_vars_mode`（open/explicit/whitelist）/
-`tpl_eval_fallback`（eval 语法兜底，默认开）/ `tpl_error_map`（PHP 7+ 运行时错误映射模板行）/
+`tpl_skip_exec_lint`（受限运行时声明跳过 exec 档语法检查）/ `tpl_eval_fallback`（eval 语法兜底，默认开）/ `tpl_error_map`（PHP 7+ 运行时错误映射模板行）/
 `tpl_lock_timeout`（编译锁超时）/ `tpl_include_max_depth`（包含深度上限）
 
 ## 调试工具

@@ -87,7 +87,7 @@ map filter reduce sort column plural constant
 `auto_escape` (auto escaping) / `tpl_default_escape` (global default escaping context: html/js/url/css, v1.17) /
 `tpl_sandbox` (sandbox) / `tpl_sandbox_policy` (policy object) /
 `tpl_strict_variables` (strict variables) / `template_vars_mode` (open/explicit/whitelist) /
-`tpl_eval_fallback` (eval syntax fallback, on by default) / `tpl_error_map` (PHP 7+ runtime error → template line) /
+`tpl_skip_exec_lint` (declare to skip exec-tier syntax lint) / `tpl_eval_fallback` (eval syntax fallback, on by default) / `tpl_error_map` (PHP 7+ runtime error → template line) /
 `tpl_lock_timeout` (compile lock timeout) / `tpl_include_max_depth` (include depth limit)
 
 ## Debugging Tools
