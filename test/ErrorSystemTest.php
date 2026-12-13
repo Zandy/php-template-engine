@@ -7,7 +7,7 @@
  *    非法值（fr）回退 zh；
  * 2. validateDetailed：code = ZPTE1xx 规范码（变体后缀归一为 3 位族码），
  *    legacy_code 过渡字段已到期移除（v1.20.1）；
- * 3. tpl_error_mode='exception'：编译期结构错误抛 Zandy_Template_Error
+ * 3. tpl_error_mode='exception'：编译期结构错误抛 ZpteError
  *    （进程内可捕获——halt/exit 时代的测试必须走子进程，这是可测试性收益
  *    的实证），载荷含 zpteCode/legacyCode/templateLine/suggestion/snippet；
  * 4. 公共 API 别名：ZPTE_EXTENSION_PROTOCOL_VERSION 等值旧常量；
@@ -95,10 +95,10 @@ class ErrorSystemTest extends TestKit
         try {
             Zpte::parse('<!--{if $x}-->未闭合');
             $this->assertTrue(false, 'exception 模式应抛出而非 halt/exit');
-        } catch (Zandy_Template_Error $e) {
+        } catch (ZpteError $e) {
             $thrown = $e;
         }
-        $this->assertTrue($thrown !== null, '捕获 Zandy_Template_Error');
+        $this->assertTrue($thrown !== null, '捕获 ZpteError');
         $this->assertEquals('ZPTE101', $thrown->zpteCode, '异常载荷 zpteCode');
         $this->assertEquals('ZTE101', $thrown->legacyCode, '异常载荷 legacyCode');
         $this->assertEquals(1, $thrown->templateLine, '异常载荷 templateLine');

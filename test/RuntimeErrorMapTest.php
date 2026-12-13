@@ -69,14 +69,14 @@ class RuntimeErrorMapTest extends TestKit
         $wrapped = null;
         try {
             Zpte::outString('boom.htm', $this->tplDir, $this->cacheDir);
-        } catch (Zandy_Template_RuntimeException $e) {
+        } catch (ZpteRuntimeException $e) {
             $wrapped = $e;
         } catch (Exception $e) {
             $wrapped = 'RAW:' . get_class($e);
         }
         if (PHP_VERSION_ID >= 70000) {
-            $this->assertTrue($wrapped instanceof Zandy_Template_RuntimeException, '开启时抛出 Zandy_Template_RuntimeException');
-            if ($wrapped instanceof Zandy_Template_RuntimeException) {
+            $this->assertTrue($wrapped instanceof ZpteRuntimeException, '开启时抛出 ZpteRuntimeException');
+            if ($wrapped instanceof ZpteRuntimeException) {
                 $this->assertTrue($wrapped->templateFile === 'boom.htm', '异常携带模板名');
                 $this->assertTrue($wrapped->templateLine === 2, '异常携带模板行号（第 2 行 php 块）');
                 $this->assertTrue(strpos($wrapped->getMessage(), '模板第 2 行') !== false, '消息含模板行号前缀');
@@ -96,7 +96,7 @@ class RuntimeErrorMapTest extends TestKit
         } catch (Exception $e) {
             $raw = $e;
         }
-        $this->assertTrue($raw !== null && !($raw instanceof Zandy_Template_RuntimeException), '关闭时不包装（原始异常冒出）');
+        $this->assertTrue($raw !== null && !($raw instanceof ZpteRuntimeException), '关闭时不包装（原始异常冒出）');
         $this->assertTrue($raw !== null && strpos($raw->getMessage(), 'boom-marker') !== false, '关闭时消息保持原始');
 
         // ── 合法模板不受影响 ──

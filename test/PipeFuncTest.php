@@ -387,7 +387,7 @@ EOP
         // 布尔沙箱（未配策略）：{|} 是纯调用面，无白名单可依 → fail-closed
         $this->expectHalt("{|system:'ls'}", 'tpl_sandbox_policy', "沙箱（tpl_sandbox=true）：{|system:'ls'} 被拦截", array(), $sandbox);
         // 策略白名单：date 放行 / system 拒绝
-        $policy = "\$__p = new Zandy_Template_SandboxPolicy(); \$__p->allowFunction('date');"
+        $policy = "\$__p = new ZpteSandboxPolicy(); \$__p->allowFunction('date');"
             . " \$GLOBALS['siteConf']['tpl_sandbox_policy'] = \$__p;\n";
         $r = $this->render("{|date:'Y-m-d'}", array(), $sandbox, $policy);
         $this->assertTrue($r['ok'] && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$r['out']) === 1,
@@ -397,7 +397,7 @@ EOP
         // 静态方法：类名/方法名经 allowStatic 授权
         $this->expectHalt("{|ZtePipeFuncHelper::shout:'hi'}", '禁止静态调用/实例化', '沙箱策略：未授权静态方法被拦截',
             array(), $sandbox, $policy);
-        $staticPolicy = "\$__p = new Zandy_Template_SandboxPolicy(); \$__p->allowStatic('ZtePipeFuncHelper::shout');"
+        $staticPolicy = "\$__p = new ZpteSandboxPolicy(); \$__p->allowStatic('ZtePipeFuncHelper::shout');"
             . " \$GLOBALS['siteConf']['tpl_sandbox_policy'] = \$__p;\n";
         $this->expectOutput("{|ZtePipeFuncHelper::shout:'hi'}", 'HI', '沙箱策略：授权静态方法放行',
             array(), $sandbox, $staticPolicy);
@@ -735,14 +735,14 @@ EOP
     public function testConstantFilterSandbox()
     {
         $sandbox = array('tpl_sandbox' => true);
-        $policyDate = "\$__p = new Zandy_Template_SandboxPolicy(); \$__p->allowFunction('date');"
+        $policyDate = "\$__p = new ZpteSandboxPolicy(); \$__p->allowFunction('date');"
             . " \$GLOBALS['siteConf']['tpl_sandbox_policy'] = \$__p;\n";
         // M1 复核修复：内联形态同样过沙箱策略门（原豁免——沙箱模板可经内联读任意已定义常量）
         $this->expectHalt("{'PHP_VERSION'|constant}", '禁止调用函数 constant', '沙箱策略：内联形态同样送检（策略无 constant → 拦截）',
             array(), $sandbox, $policyDate);
         $this->expectHalt('{$c|constant}', '禁止调用函数 constant', '沙箱策略：动态形态的 constant() 调用面须白名单授权',
             array('c' => 'PHP_VERSION'), $sandbox, $policyDate);
-        $policyConstant = "\$__p = new Zandy_Template_SandboxPolicy(); \$__p->allowFunction('constant');"
+        $policyConstant = "\$__p = new ZpteSandboxPolicy(); \$__p->allowFunction('constant');"
             . " \$GLOBALS['siteConf']['tpl_sandbox_policy'] = \$__p;\n";
         $this->expectOutput("{'PHP_VERSION'|constant}", PHP_VERSION, '沙箱策略：allowFunction(constant) 后内联形态放行',
             array(), $sandbox, $policyConstant);

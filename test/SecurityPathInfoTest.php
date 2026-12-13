@@ -350,7 +350,7 @@ class SecurityPathInfoTest extends TestKit
     private function testStaticsWhitelist()
     {
         // 文档约定：allowStatic('MyClass::fmt') 以 类名::方法名 形式声明静态调用白名单
-        $combined = '$policy = new Zandy_Template_SandboxPolicy();' . "\n"
+        $combined = '$policy = new ZpteSandboxPolicy();' . "\n"
             . '$policy->allowStatic("MyClass::fmt");';
         $this->assertPolicyCompiles('V2-12 Class::method 组合条目放行对应静态调用', '{$x = MyClass::fmt()}', $combined);
         $this->assertPolicyHalts('V2-12 Class::method 组合条目不越权到同类其他方法', '{$x = MyClass::other()}', $combined);

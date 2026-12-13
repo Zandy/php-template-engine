@@ -76,7 +76,7 @@ class SandboxPolicyTest extends TestKit
     /** 函数白名单：允许的放行，未列出的拦截 */
     private function testFunctionAllowlist()
     {
-        $policy = new Zandy_Template_SandboxPolicy();
+        $policy = new ZpteSandboxPolicy();
         $policy->allowFunction('strtoupper');
         $ok = self::compileInProcess('{echo strtoupper($s)}', $policy);
         $out2 = self::compileInSubprocess('{echo system($c)}', array('functions' => array('strtoupper')));
@@ -87,7 +87,7 @@ class SandboxPolicyTest extends TestKit
     /** 方法白名单 */
     private function testMethodAllowlist()
     {
-        $policy = new Zandy_Template_SandboxPolicy();
+        $policy = new ZpteSandboxPolicy();
         $policy->allowMethod('getName');
         $ok = self::compileInProcess('{$obj->getName()}', $policy);
         $out2 = self::compileInSubprocess('{$obj->delete()}', array('methods' => array('getName')));
@@ -98,7 +98,7 @@ class SandboxPolicyTest extends TestKit
     /** 属性白名单 */
     private function testPropertyAllowlist()
     {
-        $policy = new Zandy_Template_SandboxPolicy();
+        $policy = new ZpteSandboxPolicy();
         $policy->allowProperty('name');
         $ok = self::compileInProcess('{$obj->name}', $policy);
         $out2 = self::compileInSubprocess('{$obj->secret}', array('properties' => array('name')));
@@ -109,7 +109,7 @@ class SandboxPolicyTest extends TestKit
     /** 字符串字面量不误报：引号内的 name( 不提取 */
     private function testStringLiteralNoFalsePositive()
     {
-        $policy = new Zandy_Template_SandboxPolicy(); // 空白名单
+        $policy = new ZpteSandboxPolicy(); // 空白名单
         $ok = self::compileInProcess('{echo "call foo() bar("}', $policy);
         $this->assertTrue($ok, '字符串字面量内的 name( 不误报（字符串感知提取）');
     }
@@ -117,7 +117,7 @@ class SandboxPolicyTest extends TestKit
     /** PHP 语言构造永远放行（isset/empty/array/list/unset 是语法非函数） */
     private function testBuiltinConstructsAlwaysAllowed()
     {
-        $policy = new Zandy_Template_SandboxPolicy(); // 空白名单
+        $policy = new ZpteSandboxPolicy(); // 空白名单
         $ok = self::compileInProcess('{echo isset($x) ? "y" : "n"}', $policy);
         $ok = $ok && self::compileInProcess('<!--{if empty($x)}-->E<!--{/if}-->', $policy);
         $this->assertTrue($ok, 'PHP 语言构造（isset/empty）空白名单下放行');

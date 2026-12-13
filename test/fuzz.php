@@ -18,7 +18,7 @@
  *   parser_resource —— php -l 资源上限（解析器内存，非引擎缺陷）
  * 预期/复核行为（不计入缺陷）：
  *   halt_diag       —— 编译期结构/安全诊断（含 exception 模式的
- *                      Zandy_Template_Error 与 halt 直通 exit 255）
+ *                      ZpteError 与 halt 直通 exit 255）
  *   render_halt     —— 渲染期运行时引擎诊断（如 include 文件不存在）
  *   render_uncaught —— 渲染期未捕获异常（垃圾表达式语义非法的运行时
  *                      表现，复核类——人工判定）
@@ -579,7 +579,7 @@ function zpte_fuzz_worker_main($taskPath)
     Zpte::setSiteConf(array(
         'tplBaseDir' => $root . 'tpl/',
         'tplCacheBaseDir' => $root . 'cache/',
-        // 异常模式：编译诊断改抛 Zandy_Template_Error（可捕获、进程可续跑）；
+        // 异常模式：编译诊断改抛 ZpteError（可捕获、进程可续跑）；
         // 少数 halt 直通路径仍 exit 255——由 shutdown 兜底 + 主进程分类
         'tpl_error_mode' => 'exception',
         'tpl_debug' => true,
@@ -598,7 +598,7 @@ function zpte_fuzz_worker_main($taskPath)
         $product = Zpte::parse($tpl, $root . 'tpl/', $root . 'cache/');
         $result['parse_status'] = 'ok';
         $result['product_len'] = strlen($product);
-    } catch (Zandy_Template_Error $e) {
+    } catch (ZpteError $e) {
         // 预期行为：编译期结构化诊断（halt 的异常等价形态）
         $result['parse_status'] = 'diag';
         $result['diag_code'] = (string)$e->zpteCode;
@@ -655,7 +655,7 @@ function zpte_fuzz_worker_main($taskPath)
                 $out = ob_get_clean();
                 $result['render_status'] = 'ok';
                 $result['render_bytes'] = strlen($out);
-            } catch (Zandy_Template_Error $e) {
+            } catch (ZpteError $e) {
                 ob_end_clean();
                 $result['render_status'] = 'diag';
                 $result['render_msg'] = mb_substr($e->getMessage(), 0, 300);

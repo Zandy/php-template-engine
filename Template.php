@@ -57,6 +57,17 @@
 #!defined('TPL_DIR')         && die('please define tpl const var TPL_DIR');
 #!defined('TPL_COMPILE_DIR') && die('please define tpl const var TPL_COMPILE_DIR');
 // }}}
+// 文件级自守卫（v1.21 反转批）：双重 include 早退——守卫为引擎自身正常
+// 工作，非让位宿主；宿主撞名属宿主自理（真身名受控 die / 旧名 class_alias 警告）。
+if (defined('Zandy_Template')) {
+    return;
+}
+// 撞名受控报错（指纹自识，用户口径：守卫为引擎自己正常工作，非让位）——
+// 进程内已有同名 Zpte 且指纹缺失/不符 → 拒载并说清该谁改；引擎绝不静默残废。
+if (class_exists('Zpte', false)
+    && (!defined('Zpte::ZPTE_SELF_ID') || Zpte::ZPTE_SELF_ID !== 'zpte-core-self-id-1')) {
+    die('ZPTE 致命错误：当前进程已存在同名类 Zpte 且非本引擎（自标识指纹缺失或不符）——请将宿主侧类改名后重试');
+}
 defined('Zandy_Template') || define('Zandy_Template', true);
 defined('ZANDY_TEMPLATE_CACHE_MOD_PHPC') || define('ZANDY_TEMPLATE_CACHE_MOD_PHPC', 1); // parsed a file and return the result file name
 defined('ZANDY_TEMPLATE_CACHE_MOD_HTML') || define('ZANDY_TEMPLATE_CACHE_MOD_HTML', 2); // cache as a html file and return the html file name
@@ -109,29 +120,27 @@ defined('ZPTE_COMPILER_VERSION') || define('ZPTE_COMPILER_VERSION', ZANDY_TEMPLA
  * 展示形态——对齐主流模板引擎的异常体系（诊断展示是应用层的职责）。
  * halt 默认行为不变（503 头 + 脱敏 + echo + exit 255）。
  */
-if (!class_exists('Zandy_Template_Error', false)) {
-    class Zandy_Template_Error extends Exception
-    {
-        /** @var string 规范诊断码（ZPTE1xx） */
-        public $zpteCode;
-        /** @var string 历史码（ZTE1xx；仅异常载荷保留，validateDetailed 输出已移除该字段） */
-        public $legacyCode;
-        /** @var int 模板行号（0 = 未知） */
-        public $templateLine;
-        /** @var string 修复建议（当前语言） */
-        public $suggestion;
-        /** @var string 诊断片段（源模板行） */
-        public $snippet;
+class ZpteError extends Exception
+{
+    /** @var string 规范诊断码（ZPTE1xx） */
+    public $zpteCode;
+    /** @var string 历史码（ZTE1xx；仅异常载荷保留，validateDetailed 输出已移除该字段） */
+    public $legacyCode;
+    /** @var int 模板行号（0 = 未知） */
+    public $templateLine;
+    /** @var string 修复建议（当前语言） */
+    public $suggestion;
+    /** @var string 诊断片段（源模板行） */
+    public $snippet;
 
-        public function __construct($message, $code = 0, $legacyCode = '', $templateLine = 0, $suggestion = '', $snippet = '')
-        {
-            parent::__construct($message, 0);
-            $this->zpteCode = (string)$code;
-            $this->legacyCode = (string)$legacyCode;
-            $this->templateLine = (int)$templateLine;
-            $this->suggestion = (string)$suggestion;
-            $this->snippet = (string)$snippet;
-        }
+    public function __construct($message, $code = 0, $legacyCode = '', $templateLine = 0, $suggestion = '', $snippet = '')
+    {
+        parent::__construct($message, 0);
+        $this->zpteCode = (string)$code;
+        $this->legacyCode = (string)$legacyCode;
+        $this->templateLine = (int)$templateLine;
+        $this->suggestion = (string)$suggestion;
+        $this->snippet = (string)$snippet;
     }
 }
 
@@ -995,7 +1004,7 @@ private static function escapeHaltHtml($value)
      *   - tpl_error_lang：错误文案语言，'zh'（默认）| 'en'——目录化单源，
      *     halt / validateDetailed 共用；非法值回退 zh（文档化口径）。
      *   - tpl_error_mode：'halt'（默认，行为逐字不变）| 'exception'——
-     *     结构化诊断改抛 Zandy_Template_Error（携带码/行号/建议/片段），
+     *     结构化诊断改抛 ZpteError（携带码/行号/建议/片段），
      *     展示归调用方（对齐主流模板引擎异常体系）。
      *   - 码族：ZPTE1xx 规范码（本批正名）；legacy_code 过渡字段已到期移除
      *     （v1.20.1——原声明一个 minor 周期，消费方按 code 匹配）。
@@ -1238,7 +1247,7 @@ private static function escapeHaltHtml($value)
         $sugKey = isset($entry['suggestionCode']) ? $entry['suggestionCode'] : 'ZPTE' . substr($entry['code'], 3);
         $suggestion = self::suggestionText($sugKey, self::errorLang());
         if (self::errorMode() === 'exception') {
-            throw new Zandy_Template_Error($message, $zpteCode, $legacyCode, $line, $suggestion, isset($entry['snippet']) ? $entry['snippet'] : '');
+            throw new ZpteError($message, $zpteCode, $legacyCode, $line, $suggestion, isset($entry['snippet']) ? $entry['snippet'] : '');
         }
         self::halt($message, $sendEmail);
     }
@@ -1450,7 +1459,7 @@ private static function escapeHaltHtml($value)
      */
     private static function sandboxPolicySignature($policy)
     {
-        if ($policy instanceof Zandy_Template_SandboxPolicy) {
+        if ($policy instanceof ZpteSandboxPolicy) {
             return $policy->signature();
         }
         if (is_array($policy)) {
@@ -1626,7 +1635,7 @@ private static function escapeHaltHtml($value)
     public static function outString($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
         // v1.14.0：tpl_error_map 开启（且 PHP 7+）时，运行时异常包装为
-        // Zandy_Template_RuntimeException——携带模板行号（source map 反查）
+        // ZpteRuntimeException——携带模板行号（source map 反查）
         $errorMap = !empty(self::siteConfValue('tpl_error_map'));
         // H1/C3：编译缓存路径在任何 extract 之前取得，且模板代码在独立作用域
         // （includeCompiledWithVars）执行——用户变量与模板赋值都无法覆盖
@@ -1929,7 +1938,7 @@ private static function escapeHaltHtml($value)
      * @param string $tplFileName 模板名
      * @param string $compiledFile 编译产物路径
      * @param array $sourceMap 编译时的 source map
-     * @return Zandy_Template_RuntimeException
+     * @return ZpteRuntimeException
      * @access private
      * @static
      */
@@ -1978,7 +1987,7 @@ private static function escapeHaltHtml($value)
             }
         }
         $lineInfo = $tplLine !== null ? '（模板第 ' . $tplLine . ' 行）' : '';
-        $wrapped = new Zandy_Template_RuntimeException(
+        $wrapped = new ZpteRuntimeException(
             '[模板 ' . $resolvedName . $lineInfo . '] ' . $e->getMessage(),
             (int)$e->getCode(),
             $e
@@ -2906,10 +2915,10 @@ private static function escapeHaltHtml($value)
         $policy = null;
         if (isset($siteConf['tpl_sandbox_policy'])) {
             $policyConfig = $siteConf['tpl_sandbox_policy'];
-            if ($policyConfig instanceof Zandy_Template_SandboxPolicy) {
+            if ($policyConfig instanceof ZpteSandboxPolicy) {
                 $policy = $policyConfig;
             } elseif (is_array($policyConfig)) {
-                $policy = Zandy_Template_SandboxPolicy::fromArray($policyConfig);
+                $policy = ZpteSandboxPolicy::fromArray($policyConfig);
             }
         }
         self::enforceSandboxExpression($expr, $policy, $line);
@@ -3043,7 +3052,7 @@ private static function escapeHaltHtml($value)
      * 沙箱/策略执行主体（超全局 + 危险构造 + 策略白名单）
      *
      * @param string $expr 表达式原文
-     * @param Zandy_Template_SandboxPolicy|null $policy 策略对象（null = 仅布尔沙箱）
+     * @param ZpteSandboxPolicy|null $policy 策略对象（null = 仅布尔沙箱）
      * @param int $line 模板行号
      * @return void
      * @access private
@@ -3111,7 +3120,7 @@ private static function escapeHaltHtml($value)
      * 保留为私有兼容入口：策略模式下等价于 enforceSandboxExpression。
      *
      * @param string $expr 表达式原文
-     * @param Zandy_Template_SandboxPolicy $policy 策略对象
+     * @param ZpteSandboxPolicy $policy 策略对象
      * @param int $line 模板行号（诊断用）
      * @return void
      * @access private
@@ -7169,10 +7178,10 @@ private static function escapeHaltHtml($value)
         $sandboxPolicy = null;
         if ($sandbox && self::siteConfValue('tpl_sandbox_policy') !== null) {
             $policyConfig = self::siteConfValue('tpl_sandbox_policy');
-            if ($policyConfig instanceof Zandy_Template_SandboxPolicy) {
+            if ($policyConfig instanceof ZpteSandboxPolicy) {
                 $sandboxPolicy = $policyConfig;
             } elseif (is_array($policyConfig)) {
-                $sandboxPolicy = Zandy_Template_SandboxPolicy::fromArray($policyConfig);
+                $sandboxPolicy = ZpteSandboxPolicy::fromArray($policyConfig);
             }
         }
         // P5-2 上下文栈：autoescape 块内变量输出按 js/url/css/html 转义。
@@ -9113,7 +9122,7 @@ private static function escapeHaltHtml($value)
         }
         if (isset($siteConf['tpl_sandbox_policy'])) {
             $policyConfig = $siteConf['tpl_sandbox_policy'];
-            if ($policyConfig instanceof Zandy_Template_SandboxPolicy || is_array($policyConfig)) {
+            if ($policyConfig instanceof ZpteSandboxPolicy || is_array($policyConfig)) {
                 return; // 策略已配置：白名单逐项校验已在 checkExpressionAllowed 内完成
             }
         }
@@ -11446,7 +11455,7 @@ private static function escapeHaltHtml($value)
  * PHP 语言构造（isset/empty/array/list/unset）是语法非函数，永远放行。
  *
  * 配置形态（二选一）：
- *   - 策略对象：$policy = new Zandy_Template_SandboxPolicy();
+ *   - 策略对象：$policy = new ZpteSandboxPolicy();
  *               $policy->allowFunction('strtoupper')->allowMethod('getName');
  *   - 数组：array('functions' => array('strtoupper'), 'methods' => array('getName'),
  *                'properties' => array('name'), 'statics' => array('Foo'))
@@ -11460,7 +11469,7 @@ private static function escapeHaltHtml($value)
  *   templateFile —— 模板名（outString 的第一个参数）
  *   templateLine —— 对应模板行号（source map 反查；无法定位时为 null）
  */
-class Zandy_Template_RuntimeException extends RuntimeException
+class ZpteRuntimeException extends RuntimeException
 {
     /** @var string 模板名 */
     public $templateFile = '';
@@ -11469,7 +11478,7 @@ class Zandy_Template_RuntimeException extends RuntimeException
     public $templateLine = null;
 }
 
-class Zandy_Template_SandboxPolicy
+class ZpteSandboxPolicy
 {
     /** @var array 函数白名单（小写键） */
     private $functions = array();
@@ -11918,16 +11927,11 @@ if (!class_exists('Engine', false)) {
     class_alias('Zandy_Template_Engine', 'Engine');
 }
 
-// 品牌正名短别名（ZPTE 正名批）：ZpteEngine = Zandy_Template_Engine 同义、
-// ZpteError = Zandy_Template_Error 同义——class_alias 零开销，
-// instanceof / 类型标注双向成立。class_exists 守卫：用户项目自定义
-// 同名类时引擎让位（别名缺席仅影响便捷书写，不影响能力）。
+// 品牌正名短别名（ZPTE 正名批）：ZpteError 自 v1.21 反转批起为真身（见上）；
+// ZpteEngine 暂为 Zandy_Template_Engine 的短别名（反转完成前过渡态）。
 // 静态门面另立 Zpte 类（见下）——静态便捷入口不占用实例类名。
 if (!class_exists('ZpteEngine', false)) {
     class_alias('Zandy_Template_Engine', 'ZpteEngine');
-}
-if (!class_exists('ZpteError', false)) {
-    class_alias('Zandy_Template_Error', 'ZpteError');
 }
 
 /**
@@ -11948,6 +11952,9 @@ if (!class_exists('ZpteError', false)) {
 if (!class_exists('Zpte', false)) {
     class Zpte
     {
+        /** 自标识指纹（撞名受控报错用；v1.21 反转后随真身保留） */
+        const ZPTE_SELF_ID = 'zpte-core-self-id-1';
+
         public static function __callStatic($name, $args)
         {
             // 受限转发：本门面未显式列出的静态全量转发 Zandy_Template
@@ -12149,3 +12156,13 @@ if (!class_exists('Zpte', false)) {
         }
     }
 }
+
+
+// [COMPAT-BEGIN] Zandy_Template 兼容层（v1.21 反转批）——旧名与新名等同使用
+//（一等公民，无弃用通知），移除时机另行公告；删除本区块即完成清理。
+// 撞名口径：宿主与引擎类名冲突属宿主自理——真身名撞名 include 时 fatal，
+// 旧名撞名 class_alias 按 PHP 自带语义警告、宿主保留自己的类。
+class_alias('ZpteError', 'Zandy_Template_Error');
+class_alias('ZpteRuntimeException', 'Zandy_Template_RuntimeException');
+class_alias('ZpteSandboxPolicy', 'Zandy_Template_SandboxPolicy');
+// [COMPAT-END]
