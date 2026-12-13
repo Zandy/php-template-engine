@@ -1,5 +1,41 @@
 # 更新日志
 
+## v1.21（未发布）
+
+**反转结构批**——一切核心是 Zpte：真身搬家进 Zpte 系，`Zandy_Template` 系变
+compat 区纯别名（结构上随时可整体删除），兼容期双名等同使用。
+
+- **真身搬家**：`Zandy_Template` 静态实现（约 11280 行）并入 `Zpte`——`Zpte`
+  成真静态类，门面 32 个转发方法与 `__callStatic` 兜底转发删除；
+  `Zandy_Template_Engine`/`Error` → `ZpteEngine`/`ZpteError` 真身；
+  新增 `ZpteSandboxPolicy`/`ZpteRuntimeException` 短名真身（此前无短名）
+- **compat 区**（Template.php 尾部 `[COMPAT-BEGIN/END]` 单一区块）：class_alias ×5 +
+  `ZANDY_TEMPLATE_*` 常量镜像 ×9 + 旧标记镜像 1——无条件注册、零弃用通知
+  （兼容期旧名一等公民），移除时机另行公告；**删除该区块即完成清理**
+- **文件级自守卫**（口径：守卫为引擎自己正常工作，非让位宿主）：双重 include
+  早退（`ZPTE_LOADED`）+ 撞名指纹受控 die（`ZPTE_ENGINE_ID` 挂真身类，
+  宿主撞真身名受控报错改名、撞旧名 class_alias 警告宿主保留自己的类）；
+  既有 class_exists 条件注册全部移除；`Engine` 便捷别名废弃（用 `ZpteEngine`）
+- **常量反转**：`ZPTE_*` 九常量（CACHE_MOD×4/DELIMITER×4/COMPILER_VERSION）
+  为真身；`ZANDY_TEMPLATE_*` 经 compat 镜像同值
+- **发射物翻名 + cache-key 世代 bump**（1797081600 → 1797167716）：include
+  产物实现调用/die 守卫/fragment-cache helper/debug-bar 生成串全部翻 Zpte*，
+  旧产物缓存键隔离、首渲染自愈
+- **A1 双名等价验收**：新增 DualNameEquivalenceTest（335 断言：public static
+  反射枚举双名可调/实例真身指向/is_a 五对/常量镜像同值/engine 与 catch 等价/
+  双重 include/撞名双态子进程实证；compat 缺席自动跳过旧名侧）
+- **A2 剥层演练常态化**：新增 scripts/check-compat-removal.sh（副本剥 compat
+  区跑全量套件）+ CI job compat-removal-rehearsal（php:8.3-cli 单版本）——
+  「随时可删」每个 push 机械证明一次
+- **C 批文档**：api 双语真名翻转 + 引言/委托章按反转事实重写；docs 全系 +
+  README 双语 + skills + plugins/examples/scripts 注释与调用裸名清零
+  （白名单：compat 区/品牌句/历史沿革/bump 痕迹/版本历史行/兼容章自述）；
+  README 双语标题翻 ZPTE；composer.json 描述 ZPTE 优先
+- **宿主可见变化**：运行时日志前缀翻 `Zpte …`；debug-bar 显示串翻
+  `Zpte（编译器…）`；`Engine` 别名移除；PHP4 风格方法 `Zandy_Template()`
+  移除；cache-key bump 后旧产物首渲染自愈（输出逐字节不变）
+- **D2**：pgtest 草稿目录已不存在（前批清理覆盖，无遗留）
+
 ## v1.20.7（2026-12-13）
 
 - **示例与教学文档迁移至 `Zpte::`**：examples 两个插件演示（38 处）与
