@@ -1,4 +1,4 @@
-English | [中文](#zpte--zandy-php-template-engine)
+English | [中文](#zpte--zandy-php-template-engine-1)
 
 # ZPTE — Zandy PHP Template Engine
 
