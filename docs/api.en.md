@@ -421,7 +421,7 @@ foreach (Zpte::getDeprecations() as $d) {
 
 Structural diagnostics go through `halt()` by default (error page + `exit(255)`). With exception
 mode on (v1.18.0), compile-time **structural diagnostics** (ZPTE1xx) throw `ZpteError`
-(an `Exception` subclass; legacy name `ZpteError` remains equivalent) and can be caught in-process:
+(an `Exception` subclass; legacy name `Zandy_Template_Error` remains equivalent) and can be caught in-process:
 
 ```php
 Zpte::setSiteConfValue('tpl_error_mode', 'exception');   // or define('ZPTE_ERROR_MODE', 'exception')

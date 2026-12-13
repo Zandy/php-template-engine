@@ -2512,7 +2512,7 @@ foreach (Zpte::getDeprecations() as $d) {
 
 结构诊断默认走 `halt()`（输出错误页并 `exit(255)`）。开启异常模式（v1.18.0）
 后，编译期**结构诊断族**（ZPTE1xx）改抛 `ZpteError`（`Exception`
-子类；兼容旧名 `ZpteError`），进程内可捕获：
+子类；兼容旧名 `Zandy_Template_Error`），进程内可捕获：
 
 ```php
 Zpte::setSiteConfValue('tpl_error_mode', 'exception');   // 或 define('ZPTE_ERROR_MODE', 'exception')
