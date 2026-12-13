@@ -361,7 +361,7 @@ $diags = $engine->validate($tpl);                            // structural diagn
 
 - `tplDir` / `cacheDir` are instance convenience keys: `cacheDir` maps to siteConf's `tplCacheBaseDir` (when `tplCacheBaseDir` is not explicitly configured, `rtrim(cacheDir, '/') . '/'` is used; an empty string counts as unconfigured and falls back to the existing siteConf), and `tplDir` maps to `tplBaseDir` (its parent directory) — there is no `cacheDir` key at the siteConf level; the native cache-side key is `tplCacheBaseDir` (outHTML additionally falls back to `cacheHTMLDir`)
 - the remaining config keys match siteConf (auto_escape/tpl_sandbox/tpl_strict_variables/template_vars_mode, etc.)
-- when the host has not taken the `Engine` class name it is aliased automatically, so `new Engine([...])` works directly
+- the real instance class `ZpteEngine`: use `new ZpteEngine([...])` directly, or the `Zpte::engine([...])` factory (since v1.21 the `Engine` convenience alias is removed — use `ZpteEngine`)
 - **the whole static API stays available and compatible (both tracks coexist)**; instance config is layered over siteConf at runtime and restored automatically on exit
 - **since v1.10 the static compile/render entry points (parse/out/outCache/outString, etc.) are marked @deprecated**: annotation only (visible to IDEs and static analyzers), nothing removed and no runtime behavior change; removal timing TBA
 

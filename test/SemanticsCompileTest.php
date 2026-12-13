@@ -196,7 +196,7 @@ class SemanticsCompileTest extends TestKit
         $this->assertTrue(!empty($diag), 'M15 validate 报告空 trans key（实际: ' . var_export($diag, true) . '）');
 
         // ── M18：Engine cacheDir='' 回退而非映射到根目录 ──
-        $engine = new Zandy_Template_Engine(array('tplDir' => $this->tplDir, 'cacheDir' => ''));
+        $engine = new ZpteEngine(array('tplDir' => $this->tplDir, 'cacheDir' => ''));
         file_put_contents($this->tplDir . 'm18.htm', 'M18OK');
         touch($this->tplDir . 'm18.htm', time() - 3600);
         $fallbackOk = false;
@@ -210,7 +210,7 @@ class SemanticsCompileTest extends TestKit
 
         $code = "<?php\n";
         $code .= 'require_once ' . var_export(dirname(__DIR__) . '/Template.php', true) . ";\n";
-        $code .= '$e = new Zandy_Template_Engine(array("tplDir" => ' . var_export($this->tplDir, true) . ', "cacheDir" => ""));' . "\n";
+        $code .= '$e = new ZpteEngine(array("tplDir" => ' . var_export($this->tplDir, true) . ', "cacheDir" => ""));' . "\n";
         $code .= '$e->outString("m18.htm", array());' . "\n";
         $script = sys_get_temp_dir() . '/zpte_semcompile_m18_' . uniqid() . '.php';
         file_put_contents($script, $code);

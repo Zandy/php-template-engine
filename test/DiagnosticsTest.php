@@ -76,7 +76,7 @@ class DiagnosticsTest extends TestKit
         $this->assertTrue(count($plain) === count($detail) && $plain[0] === $detail[0]['message'], 'validate 与 validateDetailed 消息一致');
 
         // ── 实例化 API 转发 ──
-        $engine = new Zandy_Template_Engine(array(
+        $engine = new ZpteEngine(array(
             'tplDir' => $GLOBALS['siteConf']['tplDir'],
             'cacheDir' => $GLOBALS['siteConf']['tplCacheBaseDir'],
         ));

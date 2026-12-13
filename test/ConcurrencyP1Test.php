@@ -602,7 +602,7 @@ class ConcurrencyP1Test extends TestKit
         file_put_contents($tplDir . 'a.htm', 'A={$x}');
         file_put_contents($tplDir . 'child.htm', '<!--{extends "base.htm"}--><!--{block name="body"}-->CHILD-{$x}<!--{/block}-->');
 
-        $engine = new Zandy_Template_Engine(array(
+        $engine = new ZpteEngine(array(
             'tplDir' => $tplDir,
             'cacheDir' => $tplDir . 'cache/',
         ));
@@ -757,7 +757,7 @@ class ConcurrencyP1Test extends TestKit
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'base.htm', '<html><!--{block name="body"}-->BASE<!--{/block}--></html>');
         // 无尾斜杠 tplDir
-        $engine = new Zandy_Template_Engine(array(
+        $engine = new ZpteEngine(array(
             'tplDir' => rtrim($tplDir, '/'),
             'cacheDir' => rtrim($tplDir . 'cache/', '/'),
         ));

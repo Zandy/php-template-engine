@@ -140,7 +140,7 @@ class ErrorSystemTest extends TestKit
     /** 契约 5b：实例通道——构造后 setConfig 单独设置（setSiteConfValue 的实例等价物） */
     public function testInstanceSetConfigChannel()
     {
-        $engine = new Zandy_Template_Engine(array(
+        $engine = new ZpteEngine(array(
             'tplDir' => $this->tplDir,
             'tplCacheBaseDir' => $this->cacheDir,
         ));
@@ -164,7 +164,7 @@ class ErrorSystemTest extends TestKit
         $this->assertTrue(strpos($d4[0]['message'], '模板语法错误') === 0, '实例 null 移除 → 回退');
     }
 
-    /** 契约 5c：品牌门面 Zpte（静态入口 + 实例工厂）与 ZpteError/ZpteEngine 别名 */
+    /** 契约 5c：品牌门面 Zpte（静态入口 + 实例工厂）与 ZpteError/ZpteEngine 真身 */
     public function testShortAliases()
     {
         $this->assertTrue(class_exists('Zpte', false), 'Zpte 门面类随引擎加载即存在');
@@ -181,7 +181,7 @@ class ErrorSystemTest extends TestKit
         Zpte::clearSiteConfValue('tpl_error_lang');
         // 实例工厂：返回引擎实例（instanceof 双向 + 配置贯通）
         $engine = Zpte::engine(array('tplDir' => $this->tplDir, 'tplCacheBaseDir' => $this->cacheDir, 'tpl_error_lang' => 'en'));
-        $this->assertTrue($engine instanceof Zandy_Template_Engine, 'Zpte::engine 返回引擎实例');
+        $this->assertTrue($engine instanceof ZpteEngine, 'Zpte::engine 返回引擎实例');
         $d3 = $engine->validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d3[0]['message'], 'Template syntax error') !== false, '工厂实例构造参数贯通（en）');
     }

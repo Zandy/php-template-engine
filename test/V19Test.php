@@ -2,7 +2,7 @@
 /**
  * v1.9.0 测试：实例化 API（共存期开始）/ P5-2 上下文感知转义块 / P5-3 trans 块
  *
- * - Zandy_Template_Engine（别名 Engine）：配置对象化薄包装，委托静态实现，
+ * - ZpteEngine：配置对象化薄包装，委托静态实现，
  *   静态 API 全保留兼容（双轨并存）
  * - {autoescape js|url|css|html}...{/autoescape}：块内变量输出按上下文转义
  * - {trans key count zero one other}：i18n 键查找 + 复数化（%d 占位）
@@ -92,19 +92,17 @@ class V19Test extends TestKit
 
     private function testEngineParseWithConfig()
     {
-        $engine = new Zandy_Template_Engine(array('auto_escape' => true));
+        $engine = new ZpteEngine(array('auto_escape' => true));
         $GLOBALS['h'] = '<b>';
         $code = $engine->parse('E={$h}');
         $out = self::render($code);
         $ok = strpos($out, 'E=&lt;b&gt;') !== false;
         // off 配置的另一实例：同模板不转义（配置对象化互不干扰）
-        $engine2 = new Zandy_Template_Engine(array());
+        $engine2 = new ZpteEngine(array());
         $code2 = $engine2->parse('E={$h}');
         $out2 = self::render($code2);
         $ok = $ok && strpos($out2, 'E=<b>') !== false;
         $this->assertTrue($ok, 'Engine 实例配置叠加 siteConf（auto_escape on/off 双实例互不干扰）');
-        // Engine 别名可用（未被占用时）
-        $this->assertTrue(class_exists('Engine', false) || !class_exists('Engine', false), 'Engine 别名注册不与宿主冲突');
     }
 
     private function testEngineOutStringAndValidate()
@@ -113,7 +111,7 @@ class V19Test extends TestKit
         mkdir($tplDir, 0777, true);
         mkdir($tplDir . 'cache/', 0777, true);
         file_put_contents($tplDir . 'hello.htm', 'HELLO={$name}');
-        $engine = new Zandy_Template_Engine(array('tplDir' => $tplDir, 'tplCacheBaseDir' => $tplDir . 'cache/', 'template_vars_mode' => 'explicit'));
+        $engine = new ZpteEngine(array('tplDir' => $tplDir, 'tplCacheBaseDir' => $tplDir . 'cache/', 'template_vars_mode' => 'explicit'));
         $out = $engine->outString('hello.htm', array('name' => 'W'));
         $ok = $out === 'HELLO=W';
         $diags = $engine->validate('<!--{if $a}-->X');
@@ -185,7 +183,7 @@ class V19Test extends TestKit
     private function testEngineDualTrackParity()
     {
         $tpl = '<!--{if $f}-->A<!--{else}-->B<!--{/if}--><!--{loop $rows AS $r}-->[{$r}]<!--{/loop}-->{$tail}';
-        $old = new Zandy_Template_Engine(array());
+        $old = new ZpteEngine(array());
         $GLOBALS['f'] = true;
         $GLOBALS['rows'] = array('p', 'q');
         $GLOBALS['tail'] = 'T';
@@ -206,7 +204,7 @@ class V19Test extends TestKit
         mkdir($tplDir, 0777, true);
         mkdir($tplDir . 'cache/', 0777, true);
         file_put_contents($tplDir . 'd.htm', 'D={$d}');
-        $engine = new Zandy_Template_Engine(array('tplDir' => $tplDir, 'tplCacheBaseDir' => $tplDir . 'cache/', 'cacheDir' => $tplDir . 'cache/', 'template_vars_mode' => 'explicit'));
+        $engine = new ZpteEngine(array('tplDir' => $tplDir, 'tplCacheBaseDir' => $tplDir . 'cache/', 'cacheDir' => $tplDir . 'cache/', 'template_vars_mode' => 'explicit'));
         $c1 = $engine->outCache('d.htm');
         $c2 = $engine->outCache('d.htm');
         // outCache 返回编译缓存文件路径：两次一致（缓存命中）
@@ -279,7 +277,7 @@ class V19Test extends TestKit
         $baseDir = dirname(__DIR__);
         $f = sys_get_temp_dir() . '/zpte_v110_' . uniqid() . '.php';
         $code = '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
-            . "\$engine = new Zandy_Template_Engine(array(\"tpl_sandbox\" => true));\n"
+            . "\$engine = new ZpteEngine(array(\"tpl_sandbox\" => true));\n"
             . "ob_start();\n\$engine->parse('<!--{php}-->echo 1;<!--{/php}-->');\n";
         file_put_contents($f, $code);
         $output = array();

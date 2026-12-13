@@ -65,7 +65,7 @@ if (defined('Zandy_Template')) {
 // 撞名受控报错（指纹自识，用户口径：守卫为引擎自己正常工作，非让位）——
 // 进程内已有同名 Zpte 且指纹缺失/不符 → 拒载并说清该谁改；引擎绝不静默残废。
 if (class_exists('Zpte', false)
-    && (!defined('Zpte::ZPTE_SELF_ID') || Zpte::ZPTE_SELF_ID !== 'zpte-core-self-id-1')) {
+    && (!defined('Zpte::ZPTE_ENGINE_ID') || Zpte::ZPTE_ENGINE_ID !== 'zpte-engine-id-1')) {
     die('ZPTE 致命错误：当前进程已存在同名类 Zpte 且非本引擎（自标识指纹缺失或不符）——请将宿主侧类改名后重试');
 }
 defined('Zandy_Template') || define('Zandy_Template', true);
@@ -1572,7 +1572,7 @@ private static function escapeHaltHtml($value)
      * // 返回可 eval 的 PHP 代码
      * $code = Zandy_Template::out('template.htm', $tplDir, false, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
      * eval($code);
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function out($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $cacheMod = ZANDY_TEMPLATE_CACHE_MOD_PHPC, $vars = null)
     {
@@ -1630,7 +1630,7 @@ private static function escapeHaltHtml($value)
      * self::siteConfValue('template_vars_mode') = 'whitelist';
      * self::siteConfValue('template_vars_whitelist') = ['user', 'data'];
      * $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function outString($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
@@ -2176,7 +2176,7 @@ private static function escapeHaltHtml($value)
      * @param bool $forceRefreshCache 是否强制刷新缓存
      * @param array|null $vars 显式传递的变量（可选，如果提供则只使用这些变量，忽略全局变量配置）
      * @return void 此方法直接输出内容，不返回值
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function includeTemplate($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $vars = null)
     {
@@ -2225,7 +2225,7 @@ private static function escapeHaltHtml($value)
      *
      * @param array|null $explicitVars 显式传递的变量（可选，如果提供则只使用这些变量，忽略全局变量配置）
      * @return array 提取的变量数组
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function getTemplateVars($explicitVars = null)
     {
@@ -2255,7 +2255,7 @@ private static function escapeHaltHtml($value)
      *
      * // 强制刷新缓存
      * $cacheFile = Zandy_Template::outCache('header.htm', $tplDir, $cacheDir, true);
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function outCache($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false)
     {
@@ -3612,7 +3612,7 @@ private static function escapeHaltHtml($value)
      * $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
      * $result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
      * // 能执行到这里即语法正确（$result === true）
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function check_syntax($filename, $tplName = '', $unlinkOnFailure = false)
     {
@@ -4158,7 +4158,7 @@ private static function escapeHaltHtml($value)
      * // 返回 HTML 内容
      * $html = Zandy_Template::outHTML('page.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, ['user' => $user]);
      * echo $html;
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function outHTML($tplFileName, $tplDir = '', $cacheDir = '', $forceRefreshCache = false, $outMod = ZANDY_TEMPLATE_CACHE_MOD_HTML, $vars = null)
     {
@@ -4348,7 +4348,7 @@ private static function escapeHaltHtml($value)
      *         eval($code);
      *     }
      * }
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function outEval($tplFileName, $tplDir = '')
     {
@@ -4397,7 +4397,7 @@ private static function escapeHaltHtml($value)
      * @return string 编译产物 PHP 代码
      * @access public
      * @static
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function parse($s, $tplDir = '', $cacheDir = '', $tplFileName = '')
     {
@@ -11430,7 +11430,7 @@ private static function escapeHaltHtml($value)
      *
      * // 方式 3：选择性加载插件
      * require_once __DIR__ . '/plugins/custom-loop.php';
-     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new Zandy_Template_Engine([...]) 后调用同名实例方法
+     * @deprecated v1.10.0 静态化调用进入共存期退役段（仅标记不删除）：迁移至实例化 API——new ZpteEngine([...]) 后调用同名实例方法
      */
     public static function loadBuiltinPlugins()
     {
@@ -11621,12 +11621,9 @@ class ZpteSandboxPolicy
  * 静态入口。配置项与 siteConf 键一致：tplDir / cacheDir / auto_escape /
  * tpl_sandbox / tpl_strict_variables 等。
  *
- * 兼容别名：宿主未占用 Engine 类名时自动注册 class_alias，
- * 可直接 `new Engine([...])`。
- *
  * @access public
  */
-class Zandy_Template_Engine
+class ZpteEngine
 {
     /** @var array 实例配置（键与 siteConf 一致） */
     private $config = array();
@@ -11637,9 +11634,6 @@ class Zandy_Template_Engine
     public function __construct($config = array())
     {
         $this->config = is_array($config) ? $config : array();
-        if (!class_exists('Engine', false) && !interface_exists('Engine', false)) {
-            class_alias('Zandy_Template_Engine', 'Engine');
-        }
     }
 
     /**
@@ -11923,16 +11917,9 @@ class Zandy_Template_Engine
     }
 }
 
-if (!class_exists('Engine', false)) {
-    class_alias('Zandy_Template_Engine', 'Engine');
-}
-
-// 品牌正名短别名（ZPTE 正名批）：ZpteError 自 v1.21 反转批起为真身（见上）；
-// ZpteEngine 暂为 Zandy_Template_Engine 的短别名（反转完成前过渡态）。
+// 品牌正名短别名（ZPTE 正名批）：ZpteEngine / ZpteError 自 v1.21 反转批起
+// 均为真身（声明见上）；旧名经 compat 区 class_alias 等同可用。
 // 静态门面另立 Zpte 类（见下）——静态便捷入口不占用实例类名。
-if (!class_exists('ZpteEngine', false)) {
-    class_alias('Zandy_Template_Engine', 'ZpteEngine');
-}
 
 /**
  * Zpte 静态门面（ZPTE 正名批——品牌短入口）
@@ -11943,7 +11930,7 @@ if (!class_exists('ZpteEngine', false)) {
  *     registerFunction / registerValidator / registerErrorMessages
  *     （转发引擎静态层，与 Zandy_Template:: 完全等价）；
  *   - 实例工厂：Zpte::engine(array($config)) 返回
- *     Zandy_Template_Engine 实例（实例短别名另设 ZpteEngine / Engine）。
+ *     ZpteEngine 实例（实例真身类 ZpteEngine）。
  *
  * 为什么门面独立成类：PHP 单类不能同名共存实例与静态方法——
  * Engine 的 validate/validateDetailed 等是实例方法（承载实例配置
@@ -11953,12 +11940,12 @@ if (!class_exists('Zpte', false)) {
     class Zpte
     {
         /** 自标识指纹（撞名受控报错用；v1.21 反转后随真身保留） */
-        const ZPTE_SELF_ID = 'zpte-core-self-id-1';
+        const ZPTE_ENGINE_ID = 'zpte-engine-id-1';
 
         public static function __callStatic($name, $args)
         {
             // 受限转发：本门面未显式列出的静态全量转发 Zandy_Template
-            //（与 Zandy_Template_Engine::__callStatic 同构）。php-wasm 等
+            //（与 ZpteEngine::__callStatic 同构）。php-wasm 等
             // 受限运行时亦可经此调用插件/内部静态，无需逐个显式转发。
             return call_user_func_array(array('Zandy_Template', $name), $args);
         }
@@ -11966,7 +11953,7 @@ if (!class_exists('Zpte', false)) {
         /** 实例工厂：Zpte::engine(array('tplDir' => ...)) → 引擎实例 */
         public static function engine($config = array())
         {
-            return new Zandy_Template_Engine(is_array($config) ? $config : array());
+            return new ZpteEngine(is_array($config) ? $config : array());
         }
 
         public static function validate($template)
@@ -12165,4 +12152,5 @@ if (!class_exists('Zpte', false)) {
 class_alias('ZpteError', 'Zandy_Template_Error');
 class_alias('ZpteRuntimeException', 'Zandy_Template_RuntimeException');
 class_alias('ZpteSandboxPolicy', 'Zandy_Template_SandboxPolicy');
+class_alias('ZpteEngine', 'Zandy_Template_Engine');
 // [COMPAT-END]
