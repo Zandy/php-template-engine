@@ -549,7 +549,7 @@ Zandy_Template::registerErrorMessages('ja', array(
 ));
 
 Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // activate (converged setter)
-// Instance API: Zpte::engine(array('tpl_error_lang' => 'ja', ...)) is equivalent (Zpte = short alias of Zandy_Template_Engine)
+// Instance API: Zpte::engine(array('tpl_error_lang' => 'ja', ...)) is equivalent (Zpte is the engine's static facade entry)
 ```
 
 Semantics:

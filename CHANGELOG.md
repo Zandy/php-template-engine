@@ -1,6 +1,6 @@
 # 更新日志
 
-## v1.20.6（未发布）
+## v1.20.6（2026-12-13）
 
 - **受限运行时语法检查降级开关**：新增 siteConf `tpl_skip_exec_lint`——声明后
   `check_syntax` 跳过 `php -l`（exec）档、直接走 eval 兜底。修复 php-wasm 等
@@ -9,15 +9,32 @@
   （`Zpte::engine` 实例 overlay 以实例配置合并覆盖 siteConf）经 component 插件
   向实例配置显式继承宿主声明；opcache_get_status 不可信的 SAPI 以 compile_file
   实际结果为准（成功即采用，失败清态降级 exec 档）
+
 - **eval 探针内联**：`check_syntax_with_eval` 原 require 的
   `Template_parse_error_70/56.php` 探针内联进 `Template.php`（两个探针
   文件随之移除）——eval 兜底不再依赖随包探针文件，纯 `Template.php`
   单文件交付场景（php-wasm playground，PHP ≥ 8.4）同样可用
+
+
 - **错误级别配置内联**：set_error_handler 的错误级别改为
   `PHP_VERSION_ID >= 80400 ? E_ALL : E_ALL ^ constant('E_STRICT')`——
   消除 `Template_error_reporting.php` 依赖（文件随之移除；constant()
   字符串运行时取值，8.4+ 编译期零已废弃常量解析）。修复 PHP < 8.4
   纯单文件交付每次渲染缺该文件 fatal 的问题
+
+## v1.20.7（未发布）
+
+- **Zpte 静态门面全量可达**：`Zpte` 门面补 `__callStatic` 全量转发
+  `Zandy_Template`（与引擎 `__callStatic` 同构）——插件/宿主所需的全部
+  引擎静态 28 个方法经 `Zpte::` 全部可达（此前显式转发 32 个之外，
+  插件所需的 18 个方法不可达；另 debug-bar 引用的类常量
+  ZPTE_EXTENSION_PROTOCOL_VERSION 不经 __callStatic，仍走
+  `Zandy_Template::`）
+- **ZPTE 短名常量别名**：`ZPTE_CACHE_MOD_*`（×4）/`ZPTE_DELIMITER_*`（×4）/
+  `ZPTE_COMPILER_VERSION` 九个常量以 defined 守卫镜像 `ZANDY_TEMPLATE_*`
+  同值——常量面与类别名（Zpte/ZpteError）同哲学：宿主已定义同名时让位
+- **文档修正**：api.md「短别名」段此前将 `Zpte` 与 `ZpteEngine` 混写——
+  已改为准确表述（`ZpteEngine` = 引擎实例类别名；`Zpte` = 独立静态门面类）
 
 ## v1.20.5（2026-12-12）
 

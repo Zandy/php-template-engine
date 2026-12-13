@@ -546,7 +546,7 @@ Zandy_Template::registerErrorMessages('ja', array(
 ));
 
 Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // 激活（收敛写入口）
-// 实例 API 用户：Zpte::engine(array('tpl_error_lang' => 'ja', ...)) 构造参数等价（Zpte = Zandy_Template_Engine 短别名）
+// 实例 API 用户：Zpte::engine(array('tpl_error_lang' => 'ja', ...)) 构造参数等价（Zpte 为引擎静态门面短入口）
 ```
 
 语义：
@@ -1446,8 +1446,14 @@ pagination / asset / text / number / nav / seo。
 
 ### Engine 委托方法清单
 
-> 短别名：`Zpte`（= `Zandy_Template_Engine`）与 `ZpteError`（= `Zandy_Template_Error`），
-> `class_alias` 实现——instanceof/类型标注双向成立；用户项目自定义同名类时引擎让位。
+> 短别名：`ZpteEngine`（= `Zandy_Template_Engine`）与 `ZpteError`（=
+> `Zandy_Template_Error`），`class_alias` 实现——instanceof/类型标注双向成立；
+> 用户项目自定义同名类时引擎让位。
+> 静态门面：`Zpte` 为**独立的静态门面类**（非别名）——显式转发常用入口 +
+> `__callStatic` 全量兜底转发 `Zandy_Template`（与引擎 `__callStatic` 同构），
+> 引擎新增静态方法自动经 `Zpte::` 可达；插件/宿主代码的方法调用可统一使用
+> `Zpte::`（类常量例外——如 `ZPTE_EXTENSION_PROTOCOL_VERSION` 须经
+> `Zandy_Template::` 访问，`__callStatic` 不转发常量）。
 
 实例 API 与静态 API 方法对齐（v1.14.0 补齐）：渲染 `out/outString/outHTML/outCache/
 outEval/includeTemplate/includeCompiledWithVars`；编译 `parse/validate/validateDetailed/

@@ -59,7 +59,7 @@ require_once 'vendor/autoload.php';
 // Manual installation
 require_once 'Template.php';
 
-// Instance API (recommended; short alias Zpte = Zandy_Template_Engine — single entry, no $GLOBALS)
+// Instance API (recommended; `Zpte` is the engine's static facade — single entry, no $GLOBALS)
 $engine = Zpte::engine(array(
     'tplBaseDir' => '/path/to/templates/base',
     'tplCacheBaseDir' => '/path/to/cache',           // cache base dir (HTML cache also writes here by default; trailing slash optional)
@@ -365,7 +365,7 @@ require_once 'vendor/autoload.php';
 // 如果手动安装
 require_once 'Template.php';
 
-// 实例化 API（推荐；短别名 Zpte = Zandy_Template_Engine，全局唯一入口、无 $GLOBALS）
+// 实例化 API（推荐；`Zpte` 为引擎静态门面短入口，全局唯一入口、无 $GLOBALS）
 $engine = Zpte::engine(array(
     'tplBaseDir' => '/path/to/templates/base',
     'tplCacheBaseDir' => '/path/to/cache',           // 缓存基础目录（HTML 缓存缺省也写入此目录；带不带尾斜杠均可）

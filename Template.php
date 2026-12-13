@@ -89,6 +89,19 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 // + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
 define('ZANDY_TEMPLATE_COMPILER_VERSION', '1797081600'); // 世代 bump：默认产物形态 heredoc → quote（升级全量新缓存文件名，旧产物隔离）
 
+// ── ZPTE 短名常量别名（ZPTE 正名批）：ZANDY_TEMPLATE_* 的同值镜像 ──
+// 与类别名（Zpte/ZpteError）同哲学：宿主已自定义同名常量时让位。
+// 新代码建议用 ZPTE_*；ZANDY_TEMPLATE_* 双轨保留（退役另行公告）。
+defined('ZPTE_CACHE_MOD_PHPC') || define('ZPTE_CACHE_MOD_PHPC', ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+defined('ZPTE_CACHE_MOD_HTML') || define('ZPTE_CACHE_MOD_HTML', ZANDY_TEMPLATE_CACHE_MOD_HTML);
+defined('ZPTE_CACHE_MOD_EVAL') || define('ZPTE_CACHE_MOD_EVAL', ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+defined('ZPTE_CACHE_MOD_HTML_CONTENTS') || define('ZPTE_CACHE_MOD_HTML_CONTENTS', ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+defined('ZPTE_DELIMITER_LOGIC_LEFT') || define('ZPTE_DELIMITER_LOGIC_LEFT', ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT);
+defined('ZPTE_DELIMITER_LOGIC_RIGHT') || define('ZPTE_DELIMITER_LOGIC_RIGHT', ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT);
+defined('ZPTE_DELIMITER_VAR_LEFT') || define('ZPTE_DELIMITER_VAR_LEFT', ZANDY_TEMPLATE_DELIMITER_VAR_LEFT);
+defined('ZPTE_DELIMITER_VAR_RIGHT') || define('ZPTE_DELIMITER_VAR_RIGHT', ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT);
+defined('ZPTE_COMPILER_VERSION') || define('ZPTE_COMPILER_VERSION', ZANDY_TEMPLATE_COMPILER_VERSION);
+
 /**
  * ZPTE 结构化错误异常（tpl_error_mode = 'exception' 时替代 halt/exit）
  *
@@ -11905,10 +11918,11 @@ if (!class_exists('Engine', false)) {
     class_alias('Zandy_Template_Engine', 'Engine');
 }
 
-// 品牌正名短别名（ZPTE 正名批）：Zpte = Zandy_Template_Engine 同义、
+// 品牌正名短别名（ZPTE 正名批）：ZpteEngine = Zandy_Template_Engine 同义、
 // ZpteError = Zandy_Template_Error 同义——class_alias 零开销，
 // instanceof / 类型标注双向成立。class_exists 守卫：用户项目自定义
 // 同名类时引擎让位（别名缺席仅影响便捷书写，不影响能力）。
+// 静态门面另立 Zpte 类（见下）——静态便捷入口不占用实例类名。
 if (!class_exists('ZpteEngine', false)) {
     class_alias('Zandy_Template_Engine', 'ZpteEngine');
 }
@@ -11934,6 +11948,14 @@ if (!class_exists('ZpteError', false)) {
 if (!class_exists('Zpte', false)) {
     class Zpte
     {
+        public static function __callStatic($name, $args)
+        {
+            // 受限转发：本门面未显式列出的静态全量转发 Zandy_Template
+            //（与 Zandy_Template_Engine::__callStatic 同构）。php-wasm 等
+            // 受限运行时亦可经此调用插件/内部静态，无需逐个显式转发。
+            return call_user_func_array(array('Zandy_Template', $name), $args);
+        }
+
         /** 实例工厂：Zpte::engine(array('tplDir' => ...)) → 引擎实例 */
         public static function engine($config = array())
         {
