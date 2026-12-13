@@ -1,6 +1,6 @@
-# Zandy_Template Performance Optimization Guide
+# Zpte Performance Optimization Guide
 
-> This document provides performance optimization tips and best practices for the Zandy_Template template engine.
+> This document provides performance optimization tips and best practices for the Zpte template engine.
 
 ## Table of Contents
 
@@ -15,7 +15,7 @@
 
 ## Performance Characteristics
 
-Zandy_Template is a **compiled template engine** with the following performance characteristics:
+Zpte is a **compiled template engine** with the following performance characteristics:
 
 - ✅ **Compile-time parsing**: templates are compiled into PHP code on first use and executed directly as PHP afterwards
 - ✅ **Zero runtime overhead**: the compiled code is pure PHP, with performance close to native PHP
@@ -28,7 +28,7 @@ Zandy_Template is a **compiled template engine** with the following performance 
   native 0.35–0.39ms (CLI rows: native -54% opcache-off / -62% prot2 vs heredoc; FPM-prot2 native 0.72 is an outlier; the v1.19.0 snapshot agrees) — see section 0.0c
 
 **Performance comparison**:
-- Compiled template engines (Zandy_Template): performance close to native PHP
+- Compiled template engines (Zpte): performance close to native PHP
 - Interpreted template engines: parsed at runtime, lower performance
 
 ---
@@ -46,13 +46,13 @@ Zandy_Template is a **compiled template engine** with the following performance 
 ```php
 // ✅ Recommended: make full use of the cache
 // First compile (slower, about 30-50ms)
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 // Subsequent use (very fast, about 0.5-2ms, 90%+ performance gain)
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 // Force a refresh after the template changes (development environment)
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, true);
 ```
 
 ### Cache Directory Optimization
@@ -110,7 +110,7 @@ inline while lexing happens once — the validation overhead dropped from
 extreme performance needs:
 
 ```php
-Zandy_Template::setValidationEnabled(false);
+Zpte::setValidationEnabled(false);
 ```
 
 With validation off, structural checks are skipped (another 15%~21%
@@ -246,13 +246,13 @@ duplicate compilation and write races on the artifact. No configuration needed.
 
 ```php
 // ✅ Recommended: pass only the variables that are needed
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,      // pass only the variables the template needs
     'data' => $data
 ]);
 
 // ❌ Not recommended: pass a large number of unneeded variables
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'unused1' => $large_array,  // not needed by the template, wastes memory
@@ -312,14 +312,14 @@ $large_array = [/* 10000+ items */];
 $chunk_size = 100;
 for ($i = 0; $i < count($large_array); $i += $chunk_size) {
     $chunk = array_slice($large_array, $i, $chunk_size);
-    $html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, [
+    $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
         'items' => $chunk
     ]);
     echo $html;
 }
 
 // ❌ Not recommended: process a large array all at once
-$html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
     'items' => $large_array  // may cause memory exhaustion
 ]);
 ```
@@ -329,7 +329,7 @@ $html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, [
 ```php
 // ✅ Recommended: use output buffering to control memory
 ob_start();
-Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
 $html = ob_get_clean();
 
 // For large templates, you can set the output buffer size
@@ -345,14 +345,14 @@ ini_set('output_buffering', '4096');
 ```php
 // Test compile performance
 $start = microtime(true);
-Zandy_Template::outCache('template.htm', $tplDir, $cacheDir, true);
+Zpte::outCache('template.htm', $tplDir, $cacheDir, true);
 $compile_time = (microtime(true) - $start) * 1000;  // milliseconds
 
 // Test runtime performance
 $iterations = 100;
 $start = microtime(true);
 for ($i = 0; $i < $iterations; $i++) {
-    Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+    Zpte::outString('template.htm', $tplDir, $cacheDir);
 }
 $runtime_time = ((microtime(true) - $start) / $iterations) * 1000;  // milliseconds per run
 

@@ -1,6 +1,6 @@
 # Template Syntax Reference
 
-This document is the complete syntax reference for the Zandy_Template template engine.
+This document is the complete syntax reference for the Zpte template engine.
 
 ## Contents
 
@@ -332,16 +332,16 @@ with a migration hint — previously it was a runtime Fatal (PHP 8
 |---|---|---|
 | Sandbox mode | `tpl_sandbox => true` | Disables the `php`/`include`/`include_once` directives and superglobal access ($_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION) at compile time; diagnostics include the template line number |
 | Strict variables | `tpl_strict_variables => true` | Simple variable output compiles an isset check; undefined variables raise a runtime warning (rendering is not interrupted); off by default (silently outputs empty) |
-| Structural diagnostics | `Zandy_Template::validate($tpl)` | Collects every structural error and returns a diagnostics array (no halt); batch pre-check for existing templates before an upgrade |
-| Structured diagnostics | `Zandy_Template::validateDetailed($tpl)` | Each diagnostic carries an error code (ZPTE100-107 / ZPTE110) / line / fix suggestion / source snippet — ready for IDE and CI consumption |
-| Runtime error mapping | `tpl_error_map => true` | PHP 7+: wraps runtime exceptions from outString into Zandy_Template_RuntimeException carrying the template name and template line (source-map lookup; off by default) |
+| Structural diagnostics | `Zpte::validate($tpl)` | Collects every structural error and returns a diagnostics array (no halt); batch pre-check for existing templates before an upgrade |
+| Structured diagnostics | `Zpte::validateDetailed($tpl)` | Each diagnostic carries an error code (ZPTE100-107 / ZPTE110) / line / fix suggestion / source snippet — ready for IDE and CI consumption |
+| Runtime error mapping | `tpl_error_map => true` | PHP 7+: wraps runtime exceptions from outString into ZpteRuntimeException carrying the template name and template line (source-map lookup; off by default) |
 | Compile lock timeout | `tpl_lock_timeout => 30` | Total lock-wait timeout in seconds (default 30); degrades to unlocked compile with an error_log notice |
 | Include depth limit | `tpl_include_max_depth => 32` | template nesting depth limit (default 32); over-limit halts with an explicit message, cycles are detected |
 | Product syntax | `tpl_product_syntax => 'quote'` (default since v1.20.0) / 'heredoc' / 'nowdoc' / 'native' | Static-block form of the compiled artifact (all four forms render byte-identical output) — quote is the single-quoted merged-echo form (pure-PHP artifact, zero mode switches, default since v1.20.0); heredoc matches the historical product form (kept as an option); nowdoc is the literal form (escape-free); native is the PHP-native inline HTML + `<?php ?>` island form (escape-free). Render performance: **in steady state (opcache on) the four forms are on par** (100KB single-worker 24.7-26.7K, 6-worker 64-67K renders/s, ±6%; 200KB text-page 0.06–0.08ms); opcache-off or the 2s post-deploy window still shows per-form gaps (CLI 200KB text-page: opcache-off quote 0.46 / heredoc 0.84 / nowdoc 0.67 / native 0.39, native -54% vs heredoc; prot2 0.46/0.92/0.65/0.35, -62%; FPM agrees; prot2 native 0.72 is an outlier) — real recompile cost inside the deploy window, not a probe artifact; artifact size and compile speed do differ (quote 103KB/219µs vs heredoc 151KB/466µs)
 | Freshness scope | `tpl_freshness_mode => 'strict'` (default) / `'fast'` | v1.20.0: rewrite-detection scope of the 4KB head fingerprint — strict (default) carries a 1s fixed-window TTL + metadata fast-path (rewrites preserving mtime within the same ctime second are detected within ≤1s, bounded); fast skips the fingerprint on the non-tie branch (aged deployments: single-worker −27%) — CI-2317-class cross-template collisions stay closed in both modes (keys carry the artifact path prefix). Non-fast values fall back to strict |
-| Error language / error mode | `tpl_error_lang => 'zh'` (default) / `'en'`; `tpl_error_mode => 'halt'` (default) / `'exception'` | v1.18.0: language of structural diagnostic messages (third-party packs register via `registerErrorMessages()`); in exception mode structural diagnostics throw `Zandy_Template_Error` (catchable in-process) while the default halt behavior is unchanged |
+| Error language / error mode | `tpl_error_lang => 'zh'` (default) / `'en'`; `tpl_error_mode => 'halt'` (default) / `'exception'` | v1.18.0: language of structural diagnostic messages (third-party packs register via `registerErrorMessages()`); in exception mode structural diagnostics throw `ZpteError` (catchable in-process) while the default halt behavior is unchanged |
 | ICU plural locale | `tpl_default_locale => 'ru'` | v1.19.0: language used for the CLDR category decision of ICU plural blocks (`{$n, plural, …}`), read at render time; unset falls back to English-style rules (n=1 → one) |
-| Escape audit | `php scripts/validate.php <dir> --audit [--json]` | v1.19.0: informational three-way classification (`escaped` / `raw` / `unannotated`) of `{$…}` output points; the exit code is unaffected by audit findings. The `Zandy_Template::audit()` API additionally covers the `{echo}` / `{\|…}` direct-output forms — see security.en.md |
+| Escape audit | `php scripts/validate.php <dir> --audit [--json]` | v1.19.0: informational three-way classification (`escaped` / `raw` / `unannotated`) of `{$…}` output points; the exit code is unaffected by audit findings. The `Zpte::audit()` API additionally covers the `{echo}` / `{\|…}` direct-output forms — see security.en.md |
 | eval fallback | `tpl_eval_fallback` (set `false` to disable) | On by default: when both exec and opcache are missing, eval provides the syntax fallback (**it executes the compiled artifact once in full**, equivalent to include side effects — templates with write operations fire twice per compile cycle); when disabled, environments missing both degrade to "cannot validate" plus an error_log warning |
 | Skip exec-tier lint | `tpl_skip_exec_lint` (set `true` to declare) | Off by default: when declared, `check_syntax` skips the `php -l` (exec) tier and falls straight to the eval fallback after the opcache tier. For restricted runtimes such as php-wasm — where the exec function exists but calling it throws a popen/proc_open unsupported error (breaking out of the runtime and hanging the request) — it must never be called at the source; the official playground declares it |
 
@@ -478,7 +478,7 @@ do not substitute for `other`).
 
 ### Basic Loop Syntax
 
-Zandy_Template supports several loop formats, matched in the following order (from most specific to most abstract):
+Zpte supports several loop formats, matched in the following order (from most specific to most abstract):
 
 **Supported formats (6 in total):**
 
@@ -1329,7 +1329,7 @@ Escape user data explicitly with `|escape`, or output it inside an escaping cont
 | `{LANG key}` | Kept | — |
 
 Compiling a deprecated form calls `addDeprecation()`, which raises `E_USER_DEPRECATED`
-(suppressed with `@`, silent by default) and records it in `Zandy_Template::getDeprecations()`
+(suppressed with `@`, silent by default) and records it in `Zpte::getDeprecations()`
 (keys `output:time` / `output:now` / `output:date` / `output:const`, once per key per
 process) — consumable programmatically by the debug bar and CI.
 
@@ -1450,7 +1450,7 @@ Template comments are removed at compile time and never appear in the final outp
 
 ## Plugin System
 
-Zandy_Template has a plugin system that lets users extend template functionality.
+Zpte has a plugin system that lets users extend template functionality.
 
 ### Built-in Plugins
 

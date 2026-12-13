@@ -1,6 +1,6 @@
 # 文档目录
 
-本目录包含 Zandy_Template 模板引擎的详细文档。
+本目录包含 Zpte 模板引擎的详细文档。
 
 > 🌐 用户文档提供英文版（`*.en.md`）：usage / api / syntax / security / performance / loop / extensions / editor / cheatsheet / versions / cookbook。
 

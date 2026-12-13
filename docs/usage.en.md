@@ -1,6 +1,6 @@
 # Usage Guide
 
-This document provides a detailed usage guide for the Zandy_Template template engine.
+This document provides a detailed usage guide for the Zpte template engine.
 
 ## Table of Contents
 
@@ -105,7 +105,7 @@ $GLOBALS['siteConf'] = array(
 - `tpl_default_escape` - optional, default output-escape context (introduced in v1.17.0).
   With `'html'` (recommended) every output form (`{$var}` / echo / `{|func}` / filter chains / trans
   placeholders / the ICU `#`) escapes by default (XSS backstop) and `|raw` exempts per output;
-  unset keeps the historical non-escaping behavior. Equivalent API: `Zandy_Template::setDefaultEscape('html')`
+  unset keeps the historical non-escaping behavior. Equivalent API: `Zpte::setDefaultEscape('html')`
   (the static setting takes precedence over this key). See security.en.md. This key is part of the compile
   cache-key signature (since v1.19.0) — toggling it invalidates existing products automatically; no manual
   cache clearing is needed
@@ -116,7 +116,7 @@ $GLOBALS['siteConf'] = array(
   `'en'`; third-party packs register via `registerErrorMessages()`) and failure mode (`'halt'` default /
   `'exception'`, v1.18.0) — see "Error message language & exception mode" below
 - `tpl_sandbox_policy` - optional, sandbox policy config array (takes effect with `tpl_sandbox` on).
-  The array form is converted automatically into a `Zandy_Template_SandboxPolicy` object
+  The array form is converted automatically into a `ZpteSandboxPolicy` object
 - `setFragmentCacheStore` - optional, external storage hooks for the fragment cache (introduced in v1.17.0;
   an API call, not a config key). After registering the exists/read/write hooks the fragment data layer is
   delegated to external storage (for a PSR-16 adapter see the zpte-cache-psr16 bridge); without registration
@@ -142,11 +142,11 @@ $GLOBALS['siteConf'] = array(
 );
 
 // Option 1: return an HTML string (recommended)
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 echo $html;
 
 // Option 2: include directly (displays the result immediately)
-include Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+include Zpte::outCache('template.htm', $tplDir, $cacheDir);
 ```
 
 ## Variable Passing Methods
@@ -159,7 +159,7 @@ The template engine supports three variable passing methods, which you can choos
 // Use global variables (simplest, backward compatible)
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **Characteristics**:
@@ -177,7 +177,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // Usage stays the same
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **Characteristics**:
@@ -210,7 +210,7 @@ require_once 'plugins/seo.php';         // seo_meta/seo_og/seo_jsonld
 
 ```php
 // Pass variables explicitly for full control over variable access
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'items' => $items
@@ -248,10 +248,10 @@ $cacheDir = '/path/to/cache/';
 
 // Option 1: use global variables (backward compatible)
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 // Option 2: pass explicitly (recommended, safer)
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### Scenario 2: Usage inside a function
@@ -269,7 +269,7 @@ function renderUserProfile($userId) {
     $stats = getUserStats($userId);
     
     // Recommended: pass explicitly (avoids polluting global variables)
-    return Zandy_Template::outString('user_profile.htm', $tplDir, $cacheDir, false, [
+    return Zpte::outString('user_profile.htm', $tplDir, $cacheDir, false, [
         'user' => $user,
         'posts' => $posts,
         'stats' => $stats
@@ -292,7 +292,7 @@ class UserController {
         $posts = $this->getUserPosts($userId);
         
         // Recommended: pass explicitly
-        return Zandy_Template::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        return Zpte::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -303,7 +303,7 @@ class UserController {
         $user = $this->getUserById($userId);
         $posts = $this->getUserPosts($userId);
         
-        Zandy_Template::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        Zpte::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -317,8 +317,8 @@ class UserController {
 <?php
 // Procedural usage
 $GLOBALS['user'] = $user;
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-extract(Zandy_Template::getTemplateVars());  // uses the configured mode
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zpte::getTemplateVars());  // uses the configured mode
 include $cacheFile;
 
 // Usage inside a function (recommended)
@@ -326,13 +326,13 @@ function renderPage() {
     $user = getUser();
     
     // Option 1: use includeTemplate() (most recommended)
-    Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
+    Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
         'user' => $user
     ]);
     
     // Option 2: use the getTemplateVars() helper
-    $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-    extract(Zandy_Template::getTemplateVars(['user' => $user]));
+    $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+    extract(Zpte::getTemplateVars(['user' => $user]));
     include $cacheFile;
 }
 ```
@@ -614,7 +614,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 **High security requirements**:
 ```php
 // Use explicit passing mode
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -712,11 +712,11 @@ php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz reference g
 
 ```php
 // Language: 'zh' default | 'en'; third-party packs via registerErrorMessages(), activated by key
-Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
-// Mode: 'halt' default | 'exception' (compile diagnostics throw Zandy_Template_Error, catchable in-process)
-Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
+Zpte::setSiteConfValue('tpl_error_lang', 'en');
+// Mode: 'halt' default | 'exception' (compile diagnostics throw ZpteError, catchable in-process)
+Zpte::setSiteConfValue('tpl_error_mode', 'exception');
 // Restore default
-Zandy_Template::clearSiteConfValue('tpl_error_lang');
+Zpte::clearSiteConfValue('tpl_error_lang');
 
 // Instance API: constructor options are equivalent; set anytime afterwards
 $engine = Zpte::engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));

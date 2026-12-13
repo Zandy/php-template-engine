@@ -4,13 +4,13 @@
 > points: signatures, parameters, return values, lifecycle, hook timing, and
 > stability guarantees for all three extension points. Third-party plugins
 > should follow this protocol rather than reverse-engineering existing plugins.
-> Protocol version constant: `Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
+> Protocol version constant: `Zpte::ZPTE_EXTENSION_PROTOCOL_VERSION`
 > (canonical name, v1.18.0; the legacy `ZTE_EXTENSION_PROTOCOL_VERSION` was removed in v1.20.1).
 
 ## 1. The Three Extension Points
 
 > Additionally, an **error-message language pack** API exists:
-> `Zandy_Template::registerErrorMessages($lang, $messages, $suggestions)` (or via
+> `Zpte::registerErrorMessages($lang, $messages, $suggestions)` (or via
 > the `Zpte::registerErrorMessages(...)` facade) — third-party languages register
 > as plugin files; this is outside the versioned extension protocol, contract in
 > [api.en.md](api.en.md#registererrormessages).
@@ -23,7 +23,7 @@
 
 `$options` (v1.19.0): `array('deprecated' => array('since' => 'x.y', 'use' => 'replacement',
 'message' => 'extra note'))` marks the plugin as deprecated — when a template uses it, `E_USER_DEPRECATED`
-is raised at compile time and the notice is collected by `Zandy_Template::getDeprecations()` (key
+is raised at compile time and the notice is collected by `Zpte::getDeprecations()` (key
 `directive:<name>` / `function:<name>`, once per key per process); the feature keeps working.
 The `contract` option was removed in v1.16.0; passing it triggers a warning.
 
@@ -42,7 +42,7 @@ after plugins run on the compiled output string **after** core compilation
 ## 2. Directive Plugin Contract
 
 ```php
-Zandy_Template::registerDirective('my-tag', function ($content, $params, $context) {
+Zpte::registerDirective('my-tag', function ($content, $params, $context) {
     return '<div class="my">' . $content . '</div>';
 });
 ```
@@ -74,17 +74,17 @@ handler's return value enters the product verbatim, and the product is at that p
 context (heredoc/nowdoc = heredoc island, quote = single-quoted echo run, native = inline HTML) —
 inserting PHP code requires "close the current static context → code → reopen the static context",
 and the open / close markers must come from
-`Zandy_Template::staticIslandClose($EOB)` / `staticIslandOpen($EOB)` (adaptive across all four
+`Zpte::staticIslandClose($EOB)` / `staticIslandOpen($EOB)` (adaptive across all four
 product forms) — never hard-code `echo <<<$EOB` / `$EOB;`, and do not use
 `getHeredocStart($EOB)` / `getHeredocEnd($EOB)` either (that pair serves the compiler core and
 returns an empty string under the quote form — replaced PHP would land inside a single-quoted
 string literal and break the artifact):
 
 ```php
-Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
+Zpte::registerDirective('my-if', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // single-line form: if (...) {   —— the closing brace is emitted by a paired /my-end style directive
-    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\nif ($params) { " . Zpte::staticIslandOpen($EOB);
 });
 ```
 
@@ -101,7 +101,7 @@ plugins/component.php):
   as custom-loop);
 - **Key constraint** (regression lock from hard-won debugging; required
   reading for new block-level plugins): the handler must **not** recursively
-  call `Zandy_Template::parse()` on `$content` — under the balanced
+  call `Zpte::parse()` on `$content` — under the balanced
   inside-out pairing contract, content is a mix of "static text + inner
   product code"; recompiling it treats product code as static text (heredoc
   forms push it into a static block and stage 13 escapes it; quote / native
@@ -116,7 +116,7 @@ plugins/component.php):
 ## 3. Filter Plugin Contract
 
 ```php
-Zandy_Template::registerFunction('my-filter', function ($value, $params) {
+Zpte::registerFunction('my-filter', function ($value, $params) {
     return 'my_php_func(' . $value . ', ' . var_export($params, true) . ')';
 });
 ```
@@ -164,15 +164,15 @@ $wrap = function($p) {
 ## 4. Validator Contract
 
 ```php
-Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = null) {
+Zpte::registerValidator(function ($templateSource, $protectedRanges = null) {
     if (strpos($templateSource, 'FORBIDDEN') !== false) {
-        Zandy_Template::halt('template contains forbidden content', true);
+        Zpte::halt('template contains forbidden content', true);
     }
 });
 ```
 
 **Signature**: `function (string $templateSource, array|null $protectedRanges = null): void`
-- Receives the **source template** (before compilation); call `Zandy_Template::halt($msg, true)` on problems
+- Receives the **source template** (before compilation); call `Zpte::halt($msg, true)` on problems
 - `$protectedRanges` (v1.17.0): the protected-range table — each item `array(startByteOffset, endByteOffset)`,
   covering literal blocks and markdown code fences (display context); directive tags inside a range are
   display text (documentation examples) and regex scans should skip them (the built-in when / custom-loop
@@ -202,10 +202,10 @@ Registration (process start / plugin file load)
 ## 7. Introspection API
 
 ```php
-Zandy_Template::getRegisteredDirectives();  // array('before'=>[name=>handler], 'after'=>[...])
-Zandy_Template::getRegisteredFunctions();   // same shape
-Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name; the legacy ZTE_ constant was removed in v1.20.1)
+Zpte::getRegisteredDirectives();  // array('before'=>[name=>handler], 'after'=>[...])
+Zpte::getRegisteredFunctions();   // same shape
+Zpte::getRegisteredValidators();  // array(callable, ...)
+Zpte::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name; the legacy ZTE_ constant was removed in v1.20.1)
 ```
 
 ## 8. Plugin Skeleton and Best Practices
@@ -216,7 +216,7 @@ A minimal runnable skeleton lives at `plugins/skeleton.php` (copy and rename to 
 2. **Output escaping**: user data in handler output must go through `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`
 3. **halt diagnostics**: on validation failure call `halt($msg, true)` with enough context to locate the problem
 4. **Sandbox compatibility**: never splice template attributes/arguments into PHP expressions raw — call
-   `Zandy_Template::checkExpressionAllowed($expr, $line)` first (it halts when sandbox/policy rejects)
+   `Zpte::checkExpressionAllowed($expr, $line)` first (it halts when sandbox/policy rejects)
 5. **Single-file distribution**: a plugin is a single PHP file — require to register, no construction, no state
 
 ## 9. Sandbox and Plugin Boundary (v1.14.x)
@@ -233,10 +233,10 @@ plugin emits during the compile pipeline is not audited again. The following har
 
 ```php
 // Directive plugin: before using an attribute value as an expression
-Zandy_Template::checkExpressionAllowed($expr, $line); // superglobals / dangerous constructs / policy whitelist
+Zpte::checkExpressionAllowed($expr, $line); // superglobals / dangerous constructs / policy whitelist
 
 // Filter plugin: same for arguments used as expressions
-Zandy_Template::checkExpressionAllowed($arg, $line);
+Zpte::checkExpressionAllowed($arg, $line);
 ```
 
 If a plugin produces dynamic file paths, it must perform its own boundary checks (`isTemplatePathInTplDir()`,

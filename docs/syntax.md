@@ -2,7 +2,7 @@
 
 > [English](syntax.en.md) | 中文
 
-本文档提供 Zandy_Template 模板引擎的完整语法参考。
+本文档提供 Zpte 模板引擎的完整语法参考。
 
 ## 目录
 
@@ -336,12 +336,12 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
 | 结构诊断 | `Zpte::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
 | 结构化诊断 | `Zpte::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
-| 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
+| 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 ZpteRuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
 | 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
 | 产物语法 | `tpl_product_syntax => 'quote'`（默认，v1.20.0 起）/ `'heredoc'` / `'nowdoc'` / `'native'` | 编译产物静态块形态（四形态渲染输出逐字节一致）——quote 单引号 echo 合并形态（纯 PHP 产物零模式切换，v1.20.0 起默认）；heredoc 与历史产物形态一致（可选保留）；nowdoc 字面形态（零转义）；native PHP 原生内联 HTML + `<?php ?>` 岛形态（零转义）。渲染性能：**稳态（opcache 开启）四形态持平（100KB 单 worker 24.7-26.7K、6 worker 64-67K 渲染/s，±6%；200KB text-page 0.06–0.08ms）**；opcache 关闭/部署后 2s 保护窗仍有形态差异（CLI 200KB text-page：opcache-off quote 0.46 / heredoc 0.84 / nowdoc 0.67 / native 0.39，native -54%；prot2 0.46/0.92/0.65/0.35，-62%；FPM 同向，prot2 的 native 0.72 为离群值）——属部署窗重编译的真实成本，非探针假象；产物体积与编译速度有差异（quote 103KB/219µs vs heredoc 151KB/466µs）。开关值纳入缓存键签名，切换后不复用旧形态产物 |
 | 新鲜度口径 | `tpl_freshness_mode => 'strict'`（默认）/ `'fast'` | v1.20.0：模板头 4KB 指纹的改写检出口径——strict（默认）指纹带 1s 固定窗 TTL + 元数据快路径（同 ctime 秒同 size 的 mtime 保持改写检出延迟 ≤1s，有界）；fast 跳过非 tie 分支指纹（aged 部署形态单 worker −27%）——CI 2317 类跨模板串扰两档均不重开（键含产物路径前缀）。typo 非 fast 值回落 strict |
-| 错误语言 / 错误模式 | `tpl_error_lang => 'zh'`（默认）/ `'en'`；`tpl_error_mode => 'halt'`（默认）/ `'exception'` | v1.18.0：结构诊断文案语言（第三方语言包经 `registerErrorMessages()` 注册）；exception 模式下结构诊断改抛 `Zandy_Template_Error`（进程内可捕获），halt 默认行为不变 |
+| 错误语言 / 错误模式 | `tpl_error_lang => 'zh'`（默认）/ `'en'`；`tpl_error_mode => 'halt'`（默认）/ `'exception'` | v1.18.0：结构诊断文案语言（第三方语言包经 `registerErrorMessages()` 注册）；exception 模式下结构诊断改抛 `ZpteError`（进程内可捕获），halt 默认行为不变 |
 | ICU 复数 locale | `tpl_default_locale => 'ru'` | v1.19.0：ICU 复数块（`{$n, plural, …}`）的 CLDR 类别判定语言，渲染时读取；未配置按英文式规则（n=1 → one） |
 | 转义审计 | `php scripts/validate.php <目录> --audit [--json]` | v1.19.0：`{$…}` 输出点三分类（escaped / raw / unannotated）的信息性报告，退出码不受审计点影响；API `Zpte::audit()` 另覆盖 `{echo}` / `{\|…}` 直出面——详见 security.md |
 | eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
@@ -471,7 +471,7 @@ other）。
 
 ### 基本循环语法
 
-Zandy_Template 支持多种循环格式，按以下顺序匹配（从具体到抽象）：
+Zpte 支持多种循环格式，按以下顺序匹配（从具体到抽象）：
 
 **支持的格式（共6种）：**
 
@@ -1414,7 +1414,7 @@ CI 可程序化消费。
 
 ## 插件系统
 
-Zandy_Template 支持插件系统，允许用户扩展模板功能。
+Zpte 支持插件系统，允许用户扩展模板功能。
 
 ### 内置插件
 

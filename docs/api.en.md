@@ -2,11 +2,14 @@
 
 This document provides the complete API reference for ZPTE, the Zandy PHP Template Engine.
 
-> **API shape**: three equivalent entries — ① instance API `Zpte::engine(array('tplDir' => ...))`
-> (returns `Zandy_Template_Engine`, state-isolated; preferred for new code); ② static facade
-> `Zpte::validate(...)` / `Zpte::registerErrorMessages(...)` (forwards to the engine static layer);
-> ③ `Zandy_Template::` legacy static calls (@deprecated; dual-tracked, removal timing TBA). Instance short
-> aliases: `ZpteEngine` / `Engine` (class_alias).
+> **API shape**: two canonical entries plus a set of compat aliases (v1.21
+> inversion batch) - ① instance API `Zpte::engine(array('tplDir' => ...))`
+> (returns `ZpteEngine`, state-isolated; preferred for new code); ② static
+> entries `Zpte::validate(...)` etc. (`Zpte` is the real implementation since
+> v1.21, not a forwarder). **Compat aliases**: the legacy names `Zandy_Template`,
+> `Zandy_Template_Engine`, `Zandy_Template_Error`, `Zandy_Template_RuntimeException`,
+> `Zandy_Template_SandboxPolicy` are class_alias-equivalent to the new names
+> (first-class citizens, no deprecation notices; removal timing TBA).
 
 > **Signature convention**: PHP signatures in this document are **typed illustrative
 > forms** (documenting parameter/return contracts) — the engine's actual code uses
@@ -24,7 +27,7 @@ This document provides the complete API reference for ZPTE, the Zandy PHP Templa
 - [audit()](#audit)
 - [getLastSourceMap()](#getlastsourcemap)
 - [Deprecation Channel (getDeprecations)](#deprecation-channel-getdeprecations)
-- [Zandy_Template_Error (exception mode)](#zandy_template_error-exception-mode)
+- [ZpteError (exception mode)](#zpteerror-exception-mode)
 - [checkExpressionAllowed()](#checkexpressionallowed)
 - [getHeredocStart() / getHeredocEnd()](#getheredocstart--getheredocend)
 - [getRegisteredDirectives() / getRegisteredFunctions() / getRegisteredValidators()](#getregistereddirectives--getregisteredfunctions--getregisteredvalidators)
@@ -98,11 +101,11 @@ Returns the HTML string after data has been populated.
 ```php
 // Option 1: use global variables (backward compatible)
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 echo $html;
 
 // Option 2: pass variables explicitly (recommended, safer)
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -112,7 +115,7 @@ echo $html;
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 ## outCache()
@@ -145,16 +148,16 @@ Returns the path of the compiled cache file, or false on failure.
 
 ```php
 // Option 1: use includeTemplate() (recommended, supports safe mode)
-Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 
 // Option 2: include manually (variables must be handled manually)
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-extract(Zandy_Template::getTemplateVars(['user' => $user]));
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zpte::getTemplateVars(['user' => $user]));
 include $cacheFile;
 
 // Option 3: use global variables (backward compatible, but not recommended)
 $GLOBALS['user'] = $user;
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
 extract($GLOBALS);  // ⚠️ security risk
 include $cacheFile;
 ```
@@ -192,16 +195,16 @@ No return value; the template content is output directly.
 ```php
 // Option 1: use global variables (backward compatible)
 $GLOBALS['user'] = $user;
-Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
 
 // Option 2: pass variables explicitly (recommended, safer)
-Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 
 // Option 3: configure whitelist mode
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
 ```
 
 ## includeCompiledWithVars()
@@ -254,7 +257,7 @@ array - diagnostic messages (empty array for valid templates)
 ### Example
 
 ```php
-$diags = Zandy_Template::validate($tpl);
+$diags = Zpte::validate($tpl);
 foreach ($diags as $msg) {
     echo $msg, "\n";
 }
@@ -308,7 +311,7 @@ Error codes:
 ### Example
 
 ```php
-foreach (Zandy_Template::validateDetailed($tpl) as $d) {
+foreach (Zpte::validateDetailed($tpl) as $d) {
     printf("[%s] line %d: %s\n  suggestion: %s\n", $d['code'], $d['line'], $d['message'], $d['suggestion']);
 }
 ```
@@ -349,7 +352,7 @@ Not counted: output inside autoescape blocks, with `auto_escape` on, with `tpl_d
 ### Usage Example
 
 ```php
-foreach (Zandy_Template::audit($tpl) as $p) {
+foreach (Zpte::audit($tpl) as $p) {
     printf("line %d [%s] %s\n", $p['line'], $p['type'], $p['snippet']);
 }
 ```
@@ -407,24 +410,24 @@ In the current version the deprecated forms **keep working**; they are removed i
 ### Usage Example
 
 ```php
-Zandy_Template::clearDeprecations();
-$html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
-foreach (Zandy_Template::getDeprecations() as $d) {
+Zpte::clearDeprecations();
+$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
+foreach (Zpte::getDeprecations() as $d) {
     error_log('[deprecated] ' . $d['key'] . ': ' . $d['message']);   // in CI: non-empty means warn
 }
 ```
 
-## Zandy_Template_Error (exception mode)
+## ZpteError (exception mode)
 
 Structural diagnostics go through `halt()` by default (error page + `exit(255)`). With exception
-mode on (v1.18.0), compile-time **structural diagnostics** (ZPTE1xx) throw `Zandy_Template_Error`
-(an `Exception` subclass; short alias `ZpteError`) and can be caught in-process:
+mode on (v1.18.0), compile-time **structural diagnostics** (ZPTE1xx) throw `ZpteError`
+(an `Exception` subclass; legacy name `ZpteError` remains equivalent) and can be caught in-process:
 
 ```php
-Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');   // or define('ZPTE_ERROR_MODE', 'exception')
+Zpte::setSiteConfValue('tpl_error_mode', 'exception');   // or define('ZPTE_ERROR_MODE', 'exception')
 try {
-    Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
-} catch (Zandy_Template_Error $e) {
+    Zpte::outString('page.htm', $tplDir, $cacheDir);
+} catch (ZpteError $e) {
     // $e->zpteCode      canonical diagnostic code (ZPTE1xx)
     // $e->legacyCode    legacy code (ZTE1xx; exception payload only — removed from validateDetailed output)
     // $e->templateLine  template line (0 = unknown)
@@ -465,7 +468,7 @@ Without the sandbox the check passes immediately (non-sandbox behavior unchanged
 
 ```php
 // Re-check before a plugin splices a template attribute into an expression
-Zandy_Template::checkExpressionAllowed($expr, $line);
+Zpte::checkExpressionAllowed($expr, $line);
 $code = 'my_func(' . $expr . ')';   // reaching this line means the check passed
 ```
 
@@ -541,14 +544,14 @@ Register a third-party error-message language pack (plugin-style: require the
 pack file then call — the engine core does zero I/O and scans no directories).
 
 ```php
-Zandy_Template::registerErrorMessages('ja', array(
+Zpte::registerErrorMessages('ja', array(
     // catalog key = diagnostic catalog code (with variant suffix; catalog code != diagnostic code)
     'ZTE101' => 'テンプレート構文エラー：閉じられていないブロック指令があります：{parts}',
 ), array(
     'ZPTE101' => '対応する閉じタグを追加してください（例：<!--{/if}-->）',
 ));
 
-Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja'); // activate (converged setter)
+Zpte::setSiteConfValue('tpl_error_lang', 'ja'); // activate (converged setter)
 // Instance API: Zpte::engine(array('tpl_error_lang' => 'ja', ...)) is equivalent (Zpte is the engine's static facade entry)
 ```
 
@@ -581,13 +584,13 @@ public static function getRegisteredValidators(): array   // array(callable, ...
 ### Protocol version constant
 
 ```php
-Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name, v1.18.0)
+Zpte::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0' (canonical name, v1.18.0)
 ```
 
 ### Example
 
 ```php
-foreach (array_keys(Zandy_Template::getRegisteredFunctions()['after']) as $name) {
+foreach (array_keys(Zpte::getRegisteredFunctions()['after']) as $name) {
     echo $name, "\n";   // upper / lower / escape / ...
 }
 ```
@@ -615,16 +618,16 @@ int|null - template line; null when unmapped (falls back to the nearest earlier 
 
 ```php
 try {
-    Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+    Zpte::outString('page.htm', $tplDir, $cacheDir);
 } catch (Throwable $e) {
-    $tplLine = Zandy_Template::mapCompiledLine($e->getLine());
+    $tplLine = Zpte::mapCompiledLine($e->getLine());
     echo "Template line ", var_export($tplLine, true), ": ", $e->getMessage();
 }
 ```
 
 > **Automatic mode**: with `siteConf['tpl_error_map'] = true` (PHP 7+),
 > outString performs the mapping itself and throws
-> `Zandy_Template_RuntimeException` — with `templateFile` / `templateLine`
+> `ZpteRuntimeException` — with `templateFile` / `templateLine`
 > properties and a "（template line N）" message prefix; the original
 > exception stays in `getPrevious()`.
 
@@ -650,16 +653,16 @@ Returns the extracted variable array.
 
 ```php
 // Option 1: pass variables explicitly (recommended)
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-extract(Zandy_Template::getTemplateVars(['user' => $user]));
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zpte::getTemplateVars(['user' => $user]));
 include $cacheFile;
 
 // Option 2: use the configured mode
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-extract(Zandy_Template::getTemplateVars());  // uses the configured whitelist
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zpte::getTemplateVars());  // uses the configured whitelist
 include $cacheFile;
 ```
 
@@ -695,13 +698,13 @@ The return value depends on the cache mode (see the cache mode constant descript
 
 ```php
 // Return HTML content
-$html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 
 // Return the cache file path
-$cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 
 // Return an eval-able string
-$code = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+$code = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
 eval($code);
 ```
 
@@ -739,10 +742,10 @@ Returns the HTML file path or content, depending on the output mode.
 
 ```php
 // Return the HTML file path
-$htmlFile = Zandy_Template::outHTML('template.htm', $tplDir, $cacheDir);
+$htmlFile = Zpte::outHTML('template.htm', $tplDir, $cacheDir);
 
 // Return HTML content
-$htmlContent = Zandy_Template::outHTML('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$htmlContent = Zpte::outHTML('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 ```
 
 ## outEval()
@@ -767,7 +770,7 @@ Returns an eval-able string, or false on failure.
 ### Usage Example
 
 ```php
-$code = Zandy_Template::outEval('template.htm', $tplDir);
+$code = Zpte::outEval('template.htm', $tplDir);
 if ($code !== false) {
     ob_start();
     eval($code);
@@ -803,8 +806,8 @@ public static function check_syntax(string $filename, string $tplName = '', bool
 ### Usage Example
 
 ```php
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-$result = Zandy_Template::check_syntax($cacheFile, 'template.htm');
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$result = Zpte::check_syntax($cacheFile, 'template.htm');
 // Reaching this line means the syntax is valid ($result === true);
 // a syntax error would have halted inside
 ```
@@ -895,8 +898,8 @@ No return value. A missing key is ignored silently; reads fall back to the engin
 #### Usage Example
 
 ```php
-Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
-Zandy_Template::clearSiteConfValue('tpl_error_lang');   // back to the default (zh)
+Zpte::setSiteConfValue('tpl_error_lang', 'en');
+Zpte::clearSiteConfValue('tpl_error_lang');   // back to the default (zh)
 ```
 
 ### setSiteConf()
@@ -921,7 +924,7 @@ No return value.
 
 ```php
 // Recommended entry for bridges/hosts (replaces direct $GLOBALS['siteConf'] writes)
-Zandy_Template::setSiteConf(array(
+Zpte::setSiteConf(array(
     'tplDir' => '/path/views/',
     'tplCacheBaseDir' => '/path/cache/',
     'tpl_sandbox' => true,
@@ -1021,7 +1024,7 @@ No return value. Unknown contexts trigger_error and are ignored.
 
 ```php
 // Strongly recommended in production (XSS backstop; see security.md)
-Zandy_Template::setDefaultEscape('html');
+Zpte::setDefaultEscape('html');
 ```
 ### getDefaultEscape()
 
@@ -1043,7 +1046,7 @@ otherwise the siteConf key `tpl_default_escape` applies, and when neither exists
 #### Usage Example
 
 ```php
-if (Zandy_Template::getDefaultEscape() === '') {
+if (Zpte::getDefaultEscape() === '') {
     error_log('Hint: setDefaultEscape(\'html\') is recommended in production');
 }
 ```
@@ -1070,7 +1073,7 @@ No return value. Missing/non-callable hooks trigger_error and are ignored.
 
 ```php
 // See the zpte-cache-psr16 bridge for a PSR-16 adapter
-Zandy_Template::setFragmentCacheStore($adapter->hooks());
+Zpte::setFragmentCacheStore($adapter->hooks());
 ```
 
 ### fragmentStoreHooks()
@@ -1143,7 +1146,7 @@ public static function fragmentRuntimeUnset(string $key): void
 Returns the path of the compiled PHP file
 
 ```php
-$cacheFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 include $cacheFile;
 ```
 
@@ -1152,7 +1155,7 @@ include $cacheFile;
 Returns the HTML file path
 
 ```php
-$htmlFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+$htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
 ```
 
 ### ZANDY_TEMPLATE_CACHE_MOD_EVAL (4)
@@ -1160,7 +1163,7 @@ $htmlFile = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY
 Returns an eval-able string
 
 ```php
-$code = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+$code = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
 eval($code);
 ```
 
@@ -1169,7 +1172,7 @@ eval($code);
 Returns HTML content
 
 ```php
-$html = Zandy_Template::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 echo $html;
 ```
 
@@ -1211,26 +1214,26 @@ No return value. An invalid name, a clash with a built-in directive or a duplica
 ```php
 // Single-line form (the reference `when` implementation): close the current static block → PHP code → reopen the static block
 // Take the markers from staticIslandClose/Open (adaptive across all four product forms) — never hard-code echo <<<EOB
-Zandy_Template::registerDirective('when', function ($content, $params, $context) {
+Zpte::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params is the argument part of the opening tag (e.g. "$user->isAdmin()")
-    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\nif ($params) { " . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 // Block form (same shape as custom-loop): $content is the whole paired block body, wrapped by this one handler
-Zandy_Template::registerDirective('my-list', function ($content, $params, $context) {
+Zpte::registerDirective('my-list', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     if ($content === '') {
         return '<!-- my-list: block syntax required -->';   // single-line form has no body
     }
-    return Zandy_Template::staticIslandClose($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
-         . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB)
-         . "\r\n} " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\nforeach ((array)(" . $params . ") as \$item) { "
+         . Zpte::staticIslandOpen($EOB) . $content . Zpte::staticIslandClose($EOB)
+         . "\r\n} " . Zpte::staticIslandOpen($EOB);
 });
 // Template: <!--{my-list $items}--><li>{$item}</li><!--{/my-list}-->
 
 // Deprecation marker (v1.19.0): compile-time notice when a template uses my-old-tag; the feature keeps working
-Zandy_Template::registerDirective('my-old-tag', $handler, 'after', array(
+Zpte::registerDirective('my-old-tag', $handler, 'after', array(
     'deprecated' => array('since' => '1.9.0', 'use' => 'my-tag', 'message' => 'removed in the next MINOR'),
 ));
 ```
@@ -1275,12 +1278,12 @@ No return value. An invalid name or a duplicate registration triggers `E_USER_WA
 
 ```php
 // Register a custom filter
-Zandy_Template::registerFunction('upper', function ($value, $params = '') {
+Zpte::registerFunction('upper', function ($value, $params = '') {
     return "strtoupper($value)";
 }, 'after');
 
 // Deprecation marker (v1.19.0)
-Zandy_Template::registerFunction('shout', $handler, 'after', array(
+Zpte::registerFunction('shout', $handler, 'after', array(
     'deprecated' => array('since' => '1.9.0', 'use' => 'upper', 'message' => 'removed in the next MINOR'),
 ));
 
@@ -1300,7 +1303,7 @@ public static function registerValidator(callable $validator): void
 
 #### Parameters
 
-- `$validator` (callable) - Validation function receiving: `($template, $protectedRanges = null)`; if validation fails it should call `Zandy_Template::halt()`
+- `$validator` (callable) - Validation function receiving: `($template, $protectedRanges = null)`; if validation fails it should call `Zpte::halt()`
   - `$template` (string) - Full template source (same length as the original template)
   - `$protectedRanges` (array|null) - Protected range table (each item `[start byte offset, end byte offset)`: literal blocks + fence display context) — directive tags inside these ranges are display text (documentation examples) and should be skipped by scanners (the built-in when/custom-loop validators implement this)
 
@@ -1312,12 +1315,12 @@ No return value.
 
 ```php
 // Register a validation callback
-Zandy_Template::registerValidator(function($template) {
+Zpte::registerValidator(function($template) {
     // Check the when/else-when/end-when structure
     $whenCount = preg_match_all('/<!--\{when\s+/i', $template);
     $endWhenCount = preg_match_all('/<!--\{end-when\}/i', $template);
     if ($whenCount !== $endWhenCount) {
-        Zandy_Template::halt('Incomplete when directive structure: the number of when and end-when does not match', true);
+        Zpte::halt('Incomplete when directive structure: the number of when and end-when does not match', true);
     }
 });
 ```
@@ -1344,10 +1347,10 @@ No return value.
 
 ```php
 // Enable validation (default)
-Zandy_Template::setValidationEnabled(true);
+Zpte::setValidationEnabled(true);
 
 // Disable validation (can be turned off in production to improve performance)
-Zandy_Template::setValidationEnabled(false);
+Zpte::setValidationEnabled(false);
 ```
 
 ### isValidationEnabled()
@@ -1367,7 +1370,7 @@ Returns whether validation is currently enabled (true enabled, false disabled).
 #### Usage Example
 
 ```php
-$isEnabled = Zandy_Template::isValidationEnabled();
+$isEnabled = Zpte::isValidationEnabled();
 if ($isEnabled) {
     echo "Validation is enabled";
 }
@@ -1397,7 +1400,7 @@ bool—true if the plugin files exist and were loaded successfully, otherwise fa
 // Load all built-in plugins
 require_once 'plugins/builtin.php';
 // Or
-Zandy_Template::loadBuiltinPlugins();
+Zpte::loadBuiltinPlugins();
 ```
 
 **Built-in plugins include** (the `plugins/builtin.php` load chain; a Composer install loads it automatically via `autoload.files`):
@@ -1416,7 +1419,7 @@ pagination / asset / text / number / nav / seo plugins.
 
 | Phase | Version | Status |
 |---|---|---|
-| Coexistence begins | v1.9.0 | Instantiated API goes live (`Zandy_Template_Engine`), all static APIs retained |
+| Coexistence begins | v1.9.0 | Instantiated API goes live (`ZpteEngine`), all static APIs retained |
 | Deprecation marking | Landed early in v1.9.0, effective from v1.10 | Docblocks of static compile/render entry points marked `@deprecated` (visible to IDEs/static analysis, not removed, no runtime change) |
 | Removal | unscheduled | Static entry points retirement TBA (dual-tracked; see usage.md for migration-period usage) |
 

@@ -1,6 +1,6 @@
 # Cookbook: Common Recipes
 
-This document collects high-frequency recipes for the Zandy_Template template engine. Each recipe provides a **scenario, a template, the data and render call, and the key output**. Every recipe was verified against the current engine on PHP 8.6 (rendered output checked byte by byte), so you can copy them as-is.
+This document collects high-frequency recipes for the Zpte template engine. Each recipe provides a **scenario, a template, the data and render call, and the key output**. Every recipe was verified against the current engine on PHP 8.6 (rendered output checked byte by byte), so you can copy them as-is.
 
 For syntax semantics, see [syntax.en.md](syntax.en.md); this document is about how to combine the pieces.
 
@@ -46,7 +46,7 @@ $vars = array(
     'kwEnc' => 'zpte',  // pre-encoded search term
     'single' => 1,      // single-page case
 );
-$html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **Key output** (page=5, totalPages=20, window radius 1):
@@ -108,7 +108,7 @@ $vars = array(
         array('url' => '/docs/cookbook', 'label' => 'Cookbook'),
     ),
 );
-$html = Zandy_Template::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **Key output**:
@@ -160,7 +160,7 @@ $vars = array(
     'countries' => array('us' => 'United States', 'cn' => 'China', 'jp' => 'Japan'),
     'plans' => array('free', 'pro', 'team'),
 );
-$html = Zandy_Template::outString('form.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **Key output**:
@@ -202,7 +202,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
             'greet_user' => 'Hello, {name}!',
         ),
     );
-    $html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir, true, $vars);
+    $html = Zpte::outString('page.htm', $tplDir, $cacheDir, true, $vars);
 }
 ```
 
@@ -293,7 +293,7 @@ $vars = array(
         array('name' => 'Bohr', 'role' => 'Editor'),
     ),
 );
-$html = Zandy_Template::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **Key output**:
@@ -334,7 +334,7 @@ define('ZPTE_FRAGMENT_CACHE_DEBUG', true);  // canonical name (legacy ZTE_FRAGME
 require_once 'plugins/fragment-cache.php';
 
 function renderDash($tplDir, $cacheDir, $rev, $items) {
-    return Zandy_Template::outString('dash.htm', $tplDir, $cacheDir, true, array(
+    return Zpte::outString('dash.htm', $tplDir, $cacheDir, true, array(
         'dataRev' => $rev,
         'listKey' => 'products:list', // variable cache key ($ passes through as an expression)
         'items' => $items,
@@ -396,16 +396,16 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 **Data and rendering** (one render per shape):
 
 ```php
-$hData = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hData = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => array(array('title' => 'First post'), array('title' => 'Second post')),
     'comments' => array('nice!', '+1'),
     'tagline' => 'Ship fast',
     'n' => 2,
 ));
-$hNull = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hNull = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => null, 'comments' => array(), 'tagline' => '', 'n' => 0,
 ));
-$hEmpty = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hEmpty = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => array(), 'comments' => array(), 'tagline' => 'Ship fast', 'n' => 0,
 ));
 ```
@@ -441,7 +441,7 @@ $GLOBALS['name'] = 'Zandy';
 $GLOBALS['password'] = 'hunter2';  // sensitive key (blacklist substring match)
 $GLOBALS['api_key'] = 'sk-123';
 
-$html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
 ```
 
 **Key output** (verified):

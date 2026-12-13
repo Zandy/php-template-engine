@@ -2,7 +2,7 @@
 
 > [English](usage.en.md) | 中文
 
-本文档提供 Zandy_Template 模板引擎的详细使用指南。
+本文档提供 Zpte 模板引擎的详细使用指南。
 
 ## 目录
 
@@ -123,7 +123,7 @@ $GLOBALS['siteConf'] = array(
   `'en'`，第三方语言包经 `registerErrorMessages()` 注册）与失败模式（`'halt'`
   默认 / `'exception'`，v1.18.0）——见下文「错误文案语言与异常模式」
 - `tpl_sandbox_policy` - 可选，沙箱策略配置数组（开启 `tpl_sandbox`
-  时生效）。数组形态自动转 `Zandy_Template_SandboxPolicy` 对象
+  时生效）。数组形态自动转 `ZpteSandboxPolicy` 对象
 - `setFragmentCacheStore` - 可选，片段缓存外部存储钩子（v1.17.0 引入，
   API 调用而非配置键）。注册 exists/read/write 三钩子后片段数据层
   委托外部存储（PSR-16 适配见 zpte-cache-psr16 桥）；未注册保持
@@ -715,7 +715,7 @@ php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz 引用图
 ```php
 // 语言：'zh' 默认 | 'en'；第三方语言包经 registerErrorMessages() 注册后按键激活
 Zpte::setSiteConfValue('tpl_error_lang', 'en');
-// 模式：'halt' 默认 | 'exception'（编译诊断抛 Zandy_Template_Error，进程内可捕获）
+// 模式：'halt' 默认 | 'exception'（编译诊断抛 ZpteError，进程内可捕获）
 Zpte::setSiteConfValue('tpl_error_mode', 'exception');
 // 恢复默认
 Zpte::clearSiteConfValue('tpl_error_lang');

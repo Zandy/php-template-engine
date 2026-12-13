@@ -1,8 +1,8 @@
-# Zandy_Template 性能优化指南
+# Zpte 性能优化指南
 
 > [English](performance.en.md) | 中文
 
-> 本文档提供 Zandy_Template 模板引擎的性能优化建议和最佳实践。
+> 本文档提供 Zpte 模板引擎的性能优化建议和最佳实践。
 
 ## 目录
 
@@ -17,7 +17,7 @@
 
 ## 性能特性
 
-Zandy_Template 是一个**编译型模板引擎**，具有以下性能特性：
+Zpte 是一个**编译型模板引擎**，具有以下性能特性：
 
 - ✅ **编译时解析**：模板在首次使用时编译为 PHP 代码，后续直接执行 PHP
 - ✅ **零运行时开销**：编译后的代码是纯 PHP，性能接近原生 PHP
@@ -25,7 +25,7 @@ Zandy_Template 是一个**编译型模板引擎**，具有以下性能特性：
 - ✅ **高效字符串处理**：产物静态块四形态可选（`tpl_product_syntax`，v1.19.0；**v1.20.0 起默认 quote**——产物 -32%/编译 2.1×）——heredoc（历史产物形态，可选保留）/ nowdoc（字面形态）/ quote（单引号 echo 合并）/ native（内联 HTML + PHP 岛）；四形态渲染输出逐字节一致；**稳态（opcache 开启）四形态持平**（v1.20.3 发布级复测 200KB text-page 0.06–0.08ms），**opcache 关闭或部署后 2s 保护窗仍有形态差异**：quote 0.46 / heredoc 0.84–0.92 / nowdoc 0.65–0.67 / native 0.35–0.39ms（CLI 行 native 较 heredoc -54%/-62%；FPM-prot2 的 native 0.72 为离群值；v1.19.0 快照同向），见 0.0c 节与基准仓
 
 **性能对比**：
-- 编译型模板引擎（Zandy_Template）：接近原生 PHP 性能
+- 编译型模板引擎（Zpte）：接近原生 PHP 性能
 - 解释型模板引擎：运行时解析，性能较低
 
 ---

@@ -1,6 +1,6 @@
-# Zandy_Template 插件目录
+# Zpte 插件目录
 
-本目录包含 Zandy_Template 的内置插件和用户自定义插件。
+本目录包含 Zpte 的内置插件和用户自定义插件。
 
 ## 目录结构
 
@@ -50,7 +50,7 @@ require_once 'plugins/when-directive.php';  // 只加载 when 指令插件
 ```php
 // 在应用的 bootstrap 文件中
 require_once 'Template.php';
-Zandy_Template::loadBuiltinPlugins();  // 自动加载内置插件
+Zpte::loadBuiltinPlugins();  // 自动加载内置插件
 ```
 
 ## 内置插件说明
@@ -101,8 +101,8 @@ Zandy_Template::loadBuiltinPlugins();  // 自动加载内置插件
 ### 指令插件
 
 插件文件应该：
-1. 检查 `Zandy_Template` 类是否已加载
-2. 使用 `Zandy_Template::registerDirective()` 注册插件
+1. 检查 `Zpte` 类是否已加载
+2. 使用 `Zpte::registerDirective()` 注册插件
 3. 包含详细的注释说明
 
 示例：
@@ -113,21 +113,21 @@ Zandy_Template::loadBuiltinPlugins();  // 自动加载内置插件
  * 自定义指令插件示例
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
 // 注册指令插件
-Zandy_Template::registerDirective('my-directive', function($content, $params, $context) {
+Zpte::registerDirective('my-directive', function($content, $params, $context) {
     $EOB = $context['EOB'];
     // 插件实现；发射段须经 staticIslandClose/staticIslandOpen（四产物形态
     // 自适应：heredoc/nowdoc=岛终止重开，quote=闭合/重开单引号串，
     // native=进入/退出 PHP 岛）——禁止用 getHeredocStart/getHeredocEnd
     //（quote 形态返回空串，替换的 PHP 会落进字符串字面量损坏产物）
-    return Zandy_Template::staticIslandClose($EOB)
+    return Zpte::staticIslandClose($EOB)
         . "// 自定义逻辑\r\n"
-        . Zandy_Template::staticIslandOpen($EOB) . $content . Zandy_Template::staticIslandClose($EOB)
-        . Zandy_Template::staticIslandOpen($EOB);
+        . Zpte::staticIslandOpen($EOB) . $content . Zpte::staticIslandClose($EOB)
+        . Zpte::staticIslandOpen($EOB);
 }, 'after');
 ```
 
@@ -143,12 +143,12 @@ Zandy_Template::registerDirective('my-directive', function($content, $params, $c
  * 自定义函数插件示例
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
 // 注册函数插件
-Zandy_Template::registerFunction('upper', function($value, $params = '') {
+Zpte::registerFunction('upper', function($value, $params = '') {
     // $value: 变量表达式，如 '$var' 或 '$arr[\"key\"]'
     // $params: 函数参数，如 '50'
     return "strtoupper($value)"; // 返回 PHP 表达式

@@ -25,7 +25,7 @@
 set -u
 cd "$(dirname "$0")/.."
 TOP="$(pwd)"
-STRIP="$(mktemp -d "${TMPDIR:-/tmp}/zpte_strip_XXXXXX")"
+STRIP="$(mktemp -d "${TMPDIR:-/tmp}/zpte-strip-XXXXXX")"
 trap 'rm -rf "$STRIP"' EXIT
 
 echo "-- [1/3] assemble rehearsal copy: $STRIP"

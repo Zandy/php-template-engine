@@ -1,4 +1,4 @@
-# Zandy PHP Template Engine (Zandy_Template)
+# ZPTE — Zandy PHP Template Engine
 
 > Single-file PHP template engine for PHP 5.6-8.6: HTML-comment-delimited syntax
 > (uncompiled templates preview directly in the browser), token-based compile
@@ -29,16 +29,16 @@
 ## Key APIs
 
 ```php
-Zandy_Template::parse($tplSource);                    // compile template source
-Zandy_Template::outCache($file, $tplDir, $cacheDir);  // compile file → cache path
-Zandy_Template::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
+Zpte::parse($tplSource);                    // compile template source
+Zpte::outCache($file, $tplDir, $cacheDir);  // compile file → cache path
+Zpte::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
 Zpte::clearCache($cacheDir);                              // purge compiled artifacts (v1.20.2)
-new Zandy_Template_Engine($config);                   // instantiated API (config object)
-Zandy_Template::validate($tplSource);                 // structural diagnostics array (non-fatal)
-Zandy_Template::validateDetailed($tplSource);         // structured diagnostics: codes ZPTE1xx / line / suggestion / snippet
-Zandy_Template::mapCompiledLine($line);               // compiled line → template line (runtime error locating)
-Zandy_Template::checkExpressionAllowed($expr);        // expression policy check (for plugin authors)
-Zandy_Template::audit($tplSource);                    // unescaped-output audit
+new ZpteEngine($config);                   // instantiated API (config object)
+Zpte::validate($tplSource);                 // structural diagnostics array (non-fatal)
+Zpte::validateDetailed($tplSource);         // structured diagnostics: codes ZPTE1xx / line / suggestion / snippet
+Zpte::mapCompiledLine($line);               // compiled line → template line (runtime error locating)
+Zpte::checkExpressionAllowed($expr);        // expression policy check (for plugin authors)
+Zpte::audit($tplSource);                    // unescaped-output audit
 ```
 
 ## Directive Overview

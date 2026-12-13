@@ -1,6 +1,6 @@
 # Security Guide
 
-This document provides a secure usage guide for the Zandy_Template template engine.
+This document provides a secure usage guide for the Zpte template engine.
 
 ## Table of Contents
 
@@ -34,7 +34,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // Usage stays the same
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **Advantages**:
@@ -46,7 +46,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
 
 ```php
 // Pass variables explicitly for full control over variable access
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -107,11 +107,11 @@ $GLOBALS['siteConf']['tpl_sandbox'] = true;
 ```
 
 **Sandbox policy object** (`tpl_sandbox_policy`): a fine-grained whitelist applied while the sandbox is on—
-`Zandy_Template_SandboxPolicy` provides four levels of control: functions/methods/properties/static calls,
+`ZpteSandboxPolicy` provides four levels of control: functions/methods/properties/static calls,
 with string-aware call-surface extraction (string literal contents are not misread as calls):
 
 ```php
-$policy = new Zandy_Template_SandboxPolicy();
+$policy = new ZpteSandboxPolicy();
 $policy->allowFunction('strtoupper')->allowFunction('date');
 $policy->allowMethod('getName');        // object method whitelist
 $policy->allowProperty('name');         // object property whitelist
@@ -166,7 +166,7 @@ code is not audited again by the sandbox. Therefore:
   never load plugin files uploaded by users or writable by low-privilege roles.
 - **Plugins must not splice template arguments into PHP expressions raw**: when a filter
   or directive handler treats an attribute value/argument as an expression, it must call
-  `Zandy_Template::checkExpressionAllowed($expr, $line)` first to reuse the core
+  `Zpte::checkExpressionAllowed($expr, $line)` first to reuse the core
   superglobal / dangerous-construct / policy checks, then splice.
 - Dynamic file paths produced by plugins need the same boundary checks
   (`isTemplatePathInTplDir()` / `isCachePathSafe()`); do not assume the sandbox covers them.
@@ -174,7 +174,7 @@ code is not audited again by the sandbox. Therefore:
 ```php
 // Correct way to use an attribute value as an expression in a directive plugin
 if (strpos($value, '$') !== false || preg_match('/[A-Za-z_]/', $value)) {
-    Zandy_Template::checkExpressionAllowed($value, $line); // halts if sandbox/policy rejects
+    Zpte::checkExpressionAllowed($value, $line); // halts if sandbox/policy rejects
 }
 ```
 
@@ -264,7 +264,7 @@ after upgrade verification.
 
 ### Escape Policy
 
-Zandy_Template uses **manual escaping** with a **default-escape switch**
+Zpte uses **manual escaping** with a **default-escape switch**
 since v1.17.0:
 
 - **Default behavior**: no escaping (backward compatible)
@@ -276,7 +276,7 @@ since v1.17.0:
 authors forget `|escape` (the escape-by-default equivalent):
 
 ```php
-Zandy_Template::setDefaultEscape('html');
+Zpte::setDefaultEscape('html');
 // or: $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
 ```
 
@@ -328,14 +328,14 @@ Each variable output point is classified three ways:
 **Coverage**: the CLI audit classifies only `{$…}` variable / pipe output points (same rule as the engine's F-10:
 starting with `$` / a quote / a digit); the `{echo …}` and `{|…}` direct-output forms are not part of the
 three-way classification — to inventory those two direct-output forms use the API
-`Zandy_Template::audit()` (classes `echo直出` / `函数直出` / `raw管道`, see api.en.md).
+`Zpte::audit()` (classes `echo直出` / `函数直出` / `raw管道`, see api.en.md).
 With `tpl_default_escape` enabled, `unannotated` points are in fact escaped at runtime — the audit classes
 reflect **source intent**, not the effective configuration.
 
 
 ### Escaping Strategy
 
-Zandy_Template adopts a **manual escaping** strategy:
+Zpte adopts a **manual escaping** strategy:
 
 - **Default behavior**: no escaping (keeps backward compatibility)
 - **Escaping method**: add the `|escape` modifier manually when escaping is needed
@@ -494,7 +494,7 @@ Title: {$systemTitle}
 ```php
 // The fully open mode (default) may be used for convenient debugging
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 ### Production Environment
@@ -504,14 +504,14 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 ### High Security Requirements
 
 ```php
 // Recommended: explicit passing mode
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -523,7 +523,7 @@ If the template source is untrusted, you must:
 
 1. **Use explicit passing mode**:
    ```php
-   $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+   $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
        'user' => $user
    ]);
    ```

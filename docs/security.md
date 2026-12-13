@@ -2,7 +2,7 @@
 
 > [English](security.en.md) | 中文
 
-本文档提供 Zandy_Template 模板引擎的安全使用指南。
+本文档提供 Zpte 模板引擎的安全使用指南。
 
 ## 目录
 
@@ -109,11 +109,11 @@ $GLOBALS['siteConf']['tpl_sandbox'] = true;
 ```
 
 **沙箱策略对象**（`tpl_sandbox_policy`）：沙箱开启时的细粒度白名单——
-`Zandy_Template_SandboxPolicy` 提供函数/方法/属性/静态调用四级管控，
+`ZpteSandboxPolicy` 提供函数/方法/属性/静态调用四级管控，
 字符串感知的调用面提取（字符串字面量内容不误判为调用）：
 
 ```php
-$policy = new Zandy_Template_SandboxPolicy();
+$policy = new ZpteSandboxPolicy();
 $policy->allowFunction('strtoupper')->allowFunction('date');
 $policy->allowMethod('getName');        // 对象方法白名单
 $policy->allowProperty('name');         // 对象属性白名单
@@ -255,7 +255,7 @@ if ($resolvedPath !== $base && 0 !== strpos($resolvedPath, $base . DIRECTORY_SEP
 
 ### 转义策略
 
-Zandy_Template 采用**手动转义**策略，并自 v1.17.0 起提供**默认转义开关**：
+Zpte 采用**手动转义**策略，并自 v1.17.0 起提供**默认转义开关**：
 
 - **默认行为**：不转义（保持向后兼容）
 - **转义方式**：需要转义时手动添加 `|escape` 修饰符

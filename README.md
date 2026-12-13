@@ -1,6 +1,6 @@
-English | [中文](#zandy-php-template-enginezandy_template)
+English | [中文](#zpte--zandy-php-template-engine)
 
-# Zandy PHP Template Engine (Zandy_Template)
+# ZPTE — Zandy PHP Template Engine
 
 [![CI](https://github.com/Zandy/php-template-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Zandy/php-template-engine/actions/workflows/ci.yml)
 [![Packagist](https://img.shields.io/packagist/v/zandy/php-template-engine.svg)](https://packagist.org/packages/zandy/php-template-engine)
@@ -77,7 +77,7 @@ $engine->setConfig('tpl_error_lang', 'en');
 ### Configuration
 
 The instance API just needs `tplDir` / `tplCacheBaseDir` in the constructor options (as
-above) — zero `$GLOBALS`. The static API (`Zandy_Template::outString` +
+above) — zero `$GLOBALS`. The static API (`Zpte::outString` +
 `$GLOBALS['siteConf']`) remains dual-tracked (removal timing TBA); migration-period usage is
 documented in [docs/usage.md](docs/usage.md).
 
@@ -111,7 +111,7 @@ $GLOBALS['siteConf'] = array(
 - ✅ **Runtime sandbox policy** (four-level whitelists: functions/methods/properties/static calls)
 - ✅ **Line-level structural diagnostics** (validateDetailed: error codes + fix suggestions + source snippets)
 - ✅ **Runtime error → template line mapping** (tpl_error_map) + **batch diagnostics CLI** (scripts/validate.php, CI gate)
-- ✅ **Instantiated API** (`Zandy_Template_Engine`, alongside the static API)
+- ✅ **Instantiated API** (`ZpteEngine`, alongside the static API)
 - ✅ **AI-friendly**: llms.txt / llms-full.txt / executable syntax spec (DocAsTest)
 - ✅ **PHP 5.6 - 8.6 compatible**
 
@@ -166,11 +166,11 @@ Return the rendered HTML string (recommended)
 
 ```php
 // Basic
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 echo $html;
 
 // Explicit variables (safer)
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -182,7 +182,7 @@ Safely include a template file (recommended with outCache)
 
 ```php
 // Explicit variables (recommended)
-Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### outCache()
@@ -190,7 +190,7 @@ Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['use
 Return the compiled cache file path
 
 ```php
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
 include $cacheFile;
 ```
 
@@ -297,9 +297,9 @@ Released under the [MIT License](LICENSE).
 
 ---
 
-[English](#zandy-php-template-engine-zandy_template) | 中文
+[English](#zpte--zandy-php-template-engine) | 中文
 
-# Zandy PHP Template Engine（Zandy_Template）
+# ZPTE — Zandy PHP Template Engine
 
 [![CI](https://github.com/Zandy/php-template-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Zandy/php-template-engine/actions/workflows/ci.yml)
 [![Packagist](https://img.shields.io/packagist/v/zandy/php-template-engine.svg)](https://packagist.org/packages/zandy/php-template-engine)
@@ -392,7 +392,7 @@ php scripts/validate.php ./templates --audit
 ### 配置要求
 
 实例 API 在构造参数里给全 `tplDir` / `tplCacheBaseDir` 即可（如上）——
-零 `$GLOBALS`。静态 API（`Zandy_Template::outString` + `$GLOBALS['siteConf']`）
+零 `$GLOBALS`。静态 API（`Zpte::outString` + `$GLOBALS['siteConf']`）
 保留双轨（移除时机另行公告），迁移期写法见 [docs/usage.md](docs/usage.md)「变量传递方式」。
 
 ## 主要特性
@@ -416,9 +416,9 @@ php scripts/validate.php ./templates --audit
 - ✅ **运行时沙箱策略**（函数/方法/属性/静态四级白名单）
 - ✅ **默认转义开关**（`setDefaultEscape`——站点级输出转义策略）
 - ✅ **行号级结构诊断**（编译期拦截嵌套错误；validateDetailed 结构化诊断带错误码/建议/片段）
-- ✅ **错误体系现代化**：诊断码 ZPTE101-107 / 错误文案中英双语（`tpl_error_lang`）/ 异常模式（`tpl_error_mode` → `Zandy_Template_Error` 进程内可捕获）
+- ✅ **错误体系现代化**：诊断码 ZPTE101-107 / 错误文案中英双语（`tpl_error_lang`）/ 异常模式（`tpl_error_mode` → `ZpteError` 进程内可捕获）
 - ✅ **运行时错误模板行映射**（tpl_error_map）+ **批量诊断 CLI**（scripts/validate.php，CI 闸门）
-- ✅ **实例化 API**（`Zandy_Template_Engine`，与静态 API 双轨）——品牌门面 **`Zpte::engine(...)`** 创建实例，**`Zpte::validate(...)`** 等静态诊断直达
+- ✅ **实例化 API**（`ZpteEngine`，与静态 API 双轨）——品牌门面 **`Zpte::engine(...)`** 创建实例，**`Zpte::validate(...)`** 等静态诊断直达
 - ✅ **AI 友好**：llms.txt / llms-full.txt / 可执行语法表（DocAsTest）
 - ✅ **兼容 PHP 5.6 - PHP 8.6**
 
@@ -473,11 +473,11 @@ php scripts/validate.php ./templates --audit
 
 ```php
 // 基本用法
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 echo $html;
 
 // 显式传递变量（更安全）
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -489,7 +489,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 ```php
 // 显式传递变量（推荐）
-Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### outCache()
@@ -497,7 +497,7 @@ Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['use
 返回编译后的缓存文件路径
 
 ```php
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
 include $cacheFile;
 ```
 
