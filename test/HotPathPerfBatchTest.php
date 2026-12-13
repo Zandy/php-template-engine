@@ -88,7 +88,7 @@ class HotPathPerfBatchTest extends TestKit
     /** 渲染一轮（outString 完整生产入口） */
     private function renderOnce()
     {
-        return Zandy_Template::outString('bench.htm', $this->root . 'tpl/', $this->root . 'cache/');
+        return Zpte::outString('bench.htm', $this->root . 'tpl/', $this->root . 'cache/');
     }
 
     /** 写模板并把 mtime 拨旧 1 小时（非 tie/aged 形态——生产部署常态） */

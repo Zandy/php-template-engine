@@ -113,7 +113,7 @@ EOP
             . $prelude
             // 变量同时经 outString 的 $vars 显式传入：沙箱模式下 $GLOBALS 注入
             // 被收紧（V2-09），显式传参是两种模式都成立的注入通道
-            . 'echo "\\x01" . Zandy_Template::outString(' . var_export($name, true) . ', '
+            . 'echo "\\x01" . Zpte::outString(' . var_export($name, true) . ', '
             . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ', false, ' . var_export($vars, true) . ") . \"\\x02\";\n";
         $stderr = '';
         $raw = self::runPhp($body, $stderr);
@@ -143,10 +143,10 @@ EOP
         );
         $body = self::bootstrapCode($this->root)
             . '$GLOBALS[\'siteConf\'] = ' . var_export($conf, true) . ";\n"
-            . 'Zandy_Template::outString(' . var_export($name, true) . ', '
+            . 'Zpte::outString(' . var_export($name, true) . ', '
             . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n"
             . '$__keys = array();' . "\n"
-            . 'foreach (Zandy_Template::getDeprecations() as $__d) { $__keys[] = $__d[\'key\']; }' . "\n"
+            . 'foreach (Zpte::getDeprecations() as $__d) { $__keys[] = $__d[\'key\']; }' . "\n"
             . 'echo implode(\',\', $__keys);' . "\n";
         return self::runPhp($body);
     }
@@ -210,11 +210,11 @@ EOP
             return false;
         });
         try {
-            Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+            Zpte::parse($tpl, $this->tplDir, $this->cacheDir);
         } finally {
             restore_error_handler();
         }
-        return Zandy_Template::getDeprecations();
+        return Zpte::getDeprecations();
     }
 
     /** 弃用键列表 */
@@ -372,9 +372,9 @@ EOP
             array(), array('auto_escape' => true));
         $this->expectOutput("{|trim('  <b>  ')|escape}", '&lt;b&gt;', '链上显式 escape');
         $this->expectOutput("{|trim('  <b>  ')}", '&lt;b&gt;', '默认转义（setDefaultEscape html）：无链 {|} 按上下文转义（同 {echo}）',
-            array(), array(), "Zandy_Template::setDefaultEscape('html');\n");
+            array(), array(), "Zpte::setDefaultEscape('html');\n");
         $this->expectOutput("{|trim('  <b>  ')|upper}", '&lt;B&gt;', '默认转义：带链 {|} 按上下文转义（同管道）',
-            array(), array(), "Zandy_Template::setDefaultEscape('html');\n");
+            array(), array(), "Zpte::setDefaultEscape('html');\n");
         // 产物语法开关（nowdoc）下输出一致
         $this->expectOutput("{|trim('  abc  ')}", 'abc', 'tpl_product_syntax=nowdoc 下 {|} 输出一致',
             array(), array('tpl_product_syntax' => 'nowdoc'));
@@ -415,7 +415,7 @@ EOP
     /** 契约 6：{time}/{now}/{date}/{CONST_NAME} 弃用通知（编译即收集，键 output:*） */
     public function testDeprecationNotices()
     {
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         $deps = $this->compileCollect('{time}');
         $this->assertTrue(in_array('output:time', self::deprecationKeys($deps), true), '{time} 触发弃用收集（output:time）',
             '实际键 ' . var_export(self::deprecationKeys($deps), true));
@@ -423,21 +423,21 @@ EOP
             '{time} 弃用文案含替代写法 {|time}');
         $this->assertTrue(count($this->notices) > 0, '{time} 触发 E_USER_DEPRECATED');
 
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         $deps = $this->compileCollect('{now}');
         $this->assertTrue(in_array('output:now', self::deprecationKeys($deps), true), '{now} 触发弃用收集（output:now）',
             '实际键 ' . var_export(self::deprecationKeys($deps), true));
         $this->assertTrue(strpos(self::deprecationMessage($deps, 'output:now'), "{|date:'Y-m-d H:i:s'}") !== false,
             "{now} 弃用文案含替代写法 {|date:'Y-m-d H:i:s'}");
 
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         $deps = $this->compileCollect('{date "Y-m-d"}');
         $this->assertTrue(in_array('output:date', self::deprecationKeys($deps), true), '{date "Y-m-d"} 触发弃用收集（output:date）',
             '实际键 ' . var_export(self::deprecationKeys($deps), true));
         $this->assertTrue(strpos(self::deprecationMessage($deps, 'output:date'), '{|date:') !== false,
             '{date} 弃用文案含替代写法 {|date:…}');
 
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         $deps = $this->compileCollect('{PHP_EOL}');
         $this->assertTrue(in_array('output:const', self::deprecationKeys($deps), true), '{CONST_NAME} 触发弃用收集（output:const）',
             '实际键 ' . var_export(self::deprecationKeys($deps), true));
@@ -445,19 +445,19 @@ EOP
             '{CONST_NAME} 弃用文案含替代写法 {|constant:…}');
 
         // 去重：同键每进程只收集一次（同模板多次出现 / 二次编译）
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         $this->compileCollect('{time}{time}');
-        $countAfterFirst = count(Zandy_Template::getDeprecations());
+        $countAfterFirst = count(Zpte::getDeprecations());
         $this->compileCollect('{time}');
-        $this->assertTrue($countAfterFirst === 1 && count(Zandy_Template::getDeprecations()) === 1,
-            '弃用同键去重（多次编译只收集一次）', '实际 ' . $countAfterFirst . '/' . count(Zandy_Template::getDeprecations()));
+        $this->assertTrue($countAfterFirst === 1 && count(Zpte::getDeprecations()) === 1,
+            '弃用同键去重（多次编译只收集一次）', '实际 ' . $countAfterFirst . '/' . count(Zpte::getDeprecations()));
 
         // 无误报：{LANG}/{echo}/{|time}/{|constant:…}/管道不触发
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         $this->compileCollect("{LANG greet}{|time}{|constant:'PHP_VERSION'}{echo time()}{\$v|upper}");
-        $this->assertTrue(Zandy_Template::getDeprecations() === array(), '{LANG}/{echo}/{|time}/{|constant:…}/管道不触发弃用',
-            '实际 ' . var_export(Zandy_Template::getDeprecations(), true));
-        Zandy_Template::clearDeprecations();
+        $this->assertTrue(Zpte::getDeprecations() === array(), '{LANG}/{echo}/{|time}/{|constant:…}/管道不触发弃用',
+            '实际 ' . var_export(Zpte::getDeprecations(), true));
+        Zpte::clearDeprecations();
     }
 
     /** 契约 6b：弃用形态当前版本功能保留（渲染结果不变）+ 渲染进程同样收集 */
@@ -529,19 +529,19 @@ EOP
     /** 契约 7c：validate / validateDetailed 与编译期同源诊断 */
     public function testValidation()
     {
-        $diags = Zandy_Template::validateDetailed("A\n{|getcwd");
+        $diags = Zpte::validateDetailed("A\n{|getcwd");
         $this->assertTrue(count($diags) === 1 && $diags[0]['line'] === 2 && $diags[0]['code'] === 'ZPTE100'
             && strpos($diags[0]['message'], '未闭合') !== false,
             'validateDetailed：{| 未闭合 → ZPTE100 诊断（行号 2）',
             '实际 ' . var_export($diags, true));
-        $diags = Zandy_Template::validateDetailed('{|$x}');
+        $diags = Zpte::validateDetailed('{|$x}');
         $this->assertTrue(count($diags) === 1 && $diags[0]['line'] === 1 && strpos($diags[0]['message'], '语法非法') !== false,
             'validateDetailed：{| 语法非法 → 诊断', '实际 ' . var_export($diags, true));
-        $this->assertTrue(Zandy_Template::validateDetailed('{|getcwd}') === array(), 'validateDetailed：合法 {|} 零诊断');
-        $this->assertTrue(Zandy_Template::validateDetailed("{|trim('  abc  ')|upper}") === array(), 'validateDetailed：链式 {|} 零诊断');
-        $msgs = Zandy_Template::validate("A\n{|getcwd");
+        $this->assertTrue(Zpte::validateDetailed('{|getcwd}') === array(), 'validateDetailed：合法 {|} 零诊断');
+        $this->assertTrue(Zpte::validateDetailed("{|trim('  abc  ')|upper}") === array(), 'validateDetailed：链式 {|} 零诊断');
+        $msgs = Zpte::validate("A\n{|getcwd");
         $this->assertTrue(count($msgs) === 1 && strpos($msgs[0], '未闭合') !== false, 'validate：消息列表含 {| 未闭合');
-        $this->assertTrue(Zandy_Template::validate('{|getcwd}') === array(), 'validate：合法 {|} 零诊断');
+        $this->assertTrue(Zpte::validate('{|getcwd}') === array(), 'validate：合法 {|} 零诊断');
     }
 
     /** 契约 1b：定界符矩阵抽样——标记 = VAR_LEFT + |（多字符定界符/同位形态/非括号右定界符） */
@@ -607,7 +607,7 @@ EOP
         );
         $last = '';
         foreach ($shape as $tpl => $expected) {
-            $last = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+            $last = Zpte::parse($tpl, $this->tplDir, $this->cacheDir);
             $this->assertTrue(strpos($last, $expected) !== false, '产物语义：' . $tpl . ' → ' . $expected, var_export($last, true));
         }
         $this->assertTrue(strpos($last, '{|') === false, '产物不残留 {| 原文');
@@ -616,7 +616,7 @@ EOP
     /** 契约 8b：产物 PHP 5.6 兼容（php -l + 无新语法形态） */
     public function testProductPhp56Compat()
     {
-        $code = Zandy_Template::parse(
+        $code = Zpte::parse(
             "{|getcwd}{|date:'Y-m-d'}{|trim(\"  abc  \")}{|round(3.14159, 2)}"
             . "{|ZtePipeFuncHelper::shout:'hi'|upper}{|getcwd|upper|lower}{|str_repeat:'a', 5|truncate:2}"
             . "<!--{autoescape html}-->{|trim('  <b>  ')}<!--{/autoescape}-->",
@@ -624,7 +624,7 @@ EOP
             $this->cacheDir
         );
         $tmp = tempnam(sys_get_temp_dir(), 'zpte_pf_prod_') . '.php';
-        file_put_contents($tmp, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
+        file_put_contents($tmp, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
         @unlink($tmp);
         $this->assertTrue($c === 0, '产物 php -l 通过（5.6 兼容语法形态）', implode("\n", $o));
@@ -635,7 +635,7 @@ EOP
     /** 契约 5d：未转义输出点审计覆盖 {|}（无链 ≡ echo 直出；带链按管道口径） */
     public function testAudit()
     {
-        $report = Zandy_Template::audit("{|trim:\$s}{|getcwd|escape}{|getcwd|raw}<!--{autoescape html}-->{|getcwd}<!--{/autoescape}-->{|getcwd|upper}");
+        $report = Zpte::audit("{|trim:\$s}{|getcwd|escape}{|getcwd|raw}<!--{autoescape html}-->{|getcwd}<!--{/autoescape}-->{|getcwd|upper}");
         $types = array();
         foreach ($report as $item) {
             $types[] = $item['type'];
@@ -644,7 +644,7 @@ EOP
             'audit：{|} 无链按函数直出计入，escape/上下文转义不计，raw 归 raw管道', var_export($types, true));
 
         $GLOBALS['siteConf']['auto_escape'] = true;
-        $report = Zandy_Template::audit('{|getcwd}{|getcwd|upper}{|getcwd|raw}');
+        $report = Zpte::audit('{|getcwd}{|getcwd|upper}{|getcwd|raw}');
         unset($GLOBALS['siteConf']['auto_escape']);
         $types = array();
         foreach ($report as $item) {
@@ -662,18 +662,18 @@ EOP
         $this->expectParity("{'PHP_VERSION'|constant}", "{echo constant('PHP_VERSION')}", "{'PHP_VERSION'|constant} 与 {echo constant('PHP_VERSION')} 输出一致");
         $this->expectParity("{'PHP_VERSION'|constant}", '{PHP_VERSION}', "{'PHP_VERSION'|constant} 与 {PHP_VERSION} 输出一致");
         $this->expectOutput('{"PHP_VERSION"|constant}', PHP_VERSION, '双引号字面量同样内联');
-        $code = Zandy_Template::parse("{'PHP_VERSION'|constant}", $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse("{'PHP_VERSION'|constant}", $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, 'echo ' . var_export(PHP_VERSION, true) . ';') !== false && strpos($code, 'constant(') === false,
             '内联产物：echo <var_export 的常量值>，产物无运行时 constant() 调用', var_export($code, true));
 
         // c. 动态常量名 → 运行时 constant() 解析
         $this->expectOutput('{$c|constant}', PHP_VERSION, '动态常量名 {$c|constant} 运行时解析', array('c' => 'PHP_VERSION'));
         $this->expectOutput('{$c|constant|upper}', strtoupper(PHP_VERSION), '动态常量名 + 过滤器链', array('c' => 'PHP_VERSION'));
-        $code = Zandy_Template::parse('{$c|constant}', $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse('{$c|constant}', $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, 'echo constant($c);') !== false, '动态产物：echo constant($c)', var_export($code, true));
 
         // b. 字面量但编译期未定义 → 运行时 constant()（渲染前 define 即可取到）
-        $code = Zandy_Template::parse("{'ZPTE_PF_RT_CONST'|constant}", $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse("{'ZPTE_PF_RT_CONST'|constant}", $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, "echo constant('ZPTE_PF_RT_CONST');") !== false,
             '编译期未定义字面量产物：constant(\'NAME\')（运行时解析）', var_export($code, true));
         $this->expectOutput("{'ZPTE_PF_RT_CONST'|constant}", 'RT', '编译期未定义字面量：渲染前 define 后运行时取到',
@@ -703,7 +703,7 @@ EOP
 
         // 内联值可含花括号（位于产物代码段；替换发生在 after 插件通道最后一步，不被二次匹配），输出不变
         define('ZPTE_PF_BRACE', '{x}');
-        $code = Zandy_Template::parse("{'ZPTE_PF_BRACE'|constant}", $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse("{'ZPTE_PF_BRACE'|constant}", $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, "echo '{x}';") !== false, '内联值含 { 仍内联（defined() 为真即内联）', var_export($code, true));
         $this->expectOutput("{'ZPTE_PF_BRACE'|constant}", '{x}', '内联值含 { 输出不变',
             array(), array(), "define('ZPTE_PF_BRACE', '{x}');\n");
@@ -713,7 +713,7 @@ EOP
         // 8.0 TypeError、**8.1+ 允许对象**——对象常量用例仅在 8.1+ 执行
         if (PHP_VERSION_ID >= 80100) {
             define('ZPTE_PF_OBJ', (object) array('k' => 'v'));
-            $code = Zandy_Template::parse("{'ZPTE_PF_OBJ'|constant|json}", $this->tplDir, $this->cacheDir);
+            $code = Zpte::parse("{'ZPTE_PF_OBJ'|constant|json}", $this->tplDir, $this->cacheDir);
             $this->assertTrue(strpos($code, "constant('ZPTE_PF_OBJ')") !== false && strpos($code, '__set_state') === false,
                 '对象常量不内联（运行时 constant() 解析）', var_export($code, true));
         }
@@ -767,7 +767,7 @@ EOP
         $this->expectParity('{$v|number_format:2,".",","}', '{|number_format:$v, 2, ".", ","}', '过滤器通道与函数通道输出一致', $vars);
 
         // 产物形态：千分位实参为 ','（而非被误拆后的空串）
-        $code = Zandy_Template::parse('{$v|number_format:2,".",","}', $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse('{$v|number_format:2,".",","}', $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, "number_format((float)\$v, 2, '.', ',')") !== false,
             'number_format 产物：number_format((float)$v, 2, \'.\', \',\')', var_export($code, true));
 

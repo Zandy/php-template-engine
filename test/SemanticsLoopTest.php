@@ -81,7 +81,7 @@ class SemanticsLoopTest extends TestKit
     {
         file_put_contents($this->tplDir . $name, $body);
         touch($this->tplDir . $name, time() - 3600);
-        return Zandy_Template::outString($name, $this->tplDir, $this->cacheDir, false, $vars);
+        return Zpte::outString($name, $this->tplDir, $this->cacheDir, false, $vars);
     }
 
     /**
@@ -102,7 +102,7 @@ class SemanticsLoopTest extends TestKit
         $code .= '$GLOBALS["siteConf"] = ' . var_export($siteConf, true) . ";\n";
         $code .= '$tpl = ' . var_export($template, true) . ";\n";
         $code .= "ob_start();\n";
-        $code .= 'Zandy_Template::parse($tpl, ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
+        $code .= 'Zpte::parse($tpl, ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
         $code .= "ob_end_clean();\n";
         $code .= "echo 'PARSE_OK';\n";
         $script = sys_get_temp_dir() . '/zpte_semloop_run_' . uniqid() . '.php';

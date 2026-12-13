@@ -86,14 +86,14 @@ class PerfRegressionTest extends TestKit
 
     private function compile($tpl, $root)
     {
-        return Zandy_Template::parse($tpl, $root . 'tpl/', $root . 'cache/');
+        return Zpte::parse($tpl, $root . 'tpl/', $root . 'cache/');
     }
 
     private function render($code, array $vars = array())
     {
         extract($vars, EXTR_SKIP);
         ob_start();
-        $ok = eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        $ok = eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out = ob_get_clean();
         return $ok === false ? false : $out;
     }
@@ -224,7 +224,7 @@ class PerfRegressionTest extends TestKit
         // 产物必须能通过 php -l（历史缺陷在此处报 Parse error）
         // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
         $file = sys_get_temp_dir() . '/zpte_perf3_product_' . getmypid() . '.php';
-        file_put_contents($file, (Zandy_Template::productSyntaxMode() === 'native' ? "<?php ?>\n" : "<?php\n") . $code);
+        file_put_contents($file, (Zpte::productSyntaxMode() === 'native' ? "<?php ?>\n" : "<?php\n") . $code);
         $lines = array();
         $status = 0;
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file) . ' 2>&1', $lines, $status);
@@ -245,7 +245,7 @@ class PerfRegressionTest extends TestKit
         $root = $this->makeEnv();
         // 触发 outCache 以定义 zpte_error_handler
         file_put_contents($root . 'tpl/quiet.htm', 'Q');
-        Zandy_Template::outCache('quiet.htm', $root . 'tpl/', $root . 'cache/');
+        Zpte::outCache('quiet.htm', $root . 'tpl/', $root . 'cache/');
         if (!function_exists('zpte_error_handler')) {
             $this->assert(false, 'D4 错误处理器已定义（前置条件）');
             return;
@@ -292,8 +292,8 @@ class PerfRegressionTest extends TestKit
         $rotated = $file . '.1';
         @unlink($file);
         @unlink($rotated);
-        Zandy_Template::appendErrorLog($file, str_repeat('a', 150), 200);
-        Zandy_Template::appendErrorLog($file, str_repeat('b', 150), 200);
+        Zpte::appendErrorLog($file, str_repeat('a', 150), 200);
+        Zpte::appendErrorLog($file, str_repeat('b', 150), 200);
         $this->assert(is_file($rotated), 'D4 日志超过上限时轮转出 .1 文件');
         $size = @filesize($file);
         $this->assert($size !== false && $size <= 200, 'D4 轮转后主日志大小回到上限以内', sprintf('实际 %s 字节', var_export($size, true)));
@@ -307,7 +307,7 @@ class PerfRegressionTest extends TestKit
     {
         $bad = sys_get_temp_dir() . '/zpte_perf3_missing_' . getmypid() . '/no/err.log';
         ob_start();
-        $ok = Zandy_Template::appendErrorLog($bad, 'x', 100);
+        $ok = Zpte::appendErrorLog($bad, 'x', 100);
         $noise = ob_get_clean();
         $this->assert($ok === false, 'D4 日志写入失败返回 false');
         $this->assert(trim($noise) === '', 'D4 日志写入失败不输出告警', '实际输出: ' . $noise);
@@ -321,11 +321,11 @@ class PerfRegressionTest extends TestKit
         for ($i = 0; $i < 200; $i++) {
             $tpl .= '<div><!--{if $ok}-->A{$v}<!--{else}-->B<!--{/if}--><!--{loop $items as $x}-->{$x}<!--{/loop}--></div>';
         }
-        Zandy_Template::setValidationEnabled(true);
+        Zpte::setValidationEnabled(true);
         $withValidation = $this->compile($tpl, $root);
-        Zandy_Template::setValidationEnabled(false);
+        Zpte::setValidationEnabled(false);
         $withoutValidation = $this->compile($tpl, $root);
-        Zandy_Template::setValidationEnabled(true);
+        Zpte::setValidationEnabled(true);
         $this->assert(
             $withValidation === $withoutValidation,
             'D5 校验开/关的编译产物逐字节一致（token 流复用无副作用）'

@@ -90,7 +90,7 @@ class SecurityHardeningTest extends TestKit
         $code .= '$GLOBALS["siteConf"] = ' . var_export($siteConf, true) . ";\n";
         $code .= '$tpl = ' . var_export($template, true) . ";\n";
         $code .= "ob_start();\n";
-        $code .= '$compiled = Zandy_Template::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n";
+        $code .= '$compiled = Zpte::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n";
         $code .= "\$noise = ob_get_clean();\n";
         $code .= "echo \$noise;\n";
         $code .= "echo \"PARSE_OK\";\n";
@@ -98,7 +98,7 @@ class SecurityHardeningTest extends TestKit
             $vars = isset($opts['vars']) ? $opts['vars'] : array();
             $code .= "ob_start();\n";
             $code .= 'extract(' . var_export($vars, true) . ");\n";
-            $code .= "eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$compiled : \$compiled);\n";
+            $code .= "eval(Zpte::productSyntaxMode() === 'native' ? '?>' . \$compiled : \$compiled);\n";
             $code .= "\$rendered = ob_get_clean();\n";
             $code .= "echo \"OUT[\" . \$rendered . \"]\";\n";
         }

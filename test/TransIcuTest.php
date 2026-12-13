@@ -56,40 +56,40 @@ class TransIcuTest extends TestKit
         foreach ($matrix as $case) {
             list($loc, $cnt, $want) = $case;
             file_put_contents($dir . 'tpl/c.htm', str_replace(array('LOCALE', 'COUNT'), array($loc, $cnt), $matrixTpl));
-            $html = Zandy_Template::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array(), null);
+            $html = Zpte::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array(), null);
             $this->assertTrue($html === $want . '·' . $cnt, "CLDR $loc count=$cnt → {$want}·{$cnt}（实际 " . $html . '）');
             $n++;
         }
 
         /* ── 变体回退链：ru 的 two/few/many 缺失 → other ── */
         file_put_contents($dir . 'tpl/c.htm', '<!--{trans key="items" locale="ru" count="2" zero="零·%d" one="一·%d" other="其他·%d"}-->');
-        $html = Zandy_Template::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array(), null);
+        $html = Zpte::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array(), null);
         $this->assertTrue($html === '其他·2', '类别变体缺失回退 other（实际 ' . $html . '）');
         $n++;
 
         /* ── 语言包串优先 ── */
         file_put_contents($dir . 'tpl/c.htm', '<!--{trans key="items" locale="ru" count="2" zero="零·%d" one="一·%d" other="其他·%d"}-->');
-        $html = Zandy_Template::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array('_LANG' => array('items' => '语言包串')), null);
+        $html = Zpte::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array('_LANG' => array('items' => '语言包串')), null);
         $this->assertTrue($html === '语言包串', 'locale 模式：语言包串优先于变体（实际 ' . $html . '）');
         $n++;
 
         /* ── 占位符共存：命名占位符声明 + 类别选形 + %d 同串 ── */
         file_put_contents($dir . 'tpl/c.htm', '<!--{trans key="items" locale="ru" count="2" user="$u" zero="零·%d" one="一·%d" few="少 {user}·%d" many="多·%d" other="其他·%d"}-->');
-        $html = Zandy_Template::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array('u' => '乙'), null);
+        $html = Zpte::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array('u' => '乙'), null);
         $this->assertTrue($html === '少 乙·2', 'locale 模式：占位符替换与 few 类别共存（实际 ' . $html . '）');
         $n++;
 
         /* ── BC：无 locale 属性 → 传统三档（zero/one/other）── */
         foreach (array(array('0', '零'), array('1', '一'), array('3', '其他')) as $case) {
             file_put_contents($dir . 'tpl/c.htm', '<!--{trans key="k" count="' . $case[0] . '" zero="零·%d" one="一·%d" other="其他·%d"}-->');
-            $html = Zandy_Template::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array(), null);
+            $html = Zpte::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array(), null);
             $this->assertTrue($html === $case[1] . '·' . $case[0], 'BC 传统三档 count=' . $case[0] . ' → ' . $case[1] . '·' . $case[0] . '（实际 ' . $html . '）');
             $n++;
         }
 
         /* ── 未知 locale 回落英文式（n=1 → one）── */
         file_put_contents($dir . 'tpl/c.htm', '<!--{trans key="k" locale="xx-YY" count="1" one="一·%d" other="其他·%d"}-->');
-        $html = Zandy_Template::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array(), null);
+        $html = Zpte::outString('c.htm', $dir . 'tpl/', $dir . 'cache/', true, array(), null);
         $this->assertTrue($html === '一·1', '未知 locale 回落英文式（n=1 → one）（实际 ' . $html . '）');
         $n++;
 

@@ -52,8 +52,8 @@ class DeprecationSystemTest extends TestKit
      * （E_USER_DEPRECATED 经引擎 zpte_error_handler 叠加日志通道，静默设计） */
     public function testDirectiveDeprecation()
     {
-        Zandy_Template::clearDeprecations();
-        Zandy_Template::registerDirective('dep-widget-test', function ($content, $params, $context) {
+        Zpte::clearDeprecations();
+        Zpte::registerDirective('dep-widget-test', function ($content, $params, $context) {
             return '<w>' . $content . '</w>';
         }, 'after', array('deprecated' => array(
             'since' => '1.18',
@@ -62,34 +62,34 @@ class DeprecationSystemTest extends TestKit
         )));
         file_put_contents($this->tplDir . 'dep.htm', 'A<!--{dep-widget-test}-->内<!--{/dep-widget-test}-->B');
         ob_start();
-        $out = Zandy_Template::outString('dep.htm', $this->tplDir, $this->cacheDir);
+        $out = Zpte::outString('dep.htm', $this->tplDir, $this->cacheDir);
         ob_end_clean();
         $this->assertTrue(strpos($out, '<w>内</w>') !== false, '渲染产物不受弃用影响');
-        $deps = Zandy_Template::getDeprecations();
+        $deps = Zpte::getDeprecations();
         $this->assertTrue(count($deps) === 1 && $deps[0]['key'] === 'directive:dep-widget-test', 'getDeprecations 收集');
         // 去重：二次编译不再新增
         ob_start();
-        Zandy_Template::outString('dep.htm', $this->tplDir, $this->cacheDir);
+        Zpte::outString('dep.htm', $this->tplDir, $this->cacheDir);
         ob_end_clean();
-        $this->assertTrue(count(Zandy_Template::getDeprecations()) === 1, '同键去重（第二次编译不再触发）');
+        $this->assertTrue(count(Zpte::getDeprecations()) === 1, '同键去重（第二次编译不再触发）');
     }
 
     /** 契约 1b：注册级过滤器弃用 */
     public function testFunctionDeprecation()
     {
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         $this->notices = array();
-        Zandy_Template::registerFunction('dep_upper_test', function ($value, $params = '') {
+        Zpte::registerFunction('dep_upper_test', function ($value, $params = '') {
             return "strtoupper($value)"; // codegen 范式：返回 PHP 表达式串
         }, 'after', array(
             'deprecated' => array('since' => '1.18', 'use' => 'upper'),
         ));
         file_put_contents($this->tplDir . 'f.htm', '{$t|dep_upper_test}');
         ob_start();
-        $out = Zandy_Template::outString('f.htm', $this->tplDir, $this->cacheDir, false, array('t' => 'abc'));
+        $out = Zpte::outString('f.htm', $this->tplDir, $this->cacheDir, false, array('t' => 'abc'));
         ob_end_clean();
         $this->assertTrue(strpos($out, 'ABC') !== false, '过滤器产物正常');
-        $deps = Zandy_Template::getDeprecations();
+        $deps = Zpte::getDeprecations();
         $found = false;
         foreach ($deps as $dep) {
             if ($dep['key'] === 'function:dep_upper_test') {
@@ -102,12 +102,12 @@ class DeprecationSystemTest extends TestKit
     /** 契约 2：核心级弃用——{time}/{now}/{date}/{CONST_NAME} 输出形态（v1.19 由 {| 函数输出} 取代）→ 编译使用即通知 */
     public function testCoreOutputDeprecation()
     {
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         file_put_contents($this->tplDir . 'od.htm', '{time}{now}{date "Y-m-d"}{PHP_EOL}');
         ob_start();
-        Zandy_Template::outString('od.htm', $this->tplDir, $this->cacheDir);
+        Zpte::outString('od.htm', $this->tplDir, $this->cacheDir);
         ob_end_clean();
-        $deps = Zandy_Template::getDeprecations();
+        $deps = Zpte::getDeprecations();
         $keys = array();
         foreach ($deps as $dep) {
             $keys[] = $dep['key'];
@@ -125,13 +125,13 @@ class DeprecationSystemTest extends TestKit
         // 不再是误导形态——不触发弃用；渲染按空态分支语义输出
         //（断言"不含 for-else 键"而非列表为空：上一用例注册的弃用插件在每次
         // 编译都会重新触发自身通知——注册级弃用的既有语义）
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         file_put_contents($this->tplDir . 'fe.htm', '<!--{for $i = 0; $i < 0; $i++}-->X<!--{for-else}-->尾<!--{/for}-->');
         ob_start();
-        $out = Zandy_Template::outString('fe.htm', $this->tplDir, $this->cacheDir);
+        $out = Zpte::outString('fe.htm', $this->tplDir, $this->cacheDir);
         ob_end_clean();
         $keys = array();
-        foreach (Zandy_Template::getDeprecations() as $dep) {
+        foreach (Zpte::getDeprecations() as $dep) {
             $keys[] = $dep['key'];
         }
         $this->assertTrue(!in_array('directive:for-else', $keys, true), 'for-else 语义已修正：不再触发 directive:for-else 弃用',
@@ -142,8 +142,8 @@ class DeprecationSystemTest extends TestKit
     /** 契约 4：clearDeprecations 归零 */
     public function testClearDeprecations()
     {
-        Zandy_Template::clearDeprecations();
-        $this->assertTrue(Zandy_Template::getDeprecations() === array(), '清空后归零');
+        Zpte::clearDeprecations();
+        $this->assertTrue(Zpte::getDeprecations() === array(), '清空后归零');
     }
 
     public function runAll()

@@ -92,7 +92,7 @@ class SyntaxDimensionMatrixTest extends TestKit
         foreach ($plugins as $p) {
             $code .= "require_once " . var_export(self::baseDir() . '/plugins/' . $p . '.php', true) . ";\n";
         }
-        $code .= 'echo Zandy_Template::outString(' . var_export($main, true) . ', '
+        $code .= 'echo Zpte::outString(' . var_export($main, true) . ', '
             . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'cache/', true)
             . ', false, ' . var_export($vars, true) . ');';
         $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_') . '.php';
@@ -159,7 +159,7 @@ class SyntaxDimensionMatrixTest extends TestKit
             . "    for (\$i = 0; \$i < \$m['renders']; \$i++) {\n"
             . "        try {\n"
             // outString 返回渲染字符串（非 echo 直出）——按返回值收集
-            . "            \$outs[] = Zandy_Template::outString(\$m['file'], " . var_export($root . 'tpl/', true) . ', '
+            . "            \$outs[] = Zpte::outString(\$m['file'], " . var_export($root . 'tpl/', true) . ', '
             . var_export($root . 'cache/', true) . ", false, \$m['vars']);\n"
             . "        } catch (Throwable \$e) {\n"
             . "            \$outs[] = null;\n"
@@ -314,7 +314,7 @@ class SyntaxDimensionMatrixTest extends TestKit
             't06 include嵌template(PHP内调引擎渲染子模板)' => array(
                 'main' => 'M[<!--{include t1_wrap.php}-->]',
                 'files' => array(
-                    't1_wrap.php' => '<?php echo Zandy_Template::outString("t1_inner.htm", $GLOBALS["siteConf"]["tplBaseDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"]);',
+                    't1_wrap.php' => '<?php echo Zpte::outString("t1_inner.htm", $GLOBALS["siteConf"]["tplBaseDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"]);',
                     't1_inner.htm' => 'C5',
                 ),
                 'expect' => 'M[C5]',
@@ -468,9 +468,9 @@ class SyntaxDimensionMatrixTest extends TestKit
         self::writeTpl($root, 'main.htm', $nested['c_cache>cache嵌套不同key']['main']);
         $code = self::bootstrapCode($root);
         $code .= "require_once " . var_export(self::baseDir() . '/plugins/fragment-cache.php', true) . ";\n";
-        $code .= '$o1 = Zandy_Template::outString("main.htm", ' . var_export($root . 'tpl/', true) . ', '
+        $code .= '$o1 = Zpte::outString("main.htm", ' . var_export($root . 'tpl/', true) . ', '
             . var_export($root . 'cache/', true) . ', false, array());' . "\n"
-            . '$o2 = Zandy_Template::outString("main.htm", ' . var_export($root . 'tpl/', true) . ', '
+            . '$o2 = Zpte::outString("main.htm", ' . var_export($root . 'tpl/', true) . ', '
             . var_export($root . 'cache/', true) . ', false, array());' . "\n"
             . '$fragCount = count((array)glob(' . var_export($root . 'cache/fragments/*.cache', true) . '));' . "\n"
             . 'echo json_encode(array($o1, $o2, $fragCount), JSON_UNESCAPED_SLASHES);';
@@ -490,9 +490,9 @@ class SyntaxDimensionMatrixTest extends TestKit
         self::writeTpl($root, 'main.htm', '<!--{cache key="same" time="60"}-->O[<!--{cache key="same" time="60"}-->I<!--{/cache}-->]<!--{/cache}-->');
         $code = self::bootstrapCode($root);
         $code .= "require_once " . var_export(self::baseDir() . '/plugins/fragment-cache.php', true) . ";\n";
-        $code .= '$o1 = Zandy_Template::outString("main.htm", ' . var_export($root . 'tpl/', true) . ', '
+        $code .= '$o1 = Zpte::outString("main.htm", ' . var_export($root . 'tpl/', true) . ', '
             . var_export($root . 'cache/', true) . ', false, array());' . "\n"
-            . '$o2 = Zandy_Template::outString("main.htm", ' . var_export($root . 'tpl/', true) . ', '
+            . '$o2 = Zpte::outString("main.htm", ' . var_export($root . 'tpl/', true) . ', '
             . var_export($root . 'cache/', true) . ', false, array());' . "\n"
             . '$fragCount = count((array)glob(' . var_export($root . 'cache/fragments/*.cache', true) . '));' . "\n"
             . 'echo json_encode(array($o1, $o2, $fragCount), JSON_UNESCAPED_SLASHES);';

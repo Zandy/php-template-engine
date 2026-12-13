@@ -40,7 +40,7 @@ class DocAsTest extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -114,7 +114,7 @@ class DocAsTest extends TestKit
             foreach ($vars as $k => $v) {
                 $GLOBALS[$k] = $v;
             }
-            $code = Zandy_Template::parse($entry['tpl'], $tplDir, $tplDir . 'cache/');
+            $code = Zpte::parse($entry['tpl'], $tplDir, $tplDir . 'cache/');
             $out = self::render($code);
             if (isset($entry['expect_pattern'])) {
                 // 模式断言（版本号/时间戳等不可逐字节预测的场景）

@@ -120,7 +120,7 @@ class NestedBlockPluginTest extends TestKit
         }
         $code = self::bootstrapCode($root);
         $code .= "require_once " . var_export(self::baseDir() . '/plugins/custom-loop.php', true) . ";\n";
-        $code .= '$out = Zandy_Template::outString(' . var_export($name, true)
+        $code .= '$out = Zpte::outString(' . var_export($name, true)
             . ', ' . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'cache/', true)
             . ", false, " . var_export($vars, true) . ");\n";
         $code .= 'echo "OUT[" . $out . "]";';

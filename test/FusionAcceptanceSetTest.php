@@ -20,14 +20,14 @@ class FusionAcceptanceSetTest extends TestKit
     private static function parses($template, $off = false)
     {
         $baseDir = dirname(__DIR__);
-        $offCode = $off ? 'Zandy_Template::setValidationEnabled(false);' . "\n" : '';
+        $offCode = $off ? 'Zpte::setValidationEnabled(false);' . "\n" : '';
         $testCode = '<?php' . "\n"
             . 'chdir(' . var_export($baseDir, true) . ");\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             // 开关必须在子进程内设置——父进程状态不跨进程传递（v1.17 off 路径测试）
             . $offCode
             . 'ob_start();' . "\n"
-            . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
+            . 'Zpte::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_acc_' . uniqid() . '.php';
@@ -128,12 +128,12 @@ class FusionAcceptanceSetTest extends TestKit
             'EOF 未闭合 off 放行' => '<!--{if $a}-->',
             '交错嵌套 off 放行' => '<!--{if $a}--><!--{/loop}-->',
         );
-        Zandy_Template::setValidationEnabled(false);
+        Zpte::setValidationEnabled(false);
         foreach ($illegal as $name => $tpl) {
             $this->assertTrue($this->parses($tpl, true), '关闭校验必须放行：' . $name);
             $n++;
         }
-        Zandy_Template::setValidationEnabled(true);
+        Zpte::setValidationEnabled(true);
         foreach ($illegal as $name => $tpl) {
             $this->assertFalse($this->parses($tpl), '恢复校验必须拦截：' . $name);
             $n++;

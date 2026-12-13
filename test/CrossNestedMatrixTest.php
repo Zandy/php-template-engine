@@ -41,7 +41,7 @@ class CrossNestedMatrixTest extends TestKit
             'tplCacheBaseDir' => $this->cacheDir,
             'tplDir' => $this->tplDir,
         );
-        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $this->cacheDir);
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
@@ -52,7 +52,7 @@ class CrossNestedMatrixTest extends TestKit
             // 模板变量三模式的基础：编译产物引用全局变量，extract 使其在 eval 作用域可见
             extract($GLOBALS, EXTR_SKIP);
             // parse() 的产物无 <?php 开标签（与 outCache 编译产物不同），须直接 eval 进 PHP 模式
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $GLOBALS['_matrix_out'] = ob_get_clean();
         } catch (ParseError $e) {
             ob_end_clean();

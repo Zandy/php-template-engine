@@ -67,7 +67,7 @@ class FuzzCorrectnessTest extends TestKit
             . $this->siteConfExtraCode($siteConfExtra)
             . '$tpl = ' . var_export($template, true) . ";\n"
             . 'ob_start();' . "\n"
-            . '$code = Zandy_Template::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n"
+            . '$code = Zpte::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK\n" . base64_encode($code) . "\n";' . "\n";
         $out = $this->runScript($code);
@@ -101,9 +101,9 @@ class FuzzCorrectnessTest extends TestKit
             . '$tpl = ' . var_export($template, true) . ";\n"
             . '$vars = ' . var_export($vars, true) . ";\n"
             . 'ob_start();' . "\n"
-            . '$code = Zandy_Template::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n"
+            . '$code = Zpte::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n"
             . 'extract($vars);' . "\n"
-            . 'eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $code : $code);' . "\n"
+            . 'eval(Zpte::productSyntaxMode() === "native" ? "?>" . $code : $code);' . "\n"
             . '$out = ob_get_clean();' . "\n"
             . 'echo "RENDER_OK\n" . base64_encode($out) . "\n";' . "\n";
         $out = $this->runScript($code);
@@ -137,7 +137,7 @@ class FuzzCorrectnessTest extends TestKit
     private function lintProduct($code)
     {
         $f = sys_get_temp_dir() . '/zpte_fuzzfix_lint_' . uniqid() . '.php';
-        file_put_contents($f, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
+        file_put_contents($f, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         $output = array();
         $rc = 0;
         exec('php -l ' . escapeshellarg($f) . ' 2>&1', $output, $rc);
@@ -279,29 +279,29 @@ class FuzzCorrectnessTest extends TestKit
         );
 
         $tpl = 'A<!--{cache key="k"}-->x<!--{/cache}-->B';
-        $a = Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir);
-        $b = Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir);
+        $a = Zpte::parse($tpl, $this->fixtureDir, $cacheDir);
+        $b = Zpte::parse($tpl, $this->fixtureDir, $cacheDir);
         $this->assertTrue($a === $b, 'F-04 片段缓存块两次编译产物逐字节一致');
 
         $tplEmpty = '<!--{cache key="k"}--><!--{/cache}-->';
-        $a = Zandy_Template::parse($tplEmpty, $this->fixtureDir, $cacheDir);
-        $b = Zandy_Template::parse($tplEmpty, $this->fixtureDir, $cacheDir);
+        $a = Zpte::parse($tplEmpty, $this->fixtureDir, $cacheDir);
+        $b = Zpte::parse($tplEmpty, $this->fixtureDir, $cacheDir);
         $this->assertTrue($a === $b, 'F-04 空片段缓存块两次编译产物逐字节一致');
 
         // 多次编译（microtime 必然漂移）仍一致
-        $c = Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir);
-        $this->assertTrue($a !== null && $c === Zandy_Template::parse($tpl, $this->fixtureDir, $cacheDir), 'F-04 第三次编译仍一致（无 microtime 成分）');
+        $c = Zpte::parse($tpl, $this->fixtureDir, $cacheDir);
+        $this->assertTrue($a !== null && $c === Zpte::parse($tpl, $this->fixtureDir, $cacheDir), 'F-04 第三次编译仍一致（无 microtime 成分）');
 
         // 嵌套片段缓存同样确定
         $nested = '<!--{cache key="o"}-->O<!--{cache key="i"}-->I<!--{/cache}-->O<!--{/cache}-->';
-        $a = Zandy_Template::parse($nested, $this->fixtureDir, $cacheDir);
-        $b = Zandy_Template::parse($nested, $this->fixtureDir, $cacheDir);
+        $a = Zpte::parse($nested, $this->fixtureDir, $cacheDir);
+        $b = Zpte::parse($nested, $this->fixtureDir, $cacheDir);
         $this->assertTrue($a === $b, 'F-04 嵌套片段缓存两次编译产物逐字节一致');
 
         // 缓存键不同的两个块不串标记
         $two = '<!--{cache key="k1"}-->x<!--{/cache}--><!--{cache key="k2"}-->y<!--{/cache}-->';
-        $a = Zandy_Template::parse($two, $this->fixtureDir, $cacheDir);
-        $b = Zandy_Template::parse($two, $this->fixtureDir, $cacheDir);
+        $a = Zpte::parse($two, $this->fixtureDir, $cacheDir);
+        $b = Zpte::parse($two, $this->fixtureDir, $cacheDir);
         $this->assertTrue($a === $b && strpos($a, 'FRAGMENT_CACHE_MARKER') === false, 'F-04 双缓存块编译确定且无标记残留');
     }
 
@@ -353,9 +353,9 @@ class FuzzCorrectnessTest extends TestKit
         $this->assertCompileLintOk('<!--{loop $a AS $v}--><!--{if $v}--><!--{break}--><!--{/if}--><!--{/loop}-->', 'F-06 loop>if 内 break 合法');
 
         // validate() 一致性：结构诊断能报出（不假阴性）
-        $diags = Zandy_Template::validate('<!--{break}-->');
+        $diags = Zpte::validate('<!--{break}-->');
         $this->assertTrue(!empty($diags), 'F-06 validate() 对循环外 break 给出诊断');
-        $diags = Zandy_Template::validate('<!--{loop $a AS $v}--><!--{break}--><!--{/loop}-->');
+        $diags = Zpte::validate('<!--{loop $a AS $v}--><!--{break}--><!--{/loop}-->');
         $this->assertTrue(empty($diags), 'F-06 validate() 对 loop 内 break 零诊断');
     }
 
@@ -372,8 +372,8 @@ class FuzzCorrectnessTest extends TestKit
         $this->assertCompileHalts('<!--{if $x}-->a<!--{elseif}-->b<!--{/if}-->', 'F-07 空 elseif 编译期拒绝', 'elseif');
 
         // validate() 一致性
-        $this->assertTrue(!empty(Zandy_Template::validate('<!--{if}-->x<!--{/if}-->')), 'F-07 validate() 对空 if 给出诊断');
-        $this->assertTrue(!empty(Zandy_Template::validate('<!--{loop $items}-->x<!--{/loop}-->')), 'F-07 validate() 对残缺 loop 给出诊断');
+        $this->assertTrue(!empty(Zpte::validate('<!--{if}-->x<!--{/if}-->')), 'F-07 validate() 对空 if 给出诊断');
+        $this->assertTrue(!empty(Zpte::validate('<!--{loop $items}-->x<!--{/loop}-->')), 'F-07 validate() 对残缺 loop 给出诊断');
     }
 
     // ==================== F-08 指令表达式语法校验 ====================
@@ -400,8 +400,8 @@ class FuzzCorrectnessTest extends TestKit
         $this->assertCompileLintOk('<!--{if $a is not empty}-->x<!--{/if}-->', 'F-08 守卫：is 测试语法不误报');
 
         // validate() 一致性
-        $this->assertTrue(!empty(Zandy_Template::validate('<!--{if ($n > 0}-->x<!--{/if}-->')), 'F-08 validate() 对非法 if 表达式给出诊断');
-        $this->assertTrue(empty(Zandy_Template::validate('<!--{if ($n > 0)}-->x<!--{/if}-->')), 'F-08 validate() 对合法 if 零诊断');
+        $this->assertTrue(!empty(Zpte::validate('<!--{if ($n > 0}-->x<!--{/if}-->')), 'F-08 validate() 对非法 if 表达式给出诊断');
+        $this->assertTrue(empty(Zpte::validate('<!--{if ($n > 0)}-->x<!--{/if}-->')), 'F-08 validate() 对合法 if 零诊断');
     }
 
     // ==================== F-09 输出表达式语法校验 ====================
@@ -425,8 +425,8 @@ class FuzzCorrectnessTest extends TestKit
         $this->assertCompileLintOk('{$obj->prop}', 'F-09 守卫：对象属性输出');
 
         // validate() 一致性
-        $this->assertTrue(!empty(Zandy_Template::validate('{$a b}')), 'F-09 validate() 对非法输出给出诊断');
-        $this->assertTrue(empty(Zandy_Template::validate('{$a + $b}')), 'F-09 validate() 对合法输出零诊断');
+        $this->assertTrue(!empty(Zpte::validate('{$a b}')), 'F-09 validate() 对非法输出给出诊断');
+        $this->assertTrue(empty(Zpte::validate('{$a + $b}')), 'F-09 validate() 对合法输出零诊断');
     }
 
     // ==================== F-10 过滤器匹配面要求 $ ====================

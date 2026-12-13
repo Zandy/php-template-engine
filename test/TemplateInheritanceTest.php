@@ -115,7 +115,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_test.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_test.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_test.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '页面标题') !== false &&
                 strpos($html, '页面内容') !== false &&
@@ -150,7 +150,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_default.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_default.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_default.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '默认标题') !== false &&
                 strpos($html, '页面内容') !== false &&
@@ -183,7 +183,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_parent.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_parent.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_parent.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '页面内容') !== false &&
                 strpos($html, '基础内容') !== false;
@@ -207,7 +207,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_backref.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_backref.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_backref.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '默认 $100 价格') !== false &&
                 strpos($html, '反斜杠（覆盖）') !== false;
@@ -241,7 +241,7 @@ $GLOBALS["siteConf"] = array(
     "tplCacheBaseDir" => ' . var_export($root . 'c/', true) . ',
     "tplDir" => ' . var_export($root . '/', true) . ',
 );
-Zandy_Template::outString("child.htm", ' . var_export($root . '/', true) . ', ' . var_export($root . 'c/', true) . ', true);
+Zpte::outString("child.htm", ' . var_export($root . '/', true) . ', ' . var_export($root . 'c/', true) . ', true);
 ');
 
             $output = '';
@@ -283,7 +283,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_append.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_append.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_append.htm', $this->tplDir, $this->cacheDir);
 
             // append 应该在默认头部之后
             $defaultPos = strpos($html, '默认头部');
@@ -317,7 +317,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_prepend.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_prepend.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_prepend.htm', $this->tplDir, $this->cacheDir);
 
             // prepend 应该在默认头部之前
             $defaultPos = strpos($html, '默认头部');
@@ -367,7 +367,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_multi.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_multi.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_multi.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '页面标题') !== false &&
                 strpos($html, '页面内容') !== false &&
@@ -399,7 +399,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_nested.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_nested.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_nested.htm', $this->tplDir, $this->cacheDir);
 
             // 检查外层内容存在，内层内容被替换
             $hasOuter = strpos($html, '外层内容') !== false;
@@ -466,7 +466,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_cond.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_cond.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_cond.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '模板1') !== false;
         });
@@ -506,7 +506,7 @@ TPL;
             file_put_contents($this->tplDir . 'page_multi_blocks.htm', $pageTemplate);
 
             // 测试
-            $html = Zandy_Template::outString('page_multi_blocks.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_multi_blocks.htm', $this->tplDir, $this->cacheDir);
 
             return strpos($html, '页面标题') !== false &&
                 strpos($html, '页面头部') !== false &&
@@ -544,7 +544,7 @@ TPL;
 TPL;
             file_put_contents($this->tplDir . 'page_lit_iso.htm', $pageTemplate);
 
-            $html = Zandy_Template::outString('page_lit_iso.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('page_lit_iso.htm', $this->tplDir, $this->cacheDir);
 
             // 正常 block 被覆盖；literal 内的幽灵 block 保持字面原样（不被
             // 当成可覆盖 block，也不被 block 指令清理移除）——literal 包裹
@@ -564,7 +564,7 @@ TPL;
 TPL;
             file_put_contents($this->tplDir . 'standalone_lit_ext.htm', $template);
 
-            $html = Zandy_Template::outString('standalone_lit_ext.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('standalone_lit_ext.htm', $this->tplDir, $this->cacheDir);
 
             // 无真实 extends：模板按无继承渲染，literal 内容字面保留
             //（literal 包裹标签本身不输出）

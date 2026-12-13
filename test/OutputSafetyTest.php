@@ -43,7 +43,7 @@ class OutputSafetyTest extends TestKit
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        $out = Zandy_Template::outString($name, $this->tplDir, $this->cacheDir);
+        $out = Zpte::outString($name, $this->tplDir, $this->cacheDir);
         foreach (array_keys($vars) as $k) {
             unset($GLOBALS[$k]);
         }
@@ -79,7 +79,7 @@ class OutputSafetyTest extends TestKit
         touch($this->tplDir . $bad, time() - 3600);
         for ($i = 0; $i < 3; $i++) {
             try {
-                Zandy_Template::outString($bad, $this->tplDir, $this->cacheDir);
+                Zpte::outString($bad, $this->tplDir, $this->cacheDir);
             } catch (Exception $e) {
                 // 预期
             }
@@ -94,7 +94,7 @@ class OutputSafetyTest extends TestKit
         $name = 'a..b_' . uniqid() . '.htm';
         file_put_contents($this->tplDir . $name, 'OK21');
         try {
-            $out = Zandy_Template::outString($name, $this->tplDir, $this->cacheDir);
+            $out = Zpte::outString($name, $this->tplDir, $this->cacheDir);
             $this->assertTrue($out === 'OK21', '合法模板名含 .. 可正常渲染');
         } catch (Exception $e) {
             $this->assertTrue(false, '合法模板名含 .. 被拒绝: ' . $e->getMessage());
@@ -118,7 +118,7 @@ class OutputSafetyTest extends TestKit
         $this->assertTrue($out === 'Y', '指令关键字后制表可解析（if\\t）');
 
         // ── 1.22 无参插件块指令 ──
-        Zandy_Template::registerDirective('ztest_shout', function ($content, $params, $context) {
+        Zpte::registerDirective('ztest_shout', function ($content, $params, $context) {
             return strtoupper($content);
         }, 'before');
         $out = $this->render('<!--{ztest_shout}-->hi<!--{/ztest_shout}-->');

@@ -180,7 +180,7 @@ class BasicFeaturesTest extends TestKit
         $GLOBALS['categories'] = array();
         $GLOBALS['categoriesWithEmpty'] = array();
 
-        $html = Zandy_Template::outString('loops.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('loops.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '张三') !== false || strpos($html, '李四') !== false, 'loop 循环测试');
         unset($GLOBALS['users'], $GLOBALS['products'], $GLOBALS['emptyArray'], $GLOBALS['categories'], $GLOBALS['categoriesWithEmpty']);
@@ -241,7 +241,7 @@ class BasicFeaturesTest extends TestKit
         }
 
         $GLOBALS['items'] = array('x', 'y', 'z');
-        $html = Zandy_Template::outString('foreach_demo.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('foreach_demo.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, 'x') !== false && strpos($html, 'y') !== false, 'foreach 循环测试');
         unset($GLOBALS['items']);
@@ -281,7 +281,7 @@ class BasicFeaturesTest extends TestKit
         }
 
         $GLOBALS['status'] = 1;
-        $html = Zandy_Template::outString('switch_demo.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_demo.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '状态为 1') !== false, 'Switch 语句测试');
         unset($GLOBALS['status']);
@@ -293,7 +293,7 @@ class BasicFeaturesTest extends TestKit
     public function testTemplateInclude()
     {
         $GLOBALS['pageTitle'] = '测试';
-        $html = Zandy_Template::outString('page.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('page.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, 'header') !== false || strpos($html, 'footer') !== false, '模板包含测试');
         unset($GLOBALS['pageTitle']);
@@ -357,11 +357,11 @@ class BasicFeaturesTest extends TestKit
             'tplDir' => $tempDir,
         );
 
-        $code = Zandy_Template::outEval('test_template.htm', $tempDir);
+        $code = Zpte::outEval('test_template.htm', $tempDir);
 
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $result = ob_get_clean();
 
         unlink($tempPhpFile);
@@ -396,11 +396,11 @@ class BasicFeaturesTest extends TestKit
             'tplDir' => $tempDir,
         );
 
-        $code = Zandy_Template::outEval('test_template.htm', $tempDir);
+        $code = Zpte::outEval('test_template.htm', $tempDir);
 
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $result = ob_get_clean();
 
         unlink($tempPhpFile);
@@ -434,7 +434,7 @@ class BasicFeaturesTest extends TestKit
             'title' => '语言包示例',
         );
 
-        $html = Zandy_Template::outString('lang_demo.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('lang_demo.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '欢迎使用') !== false || strpos($html, '你好') !== false, '语言包测试');
 
@@ -599,17 +599,17 @@ class BasicFeaturesTest extends TestKit
     public function testSwitchCaseOnly()
     {
         $GLOBALS['value'] = 1;
-        $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '只有 case 1') !== false, 'Switch 只有 case 测试');
 
         $GLOBALS['value'] = 2;
-        $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '只有 case 2') !== false, 'Switch 只有 case 测试（case 2）');
 
         $GLOBALS['value'] = 999;
-        $html = Zandy_Template::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
 
         // 没有匹配的 case 且没有 default，应该不输出任何内容
         $this->assertTrue(strpos($html, '只有 case') === false, 'Switch 只有 case 测试（无匹配）');
@@ -623,7 +623,7 @@ class BasicFeaturesTest extends TestKit
     public function testSwitchDefaultOnly()
     {
         $GLOBALS['value'] = 999;
-        $html = Zandy_Template::outString('switch_default_only.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_default_only.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '只有 default') !== false, 'Switch 只有 default 测试');
 
@@ -757,11 +757,11 @@ class BasicFeaturesTest extends TestKit
             'tplDir' => $tplDir,
         );
 
-        $code = Zandy_Template::outEval(basename($tempFile), $tplDir);
+        $code = Zpte::outEval(basename($tempFile), $tplDir);
 
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $result = ob_get_clean();
 
         unlink($tempFile);
@@ -858,7 +858,7 @@ class BasicFeaturesTest extends TestKit
         // 测试混合写法：is 测试 + 函数调用（守卫修复后正确转换，rest 原样拼接）
         // 历史行为：整句放弃原样保留 → 非法 PHP；现应转换为 is_array(...) && !empty(...)
         $template = '<!--{if $arrayVar is array && !empty($arrayVar)}-->MIXED<!--{/if}-->';
-        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, 'is_array($arrayVar) && !empty($arrayVar)') !== false, '混合写法（is 测试 + 函数调用）应正确转换');
 
         // 清理
@@ -885,7 +885,7 @@ class BasicFeaturesTest extends TestKit
         // 测试场景2：变量参数
         $GLOBALS['postDate'] = '2026-01-15';
         $template = '<!--{macro name="formatDate2" date="" format="Y-m-d"}-->{echo date($format, strtotime($date))}<!--{/macro}--><!--{call name="formatDate2" date="$postDate" format="Y-m-d H:i:s"}-->';
-        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $this->cacheDir);
         // 应该包含变量引用（在 PHP 代码中）
         $this->assertTrue(strpos($code, '$postDate') !== false, '宏定义：变量参数');
         unset($GLOBALS['postDate']);
@@ -994,8 +994,8 @@ class BasicFeaturesTest extends TestKit
         // 准备：两个模板各编译出产物
         file_put_contents($this->tplDir . 'cc_a.htm', 'A{$x}');
         file_put_contents($this->tplDir . 'cc_b.htm', 'B{$x}');
-        Zandy_Template::outString('cc_a.htm', $this->tplDir, $this->cacheDir, true, array('x' => 1));
-        Zandy_Template::outString('cc_b.htm', $this->tplDir, $this->cacheDir, true, array('x' => 2));
+        Zpte::outString('cc_a.htm', $this->tplDir, $this->cacheDir, true, array('x' => 1));
+        Zpte::outString('cc_b.htm', $this->tplDir, $this->cacheDir, true, array('x' => 2));
 
         $countArtifacts = function ($prefix) {
             $n = 0;
@@ -1017,23 +1017,23 @@ class BasicFeaturesTest extends TestKit
         // 1. 按模板名清：只清 cc_a.htm 产物，cc_b 保留
         $beforeA = $countArtifacts('cc_a.htm.');
         $beforeB = $countArtifacts('cc_b.htm.');
-        $n1 = Zandy_Template::clearCache($this->cacheDir, 'cc_a.htm');
+        $n1 = Zpte::clearCache($this->cacheDir, 'cc_a.htm');
         $this->assertTrue($beforeA > 0 && $beforeB > 0, 'clearCache 前置：两模板均有产物');
         $this->assertTrue($n1 > 0, 'clearCache 按名清返回清除数 > 0');
         $this->assertTrue($countArtifacts('cc_a.htm.') === 0, 'clearCache 按名清后 cc_a 产物为 0');
         $this->assertTrue($countArtifacts('cc_b.htm.') === $beforeB, 'clearCache 按名清后 cc_b 产物保留');
 
         // 2. 全清
-        $n2 = Zandy_Template::clearCache($this->cacheDir);
+        $n2 = Zpte::clearCache($this->cacheDir);
         $this->assertTrue($n2 > 0 && $countArtifacts('cc_') === 0, 'clearCache 全清后 cc_ 产物为 0');
 
         // 3. 不存在目录返回 0
-        $this->assertTrue(Zandy_Template::clearCache('/nonexistent_zpte_dir_xyz/') === 0, 'clearCache 不存在目录返回 0');
+        $this->assertTrue(Zpte::clearCache('/nonexistent_zpte_dir_xyz/') === 0, 'clearCache 不存在目录返回 0');
 
         // 4. cacheDir 空回退 siteConf.tplCacheBaseDir
         file_put_contents($this->tplDir . 'cc_c.htm', 'C{$x}');
-        Zandy_Template::outString('cc_c.htm', $this->tplDir, $this->cacheDir, true, array('x' => 3));
-        $n4 = Zandy_Template::clearCache('');
+        Zpte::outString('cc_c.htm', $this->tplDir, $this->cacheDir, true, array('x' => 3));
+        $n4 = Zpte::clearCache('');
         $this->assertTrue($n4 > 0 && $countArtifacts('cc_c.htm.') === 0, 'clearCache 空 cacheDir 回退 siteConf 清理');
 
         // 5. 双门面：Zpte::clearCache 同能
@@ -1063,11 +1063,11 @@ class BasicFeaturesTest extends TestKit
         );
 
         $template = '<!--{cache key="gen1" time="60"}-->G1<!--{/cache}-->';
-        $code = Zandy_Template::parse($template, $this->tplDir, $testCacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $testCacheDir);
 
         // 首次渲染：miss，写入缓存
         ob_start();
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
 
         // 找到片段缓存文件
@@ -1086,7 +1086,7 @@ class BasicFeaturesTest extends TestKit
 
         // 二次渲染：世代匹配，正常命中
         ob_start();
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
 
         // 断言 2：模拟引擎升级（世代改为旧值）→ 应失效重渲染并写入当前世代
@@ -1094,7 +1094,7 @@ class BasicFeaturesTest extends TestKit
         $data['compiler_version'] = '0.0.0-legacy';
         file_put_contents($fragFile, serialize($data));
         ob_start();
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out = ob_get_clean();
         $this->assertTrue(strpos($out, 'G1') !== false, '世代不匹配时应失效重渲染（输出正确内容）');
         $data2 = zpte_fragment_unserialize(file_get_contents($fragFile));
@@ -1106,7 +1106,7 @@ class BasicFeaturesTest extends TestKit
         unset($data3['compiler_version']);
         file_put_contents($fragFile, serialize($data3));
         ob_start();
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
         $data4 = zpte_fragment_unserialize(file_get_contents($fragFile));
         $this->assertTrue(isset($data4['compiler_version']) && $data4['compiler_version'] === ZANDY_TEMPLATE_COMPILER_VERSION,
@@ -1142,13 +1142,13 @@ class BasicFeaturesTest extends TestKit
         );
 
         $template = '<!--{cache key="s4" time="60"}-->FRAG<!--{/cache}--><!--{if true}-->A<!--{/if}-->';
-        $code = Zandy_Template::parse($template, $this->tplDir, $testCacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $testCacheDir);
 
         $parseOk = true;
         $out = '';
         try {
             ob_start();
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             $parseOk = false;
@@ -1197,10 +1197,10 @@ class BasicFeaturesTest extends TestKit
         file_put_contents($tempFile, $template);
         $tplDir = realpath(dirname($tempFile)) . '/';
         $GLOBALS['testVar'] = 'Value1';
-        $code1 = Zandy_Template::parse($template, $tplDir, $testCacheDir);
+        $code1 = Zpte::parse($template, $tplDir, $testCacheDir);
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code1 : $code1);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code1 : $code1);
         $result1 = ob_get_clean();
         unlink($tempFile);
         $this->assertTrue(strpos($result1, 'Cache Content: Value1') !== false, '片段缓存：基本功能（第一次执行）');
@@ -1210,10 +1210,10 @@ class BasicFeaturesTest extends TestKit
         file_put_contents($tempFile2, $template);
         $tplDir2 = realpath(dirname($tempFile2)) . '/';
         $GLOBALS['testVar'] = 'Value2';
-        $code2 = Zandy_Template::parse($template, $tplDir2, $testCacheDir);
+        $code2 = Zpte::parse($template, $tplDir2, $testCacheDir);
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code2 : $code2);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code2 : $code2);
         $result2 = ob_get_clean();
         unlink($tempFile2);
         // 应该还是 Value1（从缓存读取）
@@ -1249,14 +1249,14 @@ class BasicFeaturesTest extends TestKit
         $GLOBALS['cacheTime'] = 120;
         $GLOBALS['testVar'] = 'Value4';
         $template = '<!--{cache key="test3" time="$cacheTime"}--><p>Variable Time: {$testVar}</p><!--{/cache}-->';
-        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $this->cacheDir);
         // 应该包含变量 time
         $this->assertTrue(strpos($code, '$cacheTime') !== false, '片段缓存：变量 time');
         unset($GLOBALS['cacheTime'], $GLOBALS['testVar']);
 
         // 测试场景4：默认 time（3600秒）
         $template = '<!--{cache key="test4"}--><p>Default Time</p><!--{/cache}-->';
-        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $this->cacheDir);
         // 应该包含默认时间 3600
         $this->assertTrue(strpos($code, '3600') !== false, '片段缓存：默认 time');
 
@@ -1280,10 +1280,10 @@ class BasicFeaturesTest extends TestKit
         $tempFile = tempnam(sys_get_temp_dir(), 'zpte_test_') . '.htm';
         file_put_contents($tempFile, $template);
         $tplDir = realpath(dirname($tempFile)) . '/';
-        $code = Zandy_Template::parse($template, $tplDir, $testCacheDir5);
+        $code = Zpte::parse($template, $tplDir, $testCacheDir5);
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         ob_get_clean();
         unlink($tempFile);
 
@@ -1332,9 +1332,9 @@ class BasicFeaturesTest extends TestKit
             $tplDir = realpath(dirname($tempFile)) . '/';
             $GLOBALS['siteConf']['tplDir'] = $tplDir;
             $GLOBALS['siteConf']['tplBaseDir'] = dirname($tplDir);
-            $code = Zandy_Template::parse($tpl, $tplDir, $testCacheDir, basename($tempFile));
+            $code = Zpte::parse($tpl, $tplDir, $testCacheDir, basename($tempFile));
             ob_start();
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
             unlink($tempFile);
             return $out;
@@ -1380,12 +1380,12 @@ class BasicFeaturesTest extends TestKit
 
         // 缓存块之前的静态文本含大写 Z（同一 heredoc 段内）
         $template = 'Zandy 站点标题<!--{cache key="ztest" time="60"}-->片段X内容<!--{/cache}-->';
-        $code = Zandy_Template::parse($template, $this->tplDir, $testCacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $testCacheDir);
 
         $out = '';
         try {
             ob_start();
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -1433,14 +1433,14 @@ class BasicFeaturesTest extends TestKit
 
         $GLOBALS['fragItems'] = array('1', '2');
         $template = 'Y<!--{cache key="k1" time="60"}-->Z<!--{loop $fragItems AS $fi}-->[{$fi}]<!--{/loop}--><!--{/cache}-->';
-        $code = Zandy_Template::parse($template, $this->tplDir, $testCacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $testCacheDir);
 
         $parseOk = true;
         $out = '';
         try {
             ob_start();
             extract($this->extractTemplateVarsForTest());
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             $parseOk = false;

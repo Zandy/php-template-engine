@@ -30,7 +30,7 @@ class IsTestGeneralizationTest extends TestKit
             . 'mkdir($root."tpl",0777,true); mkdir($root."cache",0777,true);'
             . '$GLOBALS["siteConf"] = array("tplDir" => $root."tpl/", "tplBaseDir" => $root, "tplCacheBaseDir" => $root."cache/");'
             . 'file_put_contents($root."tpl/c.htm", ' . var_export($tpl, true) . ');'
-            . 'try { $html = Zandy_Template::outString("c.htm", $root."tpl/", $root."cache/", true, ' . var_export($data, true) . ', null); echo "[" . trim($html) . "]"; }'
+            . 'try { $html = Zpte::outString("c.htm", $root."tpl/", $root."cache/", true, ' . var_export($data, true) . ', null); echo "[" . trim($html) . "]"; }'
             . 'catch (Throwable $e) { echo "HALT[" . mb_substr($e->getMessage(), 0, 40) . "]"; }';
         // Windows 适配（CI run 2316/2318：Windows runner 16 用例渲染 NULL）：
         // cmd 的 escapeshellarg/引号规则与 POSIX 差异导致子进程命令失败
@@ -43,7 +43,7 @@ class IsTestGeneralizationTest extends TestKit
             $GLOBALS['siteConf'] = array('tplDir' => $root . 'tpl/', 'tplBaseDir' => $root, 'tplCacheBaseDir' => $root . 'cache/');
             file_put_contents($root . 'tpl/c.htm', $tpl);
             try {
-                $html = Zandy_Template::outString('c.htm', $root . 'tpl/', $root . 'cache/', true, $data, null);
+                $html = Zpte::outString('c.htm', $root . 'tpl/', $root . 'cache/', true, $data, null);
                 return '[' . trim($html) . ']';
             } catch (Throwable $e) {
                 return 'HALT[' . mb_substr($e->getMessage(), 0, 40) . ']';

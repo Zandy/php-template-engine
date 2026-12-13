@@ -53,7 +53,7 @@ class ComponentPluginTest extends TestKit
         $boot = self::bootstrapCode($this->root)
             . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
         $body = $boot
-            . "\$out = Zandy_Template::outString(" . var_export($tplName, true)
+            . "\$out = Zpte::outString(" . var_export($tplName, true)
             . ", " . var_export($this->root . 'tpl/', true)
             . ", " . var_export($this->root . 'cache/', true) . ");\n"
             . "echo \$out;\n";
@@ -162,7 +162,7 @@ class ComponentPluginTest extends TestKit
         $boot = self::bootstrapCode($this->root)
             . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
         $body = $boot
-            . "\$out = Zandy_Template::outString(" . var_export($name, true)
+            . "\$out = Zpte::outString(" . var_export($name, true)
             . ", " . var_export($this->root . 'tpl/', true)
             . ", " . var_export($this->root . 'cache/', true) . ");\n"
             . "\$st = zpte_component_stack();\n"
@@ -231,7 +231,7 @@ class ComponentPluginTest extends TestKit
         $boot = self::bootstrapCode($this->root)
             . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
         $body = $boot
-            . "\$out = Zandy_Template::outString(" . var_export($name, true)
+            . "\$out = Zpte::outString(" . var_export($name, true)
             . ", " . var_export($this->root . 'tpl/', true)
             . ", " . var_export($this->root . 'cache/', true) . ");\necho \$out;\n";
         // Windows 适配（CI run 2316）：cmd 的 escapeshellarg/引号语义差异
@@ -245,7 +245,7 @@ class ComponentPluginTest extends TestKit
             );
             require_once self::baseDir() . '/plugins/component.php';
             try {
-                $out = Zandy_Template::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
+                $out = Zpte::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
                 $this->assertTrue($out === '<b>已注入</b>', '惰性跳过后输出注入内容（进程内）——实际 ' . var_export($out, true));
             } catch (Throwable $e) {
                 $this->assertTrue(false, '惰性跳过后输出注入内容（进程内异常）—— ' . $e->getMessage());
@@ -283,11 +283,11 @@ class ComponentPluginTest extends TestKit
         $boot = self::bootstrapCode($this->root)
             . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
         $body = $boot
-            . "try { Zandy_Template::outString(" . var_export($name, true)
+            . "try { Zpte::outString(" . var_export($name, true)
             . ", " . var_export($this->root . 'tpl/', true)
             . ", " . var_export($this->root . 'cache/', true) . "); } catch (Exception \$e) {} catch (Throwable \$e) {}\n"
             // 异常后的新渲染周期：陈帧守卫应清栈，slot 路由不被上一轮 pending 劫持
-            . "\$out = Zandy_Template::outString(" . var_export($name2, true)
+            . "\$out = Zpte::outString(" . var_export($name2, true)
             . ", " . var_export($this->root . 'tpl/', true)
             . ", " . var_export($this->root . 'cache/', true) . ");\n"
             . "echo \$out, '|', count(zpte_component_stack());\n";
@@ -346,13 +346,13 @@ class ComponentPluginTest extends TestKit
         $boot = self::bootstrapCode($this->root)
             . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
         $body = $boot
-            . "try { Zandy_Template::outString(" . var_export($bad, true)
+            . "try { Zpte::outString(" . var_export($bad, true)
             . ", " . var_export($this->root . 'tpl/', true)
             . ", " . var_export($this->root . 'cache/', true) . "); } catch (Exception \$e) {} catch (Throwable \$e) {}\n"
             // 异常恢复口径：catch 后显式清栈（泄漏的 ob 捕获层使自动层比对失效——
             // 文档声明的边界），随后裸 slot 周期路由干净
             . "zpte_component_stack_reset();\n"
-            . "echo Zandy_Template::outString(" . var_export($bare, true)
+            . "echo Zpte::outString(" . var_export($bare, true)
             . ", " . var_export($this->root . 'tpl/', true)
             . ", " . var_export($this->root . 'cache/', true) . ");\n";
         $out = self::runPhp($body);

@@ -211,7 +211,7 @@ class EdgeCasesTest extends TestKit
 
         $GLOBALS['test_var'] = '测试变量';
 
-        $html = Zandy_Template::outString(basename($tempFile), $tplDir, $cacheDir);
+        $html = Zpte::outString(basename($tempFile), $tplDir, $cacheDir);
 
         $this->assertTrue(!empty($html), '大模板文件：能处理大文件');
         $this->assertTrue(strpos($html, '测试变量') !== false, '大模板文件：变量正确输出');
@@ -312,11 +312,11 @@ class EdgeCasesTest extends TestKit
             'tplDir' => $tplDir,
         );
 
-        $code = Zandy_Template::outEval(basename($tempFile), $tplDir);
+        $code = Zpte::outEval(basename($tempFile), $tplDir);
 
         ob_start();
         extract($this->extractTemplateVarsForTest());
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $result = ob_get_clean();
 
         unlink($tempFile);

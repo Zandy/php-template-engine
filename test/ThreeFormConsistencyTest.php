@@ -101,8 +101,8 @@ class ThreeFormConsistencyTest extends TestKit
         foreach ($data as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        $out1 = Zandy_Template::outString('t.htm', $this->root . 'tpl/', $cacheDir);
-        $out2 = Zandy_Template::outString('t.htm', $this->root . 'tpl/', $cacheDir);
+        $out1 = Zpte::outString('t.htm', $this->root . 'tpl/', $cacheDir);
+        $out2 = Zpte::outString('t.htm', $this->root . 'tpl/', $cacheDir);
         foreach ($data as $k => $v) {
             unset($GLOBALS[$k]);
         }

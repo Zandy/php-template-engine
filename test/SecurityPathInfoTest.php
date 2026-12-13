@@ -62,7 +62,7 @@ class SecurityPathInfoTest extends TestKit
         $body = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)
             . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ");\n"
             . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
-            . "\$r = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . "\$r = Zpte::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
             . 'echo "R[" . var_export($r, true) . "]";';
         $stderr = null;
         $out = self::runPhp($body, $stderr);
@@ -79,11 +79,11 @@ class SecurityPathInfoTest extends TestKit
         $body4b = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)
             . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ");\n"
             . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
-            . "\$r1 = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . "\$r1 = Zpte::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
             . "\$ref = new ReflectionProperty('Zandy_Template', 'tplBaseDirOpenWarned');\n"
             . "\$ref->setAccessible(true);\n"
             . "\$ref->setValue(null, date('Ymd', strtotime('-1 day')));\n"
-            . "\$r2 = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . "\$r2 = Zpte::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
             . 'echo "DONE";';
         $err4b = null;
         self::runPhp($body4b, $err4b);
@@ -94,7 +94,7 @@ class SecurityPathInfoTest extends TestKit
         $body2 = "\$GLOBALS['siteConf'] = array('tplDir' => " . var_export($root . 'tpl/', true)
             . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ", 'tplRequireBaseDir' => true);\n"
             . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
-            . "\$r = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . "\$r = Zpte::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
             . 'echo "R[" . var_export($r, true) . "]";';
         $out2 = self::runPhp($body2);
         $this->assertTrue(strpos($out2, 'R[false]') !== false,
@@ -105,7 +105,7 @@ class SecurityPathInfoTest extends TestKit
             . ", 'tplDir' => " . var_export($root . 'tpl/', true)
             . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ", 'tplRequireBaseDir' => true);\n"
             . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
-            . "\$r = Zandy_Template::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
+            . "\$r = Zpte::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
             . 'echo "R[" . var_export($r, true) . "]";';
         $out3 = self::runPhp($body3);
         $this->assertTrue(strpos($out3, 'C3OK') !== false && strpos($out3, 'false') === false,
@@ -124,10 +124,10 @@ class SecurityPathInfoTest extends TestKit
             . self::siteConfCode($root) . "\n"
             . '$t1 = ' . var_export('<!--{cache key="shared_key" time="60"}-->FIRST<!--{/cache}-->', true) . ";\n"
             . '$t2 = ' . var_export('<!--{cache key="shared_key" time="60"}-->SECOND<!--{/cache}-->', true) . ";\n"
-            . '$c1 = Zandy_Template::parse($t1, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
-            . "ob_start(); eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$c1 : \$c1); \$o1 = ob_get_clean();\n"
-            . '$c2 = Zandy_Template::parse($t2, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
-            . "ob_start(); eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$c2 : \$c2); \$o2 = ob_get_clean();\n"
+            . '$c1 = Zpte::parse($t1, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . "ob_start(); eval(Zpte::productSyntaxMode() === 'native' ? '?>' . \$c1 : \$c1); \$o1 = ob_get_clean();\n"
+            . '$c2 = Zpte::parse($t2, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . "ob_start(); eval(Zpte::productSyntaxMode() === 'native' ? '?>' . \$c2 : \$c2); \$o2 = ob_get_clean();\n"
             . "echo 'R1[' . \$o1 . ']R2[' . \$o2 . ']';\n";
         $out = self::runPhp($body);
         $ok = strpos($out, 'R1[FIRST]R2[SECOND]') !== false;
@@ -138,8 +138,8 @@ class SecurityPathInfoTest extends TestKit
             . 'require_once ' . var_export(self::baseDir() . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode($root) . "\n"
             . '$t = ' . var_export('<!--{cache key="det" time="60"}-->DET<!--{/cache}-->', true) . ";\n"
-            . '$a = Zandy_Template::parse($t, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
-            . '$b = Zandy_Template::parse($t, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . '$a = Zpte::parse($t, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . '$b = Zpte::parse($t, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
             . "echo (\$a === \$b) ? 'DETERMINISTIC' : 'RANDOM';\n";
         $out2 = self::runPhp($body2);
         $this->assertTrue(strpos($out2, 'DETERMINISTIC') !== false, 'V2-08 无文件名 parse()：同内容编译产物确定（内容哈希而非随机盐）');
@@ -158,9 +158,9 @@ class SecurityPathInfoTest extends TestKit
             . 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . self::siteConfCode($root, '"tpl_sandbox" => true') . "\n"
             . '$GLOBALS["marker_secret"] = "ZPTE_SECRET";' . "\n"
-            . '$render = Zandy_Template::outString("sandbox.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
-            . "\$v = Zandy_Template::getTemplateVars();\n"
-            . "\$e = Zandy_Template::getTemplateVars(array('user' => 'U'));\n"
+            . '$render = Zpte::outString("sandbox.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . "\$v = Zpte::getTemplateVars();\n"
+            . "\$e = Zpte::getTemplateVars(array('user' => 'U'));\n"
             . "echo 'RENDER[' . \$render . ']VARS[' . implode(',', array_keys(\$v)) . ']EXP[' . implode(',', array_keys(\$e)) . ']';\n";
         $out = self::runPhp($sandboxBody);
         $renderOk = strpos($out, 'RENDER[ABC]') !== false;
@@ -175,8 +175,8 @@ class SecurityPathInfoTest extends TestKit
             . 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . self::siteConfCode($root) . "\n"
             . '$GLOBALS["marker_secret"] = "ZPTE_SECRET";' . "\n"
-            . "\$v = Zandy_Template::getTemplateVars();\n"
-            . "\$e = Zandy_Template::getTemplateVars(array('user' => 'U'));\n"
+            . "\$v = Zpte::getTemplateVars();\n"
+            . "\$e = Zpte::getTemplateVars(array('user' => 'U'));\n"
             . "echo 'V[' . implode(',', array_keys(\$v)) . ']E[' . implode(',', array_keys(\$e)) . ']';\n";
         $outOpen = self::runPhp($openBody);
         $openOk = strpos($outOpen, 'siteConf') !== false
@@ -200,7 +200,7 @@ class SecurityPathInfoTest extends TestKit
         $missingBody = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . 'ini_set("error_log", ' . var_export($missingLog, true) . ");\n"
             . self::siteConfCode($root) . "\n"
-            . 'Zandy_Template::outCache("missing.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . 'Zpte::outCache("missing.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
             . "echo 'NO_HALT';\n";
         $missingJustErr = null;
         $missingOut = self::runPhp($missingBody, $missingJustErr);
@@ -230,7 +230,7 @@ class SecurityPathInfoTest extends TestKit
         $syntaxBody = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . 'ini_set("error_log", ' . var_export($syntaxLog, true) . ");\n"
             . self::siteConfCode($root) . "\n"
-            . 'Zandy_Template::check_syntax(' . var_export($syntaxFile, true) . ", 'demo.htm');\n"
+            . 'Zpte::check_syntax(' . var_export($syntaxFile, true) . ", 'demo.htm');\n"
             . "echo 'NO_HALT';\n";
         $syntaxJustErr = null;
         $syntaxOut = self::runPhp($syntaxBody, $syntaxJustErr);
@@ -244,7 +244,7 @@ class SecurityPathInfoTest extends TestKit
         // 10c tpl_debug 开启：保持详细诊断（开发便利）
         $debugBody = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . self::siteConfCode($root, '"tpl_debug" => true') . "\n"
-            . 'Zandy_Template::check_syntax(' . var_export($syntaxFile, true) . ", 'demo.htm');\n"
+            . 'Zpte::check_syntax(' . var_export($syntaxFile, true) . ", 'demo.htm');\n"
             . "echo 'NO_HALT';\n";
         $debugOut = self::runPhp($debugBody);
         $debugOk = strpos($debugOut, 'Compiled file') !== false
@@ -270,7 +270,7 @@ class SecurityPathInfoTest extends TestKit
             'tplBaseDir' => $root,
             'tplCacheBaseDir' => $cacheDir,
         );
-        $compiled = Zandy_Template::outCache('perm.htm', $tplDir, $cacheDir);
+        $compiled = Zpte::outCache('perm.htm', $tplDir, $cacheDir);
 
         $this->assertTrue(is_string($compiled) && is_file($compiled), 'V2-11 缓存编译产物正常生成');
         if (!is_string($compiled) || !is_file($compiled)) {
@@ -327,7 +327,7 @@ class SecurityPathInfoTest extends TestKit
             . $policyCode . "\n"
             . self::siteConfCode($root, '"tpl_sandbox" => true, "tpl_sandbox_policy" => $policy') . "\n"
             . 'ob_start();' . "\n"
-            . 'Zandy_Template::parse(' . var_export($template, true) . ', ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . 'Zpte::parse(' . var_export($template, true) . ', ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
             . "\$noise = ob_get_clean();\n"
             . "echo \$noise . 'PARSE_OK';\n";
         return self::runPhp($body);
@@ -379,7 +379,7 @@ class SecurityPathInfoTest extends TestKit
         $nulBody = "error_reporting(E_ALL);\n"
             . 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . self::siteConfCode($root) . "\n"
-            . 'Zandy_Template::outCache("a" . chr(0) . "b.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . 'Zpte::outCache("a" . chr(0) . "b.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
             . "echo 'NO_HALT';\n";
         $nulErr = null;
         $nulOut = self::runPhp($nulBody, $nulErr);
@@ -393,8 +393,8 @@ class SecurityPathInfoTest extends TestKit
         $dirBody = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . self::siteConfCode($root) . "\n"
             . '$tpl = ' . var_export('<!--{template a' . "\0" . 'b.htm}-->', true) . ";\n"
-            . '$code = Zandy_Template::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
-            . "ob_start(); eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$code : \$code); echo ob_get_clean();\n"
+            . '$code = Zpte::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . "ob_start(); eval(Zpte::productSyntaxMode() === 'native' ? '?>' . \$code : \$code); echo ob_get_clean();\n"
             . "echo 'NO_HALT';\n";
         $dirErr = null;
         $dirOut = self::runPhp($dirBody, $dirErr);
@@ -407,7 +407,7 @@ class SecurityPathInfoTest extends TestKit
         // 13c 超长模板名（4096 上限）
         $longBody = 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . self::siteConfCode($root) . "\n"
-            . 'Zandy_Template::outCache(str_repeat("a", 5000) . ".htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
+            . 'Zpte::outCache(str_repeat("a", 5000) . ".htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n"
             . "echo 'NO_HALT';\n";
         $longOut = self::runPhp($longBody);
         $longOk = strpos($longOut, '过长') !== false;

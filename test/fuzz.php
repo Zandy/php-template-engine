@@ -576,7 +576,7 @@ function zpte_fuzz_worker_main($taskPath)
     $root = sys_get_temp_dir() . '/zpte_fuzz_w_' . uniqid() . '/';
     @mkdir($root . 'tpl/', 0777, true);
     @mkdir($root . 'cache/', 0777, true);
-    Zandy_Template::setSiteConf(array(
+    Zpte::setSiteConf(array(
         'tplBaseDir' => $root . 'tpl/',
         'tplCacheBaseDir' => $root . 'cache/',
         // 异常模式：编译诊断改抛 Zandy_Template_Error（可捕获、进程可续跑）；
@@ -595,7 +595,7 @@ function zpte_fuzz_worker_main($taskPath)
     $t0 = microtime(true);
     $product = null;
     try {
-        $product = Zandy_Template::parse($tpl, $root . 'tpl/', $root . 'cache/');
+        $product = Zpte::parse($tpl, $root . 'tpl/', $root . 'cache/');
         $result['parse_status'] = 'ok';
         $result['product_len'] = strlen($product);
     } catch (Zandy_Template_Error $e) {
@@ -622,7 +622,7 @@ function zpte_fuzz_worker_main($taskPath)
             $result['lint_status'] = 'skipped';
         } else {
             // 产物补 <?php 开标签后 lint（native 形态自带开标签，补空语句防干扰）
-            $prefix = Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ';
+            $prefix = Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ';
             $lintFile = $productPath . '.lint.php';
             file_put_contents($lintFile, $prefix . $product);
             $t1 = microtime(true);
@@ -651,7 +651,7 @@ function zpte_fuzz_worker_main($taskPath)
             ob_start();
             try {
                 extract($vars);
-                eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $product : $product);
+                eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $product : $product);
                 $out = ob_get_clean();
                 $result['render_status'] = 'ok';
                 $result['render_bytes'] = strlen($out);

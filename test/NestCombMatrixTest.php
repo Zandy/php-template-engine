@@ -123,7 +123,7 @@ class NestCombMatrixTest extends TestKit
         }
         $code .= '$pairs = array("p1", "p2");' . "\n";
         $code .= '$rows = array(array("x"), array("y", "z"));' . "\n";
-        $renderExpr = "Zandy_Template::outString(" . var_export($file, true) . ', '
+        $renderExpr = "Zpte::outString(" . var_export($file, true) . ', '
             . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'cache/', true)
             . ", false, array('pairs' => \$pairs, 'rows' => \$rows))";
         $code .= "try {\n";
@@ -514,7 +514,7 @@ class NestCombMatrixTest extends TestKit
         );
         $intercepted = 0;
         foreach ($bad as $name => $tpl) {
-            $diags = Zandy_Template::validateDetailed($tpl);
+            $diags = Zpte::validateDetailed($tpl);
             if (!empty($diags)) {
                 $intercepted++;
             }

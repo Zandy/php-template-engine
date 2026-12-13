@@ -37,7 +37,7 @@ class GlobalsConvergenceTest extends TestKit
             foreach ($confPatch as $k => $v) {
                 $GLOBALS['siteConf'][$k] = $v;
             }
-            $vars = Zandy_Template::getTemplateVars();
+            $vars = Zpte::getTemplateVars();
             $has = isset($vars['siteConf']);
             $this->assertEquals($expectHasSiteConf, $has, $label . "（{$mode} 模式）：siteConf 注入形态");
             foreach (array_keys($confPatch) as $k) {
@@ -54,7 +54,7 @@ class GlobalsConvergenceTest extends TestKit
     public function testUnsetSiteConfNotInjected()
     {
         unset($GLOBALS['siteConf']);
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
         $this->assertFalse(isset($vars['siteConf']), '未配置 siteConf 不得注入（open 模式）');
     }
 
@@ -63,7 +63,7 @@ class GlobalsConvergenceTest extends TestKit
     {
         $GLOBALS['siteConf'] = array();
         $this->assertModes(true, 'siteConf=空数组必须注入');
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
         $this->assertEquals(array(), $vars['siteConf'], '注入的 siteConf 为空数组');
     }
 
@@ -75,7 +75,7 @@ class GlobalsConvergenceTest extends TestKit
             'template_vars_whitelist' => array('user'),
         );
         $GLOBALS['user'] = 'u1';
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
         $this->assertEquals('u1', $vars['user'], 'whitelist 模式实时读白名单全局');
         unset($GLOBALS['siteConf']['template_vars_mode'], $GLOBALS['siteConf']['template_vars_whitelist']);
     }
@@ -84,10 +84,10 @@ class GlobalsConvergenceTest extends TestKit
     public function testOnProductAccessor()
     {
         unset($GLOBALS['ON_PRODUCT']);
-        $this->assertFalse(Zandy_Template::onProduct(), 'ON_PRODUCT 未设置时 onProduct()=false');
+        $this->assertFalse(Zpte::onProduct(), 'ON_PRODUCT 未设置时 onProduct()=false');
         $GLOBALS['ON_PRODUCT'] = true;
-        $this->assertTrue(Zandy_Template::onProduct(), '宿主后写 ON_PRODUCT 必须实时感知');
-        $this->assertFalse(Zandy_Template::onProduct() && false, '布尔化契约');
+        $this->assertTrue(Zpte::onProduct(), '宿主后写 ON_PRODUCT 必须实时感知');
+        $this->assertFalse(Zpte::onProduct() && false, '布尔化契约');
         unset($GLOBALS['ON_PRODUCT']);
     }
 
@@ -95,9 +95,9 @@ class GlobalsConvergenceTest extends TestKit
     public function testServerHostAccessor()
     {
         unset($GLOBALS['server_host']);
-        $this->assertTrue(Zandy_Template::serverHost() === '', 'server_host 未设置时返回空串');
+        $this->assertTrue(Zpte::serverHost() === '', 'server_host 未设置时返回空串');
         $GLOBALS['server_host'] = 'prod.example.com';
-        $this->assertTrue(Zandy_Template::serverHost() === 'prod.example.com', '宿主后写 server_host 实时感知');
+        $this->assertTrue(Zpte::serverHost() === 'prod.example.com', '宿主后写 server_host 实时感知');
         unset($GLOBALS['server_host']);
     }
 
@@ -105,9 +105,9 @@ class GlobalsConvergenceTest extends TestKit
     public function testGlobalValueAccessor()
     {
         unset($GLOBALS['zpte_no_such_global']);
-        $this->assertTrue(Zandy_Template::globalValue('zpte_no_such_global', 'd') === 'd', '缺失键返回默认值');
+        $this->assertTrue(Zpte::globalValue('zpte_no_such_global', 'd') === 'd', '缺失键返回默认值');
         $GLOBALS['zpte_no_such_global'] = 'v1';
-        $this->assertTrue(Zandy_Template::globalValue('zpte_no_such_global') === 'v1', '存在的键实时读');
+        $this->assertTrue(Zpte::globalValue('zpte_no_such_global') === 'v1', '存在的键实时读');
         unset($GLOBALS['zpte_no_such_global']);
     }
     public function runAll()

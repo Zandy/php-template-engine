@@ -53,7 +53,7 @@ class ConcurrencyStressTest extends TestKit
         file_put_contents($sandbox . 'tpl/bench.htm', $content);
         $GLOBALS['a'] = true;
         $GLOBALS['items'] = $items;
-        $out = Zandy_Template::outString('bench.htm', $sandbox . 'tpl/', $sandbox . 'cache/');
+        $out = Zpte::outString('bench.htm', $sandbox . 'tpl/', $sandbox . 'cache/');
         unset($GLOBALS['a'], $GLOBALS['items']);
         return $out;
     }
@@ -103,7 +103,7 @@ class ConcurrencyStressTest extends TestKit
         file_put_contents($this->root . 'tpl/bench.htm', $tplA);
         $GLOBALS['a'] = true;
         $GLOBALS['items'] = $items;
-        Zandy_Template::outString('bench.htm', $this->root . 'tpl/', $this->root . 'cache/');
+        Zpte::outString('bench.htm', $this->root . 'tpl/', $this->root . 'cache/');
 
         // worker 脚本（每次运行生成——根路径随进程不同）
         $workerFile = $this->root . 'worker.php';
@@ -128,7 +128,7 @@ $n = 0; $bad = 0; $lastWarn = "";
 $report = $argv[7];
 set_error_handler(function ($no, $str) { $GLOBALS["lastWarn"] = $str; return true; });
 while (microtime(true) < $deadline) {
-    $out = Zandy_Template::outString("bench.htm", $root . "tpl/", $root . "cache/");
+    $out = Zpte::outString("bench.htm", $root . "tpl/", $root . "cache/");
     $n++;
     if (md5($out) !== $md5A && md5($out) !== $md5B) {
         $bad++;

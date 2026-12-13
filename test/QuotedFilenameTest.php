@@ -40,13 +40,13 @@ class QuotedFilenameTest extends TestKit
         );
         foreach ($cases as $name => $case) {
             file_put_contents($tplDir . 'q.htm', $case[0]);
-            $html = Zandy_Template::outString('q.htm', $tplDir, $cacheDir, true, array());
+            $html = Zpte::outString('q.htm', $tplDir, $cacheDir, true, array());
             $this->assertTrue(strpos($html, '子模板内容') !== false, $name . ' 渲染子模板内容');
             $n++;
         }
 
         // ── 动态表达式路径不受剥离影响（相对 tplDir 语义）──
-        $html = Zandy_Template::outString('dyn.htm', $tplDir, $cacheDir, true, array('pageFile' => 'sub.htm'));
+        $html = Zpte::outString('dyn.htm', $tplDir, $cacheDir, true, array('pageFile' => 'sub.htm'));
         $this->assertTrue(strpos($html, '子模板内容') !== false, '动态 $ 路径语义不变');
         $n++;
 
@@ -57,7 +57,7 @@ class QuotedFilenameTest extends TestKit
         $code = 'chdir(' . var_export(dirname(__DIR__), true) . '); require "Template.php";'
             . '$root = ' . var_export($root, true) . ';'
             . '$GLOBALS["siteConf"] = array("tplDir" => $root."tpl/", "tplBaseDir" => $root, "tplCacheBaseDir" => $root."cache/");'
-            . 'Zandy_Template::outString("trav.htm", $root."tpl/", $root."cache/", true, array(), null);';
+            . 'Zpte::outString("trav.htm", $root."tpl/", $root."cache/", true, array(), null);';
         $tFile = sys_get_temp_dir() . '/zpte_qf_trav_' . uniqid() . '.php';
         // 本文件是完整 PHP 脚本（chdir+require+outString），非模板产物——
         // 恒以开标签前缀进 PHP 模式（不做产物形态模式化）

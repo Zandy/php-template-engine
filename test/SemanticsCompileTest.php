@@ -49,7 +49,7 @@ class SemanticsCompileTest extends TestKit
             $GLOBALS['siteConf'][$k] = $v;
         }
         try {
-            return Zandy_Template::outString($name, $this->tplDir, $this->cacheDir, false, $vars);
+            return Zpte::outString($name, $this->tplDir, $this->cacheDir, false, $vars);
         } catch (Exception $e) {
             return 'EXCEPTION:' . $e->getMessage();
         } finally {
@@ -83,7 +83,7 @@ class SemanticsCompileTest extends TestKit
         $code .= '$GLOBALS["siteConf"] = ' . var_export($siteConf, true) . ";\n";
         $code .= '$tpl = ' . var_export($template, true) . ";\n";
         $code .= "ob_start();\n";
-        $code .= 'Zandy_Template::parse($tpl, ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
+        $code .= 'Zpte::parse($tpl, ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
         $code .= "ob_end_clean();\n";
         $code .= "echo 'PARSE_OK';\n";
         $script = sys_get_temp_dir() . '/zpte_semcompile_run_' . uniqid() . '.php';
@@ -154,7 +154,7 @@ class SemanticsCompileTest extends TestKit
         $line = null;
         $file = null;
         try {
-            Zandy_Template::outString('m11_parent.htm', $this->tplDir, $this->cacheDir, true, array('obj' => new stdClass()));
+            Zpte::outString('m11_parent.htm', $this->tplDir, $this->cacheDir, true, array('obj' => new stdClass()));
         } catch (Exception $e) {
             $msg = $e->getMessage();
             if (isset($e->templateLine)) {
@@ -166,7 +166,7 @@ class SemanticsCompileTest extends TestKit
         }
         unset($GLOBALS['siteConf']['tpl_error_map']);
         $this->assertTrue($file === 'm11_child.htm' && $line === 3, 'M11 嵌套错误标注子模板文件名与行号（实际 file=' . var_export($file, true) . ' line=' . var_export($line, true) . ' msg=' . substr($msg, 0, 160) . '）');
-        $map = Zandy_Template::getLastSourceMap();
+        $map = Zpte::getLastSourceMap();
         $maxLine = 0;
         foreach ($map as $k => $v) {
             if ($v > $maxLine) {
@@ -188,11 +188,11 @@ class SemanticsCompileTest extends TestKit
         $this->assertTrue(strpos($bad, 'PARSE_OK') === false && stripos($bad, 'extends') !== false, 'M12 extends 前有文本给出明确诊断（实际: ' . substr($bad, 0, 200) . '）');
 
         // ── M15：validate 与编译期语义一致 ──
-        $diag = Zandy_Template::validate('<!--{autoescape raw}-->X<!--{/autoescape}-->');
+        $diag = Zpte::validate('<!--{autoescape raw}-->X<!--{/autoescape}-->');
         $this->assertTrue(!empty($diag), 'M15 validate 报告非法 autoescape 上下文（实际: ' . var_export($diag, true) . '）');
-        $diag = Zandy_Template::validate('<!--{trans key="k" count="" other="x"}-->');
+        $diag = Zpte::validate('<!--{trans key="k" count="" other="x"}-->');
         $this->assertTrue(!empty($diag), 'M15 validate 报告空 trans count 参数（实际: ' . var_export($diag, true) . '）');
-        $diag = Zandy_Template::validate('<!--{trans key="" count="0" other="x"}-->');
+        $diag = Zpte::validate('<!--{trans key="" count="0" other="x"}-->');
         $this->assertTrue(!empty($diag), 'M15 validate 报告空 trans key（实际: ' . var_export($diag, true) . '）');
 
         // ── M18：Engine cacheDir='' 回退而非映射到根目录 ──
@@ -229,7 +229,7 @@ class SemanticsCompileTest extends TestKit
         $this->assertTrue(is_string($out) && strpos($out, 'zpte_semcompile_') !== false, 'M19 template with only 保留 $siteConf（实际: ' . var_export($out, true) . '）');
 
         // ── M20：纯 CR 行尾的指令行号 ──
-        $diag = Zandy_Template::validateDetailed("L1\rL2\r<!--{if 1}-->\rL4");
+        $diag = Zpte::validateDetailed("L1\rL2\r<!--{if 1}-->\rL4");
         $line = isset($diag[0]['line']) ? $diag[0]['line'] : 0;
         $this->assertTrue($line === 3, 'M20 validateDetailed 纯 CR 行尾行号正确（实际: ' . $line . '）');
 
@@ -241,7 +241,7 @@ class SemanticsCompileTest extends TestKit
             $GLOBALS['siteConf']['tpl_error_map'] = 1;
             $line = null;
             try {
-                Zandy_Template::outString('m20_cr.htm', $this->tplDir, $this->cacheDir, true, array('obj' => new stdClass()));
+                Zpte::outString('m20_cr.htm', $this->tplDir, $this->cacheDir, true, array('obj' => new stdClass()));
             } catch (Exception $e) {
                 $line = isset($e->templateLine) ? $e->templateLine : null;
             }

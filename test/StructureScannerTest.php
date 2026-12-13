@@ -33,7 +33,7 @@ class StructureScannerTest extends TestKit
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . '$template = ' . var_export($template, true) . ";\n"
             . 'ob_start();' . "\n"
-            . '$code = Zandy_Template::parse($template);' . "\n"
+            . '$code = Zpte::parse($template);' . "\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK:" . strlen($code);' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_scan_' . uniqid() . '.php';
@@ -245,10 +245,10 @@ class StructureScannerTest extends TestKit
         $testCode = '<?php' . "\n"
             . 'chdir(' . var_export($baseDir, true) . ");\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
-            . 'Zandy_Template::setValidationEnabled(false);' . "\n"
+            . 'Zpte::setValidationEnabled(false);' . "\n"
             . '$template = ' . var_export('<!--{if $a', true) . ";\n"
             . 'ob_start();' . "\n"
-            . '$code = Zandy_Template::parse($template);' . "\n"
+            . '$code = Zpte::parse($template);' . "\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK:" . strlen($code);' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_scan_' . uniqid() . '.php';

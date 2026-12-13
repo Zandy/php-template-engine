@@ -42,14 +42,14 @@ class DisplayContextTest extends TestKit
     /** 渲染模板源（parse+eval，返回输出） */
     private function render($template, $vars = array())
     {
-        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $this->cacheDir);
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             return ob_get_clean();
         } catch (ParseError $e) {
             ob_end_clean();
@@ -78,7 +78,7 @@ class DisplayContextTest extends TestKit
             "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
-            . "\$code = Zandy_Template::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "\$code = Zpte::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
             . "echo 'PARSE_OK';"
         );
         $this->assertTrue(strpos($out, 'PARSE_OK') !== false, "栅栏内非平衡指令编译成功不 halt（实际: " . substr($out, 0, 80) . "）");
@@ -92,7 +92,7 @@ class DisplayContextTest extends TestKit
             "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
-            . "\$code = Zandy_Template::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "\$code = Zpte::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
             . "echo 'PARSE_OK';"
         );
         $this->assertTrue(strpos($out, 'PARSE_OK') !== false,
@@ -127,7 +127,7 @@ class DisplayContextTest extends TestKit
     public function testValidateDetailedZeroDiagnosticsOnFence()
     {
         $tpl = "X\n```\n<!--{if \$x}--> 展示未闭合示例\n```\nY";
-        $messages = Zandy_Template::validateDetailed($tpl);
+        $messages = Zpte::validateDetailed($tpl);
         $this->assertTrue(count($messages) === 0, "栅栏内示例零诊断（实际 " . count($messages) . " 条: "
             . substr(print_r($messages, true), 0, 120) . "）");
     }
@@ -137,10 +137,10 @@ class DisplayContextTest extends TestKit
     {
         $tpl = "X\n```\n<!--{if \$x}--> 示例\n```\nY";
         $captured = null;
-        Zandy_Template::registerValidator(function ($s) use (&$captured) {
+        Zpte::registerValidator(function ($s) use (&$captured) {
             $captured = func_get_args();
         });
-        Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        Zpte::parse($tpl, $this->tplDir, $this->cacheDir);
         $this->assertTrue(is_array($captured) && count($captured) >= 1, '验证器收到源文本');
         $this->assertTrue(count($captured) >= 2 && is_array($captured[1]),
             '验证器收到受保护区间第二参（实际参数数: ' . (is_array($captured) ? count($captured) : 0) . '）');
@@ -150,7 +150,7 @@ class DisplayContextTest extends TestKit
     public function testValidateZeroDiagnosticsOnFence()
     {
         $tpl = "X\n```\n<!--{if \$x}--> 展示未闭合示例\n```\nY";
-        $messages = Zandy_Template::validate($tpl);
+        $messages = Zpte::validate($tpl);
         $this->assertTrue($messages === array(), "validate() 栅栏内示例零诊断（实际: " . substr(print_r($messages, true), 0, 120) . "）");
     }
 
@@ -205,7 +205,7 @@ class DisplayContextTest extends TestKit
             . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
             . "\$GLOBALS['x'] = 1;\n"
-            . "\$tpl = Zandy_Template::outCache('dc_child.htm', \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir'], true);"
+            . "\$tpl = Zpte::outCache('dc_child.htm', \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir'], true);"
             . "if (\$tpl === false) { echo 'COMPILE_FAIL'; exit; }"
             . "ob_start(); extract(\$GLOBALS, EXTR_SKIP); include \$tpl; echo 'RENDER:' . ob_get_clean();"
         );
@@ -228,7 +228,7 @@ class DisplayContextTest extends TestKit
             . "require_once " . var_export(self::baseDir() . '/plugins/custom-loop.php', true) . ";\n"
             . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
-            . "\$code = Zandy_Template::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "\$code = Zpte::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
             . "echo 'PARSE_OK';"
         );
         $this->assertTrue(strpos($out, 'PARSE_OK') !== false,
@@ -260,7 +260,7 @@ class DisplayContextTest extends TestKit
     public function testAuditIgnoresFenceContent()
     {
         $tpl = "A\n```\n{\$user}\n{echo \$x}\n```\n{\$user}";
-        $report = Zandy_Template::audit($tpl);
+        $report = Zpte::audit($tpl);
         $this->assertTrue(count($report) === 1,
             "audit 只计栅栏外输出点（期望 1 条，实际 " . count($report) . ": " . substr(print_r($report, true), 0, 150) . "）");
     }

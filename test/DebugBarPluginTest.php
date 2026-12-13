@@ -43,7 +43,7 @@ class DebugBarPluginTest extends TestKit
         require_once __DIR__ . '/../plugins/debug-bar.php';
         file_put_contents($this->tplDir . 'bar.htm', $tplSource);
         ob_start();
-        $out = Zandy_Template::outString('bar.htm', $this->tplDir, $this->cacheDir, false, $vars);
+        $out = Zpte::outString('bar.htm', $this->tplDir, $this->cacheDir, false, $vars);
         ob_end_clean();
         return $out;
     }
@@ -129,7 +129,7 @@ class DebugBarPluginTest extends TestKit
     {
         require_once __DIR__ . '/../plugins/fragment-cache.php';
         $GLOBALS['siteConf']['tpl_debug'] = true;
-        Zandy_Template::fragmentRuntimeSet('__zpte_fragment_cache_stats', array(
+        Zpte::fragmentRuntimeSet('__zpte_fragment_cache_stats', array(
             'hit' => 7, 'miss' => 3, 'skip' => 1,
             'keys' => array('k1' => array('hit' => 5, 'miss' => 1, 'skip' => 0)),
             'hit_rate' => 70.0,
@@ -139,7 +139,7 @@ class DebugBarPluginTest extends TestKit
         $this->assertTrue(strpos($out, '70%') !== false, '命中率展示（hit_rate 70.0 → 70%）');
         $this->assertTrue(strpos($out, 'k1(h5/m1)') !== false, '热点键计数展示');
         unset($GLOBALS['siteConf']['tpl_debug']);
-        Zandy_Template::fragmentRuntimeSet('__zpte_fragment_cache_stats', array());
+        Zpte::fragmentRuntimeSet('__zpte_fragment_cache_stats', array());
     }
 
     public function runAll()

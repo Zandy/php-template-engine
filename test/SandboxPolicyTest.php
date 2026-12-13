@@ -29,7 +29,7 @@ class SandboxPolicyTest extends TestKit
             . "\$GLOBALS[\"siteConf\"][\"tplCacheBaseDir\"] = \$tplDir . \"cache/\";\n"
             . "@mkdir(\$tplDir . \"cache/\", 0777, true);\n"
             . "ob_start();\n"
-            . "Zandy_Template::parse(" . var_export($template, true) . ");\n"
+            . "Zpte::parse(" . var_export($template, true) . ");\n"
             . "ob_end_clean();\n"
             . "echo \"PARSE_OK\";\n";
         $f = sys_get_temp_dir() . '/zpte_sp_' . uniqid() . '.php';
@@ -54,7 +54,7 @@ class SandboxPolicyTest extends TestKit
             'tplCacheBaseDir' => $tplDir . 'cache/',
         );
         ob_start();
-        Zandy_Template::parse($template, $tplDir, $tplDir . 'cache/');
+        Zpte::parse($template, $tplDir, $tplDir . 'cache/');
         ob_end_clean();
         unset($GLOBALS['siteConf']);
         return true;

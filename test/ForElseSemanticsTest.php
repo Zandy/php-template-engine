@@ -66,7 +66,7 @@ class ForElseSemanticsTest extends TestKit
         $body = self::bootstrapCode($this->root)
             . '$GLOBALS[\'siteConf\'] = ' . var_export($conf, true) . ";\n"
             . $varsCode
-            . 'echo "\\x01" . Zandy_Template::outString(' . var_export($name, true) . ', '
+            . 'echo "\\x01" . Zpte::outString(' . var_export($name, true) . ', '
             . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ") . \"\\x02\";\n";
         $stderr = '';
         $raw = self::runPhp($body, $stderr);
@@ -95,10 +95,10 @@ class ForElseSemanticsTest extends TestKit
         );
         $body = self::bootstrapCode($this->root)
             . '$GLOBALS[\'siteConf\'] = ' . var_export($conf, true) . ";\n"
-            . 'Zandy_Template::outString(' . var_export($name, true) . ', '
+            . 'Zpte::outString(' . var_export($name, true) . ', '
             . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n"
             . '$__keys = array();' . "\n"
-            . 'foreach (Zandy_Template::getDeprecations() as $__d) { $__keys[] = $__d[\'key\']; }' . "\n"
+            . 'foreach (Zpte::getDeprecations() as $__d) { $__keys[] = $__d[\'key\']; }' . "\n"
             . 'echo implode(\',\', $__keys);' . "\n";
         return self::runPhp($body);
     }
@@ -129,7 +129,7 @@ class ForElseSemanticsTest extends TestKit
     /** 进程内编译（返回产物） */
     private function compile($tpl)
     {
-        return Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        return Zpte::parse($tpl, $this->tplDir, $this->cacheDir);
     }
 
     // ==================== 用例 ====================
@@ -229,12 +229,12 @@ class ForElseSemanticsTest extends TestKit
     /** 契约 4：取消弃用——for-else 不再触发 directive:for-else 弃用通知 */
     public function testDeprecationRemoved()
     {
-        Zandy_Template::clearDeprecations();
+        Zpte::clearDeprecations();
         $this->compile('<!--{for $i = 0; $i < 1; $i++}-->X<!--{for-else}-->尾<!--{/for}-->');
-        $this->assertTrue(Zandy_Template::getDeprecations() === array(),
+        $this->assertTrue(Zpte::getDeprecations() === array(),
             'for-else 编译不触发弃用通知（语义已修正为空态分支）',
-            '实际 ' . var_export(Zandy_Template::getDeprecations(), true));
-        Zandy_Template::clearDeprecations();
+            '实际 ' . var_export(Zpte::getDeprecations(), true));
+        Zpte::clearDeprecations();
 
         $keys = $this->renderDumpDeprecationKeys('<!--{for $i = 0; $i < 0; $i++}-->X<!--{for-else}-->尾<!--{/for}-->');
         $this->assertTrue($keys === '', '渲染进程编译 for-else 零弃用通知', '实际 ' . var_export($keys, true));
@@ -252,7 +252,7 @@ class ForElseSemanticsTest extends TestKit
             '产物确定性：同模板两次编译逐字节一致');
 
         $tmp = tempnam(sys_get_temp_dir(), 'zpte_fe_prod_') . '.php';
-        file_put_contents($tmp, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
+        file_put_contents($tmp, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
         @unlink($tmp);
         $this->assertTrue($c === 0, 'for-else 产物 php -l 通过', implode("\n", $o));
@@ -263,18 +263,18 @@ class ForElseSemanticsTest extends TestKit
     /** 契约 5：挂靠规则不变（必须直接位于 for 内、至多一个） */
     public function testValidationUnchanged()
     {
-        $this->assertTrue(Zandy_Template::validateDetailed('<!--{for $i = 0; $i < 2; $i++}-->X<!--{for-else}-->Y<!--{/for}-->') === array(),
+        $this->assertTrue(Zpte::validateDetailed('<!--{for $i = 0; $i < 2; $i++}-->X<!--{for-else}-->Y<!--{/for}-->') === array(),
             'validateDetailed：规范 for-else 零诊断');
-        $diags = Zandy_Template::validateDetailed('X<!--{for-else}-->Y');
+        $diags = Zpte::validateDetailed('X<!--{for-else}-->Y');
         $this->assertTrue(count($diags) === 1 && $diags[0]['code'] === 'ZPTE105',
             'validateDetailed：循环外的 for-else → ZPTE105', var_export($diags, true));
-        $diags = Zandy_Template::validateDetailed('<!--{for $i = 0; $i < 2; $i++}-->X<!--{for-else}-->A<!--{for-else}-->B<!--{/for}-->');
+        $diags = Zpte::validateDetailed('<!--{for $i = 0; $i < 2; $i++}-->X<!--{for-else}-->A<!--{for-else}-->B<!--{/for}-->');
         $this->assertTrue(count($diags) === 1 && $diags[0]['code'] === 'ZPTE105',
             'validateDetailed：同一 for 内重复 for-else → ZPTE105', var_export($diags, true));
-        $diags = Zandy_Template::validateDetailed('<!--{foreach $rows as $v}-->X<!--{for-else}-->Y<!--{/foreach}-->');
+        $diags = Zpte::validateDetailed('<!--{foreach $rows as $v}-->X<!--{for-else}-->Y<!--{/foreach}-->');
         $this->assertTrue(count($diags) === 1 && $diags[0]['code'] === 'ZPTE105',
             'validateDetailed：for-else 挂在 foreach 上 → ZPTE105', var_export($diags, true));
-        $diags = Zandy_Template::validateDetailed('<!--{for $i = 0; $i < 2; $i++}--><!--{if true}--><!--{for-else}-->Y<!--{/if}--><!--{/for}-->');
+        $diags = Zpte::validateDetailed('<!--{for $i = 0; $i < 2; $i++}--><!--{if true}--><!--{for-else}-->Y<!--{/if}--><!--{/for}-->');
         $this->assertTrue(count($diags) >= 1 && $diags[0]['code'] === 'ZPTE105',
             'validateDetailed：被 if 隔开的 for-else → ZPTE105', var_export($diags, true));
         $this->expectHalt('X<!--{for-else}-->Y', 'for-else', '循环外的 for-else → 编译期 halt');

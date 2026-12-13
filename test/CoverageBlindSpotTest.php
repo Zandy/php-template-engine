@@ -34,7 +34,7 @@ class CoverageBlindSpotTest extends TestKit
     /** audit 1：off 态未转义（{$v} 与 {$v|upper} 无转义声明均列出） */
     public function testAuditOffState()
     {
-        $report = Zandy_Template::audit('A{$v}B{$v|upper}C');
+        $report = Zpte::audit('A{$v}B{$v|upper}C');
         $types = array();
         foreach ($report as $r) {
             $types[] = $r['type'];
@@ -46,7 +46,7 @@ class CoverageBlindSpotTest extends TestKit
     /** audit 2：raw 管道列出（|raw 显式标记） */
     public function testAuditRawPipe()
     {
-        $report = Zandy_Template::audit('{$v|raw}');
+        $report = Zpte::audit('{$v|raw}');
         $types = array();
         foreach ($report as $r) {
             $types[] = $r['type'];
@@ -57,7 +57,7 @@ class CoverageBlindSpotTest extends TestKit
     /** audit 3：{echo ...} 直出列出 */
     public function testAuditEchoDirect()
     {
-        $report = Zandy_Template::audit('{echo $v}');
+        $report = Zpte::audit('{echo $v}');
         $types = array();
         foreach ($report as $r) {
             $types[] = $r['type'];
@@ -69,14 +69,14 @@ class CoverageBlindSpotTest extends TestKit
     public function testAuditGuardVerbatim()
     {
         // 新名口径（ZPTE 正名）
-        $r1 = Zandy_Template::audit('{$_zpte_flag}');
+        $r1 = Zpte::audit('{$_zpte_flag}');
         $types1 = array();
         foreach ($r1 as $r) {
             $types1[] = $r['type'];
         }
         $this->assertTrue(in_array('守卫原样', $types1, true), '$_zpte_ 内部变量应列守卫原样', json_encode($r1, JSON_UNESCAPED_UNICODE));
         // 旧名兼容口径（ZTE 别名）
-        $r2 = Zandy_Template::audit('{$_zte_flag}');
+        $r2 = Zpte::audit('{$_zte_flag}');
         $types2 = array();
         foreach ($r2 as $r) {
             $types2[] = $r['type'];
@@ -88,11 +88,11 @@ class CoverageBlindSpotTest extends TestKit
     public function testAuditLoopMetadataNormalAudit()
     {
         // 新名 $_zpte_loop：off 态按普通变量列出（非守卫）
-        $r1 = Zandy_Template::audit('{$_zpte_loop->first}');
+        $r1 = Zpte::audit('{$_zpte_loop->first}');
         $this->assertTrue(strpos(json_encode($r1, JSON_UNESCAPED_UNICODE), '守卫原样') === false, '新名 loop 元数据不应守卫', json_encode($r1, JSON_UNESCAPED_UNICODE));
         $this->assertTrue(in_array('off态未转义', array_column($r1, 'type'), true), 'loop 元数据应按 off态未转义 列出', json_encode($r1, JSON_UNESCAPED_UNICODE));
         // 旧名 $_zte_loop（v1.20.1 已移除，仅审计分类豁免兜底）：同口径
-        $r3 = Zandy_Template::audit('{$_zte_loop->first}');
+        $r3 = Zpte::audit('{$_zte_loop->first}');
         $this->assertTrue(strpos(json_encode($r3, JSON_UNESCAPED_UNICODE), '守卫原样') === false, '旧名 loop 元数据不应守卫', json_encode($r3, JSON_UNESCAPED_UNICODE));
         $this->assertTrue(in_array('off态未转义', array_column($r3, 'type'), true), '旧名 loop 元数据应按 off态未转义 列出', json_encode($r3, JSON_UNESCAPED_UNICODE));
     }
@@ -101,21 +101,21 @@ class CoverageBlindSpotTest extends TestKit
     public function testAuditFuncOutput()
     {
         // 无链：函数直出
-        $r1 = Zandy_Template::audit('{|phpversion}');
+        $r1 = Zpte::audit('{|phpversion}');
         $types1 = array();
         foreach ($r1 as $r) {
             $types1[] = $r['type'];
         }
         $this->assertTrue(count($r1) >= 1, '{|} 无链应产出审计点', json_encode($r1, JSON_UNESCAPED_UNICODE));
         // 带链 |escape：off 态下显式 escape → 已转义豁免
-        $r2 = Zandy_Template::audit('{|phpversion|escape}');
+        $r2 = Zpte::audit('{|phpversion|escape}');
         $this->assertTrue(count($r2) === 0, '{|func|escape} 应豁免', json_encode($r2, JSON_UNESCAPED_UNICODE));
     }
 
     /** audit 6：autoescape 上下文块内输出豁免 */
     public function testAuditAutoescapeContext()
     {
-        $report = Zandy_Template::audit('<!--{autoescape "html"}-->{$v}<!--{/autoescape}-->');
+        $report = Zpte::audit('<!--{autoescape "html"}-->{$v}<!--{/autoescape}-->');
         $this->assertTrue(count($report) === 0, 'autoescape 块内输出应豁免', json_encode($report, JSON_UNESCAPED_UNICODE));
     }
 
@@ -124,13 +124,13 @@ class CoverageBlindSpotTest extends TestKit
     {
         $ds = DIRECTORY_SEPARATOR;
         // ../ 消解（绝对路径）
-        $p1 = Zandy_Template::adjustPath($ds . 'a' . $ds . 'b' . $ds . 'c' . $ds . '..' . $ds . 'e');
+        $p1 = Zpte::adjustPath($ds . 'a' . $ds . 'b' . $ds . 'c' . $ds . '..' . $ds . 'e');
         $this->assertEquals($ds . 'a' . $ds . 'b' . $ds . 'e', $p1, '绝对路径 ../ 消解');
         // ./ 跳过
-        $p2 = Zandy_Template::adjustPath($ds . 'a' . $ds . '.' . $ds . 'b');
+        $p2 = Zpte::adjustPath($ds . 'a' . $ds . '.' . $ds . 'b');
         $this->assertEquals($ds . 'a' . $ds . 'b', $p2, '绝对路径 ./ 跳过');
         // 相对路径 .. 消解（不越过起点）
-        $p3 = Zandy_Template::adjustPath('a' . $ds . 'b' . $ds . '..' . $ds . 'c');
+        $p3 = Zpte::adjustPath('a' . $ds . 'b' . $ds . '..' . $ds . 'c');
         $this->assertEquals('a' . $ds . 'c', $p3, '相对路径 .. 消解');
     }
 
@@ -155,7 +155,7 @@ class CoverageBlindSpotTest extends TestKit
             . ", 'tplBaseDir' => " . var_export($root, true)
             . ", 'tplCacheBaseDir' => " . var_export($cacheDir, true) . ");\n"
             . 'require ' . var_export(TestKit::baseDir() . '/Template.php', true) . ";\n"
-            . '$code = Zandy_Template::parse(file_get_contents($GLOBALS["siteConf"]["tplDir"] . "p.htm"), $GLOBALS["siteConf"]["tplDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"], "p.htm");'
+            . '$code = Zpte::parse(file_get_contents($GLOBALS["siteConf"]["tplDir"] . "p.htm"), $GLOBALS["siteConf"]["tplDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"], "p.htm");'
             . 'echo is_string($code) && $code !== "" ? "OK" : "EMPTY";';
         $out = TestKit::runPhp($body, $stderr);
         $this->assertEquals('OK', trim($out), '含保留字符的缓存路径应编译成功（stderr: ' . substr($stderr, 0, 120) . '）');

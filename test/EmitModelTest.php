@@ -44,7 +44,7 @@ class EmitModelTest extends TestKit
 
     private function compileTpl($tpl, $name = 't.htm')
     {
-        return Zandy_Template::parse($tpl, $this->root . 'tpl/', $this->root . 'cache/', $name);
+        return Zpte::parse($tpl, $this->root . 'tpl/', $this->root . 'cache/', $name);
     }
 
     private function renderTpl($tpl, $vars, $name = 't.htm')
@@ -53,7 +53,7 @@ class EmitModelTest extends TestKit
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        $out = Zandy_Template::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
+        $out = Zpte::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
         foreach ($vars as $k => $v) {
             unset($GLOBALS[$k]);
         }
@@ -127,7 +127,7 @@ class EmitModelTest extends TestKit
     {
         $body = self::bootstrapCode($this->root)
             . "file_put_contents(\$GLOBALS['siteConf']['tplBaseDir'] . 'halt.htm', '{\$v|nonexistent_filter_xyz}');\n"
-            . "Zandy_Template::outString('halt.htm', \$GLOBALS['siteConf']['tplBaseDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);\n";
+            . "Zpte::outString('halt.htm', \$GLOBALS['siteConf']['tplBaseDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);\n";
         $out = self::runPhp($body, $stderr);
         $this->assertTrue(
             strpos($out, '未注册的过滤器') !== false || strpos($stderr, '未注册的过滤器') !== false,

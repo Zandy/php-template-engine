@@ -35,7 +35,7 @@ class FragmentStoreTest extends TestKit
 
         /* ── 外部存储模式 ── */
         $store = array('data' => array(), 'puts' => 0);
-        Zandy_Template::setFragmentCacheStore(array(
+        Zpte::setFragmentCacheStore(array(
             'exists' => function ($file) use (&$store) {
                 return isset($store['data'][$file]);
             },
@@ -49,11 +49,11 @@ class FragmentStoreTest extends TestKit
             },
         ));
 
-        $code = Zandy_Template::parse($template, dirname(__DIR__) . '/', $cacheDir);
+        $code = Zpte::parse($template, dirname(__DIR__) . '/', $cacheDir);
 
         /* 1. 首次渲染：miss → 渲染 → store_write 回填 */
         ob_start();
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out1 = ob_get_clean();
         $this->assertTrue(strpos($out1, 'S1') !== false, '首次渲染输出正确');
         $this->assertTrue($store['puts'] >= 1 && count($store['data']) >= 1, 'store_write 回填发生');
@@ -65,7 +65,7 @@ class FragmentStoreTest extends TestKit
             @unlink($f);
         }
         ob_start();
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out2 = ob_get_clean();
         $this->assertTrue(strpos($out2, 'S1') !== false, '文件缺失后存储独占服务');
         $n++;
@@ -76,7 +76,7 @@ class FragmentStoreTest extends TestKit
         $data['expire'] = time() - 1;
         $store['data'][$keys[0]] = serialize($data);
         ob_start();
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
         $out3 = ob_get_clean();
         $this->assertTrue(strpos($out3, 'S1') !== false, '过期后失效重渲染输出正确');
         $fresh = unserialize($store['data'][$keys[0]]);
@@ -84,10 +84,10 @@ class FragmentStoreTest extends TestKit
         $n += 2;
 
         /* ── 默认回归：撤销钩子 → 文件形态 ── */
-        Zandy_Template::setFragmentCacheStore(null);
-        $code2 = Zandy_Template::parse($template, dirname(__DIR__) . '/', $cacheDir);
+        Zpte::setFragmentCacheStore(null);
+        $code2 = Zpte::parse($template, dirname(__DIR__) . '/', $cacheDir);
         ob_start();
-        eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code2 : $code2);
+        eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code2 : $code2);
         ob_get_clean();
         $fragFiles2 = glob($cacheDir . 'fragments/*.cache');
         $this->assertTrue(!empty($fragFiles2), '默认文件形态回归：fragments/*.cache 生成');
@@ -97,9 +97,9 @@ class FragmentStoreTest extends TestKit
         set_error_handler(function () {
             return true;
         });
-        Zandy_Template::setFragmentCacheStore(array('exists' => 'not-callable'));
+        Zpte::setFragmentCacheStore(array('exists' => 'not-callable'));
         restore_error_handler();
-        $this->assertTrue(Zandy_Template::fragmentStoreHooks() === null, '非法钩子被拒（保持文件形态）');
+        $this->assertTrue(Zpte::fragmentStoreHooks() === null, '非法钩子被拒（保持文件形态）');
         $n++;
 
         /* 恢复外部 siteConf */
@@ -108,7 +108,7 @@ class FragmentStoreTest extends TestKit
         } else {
             $GLOBALS['siteConf'] = $origConf;
         }
-        Zandy_Template::setFragmentCacheStore(null);
+        Zpte::setFragmentCacheStore(null);
 
         $this->summary('FragmentStoreTest（存储委托 ' . $n . ' 例）');
     }

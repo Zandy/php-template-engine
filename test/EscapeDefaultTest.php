@@ -33,31 +33,31 @@ class EscapeDefaultTest extends TestKit
 
         // ── BC 守护：默认关闭 = 历史行为（不转义）──
         file_put_contents($tplDir . 'v.htm', '值={$v}');
-        $html = Zandy_Template::outString('v.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+        $html = Zpte::outString('v.htm', $tplDir, $cacheDir, true, array('v' => $payload));
         $this->assertTrue(strpos($html, $payload) !== false, '默认关闭：原样输出（历史行为）');
         $n++;
 
         // ── 开启（setter）：{$v} 默认转义 ──
-        Zandy_Template::setDefaultEscape('html');
-        $html = Zandy_Template::outString('v.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+        Zpte::setDefaultEscape('html');
+        $html = Zpte::outString('v.htm', $tplDir, $cacheDir, true, array('v' => $payload));
         $this->assertTrue(strpos($html, $escaped) !== false && strpos($html, $payload) === false, '默认 html：输出转义');
         $n++;
 
         // ── |raw 豁免 ──
         file_put_contents($tplDir . 'raw.htm', '值={$v|raw}');
-        $html = Zandy_Template::outString('raw.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+        $html = Zpte::outString('raw.htm', $tplDir, $cacheDir, true, array('v' => $payload));
         $this->assertTrue(strpos($html, $payload) !== false, '|raw 逐输出豁免');
         $n++;
 
         // ── autoescape js 块覆盖默认（json_encode 形态）──
         file_put_contents($tplDir . 'js.htm', '<!--{autoescape js}-->{$v}<!--{/autoescape}-->');
-        $html = Zandy_Template::outString('js.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+        $html = Zpte::outString('js.htm', $tplDir, $cacheDir, true, array('v' => $payload));
         $this->assertTrue(stripos($html, '\u003c') !== false, 'autoescape js 覆盖默认上下文（json_encode HEX_TAG）');
         $n++;
 
         // ── autoescape 块内嵌套豁免口（|raw 在块内同样有效）──
         file_put_contents($tplDir . 'jsraw.htm', '<!--{autoescape js}-->{$v|raw}<!--{/autoescape}-->');
-        $html = Zandy_Template::outString('jsraw.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+        $html = Zpte::outString('jsraw.htm', $tplDir, $cacheDir, true, array('v' => $payload));
         $this->assertTrue(strpos($html, $payload) !== false, '块内 |raw 豁免');
         $n++;
 
@@ -67,34 +67,34 @@ class EscapeDefaultTest extends TestKit
 
         // ── php/literal 不受影响 ──
         file_put_contents($tplDir . 'lit.htm', '<!--{literal}--><b>&</b><!--{/literal}-->');
-        $html = Zandy_Template::outString('lit.htm', $tplDir, $cacheDir, true, array());
+        $html = Zpte::outString('lit.htm', $tplDir, $cacheDir, true, array());
         $this->assertTrue(strpos($html, '<b>&</b>') !== false, 'literal 字面块不转义');
         $n++;
 
         // ── 数组/null 输出不再 TypeError（(string) cast）──
         file_put_contents($tplDir . 'arr.htm', 'a={$arr} n={$nv}');
-        $html = Zandy_Template::outString('arr.htm', $tplDir, $cacheDir, true, array('arr' => array(1), 'nv' => null));
+        $html = Zpte::outString('arr.htm', $tplDir, $cacheDir, true, array('arr' => array(1), 'nv' => null));
         $this->assertTrue(strpos($html, 'Array') !== false, '数组输出：警告形态而非 TypeError');
         $n++;
 
         // ── siteConf 通道 ──
-        Zandy_Template::setDefaultEscape('');
+        Zpte::setDefaultEscape('');
         $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
-        $html = Zandy_Template::outString('v.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+        $html = Zpte::outString('v.htm', $tplDir, $cacheDir, true, array('v' => $payload));
         $this->assertTrue(strpos($html, $escaped) !== false, 'siteConf tpl_default_escape 通道等效');
         $n++;
         unset($GLOBALS['siteConf']['tpl_default_escape']);
 
         // ── 非法上下文拒绝 + 关闭态恢复 ──
         set_error_handler(function () { return true; });
-        Zandy_Template::setDefaultEscape('bogus');
+        Zpte::setDefaultEscape('bogus');
         restore_error_handler();
-        $this->assertTrue(Zandy_Template::getDefaultEscape() === '', '非法上下文被拒（保持关闭）');
-        $html = Zandy_Template::outString('v.htm', $tplDir, $cacheDir, true, array('v' => $payload));
+        $this->assertTrue(Zpte::getDefaultEscape() === '', '非法上下文被拒（保持关闭）');
+        $html = Zpte::outString('v.htm', $tplDir, $cacheDir, true, array('v' => $payload));
         $this->assertTrue(strpos($html, $payload) !== false, '关闭态恢复：原样输出');
         $n++;
 
-        Zandy_Template::setDefaultEscape('');
+        Zpte::setDefaultEscape('');
         $this->summary('EscapeDefaultTest（默认转义 ' . $n . ' 例）');
     }
 }

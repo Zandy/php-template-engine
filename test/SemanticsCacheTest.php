@@ -51,7 +51,7 @@ class SemanticsCacheTest extends TestKit
         touch($this->tplDir . 'm7_child.htm', time() - 3600);
         file_put_contents($this->tplDir . 'm7_parent.htm', 'P[<!--{template m7_child.htm}-->]P');
         touch($this->tplDir . 'm7_parent.htm', time() - 3600);
-        $childArtifact = Zandy_Template::outCache('m7_child.htm', $this->tplDir, $this->cacheDir, true);
+        $childArtifact = Zpte::outCache('m7_child.htm', $this->tplDir, $this->cacheDir, true);
         $this->assertTrue(is_string($childArtifact) && is_file($childArtifact), 'M7 子模板产物已生成');
         // 人为截断子模板产物（模拟外部篡改/不完整写入）
         // PHP 5.6 无 ParseError（损坏产物为不可捕获 fatal），自愈路径仅 7+ 可测
@@ -61,7 +61,7 @@ class SemanticsCacheTest extends TestKit
         } else {
         file_put_contents($childArtifact, '<?php if (');
         $levelBefore = ob_get_level();
-        $out = Zandy_Template::outString('m7_parent.htm', $this->tplDir, $this->cacheDir, false, array());
+        $out = Zpte::outString('m7_parent.htm', $this->tplDir, $this->cacheDir, false, array());
         $this->assertTrue($out === 'P[CHILD]P', 'M7 嵌套产物损坏后自愈重编译（实际: ' . var_export($out, true) . '）');
         $this->assertTrue(ob_get_level() === $levelBefore, 'M7 自愈后输出缓冲级别不增长（实际 ' . ob_get_level() . ' vs ' . $levelBefore . '）');
 
@@ -69,7 +69,7 @@ class SemanticsCacheTest extends TestKit
         file_put_contents($childArtifact, '<?php if (');
         for ($i = 0; $i < 3; $i++) {
             try {
-                Zandy_Template::outString('m7_parent.htm', $this->tplDir, $this->cacheDir, false, array());
+                Zpte::outString('m7_parent.htm', $this->tplDir, $this->cacheDir, false, array());
             } catch (Exception $e) {
                 // 允许抛出，但缓冲级别必须稳定
             }
@@ -83,7 +83,7 @@ class SemanticsCacheTest extends TestKit
         $htmlLevel = ob_get_level();
         for ($i = 0; $i < 3; $i++) {
             try {
-                Zandy_Template::outHTML('m7_html.htm', $this->tplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+                Zpte::outHTML('m7_html.htm', $this->tplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
             } catch (Exception $e) {
                 // 预期
             }
@@ -97,9 +97,9 @@ class SemanticsCacheTest extends TestKit
         $code .= "\$called = 0;\n";
         $code .= "\$user = function (\$errno, \$errstr) use (&\$called) { \$called++; return true; };\n";
         $code .= "set_error_handler(\$user);\n";
-        $code .= "Zandy_Template::registerValidator(function (\$s) { throw new RuntimeException('validator-boom'); });\n";
+        $code .= "Zpte::registerValidator(function (\$s) { throw new RuntimeException('validator-boom'); });\n";
         $code .= "try {\n";
-        $code .= '    Zandy_Template::outString(' . var_export('m8.htm', true) . ', ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ", true);\n";
+        $code .= '    Zpte::outString(' . var_export('m8.htm', true) . ', ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ", true);\n";
         $code .= "} catch (Exception \$e) {\n";
         $code .= "}\n";
         $code .= "trigger_error('probe', E_USER_WARNING);\n";
@@ -115,10 +115,10 @@ class SemanticsCacheTest extends TestKit
         $code .= 'require_once ' . var_export(dirname(__DIR__) . '/Template.php', true) . ";\n";
         $code .= '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n";
         $code .= '$GLOBALS["__zpte_compiles"] = 0;' . "\n";
-        $code .= "Zandy_Template::registerValidator(function (\$s) { \$GLOBALS['__zpte_compiles']++; });\n";
+        $code .= "Zpte::registerValidator(function (\$s) { \$GLOBALS['__zpte_compiles']++; });\n";
         $code .= 'file_put_contents(' . var_export($this->tplDir . 'm16.htm', true) . ", 'M16');\n";
-        $code .= 'Zandy_Template::outString(' . var_export('m16.htm', true) . ', ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
-        $code .= 'Zandy_Template::outString(' . var_export('m16.htm', true) . ', ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
+        $code .= 'Zpte::outString(' . var_export('m16.htm', true) . ', ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
+        $code .= 'Zpte::outString(' . var_export('m16.htm', true) . ', ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ");\n";
         $code .= "echo 'COMPILES=' . \$GLOBALS['__zpte_compiles'];\n";
         $out = $this->runScript($code);
         $this->assertTrue(strpos($out, 'COMPILES=1') !== false, 'M16 同一秒两次渲染只编译一次（实际: ' . substr($out, 0, 200) . '）');
@@ -126,9 +126,9 @@ class SemanticsCacheTest extends TestKit
         // M16：同秒内容变化仍应失效（mtime 相等时按内容指纹判定）
         file_put_contents($this->tplDir . 'm16b.htm', 'V1');
         touch($this->tplDir . 'm16b.htm', time() - 3600);
-        $out = Zandy_Template::outString('m16b.htm', $this->tplDir, $this->cacheDir, true, array());
+        $out = Zpte::outString('m16b.htm', $this->tplDir, $this->cacheDir, true, array());
         $this->assertTrue($out === 'V1', 'M16 同秒失效测试：首渲染 V1');
-        $artifact = Zandy_Template::outCache('m16b.htm', $this->tplDir, $this->cacheDir, false);
+        $artifact = Zpte::outCache('m16b.htm', $this->tplDir, $this->cacheDir, false);
         $sameSecond = time();
         touch($this->tplDir . 'm16b.htm', $sameSecond);
         touch($artifact, $sameSecond);
@@ -137,15 +137,15 @@ class SemanticsCacheTest extends TestKit
         touch($this->tplDir . 'm16b.htm', $sameSecond);
         touch($artifact, $sameSecond);
         clearstatcache();
-        $out = Zandy_Template::outString('m16b.htm', $this->tplDir, $this->cacheDir, false, array());
+        $out = Zpte::outString('m16b.htm', $this->tplDir, $this->cacheDir, false, array());
         $this->assertTrue($out === 'V2', 'M16 同秒内容修改仍能失效（实际: ' . var_export($out, true) . '）');
 
         // ── M17：outHTML 同一秒修改后失效 ──
         file_put_contents($this->tplDir . 'm17.htm', 'H1');
         touch($this->tplDir . 'm17.htm', time() - 3600);
-        $out = Zandy_Template::outHTML('m17.htm', $this->tplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue($out === 'H1', 'M17 outHTML 同秒失效测试：首渲染 H1');
-        $htmlCache = Zandy_Template::outHTML('m17.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+        $htmlCache = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
         $sameSecond = time();
         touch($this->tplDir . 'm17.htm', $sameSecond);
         touch($htmlCache, $sameSecond);
@@ -153,7 +153,7 @@ class SemanticsCacheTest extends TestKit
         touch($this->tplDir . 'm17.htm', $sameSecond);
         touch($htmlCache, $sameSecond);
         clearstatcache();
-        $out = Zandy_Template::outHTML('m17.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('m17.htm', $this->tplDir, $this->cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue($out === 'H2', 'M17 outHTML 同秒内容修改后失效（实际: ' . var_export($out, true) . '）');
 
         $this->rmdir($this->tplDir);

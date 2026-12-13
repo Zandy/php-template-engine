@@ -92,7 +92,7 @@ class ConcurrencyFixTest extends TestKit
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n"
             . '$GLOBALS["siteConf"]["tpl_debug"] = true;' . "\n"
-            . 'Zandy_Template::outCache("bad.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n"
+            . 'Zpte::outCache("bad.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
         $this->assertTrue($rc === 255 && strpos($out, 'NO_HALT') === false, 'D-01 语法错误模板仍按契约 halt(255)');
@@ -112,9 +112,9 @@ class ConcurrencyFixTest extends TestKit
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'ok.htm', 'OK={$x}');
         touch($tplDir . 'ok.htm', time() - 10);
-        $cache = Zandy_Template::outCache('ok.htm', $tplDir, $tplDir . 'cache/');
+        $cache = Zpte::outCache('ok.htm', $tplDir, $tplDir . 'cache/');
         $this->assertTrue(is_string($cache) && is_file($cache), 'D-01 正常编译产物生成');
-        $out = Zandy_Template::outString('ok.htm', $tplDir, $tplDir . 'cache/', false, array('x' => 'V'));
+        $out = Zpte::outString('ok.htm', $tplDir, $tplDir . 'cache/', false, array('x' => 'V'));
         $this->assertTrue($out === 'OK=V', 'D-01 正常编译渲染正确（实际: ' . var_export($out, true) . '）');
         // 临时文件不残留
         $temps = $this->findFiles($tplDir . 'cache/', '.ztew');
@@ -137,7 +137,7 @@ class ConcurrencyFixTest extends TestKit
         touch($tplDir . 'race.htm', time() - 10);
         $cacheDir = $tplDir . 'cache/';
         // 先编译一次确定产物路径
-        $artifact = Zandy_Template::outCache('race.htm', $tplDir, $cacheDir, true);
+        $artifact = Zpte::outCache('race.htm', $tplDir, $cacheDir, true);
         $this->assertTrue(is_string($artifact) && is_file($artifact), 'D-01 竞态前置：产物已生成');
 
         $pid = pcntl_fork();
@@ -154,7 +154,7 @@ class ConcurrencyFixTest extends TestKit
         // 父进程：持续强制重编译（每次都会写临时文件 + lint + rename）
         $survived = true;
         for ($i = 0; $i < 30; $i++) {
-            $r = Zandy_Template::outCache('race.htm', $tplDir, $cacheDir, true);
+            $r = Zpte::outCache('race.htm', $tplDir, $cacheDir, true);
             if (!is_string($r)) {
                 $survived = false;
                 break;
@@ -185,11 +185,11 @@ class ConcurrencyFixTest extends TestKit
             . '$tpl = ' . var_export($tplDir . 'd02.htm', true) . ";\n"
             . 'file_put_contents($tpl, "V1-{\$x}");' . "\n"
             . 'touch($tpl, time() - 100);' . "\n"
-            . '$out1 = Zandy_Template::outString("d02.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ', false, array("x" => "X"));' . "\n"
+            . '$out1 = Zpte::outString("d02.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ', false, array("x" => "X"));' . "\n"
             // 模拟"编译中模板被原地改写"：内容已变，但 mtime 被回拨到产物之前
             . 'file_put_contents($tpl, "V2-{\$x}");' . "\n"
             . 'touch($tpl, time() - 50);' . "\n"
-            . '$out2 = Zandy_Template::outString("d02.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ', false, array("x" => "X"));' . "\n"
+            . '$out2 = Zpte::outString("d02.htm", ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ', false, array("x" => "X"));' . "\n"
             . 'echo "OUT1=" . base64_encode($out1) . "\nOUT2=" . base64_encode($out2) . "\n";' . "\n";
         list($rc, $out) = $this->runScript($code);
         $o1 = preg_match('/OUT1=([A-Za-z0-9+\/=]*)/', $out, $m1) ? base64_decode($m1[1]) : null;
@@ -205,16 +205,16 @@ class ConcurrencyFixTest extends TestKit
         $cacheDir = $tplDir . 'cache/';
         $counter = $tplDir . 'compile.count';
         file_put_contents($counter, '');
-        Zandy_Template::registerDirective('d02count', function ($content, $params, $ctx) use ($counter) {
+        Zpte::registerDirective('d02count', function ($content, $params, $ctx) use ($counter) {
             file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
             return '';
         });
         file_put_contents($tplDir . 'hit.htm', 'H<!--{d02count}-->={$x}');
         touch($tplDir . 'hit.htm', time() - 100);
-        Zandy_Template::outString('hit.htm', $tplDir, $cacheDir, false, array('x' => '1'));
+        Zpte::outString('hit.htm', $tplDir, $cacheDir, false, array('x' => '1'));
         // 内容不变，仅把模板 mtime 回拨到产物之前（不触发 mtime 失效分支）
         touch($tplDir . 'hit.htm', time() - 50);
-        $out = Zandy_Template::outString('hit.htm', $tplDir, $cacheDir, false, array('x' => '1'));
+        $out = Zpte::outString('hit.htm', $tplDir, $cacheDir, false, array('x' => '1'));
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(count($lines) === 1, 'D-02 内容未变时 MD5 比对命中缓存（编译计数 = 1，实际 ' . count($lines) . '）');
         $this->assertTrue($out === 'H=1', 'D-02 缓存命中渲染正确（实际: ' . var_export($out, true) . '）');

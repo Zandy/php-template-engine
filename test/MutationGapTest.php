@@ -50,7 +50,7 @@ class MutationGapTest extends TestKit
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        $out = Zandy_Template::outString($name, $this->tplDir, $this->cacheDir);
+        $out = Zpte::outString($name, $this->tplDir, $this->cacheDir);
         foreach (array_keys($vars) as $k) {
             unset($GLOBALS[$k]);
         }
@@ -66,7 +66,7 @@ class MutationGapTest extends TestKit
         $GLOBALS['_GET'] = array(0 => 'LEAK');
         $leak = null;
         try {
-            $leak = Zandy_Template::outString('v04.htm', $this->tplDir, $this->cacheDir);
+            $leak = Zpte::outString('v04.htm', $this->tplDir, $this->cacheDir);
         } catch (Exception $e) {
             $leak = null;
         }
@@ -78,7 +78,7 @@ require ' . var_export(dirname(__DIR__) . '/Template.php', true) . ';
 $GLOBALS["siteConf"] = array("tplBaseDir" => ' . var_export(dirname($this->tplDir), true) . ', "tplCacheBaseDir" => ' . var_export($this->cacheDir, true) . ', "tplDir" => ' . var_export($this->tplDir, true) . ');
 $GLOBALS["siteConf"]["tpl_sandbox"] = true;
 $GLOBALS["_GET"] = array(0 => "LEAK");
-echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ');');
+echo Zpte::outString("v04.htm", ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ');');
         exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner) . ' 2>&1', $outV04, $codeV04);
         unlink($runner);
         $outText = implode("\n", $outV04);
@@ -98,7 +98,7 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
             $name = 'islink_' . uniqid() . '.htm';
             $this->makeTpl($name, '<p>{$v}</p>');
             $GLOBALS['v'] = 'X';
-            $out = Zandy_Template::outString($name, $this->tplDir, $this->cacheDir);
+            $out = Zpte::outString($name, $this->tplDir, $this->cacheDir);
             $this->assertTrue($out === '<p>X</p>', '符号链接存在时渲染正常（is_link 防护路径不崩溃）');
             $this->assertTrue(!is_link($this->cacheDir . 'ztec_link_symlink.php') || file_get_contents($linkTarget) === 'poison',
                 '符号链接目标未被覆写');
@@ -109,10 +109,10 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
 
         // ── V43：lang 键含单引号（产物不 ParseError）──
         $GLOBALS['_LANG'] = array("a'b" => '你好');
-        $code = Zandy_Template::parse('{LANG a\'b}', $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse('{LANG a\'b}', $this->tplDir, $this->cacheDir);
         $lintFile = sys_get_temp_dir() . '/zpte_mgap_lint_' . uniqid() . '.php';
         // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
-        file_put_contents($lintFile, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
+        file_put_contents($lintFile, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
         unlink($lintFile);
         $this->assertTrue($lintCode === 0, 'lang 键含单引号产物 lint 通过');
@@ -121,9 +121,9 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         // ── V38：url 上下文矩阵 ──
         $GLOBALS['q'] = 'a b&c';
         $GLOBALS['_LANG'] = array('u' => 'x y');
-        $outEcho = Zandy_Template::parse('<!--{autoescape url}-->{echo $q}<!--{/autoescape}-->', $this->tplDir, $this->cacheDir);
+        $outEcho = Zpte::parse('<!--{autoescape url}-->{echo $q}<!--{/autoescape}-->', $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($outEcho, 'rawurlencode(') !== false, 'url 上下文 × {echo} 转义');
-        $outPipe = Zandy_Template::parse('<!--{autoescape url}-->{$q|upper}<!--{/autoescape}-->', $this->tplDir, $this->cacheDir);
+        $outPipe = Zpte::parse('<!--{autoescape url}-->{$q|upper}<!--{/autoescape}-->', $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($outPipe, 'rawurlencode(') !== false, 'url 上下文 × pipe 转义');
         unset($GLOBALS['q'], $GLOBALS['_LANG']);
 
@@ -134,15 +134,15 @@ echo Zandy_Template::outString("v04.htm", ' . var_export($this->tplDir, true) . 
         unset($GLOBALS['items']);
 
         // ── V31/V34：验证关闭 + 畸形模板（lint 兜底） ──
-        Zandy_Template::setValidationEnabled(false);
+        Zpte::setValidationEnabled(false);
         $bad = '<!--{if $x}-->no close';
-        $code = Zandy_Template::parse($bad, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($bad, $this->tplDir, $this->cacheDir);
         $lintFile = sys_get_temp_dir() . '/zpte_mgap_voff_' . uniqid() . '.php';
-        file_put_contents($lintFile, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
+        file_put_contents($lintFile, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
         unlink($lintFile);
         $this->assertTrue($lintCode !== 0, '验证关闭时畸形模板由 lint 兜底（产物仍非法）');
-        Zandy_Template::setValidationEnabled(true);
+        Zpte::setValidationEnabled(true);
 
         // 清理
         $this->rmdir($this->tplDir);

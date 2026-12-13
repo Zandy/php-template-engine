@@ -42,7 +42,7 @@ class LoopTest extends TestKit
         // 创建临时模板文件
         $tempFile = $this->tplDir . 'test_basic_loop.htm';
         file_put_contents($tempFile, '<!--{loop $items AS $item}-->{$item}<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_basic_loop.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_basic_loop.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, '苹果') !== false, '应该包含"苹果"');
@@ -66,7 +66,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_loop_key.htm';
         file_put_contents($tempFile, '<!--{loop $users AS $key => $user}-->{$key}:{$user}<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_loop_key.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_loop_key.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'u1:Alice') !== false, '应该包含"u1:Alice"');
@@ -86,7 +86,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_loop_index.htm';
         file_put_contents($tempFile, '<!--{loop $items AS $item}-->{$_zpte_loop->index}:{$_zpte_loop->iteration}<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_loop_index.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_loop_index.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, '0:1') !== false, '应该包含"0:1"');
@@ -107,7 +107,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_loop_first_last.htm';
         file_put_contents($tempFile, '<!--{loop $items AS $item}--><!--{if $_zpte_loop->first}-->FIRST<!--{/if}-->{$item}<!--{if $_zpte_loop->last}-->LAST<!--{/if}--><!--{/loop}-->');
-        $html = Zandy_Template::outString('test_loop_first_last.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_loop_first_last.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'FIRST') !== false, '应该包含"FIRST"');
@@ -127,7 +127,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_loop_even_odd.htm';
         file_put_contents($tempFile, '<!--{loop $items AS $item}--><!--{if $_zpte_loop->even}-->EVEN<!--{else}-->ODD<!--{/if}--><!--{/loop}-->');
-        $html = Zandy_Template::outString('test_loop_even_odd.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_loop_even_odd.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'EVEN') !== false, '应该包含"EVEN"');
@@ -147,7 +147,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_loop_remaining.htm';
         file_put_contents($tempFile, '<!--{loop $items AS $item}-->{$_zpte_loop->remaining}<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_loop_remaining.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_loop_remaining.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         // 第一个元素剩余2个，第二个剩余1个，第三个剩余0个
@@ -169,7 +169,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_loop_else.htm';
         file_put_contents($tempFile, '<!--{loop $emptyArray AS $item}-->NOT_EMPTY<!--{loop-else}-->EMPTY<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_loop_else.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_loop_else.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'EMPTY') !== false, '应该包含"EMPTY"');
@@ -193,7 +193,7 @@ class LoopTest extends TestKit
         // 同一模板：loop-else 循环结束后紧跟一个新循环，其 parent 应为空（无幽灵父循环）
         $tempFile = $this->tplDir . 'test_loop_else_stack.htm';
         file_put_contents($tempFile, '<!--{loop $stackItems AS $item}-->[{$item}]<!--{loop-else}-->EMPTY<!--{/loop}--><!--{loop $moreItems AS $m2}-->N{$_zpte_loop->parent->index}<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_loop_else_stack.htm', $this->tplDir, $this->cacheDir, true);
+        $html = Zpte::outString('test_loop_else_stack.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, '[x][y]') !== false, '应该包含"[x][y]"');
@@ -216,7 +216,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_nested_loop.htm';
         file_put_contents($tempFile, '<!--{loop $categories AS $cat}-->{$_zpte_loop->index}<!--{loop $cat["items"] AS $item}-->{$_zpte_loop->parent->index}<!--{/loop}--><!--{/loop}-->');
-        $html = Zandy_Template::outString('test_nested_loop.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_nested_loop.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         // 应该能访问父循环的 index
@@ -239,7 +239,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_nested_idx.htm';
         file_put_contents($tempFile, '<!--{loop $outerItems AS $o}-->O{$_zpte_loop->iteration}:<!--{loop $innerItems AS $i}-->{$_zpte_loop->iteration}<!--{/loop}-->|<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_nested_idx.htm', $this->tplDir, $this->cacheDir, true);
+        $html = Zpte::outString('test_nested_idx.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'O1:12|') !== false, '第一轮外层应输出 O1:12|，实际: ' . var_export($html, true));
@@ -261,7 +261,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_trav.htm';
         file_put_contents($tempFile, '<!--{loop $travItems AS $ti}-->{$_zpte_loop->iteration}:{$ti};<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_trav.htm', $this->tplDir, $this->cacheDir, true);
+        $html = Zpte::outString('test_trav.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, '1:t1;2:t2;') !== false, 'loop 应遍历 Traversable 并输出元数据，实际: ' . var_export($html, true));
@@ -270,7 +270,7 @@ class LoopTest extends TestKit
         $GLOBALS['emptyTrav'] = new ArrayIterator(array());
         $tempFile2 = $this->tplDir . 'test_trav_empty.htm';
         file_put_contents($tempFile2, '<!--{loop $emptyTrav AS $ti2}-->HAS<!--{loop-else}-->NONE<!--{/loop}-->');
-        $html2 = Zandy_Template::outString('test_trav_empty.htm', $this->tplDir, $this->cacheDir, true);
+        $html2 = Zpte::outString('test_trav_empty.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile2);
 
         $this->assertTrue(strpos($html2, 'NONE') !== false, '空 Traversable 应走 loop-else 分支');
@@ -291,7 +291,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_prefix_keys.htm';
         file_put_contents($tempFile, '<!--{loop $list AS $list_key => $list_val}-->{$list_key}={$list_val};<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_prefix_keys.htm', $this->tplDir, $this->cacheDir, true);
+        $html = Zpte::outString('test_prefix_keys.htm', $this->tplDir, $this->cacheDir, true);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'k1=v1;k2=v2;') !== false, '前缀重合的键/值变量名应正常输出，实际: ' . var_export($html, true));
@@ -307,7 +307,7 @@ class LoopTest extends TestKit
     {
         $tempFile = $this->tplDir . 'test_function_call.htm';
         file_put_contents($tempFile, '<!--{loop range(1, 3) AS $i}-->{$i}<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_function_call.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_function_call.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, '1') !== false, '应该包含"1"');
@@ -327,7 +327,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_break.htm';
         file_put_contents($tempFile, '<!--{loop $items AS $item}--><!--{if $item == \'stop\'}--><!--{break}--><!--{/if}-->{$item}<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_break.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_break.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'A') !== false, '应该包含"A"');
@@ -362,7 +362,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_three_level.htm';
         file_put_contents($tempFile, '<!--{loop $regions AS $region}-->{$_zpte_loop->index}<!--{loop $region[\'cities\'] AS $city}-->{$_zpte_loop->parent->index}<!--{loop $city[\'districts\'] AS $district}-->{$_zpte_loop->parent->parent->index}<!--{/loop}--><!--{/loop}--><!--{/loop}-->');
-        $html = Zandy_Template::outString('test_three_level.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_three_level.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, '0') !== false, '应该包含父循环索引"0"');
@@ -393,7 +393,7 @@ class LoopTest extends TestKit
         foreach ($formats as $name => $template) {
             $tempFile = $this->tplDir . 'test_format_' . str_replace('格式', '', $name) . '.htm';
             file_put_contents($tempFile, $template);
-            $html = Zandy_Template::outString('test_format_' . str_replace('格式', '', $name) . '.htm', $this->tplDir, $this->cacheDir);
+            $html = Zpte::outString('test_format_' . str_replace('格式', '', $name) . '.htm', $this->tplDir, $this->cacheDir);
             unlink($tempFile);
 
             // 验证能正常输出
@@ -416,7 +416,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_array_access.htm';
         file_put_contents($tempFile, '<!--{loop $categories AS $category}--><!--{loop $category["items"] AS $item}-->{$item}<!--{/loop}--><!--{/loop}-->');
-        $html = Zandy_Template::outString('test_array_access.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_array_access.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'A') !== false, '应该包含"A"');
@@ -438,7 +438,7 @@ class LoopTest extends TestKit
 
         $tempFile = $this->tplDir . 'test_nested_function.htm';
         file_put_contents($tempFile, '<!--{loop array_merge($arr1, $arr2, range(1, 2)) AS $item}-->{$item}<!--{/loop}-->');
-        $html = Zandy_Template::outString('test_nested_function.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('test_nested_function.htm', $this->tplDir, $this->cacheDir);
         unlink($tempFile);
 
         $this->assertTrue(strpos($html, 'a1') !== false || strpos($html, '1') !== false, '应该包含合并后的数据');

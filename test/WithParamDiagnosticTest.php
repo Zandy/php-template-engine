@@ -42,7 +42,7 @@ class WithParamDiagnosticTest extends TestKit
             "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
-            . "\$code = Zandy_Template::parse(" . var_export($template, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "\$code = Zpte::parse(" . var_export($template, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
             . "echo 'PARSE_OK';"
         );
     }

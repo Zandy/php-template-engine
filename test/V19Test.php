@@ -30,7 +30,7 @@ class V19Test extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -68,7 +68,7 @@ class V19Test extends TestKit
     {
         // 混合模板：html 上下文转义输出（不计）+ 默认上下文 off 态（计）+ {echo}（计）+ raw 管道（计）
         $t = '<!--{autoescape html}-->S={$safe}<!--{/autoescape}-->U={$unsafe}{echo $e}|{$r|raw}';
-        $report = Zandy_Template::audit($t);
+        $report = Zpte::audit($t);
         $ok = is_array($report) && count($report) >= 3;
         if ($ok) {
             $types = array();
@@ -82,7 +82,7 @@ class V19Test extends TestKit
         }
         // 合规模板（auto_escape on 全转义）：审计为空
         $GLOBALS['siteConf']['auto_escape'] = true;
-        $clean = Zandy_Template::audit('S={$v}');
+        $clean = Zpte::audit('S={$v}');
         unset($GLOBALS['siteConf']['auto_escape']);
         $ok = $ok && $clean === array();
         $this->assertTrue($ok, 'audit() 审计未转义输出点（行号/类别/片段），全转义模板为空');
@@ -189,7 +189,7 @@ class V19Test extends TestKit
         $GLOBALS['f'] = true;
         $GLOBALS['rows'] = array('p', 'q');
         $GLOBALS['tail'] = 'T';
-        $legacyCode = Zandy_Template::parse($tpl);
+        $legacyCode = Zpte::parse($tpl);
         $engineCode = $old->parse($tpl);
         // 同一全局状态渲染两条编译产物（f=true：A + [p][q] + T）
         $outLegacy = self::render($legacyCode);
@@ -220,7 +220,7 @@ class V19Test extends TestKit
         // getLastSourceMap 委托
         $engine->parse("<!--{if \$a}-->X<!--{/if}-->");
         // native 产物行紧凑（多指令共享产物行，映射首中即记）——阈值按形态调整
-        $smMin = Zandy_Template::productSyntaxMode() === 'native' ? 1 : 2;
+        $smMin = Zpte::productSyntaxMode() === 'native' ? 1 : 2;
         $ok = $ok && count($engine->getLastSourceMap()) >= $smMin;
         // registerDirective/registerFunction 委托（注册后在 parse 中生效）
         $engine->registerDirective('mytag', function ($content, $params, $ctx) {

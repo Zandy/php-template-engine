@@ -85,18 +85,18 @@ class ArchitectureP0Test extends TestKit
             'tplDir' => $root . 'tpl/',
         );
 
-        $out = Zandy_Template::outHTML('secret.htm', $root . 'outside/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('secret.htm', $root . 'outside/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(false === $out, 'P0-1 outHTML：tplDir 越出 tplBaseDir 返回 false（与 outCache 同边界）');
         $this->assertTrue(!is_string($out) || strpos($out, 'SECRET-OUTSIDE-CONTENT') === false, 'P0-1 outHTML：不得读取模板根外文件内容');
 
-        $code = Zandy_Template::outEval('secret.htm', $root . 'outside/');
+        $code = Zpte::outEval('secret.htm', $root . 'outside/');
         $this->assertTrue(false === $code, 'P0-1 outEval：tplDir 越出 tplBaseDir 返回 false');
         $this->assertTrue(!is_string($code) || strpos($code, 'SECRET-OUTSIDE-CONTENT') === false, 'P0-1 outEval：不得返回模板根外文件的编译代码');
 
         // 模板根内：正常渲染（回归）
-        $out = Zandy_Template::outHTML('ok.htm', $root . 'tpl/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('ok.htm', $root . 'tpl/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(is_string($out) && strpos($out, 'OK-IN-BASE') !== false, 'P0-1 outHTML：模板根内正常渲染');
-        $code = Zandy_Template::outEval('ok.htm', $root . 'tpl/');
+        $code = Zpte::outEval('ok.htm', $root . 'tpl/');
         $this->assertTrue(is_string($code) && strpos($code, 'OK-IN-BASE') !== false, 'P0-1 outEval：模板根内正常返回编译代码');
 
         // 未配置 tplBaseDir：保持历史行为（outCache 仍强制要求 tplBaseDir）
@@ -104,9 +104,9 @@ class ArchitectureP0Test extends TestKit
             'tplCacheBaseDir' => $root . 'cache/',
             'tplDir' => $root . 'tpl/',
         );
-        $out = Zandy_Template::outHTML('secret.htm', $root . 'outside/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('secret.htm', $root . 'outside/', $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(is_string($out) && strpos($out, 'SECRET-OUTSIDE-CONTENT') !== false, 'P0-1 未配置 tplBaseDir 时 outHTML 保持历史行为');
-        $code = Zandy_Template::outEval('secret.htm', $root . 'outside/');
+        $code = Zpte::outEval('secret.htm', $root . 'outside/');
         $this->assertTrue(is_string($code) && strpos($code, 'SECRET-OUTSIDE-CONTENT') !== false, 'P0-1 未配置 tplBaseDir 时 outEval 保持历史行为');
 
         // 模板根为文件系统根（tplDir=/tmp/xxx 时 dirname 得 "/"）：
@@ -119,9 +119,9 @@ class ArchitectureP0Test extends TestKit
             'tplCacheBaseDir' => $root . 'cache/',
             'tplDir' => $tmpTpl,
         );
-        $out = Zandy_Template::outHTML('r.htm', $tmpTpl, $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+        $out = Zpte::outHTML('r.htm', $tmpTpl, $root . 'cache/', true, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
         $this->assertTrue(is_string($out) && strpos($out, 'ROOT-BASE-OK') !== false, 'P0-1 模板根为文件系统根时 outHTML 正常（不误判越界）');
-        $code = Zandy_Template::outEval('r.htm', $tmpTpl);
+        $code = Zpte::outEval('r.htm', $tmpTpl);
         $this->assertTrue(is_string($code) && strpos($code, 'ROOT-BASE-OK') !== false, 'P0-1 模板根为文件系统根时 outEval 正常（不误判越界）');
         @unlink($tmpTpl . 'r.htm');
         @rmdir($tmpTpl);
@@ -140,7 +140,7 @@ class ArchitectureP0Test extends TestKit
         $body = self::siteConfCode(',"tpl_sandbox" => true')
             . 'require_once ' . var_export($baseDir . '/plugins/seo.php', true) . ";\n"
             . 'ob_start();'
-            . 'Zandy_Template::parse("X<!--{seo_jsonld \$GLOBALS[\"siteConf\"][\"tplBaseDir\"]}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'Zpte::parse("X<!--{seo_jsonld \$GLOBALS[\"siteConf\"][\"tplBaseDir\"]}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_end_clean();'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body);
@@ -151,7 +151,7 @@ class ArchitectureP0Test extends TestKit
         $body = self::siteConfCode(',"tpl_sandbox" => true')
             . 'require_once ' . var_export($baseDir . '/plugins/seo.php', true) . ";\n"
             . 'ob_start();'
-            . 'Zandy_Template::parse("<!--{seo_meta title=\"\$GLOBALS[\'siteConf\']\"}-->", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'Zpte::parse("<!--{seo_meta title=\"\$GLOBALS[\'siteConf\']\"}-->", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'ob_end_clean();'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body);
@@ -161,7 +161,7 @@ class ArchitectureP0Test extends TestKit
         // 沙箱下正常变量参数放行
         $body = self::siteConfCode(',"tpl_sandbox" => true')
             . 'require_once ' . var_export($baseDir . '/plugins/seo.php', true) . ";\n"
-            . 'Zandy_Template::parse("X<!--{seo_jsonld \$data}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'Zpte::parse("X<!--{seo_jsonld \$data}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'PARSE_OK') !== false, 'P0-2 沙箱下 seo_jsonld 普通变量参数放行——实际: ' . substr($out, 0, 200));
@@ -169,7 +169,7 @@ class ArchitectureP0Test extends TestKit
         // 非沙箱模式保持既有行为（$ 表达式直通）
         $body = self::siteConfCode()
             . 'require_once ' . var_export($baseDir . '/plugins/seo.php', true) . ";\n"
-            . 'Zandy_Template::parse("X<!--{seo_jsonld \$data}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'Zpte::parse("X<!--{seo_jsonld \$data}-->Y", $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'PARSE_OK') !== false, 'P0-2 非沙箱模式 seo_jsonld 保持既有行为——实际: ' . substr($out, 0, 200));
@@ -181,8 +181,8 @@ class ArchitectureP0Test extends TestKit
             $root = self::makeRoot('zpte_ap0_');
             self::writeFile($root . 'cache/in.php', 'x');
             self::writeFile($root . 'tpl/out.htm', 'x');
-            $this->assertTrue(true === Zandy_Template::isCachePathSafe($root . 'cache/in.php', $root . 'cache/'), 'P0-2 isCachePathSafe：缓存目录内路径判定安全');
-            $this->assertTrue(false === Zandy_Template::isCachePathSafe($root . 'tpl/out.htm', $root . 'cache/'), 'P0-2 isCachePathSafe：缓存目录外路径判定不安全');
+            $this->assertTrue(true === Zpte::isCachePathSafe($root . 'cache/in.php', $root . 'cache/'), 'P0-2 isCachePathSafe：缓存目录内路径判定安全');
+            $this->assertTrue(false === Zpte::isCachePathSafe($root . 'tpl/out.htm', $root . 'cache/'), 'P0-2 isCachePathSafe：缓存目录外路径判定不安全');
         }
     }
 
@@ -197,8 +197,8 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/custom-loop.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->A<!--{custom-loop \$x as \$y}-->B<!--{/custom-loop}-->C<!--{/literal}-->";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
-            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'OUT[A<!--{custom-loop $x as $y}-->B<!--{/custom-loop}-->C]') !== false,
@@ -208,8 +208,8 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/macros.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->L<!--{macro name=\"m\"}-->XX<!--{/macro}--><!--{call name=\"m\"}-->R<!--{/literal}-->";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
-            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'OUT[L<!--{macro name="m"}-->XX<!--{/macro}--><!--{call name="m"}-->R]') !== false,
@@ -219,8 +219,8 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/macros.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{macro name=\"m\"}-->XX<!--{/macro}-->[<!--{call name=\"m\"}-->]";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
-            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'OUT[[XX]]') !== false, 'P0-3 literal 外 macro 正常展开（回归）——实际: ' . substr($out, 0, 200));
@@ -229,9 +229,9 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{literal}-->P<!--{cache key=\"k1\" time=\"60\"}-->Q<!--{/cache}-->S<!--{/literal}-->";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
-            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
-            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out2 = ob_get_clean();'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
+            . 'ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out2 = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";'
             . 'echo "OUT2[" . $out2 . "]";'
             . 'echo "LEAK[" . ((strpos($out, "fragmentCache") !== false || strpos($out, "ob_start") !== false || strpos($out, ".cache") !== false) ? "YES" : "NO") . "]";';
@@ -246,9 +246,9 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"k2\" time=\"60\"}-->B<!--{/cache}-->C";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
-            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
-            . 'ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out2 = ob_get_clean();'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out = ob_get_clean();'
+            . 'ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $out2 = ob_get_clean();'
             . 'echo "OUT[" . $out . "]OUT2[" . $out2 . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'OUT[ABC]OUT2[ABC]') !== false, 'P0-3 literal 外 cache 块正常缓存渲染（回归）——实际: ' . substr($out, 0, 200));
@@ -265,7 +265,7 @@ class ArchitectureP0Test extends TestKit
             . '$paths = array();'
             . 'foreach (array("rand-a.example", "rand-b.example", "rand-c.example") as $h) {'
             . '    $_SERVER["HTTP_HOST"] = $h;'
-            . '    $paths[] = Zandy_Template::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '    $paths[] = Zpte::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . '}'
             . 'echo "PATHS[" . implode("|", $paths) . "]\n";'
             . '$dirs = glob($zpte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
@@ -295,9 +295,9 @@ class ArchitectureP0Test extends TestKit
         // 4.2 白名单配置：名单内 host 独立目录，名单外归入 default
         $body = self::siteConfCode(',"tpl_cache_host_whitelist" => array("good.example")')
             . '$_SERVER["HTTP_HOST"] = "good.example";'
-            . 'Zandy_Template::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . 'Zpte::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . '$_SERVER["HTTP_HOST"] = "evil.example";'
-            . 'Zandy_Template::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . 'Zpte::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . '$dirs = glob($zpte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'sort($names);'
@@ -312,7 +312,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'define("PROJECT_NAME", "mysite");'
             . self::siteConfCode()
             . '$_SERVER["HTTP_HOST"] = "whatever.example";'
-            . 'Zandy_Template::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . 'Zpte::outCache("t.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . '$dirs = glob($zpte_root . "/cache/zptec/*", GLOB_ONLYDIR);'
             . '$names = array_map("basename", $dirs);'
             . 'echo "DIRS[" . implode(",", $names) . "]";';
@@ -333,7 +333,7 @@ class ArchitectureP0Test extends TestKit
         $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
         $GLOBALS['siteConf']['template_vars_whitelist'] = array();
         $GLOBALS['zpte_p5_secret'] = 'LEAKED';
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
         $this->assertTrue(!isset($vars['zpte_p5_secret']), 'P0-5 whitelist 空白名单：不再回落 open（全局变量不泄漏）');
         $this->assertTrue(isset($vars['siteConf']), 'P0-5 whitelist 空白名单：仍注入 siteConf');
         unset($GLOBALS['zpte_p5_secret']);
@@ -341,7 +341,7 @@ class ArchitectureP0Test extends TestKit
 
         // 5.2 未识别的 mode（拼写错误）→ halt 明确报错（子进程）
         $body = self::siteConfCode(',"template_vars_mode" => "whitelst"')
-            . 'Zandy_Template::getTemplateVars();'
+            . 'Zpte::getTemplateVars();'
             . 'echo "NO_HALT";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'NO_HALT') === false && strpos($out, 'template_vars_mode') !== false,
@@ -350,7 +350,7 @@ class ArchitectureP0Test extends TestKit
         // 5.3 合法 mode 回归：open 默认 / whitelist 名单内
         $body = self::siteConfCode(',"template_vars_mode" => "whitelist","template_vars_whitelist" => array("u1")')
             . '$GLOBALS["u1"] = "A"; $GLOBALS["u2"] = "B";'
-            . '$vars = Zandy_Template::getTemplateVars();'
+            . '$vars = Zpte::getTemplateVars();'
             . 'echo "V[" . (isset($vars["u1"]) ? "1" : "0") . (isset($vars["u2"]) ? "1" : "0") . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'V[10]') !== false, 'P0-5 whitelist 正常名单回归（放行 u1 拦截 u2）——实际: ' . substr($out, 0, 200));
@@ -367,9 +367,9 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"ob1\" time=\"60\"}-->B<!--{php}-->throw new RuntimeException(\"boom\");<!--{/php}-->C<!--{/cache}-->D";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . '$lvl = ob_get_level();'
-            . 'try { eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); } catch (Exception $e) { echo "CAUGHT"; }'
+            . 'try { eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "LEAK[" . (ob_get_level() - $lvl) . "]";'
             . '$files = glob($zpte_root . "/cache/fragments/*.cache");'
             . 'echo "FILES[" . count($files) . "]";';
@@ -382,9 +382,9 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"ob2\" time=\"60\" if=\"0\"}-->B<!--{php}-->throw new RuntimeException(\"boom2\");<!--{/php}-->C<!--{/cache}-->D";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . '$lvl = ob_get_level();'
-            . 'try { eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); } catch (Exception $e) { echo "CAUGHT"; }'
+            . 'try { eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "LEAK[" . (ob_get_level() - $lvl) . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'CAUGHT') !== false && strpos($out, 'LEAK[0]') !== false,
@@ -394,9 +394,9 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"ob3\" time=\"60\"}-->B{\$v}C<!--{/cache}-->D";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
-            . '$v = "1"; ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $o1 = ob_get_clean();'
-            . '$v = "2"; ob_start(); eval(Zandy_Template::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $o2 = ob_get_clean();'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . '$v = "1"; ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $o1 = ob_get_clean();'
+            . '$v = "2"; ob_start(); eval(Zpte::productSyntaxMode() === "native" ? "?>" . $compiled : $compiled); $o2 = ob_get_clean();'
             . 'echo "O1[" . $o1 . "]O2[" . $o2 . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'O1[AB1CD]O2[AB1CD]') !== false,
@@ -409,18 +409,18 @@ class ArchitectureP0Test extends TestKit
     private function testValidatorRunsOnce()
     {
         $body = '$GLOBALS["__vc"] = 0; $GLOBALS["__vlen"] = array();'
-            . 'Zandy_Template::registerValidator(function ($s) { $GLOBALS["__vc"]++; $GLOBALS["__vlen"][] = strlen($s); });'
-            . 'Zandy_Template::registerDirective("zz-after", function ($c, $p, $ctx) { return $c; }, "after");'
-            . 'Zandy_Template::registerDirective("zz-before", function ($c, $p, $ctx) { return $c; }, "before");'
+            . 'Zpte::registerValidator(function ($s) { $GLOBALS["__vc"]++; $GLOBALS["__vlen"][] = strlen($s); });'
+            . 'Zpte::registerDirective("zz-after", function ($c, $p, $ctx) { return $c; }, "after");'
+            . 'Zpte::registerDirective("zz-before", function ($c, $p, $ctx) { return $c; }, "before");'
             . '$tpl = "<b>{\$x}</b>";'
-            . 'Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'echo "COUNT[" . $GLOBALS["__vc"] . "]";'
             . 'echo "LENS[" . implode(",", $GLOBALS["__vlen"]) . "]";'
             . 'echo "SRCLEN[" . strlen($tpl) . "]";'
             // 关闭校验后不得执行
             . '$GLOBALS["__vc"] = 0;'
-            . 'Zandy_Template::setValidationEnabled(false);'
-            . 'Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
+            . 'Zpte::setValidationEnabled(false);'
+            . 'Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/");'
             . 'echo "DISABLED[" . $GLOBALS["__vc"] . "]";';
         $out = self::runSnippet($body);
         $this->assertTrue(strpos($out, 'COUNT[1]') !== false,
@@ -446,10 +446,10 @@ class ArchitectureP0Test extends TestKit
         // 8.1 编译中途异常：__fragment_cache_blocks / __zpte_fragment_tpl_file 不得残留
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
-            . 'Zandy_Template::registerDirective("zz-boom", function ($c, $p, $ctx) { throw new RuntimeException("plugin-boom"); }, "after");'
+            . 'Zpte::registerDirective("zz-boom", function ($c, $p, $ctx) { throw new RuntimeException("plugin-boom"); }, "after");'
             . '$tpl = "A<!--{cache key=\"g1\" time=\"60\"}-->B<!--{/cache}--><!--{zz-boom}-->";'
             . '$GLOBALS["__zpte_fragment_tpl_file"] = "outer_sentinel";'
-            . 'try { Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "g.htm"); } catch (Exception $e) { echo "CAUGHT"; }'
+            . 'try { Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "g.htm"); } catch (Exception $e) { echo "CAUGHT"; }'
             . 'echo "BLOCKS[" . (isset($GLOBALS["__fragment_cache_blocks"]) ? "RESIDUAL" : "CLEAN") . "]";'
             . 'echo "TPLFILE[" . (isset($GLOBALS["__zpte_fragment_tpl_file"]) ? $GLOBALS["__zpte_fragment_tpl_file"] : "UNSET") . "]";'
             . 'echo "SKIP[" . (isset($GLOBALS["__zpte_skip_postprocess_fragment_cache"]) ? "RESIDUAL" : "CLEAN") . "]";';
@@ -467,7 +467,7 @@ class ArchitectureP0Test extends TestKit
             . self::siteConfCode()
             . '$tpl = "A<!--{cache key=\"g2\" time=\"60\"}-->B<!--{/cache}-->";'
             . '$GLOBALS["__zpte_fragment_tpl_file"] = "outer_sentinel";'
-            . 'Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "g2.htm");'
+            . 'Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "g2.htm");'
             . 'echo "BLOCKS[" . (isset($GLOBALS["__fragment_cache_blocks"]) ? "RESIDUAL" : "CLEAN") . "]";'
             . 'echo "TPLFILE[" . (isset($GLOBALS["__zpte_fragment_tpl_file"]) ? $GLOBALS["__zpte_fragment_tpl_file"] : "UNSET") . "]";';
         $out = self::runSnippet($body);
@@ -486,7 +486,7 @@ class ArchitectureP0Test extends TestKit
         $body = 'require_once ' . var_export($baseDir . '/plugins/fragment-cache.php', true) . ";\n"
             . self::siteConfCode()
             . '$tpl = "<!--{loop \$a as \$x}-->A<!--{/loop}--><!--{cache key=\"n1\" time=\"60\"}--><!--{loop \$b as \$y}-->B<!--{/loop}--><!--{/cache}--><!--{loop \$c as \$z}-->C<!--{/loop}-->";'
-            . '$compiled = Zandy_Template::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "n.htm");'
+            . '$compiled = Zpte::parse($tpl, $zpte_root . "/tpl/", $zpte_root . "/cache/", "n.htm");'
             . 'preg_match_all("/__zpte_loop_stack_([0-9a-f]{8})_\\d+__/", $compiled, $m);'
             . '$prefixes = array_values(array_unique($m[1]));'
             . 'echo "NPREFIX[" . count($prefixes) . "]";'
@@ -510,7 +510,7 @@ class ArchitectureP0Test extends TestKit
         //（8.6 起单参形态反而弃用）
         $rp->setValue(null, 'sentinelprefix');
         $rs->setValue(null, 42);
-        Zandy_Template::parse('X{$a}Y');
+        Zpte::parse('X{$a}Y');
         $this->assertTrue($rp->getValue(null) === 'sentinelprefix', 'P0-9 parse 返回后 compileSeqPrefix 恢复入口值');
         $this->assertTrue($rs->getValue(null) === 42, 'P0-9 parse 返回后 compileSeq 恢复入口值');
     }

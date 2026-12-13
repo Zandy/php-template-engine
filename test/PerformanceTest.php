@@ -69,7 +69,7 @@ class PerformanceTest extends TestKit
         $GLOBALS['siteConf']['tplBaseDir'] = dirname($tplDir);
 
         $start = microtime(true);
-        $code = Zandy_Template::outEval(basename($tempFile), $tplDir);
+        $code = Zpte::outEval(basename($tempFile), $tplDir);
         $end = microtime(true);
 
         $GLOBALS['siteConf']['tplBaseDir'] = $savedBaseDir;
@@ -116,7 +116,7 @@ class PerformanceTest extends TestKit
         );
 
         // 首次编译
-        $cacheFile = Zandy_Template::outCache(basename($tempFile), $tplDir, $cacheDir);
+        $cacheFile = Zpte::outCache(basename($tempFile), $tplDir, $cacheDir);
 
         // 测试运行时性能（使用缓存）
         $iterations = 100;
@@ -124,7 +124,7 @@ class PerformanceTest extends TestKit
 
         for ($i = 0; $i < $iterations; $i++) {
             ob_start();
-            extract(Zandy_Template::getTemplateVars());
+            extract(Zpte::getTemplateVars());
             include $cacheFile;
             ob_end_clean();
         }
@@ -174,7 +174,7 @@ class PerformanceTest extends TestKit
 
         $memoryBefore = memory_get_usage();
 
-        $html = Zandy_Template::outString(basename($tempFile), $tplDir, $cacheDir);
+        $html = Zpte::outString(basename($tempFile), $tplDir, $cacheDir);
 
         $memoryAfter = memory_get_usage();
         $memoryUsed = ($memoryAfter - $memoryBefore) / 1024 / 1024; // 转换为 MB
@@ -221,7 +221,7 @@ class PerformanceTest extends TestKit
         // 确定性缓存验证（不赌时序——历史教训：毫秒级计时断言在负载
         // 抖动/模拟器环境下随机误红；缓存是否生效是确定性事实，应直接断言）
         $start1 = microtime(true);
-        $html1 = Zandy_Template::outString(basename($tempFile), $tplDir, $cacheDir);
+        $html1 = Zpte::outString(basename($tempFile), $tplDir, $cacheDir);
         $time1 = (microtime(true) - $start1) * 1000;
         // 定位缓存产物文件（深层嵌套结构，递归查找编译产物 .php，排除 .lock）
         $cacheFile = '';
@@ -237,7 +237,7 @@ class PerformanceTest extends TestKit
         sleep(2);
         clearstatcache();
         $start2 = microtime(true);
-        $html2 = Zandy_Template::outString(basename($tempFile), $tplDir, $cacheDir);
+        $html2 = Zpte::outString(basename($tempFile), $tplDir, $cacheDir);
         $time2 = (microtime(true) - $start2) * 1000;
         clearstatcache();
         $mtime2 = $cacheFile !== '' ? filemtime($cacheFile) : 0;

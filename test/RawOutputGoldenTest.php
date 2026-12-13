@@ -105,7 +105,7 @@ class RawOutputGoldenTest extends TestKit
             foreach ($vars as $k => $v) {
                 $GLOBALS[$k] = $v;
             }
-            $out = Zandy_Template::outString('case.htm', $this->root . 'tpl/', $this->root . 'cache/');
+            $out = Zpte::outString('case.htm', $this->root . 'tpl/', $this->root . 'cache/');
             foreach ($vars as $k => $v) {
                 unset($GLOBALS[$k]);
             }

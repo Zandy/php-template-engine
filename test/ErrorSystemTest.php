@@ -45,55 +45,55 @@ class ErrorSystemTest extends TestKit
     /** 契约 1a：默认 zh（金样字节一致在此不再重复，此处锁语义：中文前缀） */
     public function testDefaultLangIsChinese()
     {
-        Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
-        $d = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        Zpte::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
+        $d = Zpte::validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d[0]['message'], '模板语法错误') === 0, '默认语言 zh（中文前缀）');
     }
 
     /** 契约 1b：'en' 覆盖 → 英文文案 + 英文建议 + 英文 EOF 聚合 */
     public function testEnglishOverride()
     {
-        Zandy_Template::setSiteConfValue('tpl_error_lang', 'en'); // 收敛写入口（v1.17.0 访问器）
-        $d = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        Zpte::setSiteConfValue('tpl_error_lang', 'en'); // 收敛写入口（v1.17.0 访问器）
+        $d = Zpte::validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d[0]['message'], 'Template syntax error') === 0,
             "en 文案（实际: " . $d[0]['message'] . "）");
         $this->assertTrue(strpos($d[0]['suggestion'], 'Add the matching closing tag') !== false, 'en 建议');
         $this->assertTrue(strpos($d[0]['message'], 'unclosed') !== false, 'en EOF 聚合文案');
 
         // 交错嵌套 en（参数占位填充正确）
-        $d2 = Zandy_Template::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
+        $d2 = Zpte::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
         $this->assertTrue(strpos($d2[0]['message'], "interleaved nesting") !== false
             && strpos($d2[0]['message'], "'/if' (line 1)") !== false
             && strpos($d2[0]['message'], "'loop' (line 1)") !== false,
             "en 交错嵌套参数填充（实际: " . $d2[0]['message'] . "）");
-        Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
+        Zpte::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
     }
 
     /** 契约 1c：非法语言值回退 zh */
     public function testInvalidLangFallsBackToChinese()
     {
-        Zandy_Template::setSiteConfValue('tpl_error_lang', 'fr');
-        $d = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        Zpte::setSiteConfValue('tpl_error_lang', 'fr');
+        $d = Zpte::validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d[0]['message'], '模板语法错误') === 0, '非法值 fr 回退 zh');
-        Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
+        Zpte::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
     }
 
     /** 契约 2：规范码 ZPTE1xx（变体后缀归一为族码） */
     public function testCanonicalAndLegacyCodes()
     {
-        $d = Zandy_Template::validateDetailed('<!--{loop $a as $b}--><!--{else}--><!--{/loop}-->');
+        $d = Zpte::validateDetailed('<!--{loop $a as $b}--><!--{else}--><!--{/loop}-->');
         $this->assertEquals('ZPTE105', $d[0]['code'], '变体后缀归一为族码 ZPTE105');
-        $d2 = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        $d2 = Zpte::validateDetailed('A<!--{if $x}-->B');
         $this->assertEquals('ZPTE101', $d2[0]['code'], 'EOF 族码 ZPTE101');
     }
 
     /** 契约 3：exception 模式——进程内可捕获 + 结构化载荷（可测试性收益实证） */
     public function testExceptionModePayload()
     {
-        Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
+        Zpte::setSiteConfValue('tpl_error_mode', 'exception');
         $thrown = null;
         try {
-            Zandy_Template::parse('<!--{if $x}-->未闭合');
+            Zpte::parse('<!--{if $x}-->未闭合');
             $this->assertTrue(false, 'exception 模式应抛出而非 halt/exit');
         } catch (Zandy_Template_Error $e) {
             $thrown = $e;
@@ -106,13 +106,13 @@ class ErrorSystemTest extends TestKit
         $this->assertEquals(0, $thrown->getCode(), 'PHP code 位不占用（0）');
 
         // mode=halt（默认）同模板 → 子进程验证 exit 255（既有口径不回归）
-        Zandy_Template::clearSiteConfValue('tpl_error_mode');
+        Zpte::clearSiteConfValue('tpl_error_mode');
         $out = self::runPhp(
             "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir), true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true)
             . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
             . "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
-            . "Zandy_Template::parse('<!--{if \$x}-->未闭合');"
+            . "Zpte::parse('<!--{if \$x}-->未闭合');"
         );
         $stderrNote = 'halt 默认模式不回归（exit 255）';
         $this->assertTrue(strpos($out, '未闭合') !== false || strpos($out, '模板语法错误') !== false,
@@ -144,7 +144,7 @@ class ErrorSystemTest extends TestKit
             'tplDir' => $this->tplDir,
             'tplCacheBaseDir' => $this->cacheDir,
         ));
-        Zandy_Template::registerErrorMessages('it', array(
+        Zpte::registerErrorMessages('it', array(
             'ZTE101' => 'Errore di sintassi del template: blocchi non chiusi: {parts}',
         ), array('ZPTE101' => 'Aggiungere il tag di chiusura corrispondente'));
         // 构造时未设语言 → zh
@@ -156,7 +156,7 @@ class ErrorSystemTest extends TestKit
         $this->assertTrue(strpos($d2[0]['message'], 'Errore di sintassi') !== false,
             "实例 setConfig 单独设置生效（实际: " . $d2[0]['message'] . "）");
         // 静态通道不受实例配置影响（通道隔离）
-        $d3 = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        $d3 = Zpte::validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d3[0]['message'], '模板语法错误') === 0, '实例设置不泄漏到静态通道');
         // null = 从实例配置移除 → 回退 zh
         $engine->setConfig('tpl_error_lang', null);
@@ -176,9 +176,9 @@ class ErrorSystemTest extends TestKit
         // 语言包注册经门面
         Zpte::registerErrorMessages('nl', array('ZTE101' => 'NL pack'), array());
         $GLOBALS['siteConf']['tpl_error_lang'] = 'nl';
-        $d2 = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        $d2 = Zpte::validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d2[0]['message'], 'NL pack') !== false, 'Zpte::registerErrorMessages 生效');
-        Zandy_Template::clearSiteConfValue('tpl_error_lang');
+        Zpte::clearSiteConfValue('tpl_error_lang');
         // 实例工厂：返回引擎实例（instanceof 双向 + 配置贯通）
         $engine = Zpte::engine(array('tplDir' => $this->tplDir, 'tplCacheBaseDir' => $this->cacheDir, 'tpl_error_lang' => 'en'));
         $this->assertTrue($engine instanceof Zandy_Template_Engine, 'Zpte::engine 返回引擎实例');
@@ -190,31 +190,31 @@ class ErrorSystemTest extends TestKit
     public function testLangPackRegistration()
     {
         // 注册日语包：一条消息 + 一条建议（键 = 目录码 / 规范族码）
-        $ok = Zandy_Template::registerErrorMessages('ja', array(
+        $ok = Zpte::registerErrorMessages('ja', array(
             'ZTE101' => 'テンプレート構文エラー：閉じられていないブロック指令があります：{parts}',
         ), array(
             'ZPTE101' => '対応する閉じタグを追加してください（例：<!--{/if}-->）',
         ));
         $this->assertTrue($ok === true, '注册返回 true');
-        Zandy_Template::setSiteConfValue('tpl_error_lang', 'ja');
-        $d = Zandy_Template::validateDetailed('A<!--{if $x}-->B');
+        Zpte::setSiteConfValue('tpl_error_lang', 'ja');
+        $d = Zpte::validateDetailed('A<!--{if $x}-->B');
         $this->assertTrue(strpos($d[0]['message'], 'テンプレート構文エラー') !== false,
             "语言包消息渲染（实际: " . $d[0]['message'] . "）");
         $this->assertTrue(strpos($d[0]['suggestion'], '閉じタグ') !== false, '语言包建议渲染');
         $this->assertEquals('ZPTE101', $d[0]['code'], '码不受语言包影响');
 
         // 缺键回退：ZTE103 未注册 → 内置 zh
-        $d2 = Zandy_Template::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
+        $d2 = Zpte::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
         $this->assertTrue(strpos($d2[0]['message'], '模板语法错误') !== false, '语言包缺键回退内置 zh');
 
         // 占位符填充：parts 带行号
         $this->assertTrue(strpos($d[0]['message'], "'if'") !== false, '占位符 {parts} 已填充');
 
         // 非法键：空串拒绝
-        $this->assertTrue(Zandy_Template::registerErrorMessages('', array()) === false, '空语言键拒绝');
+        $this->assertTrue(Zpte::registerErrorMessages('', array()) === false, '空语言键拒绝');
 
         // 语言键清理（不污染后续用例）
-        Zandy_Template::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
+        Zpte::clearSiteConfValue('tpl_error_lang'); // 恢复默认（键移除）
     }
 
     public function runAll()

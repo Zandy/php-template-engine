@@ -28,7 +28,7 @@ class DeterminismTest extends TestKit
         }
 
         $compile = function ($tpl) use ($cacheDir) {
-            return Zandy_Template::parse($tpl, sys_get_temp_dir() . '/', $cacheDir);
+            return Zpte::parse($tpl, sys_get_temp_dir() . '/', $cacheDir);
         };
 
         // ── 基础：同内容两次编译逐字节一致 ──
@@ -52,7 +52,7 @@ class DeterminismTest extends TestKit
 
         // ── 产物无随机标识符残留（无 microtime 派生的不可复现成分） ──
         // quote/native 形态无 heredoc 状态机（产物无 Z_ 标识符）——形态专属断言按形态门控
-        if (Zandy_Template::productSyntaxMode() !== 'quote' && Zandy_Template::productSyntaxMode() !== 'native') {
+        if (Zpte::productSyntaxMode() !== 'quote' && Zpte::productSyntaxMode() !== 'native') {
             $this->assertTrue(preg_match('/Z_[a-f0-9]{32}_Y/', $a) === 1, 'heredoc 标识符为 32 位哈希形态');
         }
 
@@ -62,13 +62,13 @@ class DeterminismTest extends TestKit
         touch($tmpFile, time() - 3600);
         $GLOBALS['title'] = 'T';
         $GLOBALS['body'] = 'B';
-        $out = Zandy_Template::outString(basename($tmpFile), sys_get_temp_dir() . '/', $cacheDir);
+        $out = Zpte::outString(basename($tmpFile), sys_get_temp_dir() . '/', $cacheDir);
         $this->assertTrue($out === '<h1>T</h1><p>B</p>', '确定性化后渲染输出正确');
         unlink($tmpFile);
         unset($GLOBALS['title'], $GLOBALS['body']);
 
         // ── validateDetailed/validate 不受影响（同一分析路径回归） ──
-        $this->assertTrue(Zandy_Template::validate('<!--{if $x}-->ok<!--{/if}-->') === array(), '结构诊断回归：合法模板零诊断');
+        $this->assertTrue(Zpte::validate('<!--{if $x}-->ok<!--{/if}-->') === array(), '结构诊断回归：合法模板零诊断');
 
         return $this->summary('产物确定性测试');
     }

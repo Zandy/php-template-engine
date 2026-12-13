@@ -132,7 +132,7 @@ class ConcurrencyP1Test extends TestKit
         file_put_contents($logFile, '');
         file_put_contents($tplDir . 'a.htm', 'A={$x}');
         touch($tplDir . 'a.htm', time() - 10);
-        $artifact = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        $artifact = Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/');
         // 人为让产物过期，等待方必须重新编译（需要拿锁）
         touch($artifact, time() - 99999);
         $lockFile = $artifact . '.lock';
@@ -165,7 +165,7 @@ class ConcurrencyP1Test extends TestKit
             $GLOBALS['siteConf']['tpl_lock_timeout'] = 1;
             $start = microtime(true);
             try {
-                Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+                Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/');
                 file_put_contents($elapsedFile, (string)(microtime(true) - $start));
             } catch (Throwable $e) {
                 file_put_contents($elapsedFile, 'THROW:' . $e->getMessage());
@@ -205,7 +205,7 @@ class ConcurrencyP1Test extends TestKit
         require_once __DIR__ . '/../plugins/fragment-cache.php';
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'f.htm', '<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->');
-        $compiled = Zandy_Template::parse('<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->', $tplDir, $tplDir . 'cache/');
+        $compiled = Zpte::parse('<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->', $tplDir, $tplDir . 'cache/');
         // v1.17.0 存储委托：读路径走 zpte_fragment_store_read（默认实现保留
         // @ 抑制与 miss 语义——下方 pcntl 竞态用例守护行为本身）
         $this->assertTrue(
@@ -239,7 +239,7 @@ class ConcurrencyP1Test extends TestKit
         $renders = 0;
         $end = microtime(true) + 1.5;
         while (microtime(true) < $end) {
-            $out = Zandy_Template::outString('f.htm', $tplDir, $tplDir . 'cache/', false, array('x' => 'V'));
+            $out = Zpte::outString('f.htm', $tplDir, $tplDir . 'cache/', false, array('x' => 'V'));
             $renders++;
             if (strpos($out, 'file_get_contents') !== false || strpos($out, 'Warning') !== false) {
                 $bad++;
@@ -267,7 +267,7 @@ class ConcurrencyP1Test extends TestKit
         $counter = $tplDir . 'parse.count';
         file_put_contents($counter, '');
         // before 插件在 parse 时计数 + 睡眠拉宽竞态窗口（无锁时必现重复解析）
-        Zandy_Template::registerDirective('a3cnt', function ($content, $params, $ctx) use ($counter) {
+        Zpte::registerDirective('a3cnt', function ($content, $params, $ctx) use ($counter) {
             file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
             usleep(150000);
             return '';
@@ -282,7 +282,7 @@ class ConcurrencyP1Test extends TestKit
                 while (!file_exists($go)) {
                     usleep(5000);
                 }
-                Zandy_Template::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/');
+                Zpte::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/');
                 exit(0);
             }
             $pids[] = $pid;
@@ -298,7 +298,7 @@ class ConcurrencyP1Test extends TestKit
             'A-3 outHTML 并发冷启动只解析 1 次（6 进程实际 ' . count($lines) . ' 次）'
         );
         // 产物内容正确
-        $html = Zandy_Template::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/', false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, array('x' => 'V'));
+        $html = Zpte::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/', false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS, array('x' => 'V'));
         $this->assertTrue(
             is_string($html) && strpos($html, 'A') !== false,
             'A-3 outHTML 并发后产物内容正确（HTML_CONTENTS 模式可读）'
@@ -317,7 +317,7 @@ class ConcurrencyP1Test extends TestKit
         $tplDir = $this->makeEnv();
         $counter = $tplDir . 'compile.count';
         file_put_contents($counter, '');
-        Zandy_Template::registerDirective('a4slow', function ($content, $params, $ctx) use ($counter) {
+        Zpte::registerDirective('a4slow', function ($content, $params, $ctx) use ($counter) {
             file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
             usleep(150000);
             return '';
@@ -332,7 +332,7 @@ class ConcurrencyP1Test extends TestKit
                 while (!file_exists($go)) {
                     usleep(5000);
                 }
-                Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/', true);
+                Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/', true);
                 exit(0);
             }
             $pids[] = $pid;
@@ -352,14 +352,14 @@ class ConcurrencyP1Test extends TestKit
         // 同秒内顺序两次 forceRefresh 必须编译 2 次（合并只对真正等待过锁的并发生效）
         $counter2 = $tplDir . 'compile2.count';
         file_put_contents($counter2, '');
-        Zandy_Template::registerDirective('a4slow2', function ($content, $params, $ctx) use ($counter2) {
+        Zpte::registerDirective('a4slow2', function ($content, $params, $ctx) use ($counter2) {
             file_put_contents($counter2, "1\n", FILE_APPEND | LOCK_EX);
             return '';
         }, 'before');
         file_put_contents($tplDir . 'seq.htm', 'S<!--{a4slow2}-->={$x}');
         touch($tplDir . 'seq.htm', time() - 10);
-        Zandy_Template::outCache('seq.htm', $tplDir, $tplDir . 'cache/', true);
-        Zandy_Template::outCache('seq.htm', $tplDir, $tplDir . 'cache/', true);
+        Zpte::outCache('seq.htm', $tplDir, $tplDir . 'cache/', true);
+        Zpte::outCache('seq.htm', $tplDir, $tplDir . 'cache/', true);
         $lines2 = file($counter2, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(
             count($lines2) === 2,
@@ -379,11 +379,11 @@ class ConcurrencyP1Test extends TestKit
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'a.htm', 'A={$x}');
         touch($tplDir . 'a.htm', time() - 10);
-        $artifact = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        $artifact = Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/');
         // 取到路径后删除产物（模拟清缓存窗口），再 include
         unlink($artifact);
         ob_start();
-        $r = Zandy_Template::includeCompiledWithVars($artifact, array('x' => 'V'));
+        $r = Zpte::includeCompiledWithVars($artifact, array('x' => 'V'));
         $incOut = ob_get_clean();
         $this->assertTrue(
             $r === false && strpos($incOut, 'Warning') === false && strpos($incOut, 'include') === false,
@@ -391,7 +391,7 @@ class ConcurrencyP1Test extends TestKit
         );
 
         // template 指令生成代码：is_file 复检 + 缺失重编译 + 仍缺失明确 halt
-        $compiled = Zandy_Template::parse('X<!--{template a.htm}-->Y', $tplDir, $tplDir . 'cache/', 'host.htm');
+        $compiled = Zpte::parse('X<!--{template a.htm}-->Y', $tplDir, $tplDir . 'cache/', 'host.htm');
         $this->assertTrue(
             strpos($compiled, 'is_file($tpl_') !== false,
             'A-5 template 指令生成代码含 is_file 复检（产物缺失重编译）'
@@ -405,7 +405,7 @@ class ConcurrencyP1Test extends TestKit
         }
         file_put_contents($tplDir . 'b.htm', 'B-CONTENT-{$x}');
         touch($tplDir . 'b.htm', time() - 10);
-        Zandy_Template::outCache('b.htm', $tplDir, $tplDir . 'cache/');
+        Zpte::outCache('b.htm', $tplDir, $tplDir . 'cache/');
         $stop = $tplDir . 'stop5';
         $cacheDir = $tplDir . 'cache/';
         $child = pcntl_fork();
@@ -430,7 +430,7 @@ class ConcurrencyP1Test extends TestKit
             $end = microtime(true) + 1.5;
             while (microtime(true) < $end) {
                 try {
-                    $out = Zandy_Template::outString('b.htm', $tplDir, $cacheDir, false, array('x' => 'V'));
+                    $out = Zpte::outString('b.htm', $tplDir, $cacheDir, false, array('x' => 'V'));
                     $renders++;
                     if (strpos($out, 'Failed to open stream') !== false || strpos($out, 'B-CONTENT-V') === false) {
                         $bad++;
@@ -488,7 +488,7 @@ class ConcurrencyP1Test extends TestKit
             . 'ini_set("memory_limit", "128M");' . "\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n"
-            . 'Zandy_Template::outString("a.htm");' . "\n"
+            . 'Zpte::outString("a.htm");' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
         $this->assertTrue(
@@ -508,7 +508,7 @@ class ConcurrencyP1Test extends TestKit
             . 'ini_set("memory_limit", "128M");' . "\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n"
-            . 'Zandy_Template::outString("a.htm");' . "\n"
+            . 'Zpte::outString("a.htm");' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
         $this->assertTrue(
@@ -525,7 +525,7 @@ class ConcurrencyP1Test extends TestKit
         $code = '<?php' . "\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . '$GLOBALS["siteConf"] = ' . var_export($GLOBALS['siteConf'], true) . ";\n"
-            . 'Zandy_Template::outString("t0.htm");' . "\n"
+            . 'Zpte::outString("t0.htm");' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
         $this->assertTrue(
@@ -539,7 +539,7 @@ class ConcurrencyP1Test extends TestKit
             file_put_contents($tplDir . 'n' . $i . '.htm', 'N' . $i . '<!--{template n' . ($i + 1) . '.htm}-->');
         }
         file_put_contents($tplDir . 'n5.htm', 'N5-END');
-        $out = Zandy_Template::outString('n0.htm', $tplDir, $tplDir . 'cache/');
+        $out = Zpte::outString('n0.htm', $tplDir, $tplDir . 'cache/');
         $this->assertTrue(
             strpos($out, 'N5-END') !== false,
             'A-6 正常 5 层嵌套包含渲染成功（含 N5-END）'
@@ -549,7 +549,7 @@ class ConcurrencyP1Test extends TestKit
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'item.htm', '[I{$x}]');
         file_put_contents($tplDir . 'list.htm', '<!--{loop $rows as $x}--><!--{template item.htm}--><!--{/loop}-->');
-        $out = Zandy_Template::outString('list.htm', $tplDir, $tplDir . 'cache/', false, array('rows' => array(1, 2, 3)));
+        $out = Zpte::outString('list.htm', $tplDir, $tplDir . 'cache/', false, array('rows' => array(1, 2, 3)));
         $this->assertTrue(
             substr_count($out, '[I') === 3,
             'A-6 循环内重复包含同一模板不误报环（3 次迭代输出 3 次）'
@@ -570,7 +570,7 @@ class ConcurrencyP1Test extends TestKit
         file_put_contents($tplDir . 'a.htm', 'A={$x}');
         touch($tplDir . 'a.htm', time() - 10);
         // 先编译一次拿到产物路径，再让产物过期、锁路径被目录占位
-        $artifact = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        $artifact = Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/');
         touch($artifact, time() - 99999);
         $lockFile = $artifact . '.lock';
         if (is_file($lockFile)) {
@@ -578,7 +578,7 @@ class ConcurrencyP1Test extends TestKit
         }
         mkdir($lockFile); // 目录占位 → fopen 失败
 
-        $r = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        $r = Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/');
         ini_set('error_log', $prevLog === false ? '' : $prevLog);
 
         $this->assertTrue(
@@ -740,7 +740,7 @@ class ConcurrencyP1Test extends TestKit
             '<!--{set $full = "USER_FULL_VALUE"}-->A<!--{debug-info}-->B[{$full}]'
         );
         ob_start();
-        $out = Zandy_Template::outString('di.htm', $tplDir, $tplDir . 'cache/');
+        $out = Zpte::outString('di.htm', $tplDir, $tplDir . 'cache/');
         ob_end_clean();
         $this->assertTrue(
             strpos($out, 'B[USER_FULL_VALUE]') !== false,
@@ -789,7 +789,7 @@ class ConcurrencyP1Test extends TestKit
             . 'error_reporting(E_ALL);' . "\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . '$GLOBALS["siteConf"] = ' . var_export($conf, true) . ";\n"
-            . 'Zandy_Template::outCache("a.htm", "", ' . var_export($tplDir . 'cache/', true) . ');' . "\n"
+            . 'Zpte::outCache("a.htm", "", ' . var_export($tplDir . 'cache/', true) . ');' . "\n"
             . 'echo "NO_HALT";' . "\n";
         list($rc, $out) = $this->runScript($code);
         $this->assertTrue(
@@ -816,7 +816,7 @@ class ConcurrencyP1Test extends TestKit
         file_put_contents($tplDir . 'sub/a.htm', 'A={$x}');
         $htmlCacheDir = $tplDir . 'cache/html/';
         mkdir($htmlCacheDir, 0777, true);
-        $r = Zandy_Template::outHTML('sub/a.htm', $tplDir, $htmlCacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
+        $r = Zpte::outHTML('sub/a.htm', $tplDir, $htmlCacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
         $this->assertTrue(
             is_string($r) && is_file($r),
             'B-13 outHTML 子目录模板渲染成功'
@@ -827,7 +827,7 @@ class ConcurrencyP1Test extends TestKit
         );
         // 缓存目录不存在时按真实产物路径创建（历史靠错误 mkdir 碰巧创建 cacheDir）
         $freshDir = $tplDir . 'cache/html2/';
-        $r2 = Zandy_Template::outHTML('sub/a.htm', $tplDir, $freshDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
+        $r2 = Zpte::outHTML('sub/a.htm', $tplDir, $freshDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML, array('x' => 'V'));
         $this->assertTrue(
             is_string($r2) && is_file($r2) && is_dir($freshDir) && !is_dir($freshDir . 'sub'),
             'B-13 缓存目录不存在时 outHTML 按真实产物路径创建目录并成功'
@@ -873,7 +873,7 @@ class ConcurrencyP1Test extends TestKit
         }, E_USER_WARNING);
         $name = 'v2rem_' . substr(md5(uniqid()), 0, 8);
         $argType = null;
-        Zandy_Template::registerDirective($name, function ($content, $params, $ctx) use (&$argType) {
+        Zpte::registerDirective($name, function ($content, $params, $ctx) use (&$argType) {
             $argType = gettype($content);
             return 'W';
         }, 'after', array('contract' => 2));
@@ -885,7 +885,7 @@ class ConcurrencyP1Test extends TestKit
         // 渲染触发 handler（after 插件在 parse 阶段执行），验证实参类型
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'x.htm', 'A<!--{' . $name . '}-->B<!--{/' . $name . '}-->C');
-        Zandy_Template::parse('A<!--{' . $name . '}-->B<!--{/' . $name . '}-->C', $tplDir, $tplDir . 'cache/');
+        Zpte::parse('A<!--{' . $name . '}-->B<!--{/' . $name . '}-->C', $tplDir, $tplDir . 'cache/');
         $this->assertTrue(
             $argType === 'string',
             '契约 v2 移除 BC 守卫：handler 第一参实收契约 v1 字符串'
@@ -904,26 +904,26 @@ class ConcurrencyP1Test extends TestKit
         }, E_USER_WARNING);
 
         $name = 'b15dup_' . substr(md5(uniqid()), 0, 8);
-        Zandy_Template::registerDirective($name, function ($content, $params, $ctx) {
+        Zpte::registerDirective($name, function ($content, $params, $ctx) {
             return 'FIRST';
         });
-        Zandy_Template::registerDirective($name, function ($content, $params, $ctx) {
+        Zpte::registerDirective($name, function ($content, $params, $ctx) {
             return 'SECOND';
         });
         $dirWarnings = count($warnings);
 
         $fname = 'b15fn_' . substr(md5(uniqid()), 0, 8);
-        Zandy_Template::registerFunction($fname, function ($v) {
+        Zpte::registerFunction($fname, function ($v) {
             return $v;
         });
-        Zandy_Template::registerFunction($fname, function ($v) {
+        Zpte::registerFunction($fname, function ($v) {
             return $v;
         });
         $fnWarnings = count($warnings) - $dirWarnings;
 
         // 新名字注册不得告警
         $fresh = 'b15fresh_' . substr(md5(uniqid()), 0, 8);
-        Zandy_Template::registerDirective($fresh, function ($content, $params, $ctx) {
+        Zpte::registerDirective($fresh, function ($content, $params, $ctx) {
             return 'X';
         });
         $freshWarnings = count($warnings) - $dirWarnings - $fnWarnings;
@@ -946,7 +946,7 @@ class ConcurrencyP1Test extends TestKit
         // 先到先得行为不变
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'd.htm', 'A<!--{' . $name . '}-->B');
-        $out = Zandy_Template::outString('d.htm', $tplDir, $tplDir . 'cache/');
+        $out = Zpte::outString('d.htm', $tplDir, $tplDir . 'cache/');
         $this->assertTrue(
             strpos($out, 'AFIRSTB') !== false && strpos($out, 'SECOND') === false,
             'B-15 重复注册仍先到先得（行为不变）'

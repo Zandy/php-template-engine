@@ -46,7 +46,7 @@ class ProductSyntaxTest extends TestKit
             $GLOBALS['siteConf'][$k] = $v;
         }
         $tplFile = $this->root . 'tpl/' . $name;
-        $out = Zandy_Template::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
+        $out = Zpte::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
         unset($GLOBALS['siteConf']['tpl_product_syntax']);
         return $out;
     }

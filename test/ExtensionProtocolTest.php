@@ -20,7 +20,7 @@ class ExtensionProtocolTest extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -63,14 +63,14 @@ class ExtensionProtocolTest extends TestKit
         $h = function ($c, $p, $ctx) {
             return $c;
         };
-        Zandy_Template::registerDirective('proto-dir-after', $h, 'after');
-        Zandy_Template::registerDirective('proto-dir-before', $h, 'before');
-        Zandy_Template::registerFunction('proto-fn', function ($v, $p) {
+        Zpte::registerDirective('proto-dir-after', $h, 'after');
+        Zpte::registerDirective('proto-dir-before', $h, 'before');
+        Zpte::registerFunction('proto-fn', function ($v, $p) {
             return $v;
         });
-        $dirs = Zandy_Template::getRegisteredDirectives();
-        $fns = Zandy_Template::getRegisteredFunctions();
-        $vals = Zandy_Template::getRegisteredValidators();
+        $dirs = Zpte::getRegisteredDirectives();
+        $fns = Zpte::getRegisteredFunctions();
+        $vals = Zpte::getRegisteredValidators();
         $ok = isset($dirs['after']['proto-dir-after']) && isset($dirs['before']['proto-dir-before']);
         $ok = $ok && isset($fns['after']['proto-fn']);
         $ok = $ok && is_array($vals);
@@ -80,10 +80,10 @@ class ExtensionProtocolTest extends TestKit
     /** 注册→编译→生效全链路 */
     private function testRegistrationToCompileLifecycle()
     {
-        Zandy_Template::registerDirective('proto-hello', function ($content, $params, $ctx) {
+        Zpte::registerDirective('proto-hello', function ($content, $params, $ctx) {
             return '<b>HELLO:' . $params . '</b>' . $content;
         });
-        $code = Zandy_Template::parse('<!--{proto-hello world}-->');
+        $code = Zpte::parse('<!--{proto-hello world}-->');
         $out = self::render($code);
         $this->assertTrue(strpos($out, '<b>HELLO:world</b>') !== false, '协议全链路：注册指令→编译→handler 生效');
     }
@@ -91,13 +91,13 @@ class ExtensionProtocolTest extends TestKit
     /** 重复注册防护：同名第二次注册被忽略（先到先得） */
     private function testDuplicateRegistrationGuard()
     {
-        Zandy_Template::registerDirective('proto-dup', function ($c, $p, $ctx) {
+        Zpte::registerDirective('proto-dup', function ($c, $p, $ctx) {
             return 'FIRST';
         });
-        Zandy_Template::registerDirective('proto-dup', function ($c, $p, $ctx) {
+        Zpte::registerDirective('proto-dup', function ($c, $p, $ctx) {
             return 'SECOND';
         });
-        $code = Zandy_Template::parse('<!--{proto-dup}-->');
+        $code = Zpte::parse('<!--{proto-dup}-->');
         $out = self::render($code);
         $this->assertTrue(strpos($out, 'FIRST') !== false && strpos($out, 'SECOND') === false, '重复注册防护：先到先得，第二个 handler 被忽略');
     }
@@ -110,11 +110,11 @@ class ExtensionProtocolTest extends TestKit
             $warned = strpos($msg, 'conflicts with a built-in') !== false;
             return true;
         });
-        Zandy_Template::registerDirective('if', function ($c, $p, $ctx) {
+        Zpte::registerDirective('if', function ($c, $p, $ctx) {
             return 'HIJACK';
         });
         restore_error_handler();
-        $dirs = Zandy_Template::getRegisteredDirectives();
+        $dirs = Zpte::getRegisteredDirectives();
         $notRegistered = !isset($dirs['after']['if']) && !isset($dirs['before']['if']);
         $this->assertTrue($warned && $notRegistered, '保留名拒绝：内置指令名注册被拒并告警，注册表无污染');
     }
@@ -123,11 +123,11 @@ class ExtensionProtocolTest extends TestKit
     private function testContextFields()
     {
         $captured = null;
-        Zandy_Template::registerDirective('proto-ctx', function ($content, $params, $ctx) use (&$captured) {
+        Zpte::registerDirective('proto-ctx', function ($content, $params, $ctx) use (&$captured) {
             $captured = $ctx;
             return '';
         });
-        Zandy_Template::parse('<!--{proto-ctx}-->', '/tmp/tpl/', '/tmp/cache/', 'demo.htm');
+        Zpte::parse('<!--{proto-ctx}-->', '/tmp/tpl/', '/tmp/cache/', 'demo.htm');
         $ok = is_array($captured)
             && array_key_exists('tplDir', $captured)
             && array_key_exists('cacheDir', $captured)
@@ -141,12 +141,12 @@ class ExtensionProtocolTest extends TestKit
     private function testFilterContract()
     {
         $received = array();
-        Zandy_Template::registerFunction('proto-wrap', function ($value, $params) use (&$received) {
+        Zpte::registerFunction('proto-wrap', function ($value, $params) use (&$received) {
             $received = array($value, $params);
             return 'strtoupper(' . $value . ')';
         });
         $GLOBALS['pv'] = 'abc';
-        $code = Zandy_Template::parse('{$pv|proto-wrap:7}');
+        $code = Zpte::parse('{$pv|proto-wrap:7}');
         $out = self::render($code);
         $ok = $out === 'ABC' && $received[0] === '$pv' && $received[1] === '7';
         $this->assertTrue($ok, '过滤器契约：handler 收表达式串与参数，返回变换后表达式（渲染 ABC）');
@@ -159,13 +159,13 @@ class ExtensionProtocolTest extends TestKit
         $baseDir = dirname(__DIR__);
         $code = "<?php chdir(" . var_export($baseDir, true) . ");\n"
             . "require_once " . var_export($baseDir . '/Template.php', true) . ";\n"
-            . "Zandy_Template::registerValidator(function (\$tpl) {\n"
+            . "Zpte::registerValidator(function (\$tpl) {\n"
             . "    if (strpos(\$tpl, 'FORBIDDEN') !== false) {\n"
-            . "        Zandy_Template::halt('校验器拦截：模板含 FORBIDDEN', true);\n"
+            . "        Zpte::halt('校验器拦截：模板含 FORBIDDEN', true);\n"
             . "    }\n"
             . "});\n"
             . "ob_start();\n"
-            . "Zandy_Template::parse('X<!--{if \$a}-->FORBIDDEN<!--{/if}-->');\n"
+            . "Zpte::parse('X<!--{if \$a}-->FORBIDDEN<!--{/if}-->');\n"
             . "ob_end_clean();\n"
             . "echo 'PARSE_OK';\n";
         $f = sys_get_temp_dir() . '/zpte_proto_' . uniqid() . '.php';

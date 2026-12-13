@@ -49,11 +49,11 @@ class IcuPluralTest extends TestKit
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        $code = Zandy_Template::parse($tpl, $this->root . 'tpl/', $this->root . 'cache/');
+        $code = Zpte::parse($tpl, $this->root . 'tpl/', $this->root . 'cache/');
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -200,7 +200,7 @@ class IcuPluralTest extends TestKit
     /** 契约 10：validateDetailed ICU 分支未闭合 → ZTE110/ZPTE110 */
     public function testValidateUnclosedBranch()
     {
-        $diags = Zandy_Template::validateDetailed('{$n, plural, =0 {无} one {1 个');
+        $diags = Zpte::validateDetailed('{$n, plural, =0 {无} one {1 个');
         $found = false;
         foreach ($diags as $d) {
             if (isset($d['code']) && $d['code'] === 'ZPTE110') {
@@ -267,31 +267,31 @@ class IcuPluralTest extends TestKit
 
         // select + offset 编译期诊断（offset 仅属 plural）——halt(255) 会
         // 终止套件进程，改用 validateDetailed 断言（与编译期同一判定路径）
-        $d1 = Zandy_Template::validateDetailed('{$x, select, offset:1 a {A} other {B}}');
+        $d1 = Zpte::validateDetailed('{$x, select, offset:1 a {A} other {B}}');
         $this->assertTrue(count($d1) > 0 && strpos($d1[0]['message'], 'offset 仅属 plural') !== false, 'select+offset 编译期诊断');
 
         // offset 非整数编译期诊断
-        $d2 = Zandy_Template::validateDetailed('{$_n, plural, offset:abc one {A} other {B}}');
+        $d2 = Zpte::validateDetailed('{$_n, plural, offset:abc one {A} other {B}}');
         $this->assertTrue(count($d2) > 0 && strpos($d2[0]['message'], 'offset 必须是整数') !== false, 'offset:abc 编译期诊断');
 
         // validate 对合法 offset 模板零误报
-        $diag = Zandy_Template::validateDetailed('{$_n, plural, offset:1 =0 {a} =1 {b} one {c} other {d}}');
+        $diag = Zpte::validateDetailed('{$_n, plural, offset:1 =0 {a} =1 {b} one {c} other {d}}');
         $this->assertEquals(0, count($diag), 'validate 合法 offset 模板零诊断');
 
         // 无 offset 产物兼容：不生成减法（历史产物逐字节一致）
-        $code = Zandy_Template::parse('{$_n, plural, =0 {a} one {b} other {#}}', $this->root . 'tpl/', $this->root . 'cache/');
+        $code = Zpte::parse('{$_n, plural, =0 {a} one {b} other {#}}', $this->root . 'tpl/', $this->root . 'cache/');
         $this->assertTrue(strpos($code, ' - ') === false, '无 offset 产物不含减法（历史兼容）');
     }
 
     public function testProductPhp56Compat()
     {
-        $code = Zandy_Template::parse(
+        $code = Zpte::parse(
             '{$n, plural, =0 {无} one {1 项} other {# 项}}{$g, select, male {先生} other {其他}}',
             $this->root . 'tpl/',
             $this->root . 'cache/'
         );
         $tmp = tempnam(sys_get_temp_dir(), 'zpte_icu_prod_') . '.php';
-        file_put_contents($tmp, (Zandy_Template::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
+        file_put_contents($tmp, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
         @unlink($tmp);
         $this->assertTrue($c === 0, 'ICU 产物 php -l 通过（5.6 兼容语法形态）');

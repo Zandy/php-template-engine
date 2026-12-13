@@ -34,12 +34,12 @@ class DiagnosticsTest extends TestKit
             '<!--{switch $x}--><!--{default}--><!--{default}--><!--{/switch}-->' => 'ZPTE107', // 重复 default
         );
         foreach ($cases as $tpl => $expectCode) {
-            $d = Zandy_Template::validateDetailed($tpl);
+            $d = Zpte::validateDetailed($tpl);
             $this->assertTrue(count($d) >= 1 && $d[0]['code'] === $expectCode, "错误码分类 → {$expectCode}");
         }
 
         // ── 字段完整性 ──
-        $d = Zandy_Template::validateDetailed("A<!--{if \$x}-->B");
+        $d = Zpte::validateDetailed("A<!--{if \$x}-->B");
         $this->assertTrue(count($d) === 1, '未闭合产生单条诊断');
         $this->assertTrue($d[0]['level'] === 'error', 'level 字段为 error');
         $this->assertTrue($d[0]['line'] === 1, '行号提取正确');
@@ -48,17 +48,17 @@ class DiagnosticsTest extends TestKit
         $this->assertTrue(strpos($d[0]['message'], '未闭合') !== false, '原始消息保留');
 
         // ── 多行行号与片段 ──
-        $d = Zandy_Template::validateDetailed("line1\nline2\n<!--{if \$x}-->");
+        $d = Zpte::validateDetailed("line1\nline2\n<!--{if \$x}-->");
         $this->assertTrue($d[0]['line'] === 3, '多行模板行号正确');
         $this->assertTrue($d[0]['snippet'] === '<!--{if $x}-->', '多行模板片段为出错行');
 
         // ── 交错嵌套：两个不匹配对各自报告（消息不同，非重复） ──
-        $d = Zandy_Template::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
+        $d = Zpte::validateDetailed('<!--{if $x}--><!--{loop $a as $b}--><!--{/if}--><!--{/loop}-->');
         $this->assertTrue(count($d) === 2, '交错嵌套报告两个不匹配对');
         $this->assertTrue($d[0]['code'] === 'ZPTE103' && $d[1]['code'] === 'ZPTE103', '两条均为 ZPTE103');
 
         // ── 同消息去重 ──
-        $d = Zandy_Template::validateDetailed('<!--{if $x}-->');
+        $d = Zpte::validateDetailed('<!--{if $x}-->');
         $msgs = array();
         foreach ($d as $x) {
             $msgs[] = $x['message'];
@@ -66,13 +66,13 @@ class DiagnosticsTest extends TestKit
         $this->assertTrue(count($msgs) === count(array_unique($msgs)), '同消息不重复报告');
 
         // ── 合法模板零诊断 ──
-        $this->assertTrue(Zandy_Template::validateDetailed('<!--{if $x}-->ok<!--{/if}-->') === array(), '合法模板零诊断');
-        $this->assertTrue(Zandy_Template::validateDetailed('') === array(), '空模板零诊断');
+        $this->assertTrue(Zpte::validateDetailed('<!--{if $x}-->ok<!--{/if}-->') === array(), '合法模板零诊断');
+        $this->assertTrue(Zpte::validateDetailed('') === array(), '空模板零诊断');
 
         // ── 与 validate() 消息一致（同一分析路径） ──
         $tpl = 'A<!--{if $x}-->B';
-        $plain = Zandy_Template::validate($tpl);
-        $detail = Zandy_Template::validateDetailed($tpl);
+        $plain = Zpte::validate($tpl);
+        $detail = Zpte::validateDetailed($tpl);
         $this->assertTrue(count($plain) === count($detail) && $plain[0] === $detail[0]['message'], 'validate 与 validateDetailed 消息一致');
 
         // ── 实例化 API 转发 ──
@@ -86,7 +86,7 @@ class DiagnosticsTest extends TestKit
         // ── 去重分支返回结构守护（既有缺陷修复：去重命中曾 return $messages
         // 逃逸分类——裸字符串穿透公开 API 契约；修复后应跳过重复并继续分类） ──
         $dupTpl = '<!--{/if}--><!--{/if}--><!--{/loop}--><!--{/loop}-->';
-        $d3 = Zandy_Template::validateDetailed($dupTpl);
+        $d3 = Zpte::validateDetailed($dupTpl);
         $allArrays = true;
         foreach ($d3 as $d) {
             if (!is_array($d) || !isset($d['code'], $d['message'], $d['suggestion'])) {

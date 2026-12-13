@@ -20,7 +20,7 @@
  * 5. 渲染输出零变化：有/无 else、空/非空数据，渲染结果与历史一致；
  * 6. 空 Traversable + foreach-else：空态分支（had 标志语义）不变。
  *
- * 注：产物形态断言基于 Zandy_Template::parse() 返回的产物源码。
+ * 注：产物形态断言基于 Zpte::parse() 返回的产物源码。
  */
 
 require_once __DIR__ . '/lib/TestKit.php';
@@ -45,7 +45,7 @@ class LoopWrapperSlimTest extends TestKit
     /** 编译模板并返回产物源码 */
     private function compileTpl($tpl, $name = 't.htm')
     {
-        return Zandy_Template::parse($tpl, $this->root . 'tpl/', $this->root . 'cache/', $name);
+        return Zpte::parse($tpl, $this->root . 'tpl/', $this->root . 'cache/', $name);
     }
 
     /** 渲染模板（写源文件 + outString 生产入口） */
@@ -55,7 +55,7 @@ class LoopWrapperSlimTest extends TestKit
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
-        $out = Zandy_Template::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
+        $out = Zpte::outString($name, $this->root . 'tpl/', $this->root . 'cache/');
         foreach ($vars as $k => $v) {
             unset($GLOBALS[$k]);
         }

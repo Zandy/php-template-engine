@@ -58,7 +58,7 @@ class DoubleIncludeTest extends TestKit
 
         /* ── 3. 双包含后功能冒烟（状态迁移/委托未因重包含损坏）── */
         $tpl = '<!--{cache key="di1" time="60"}-->DI<!--{/cache}-->';
-        $code = Zandy_Template::parse($tpl, dirname(__DIR__) . '/', $dir);
+        $code = Zpte::parse($tpl, dirname(__DIR__) . '/', $dir);
         $this->assertTrue(strpos($code, '__FRAGMENT_CACHE_MARKER') !== false || strpos($code, 'DI') !== false, '双包含后片段缓存编译通路');
         $n++;
 

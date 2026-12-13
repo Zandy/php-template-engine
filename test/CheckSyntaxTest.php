@@ -72,7 +72,7 @@ class CheckSyntaxTest extends TestKit
             // 如果不存在但 exec 可用，应该使用 php-cli
             // 否则使用 eval
 
-            $result = Zandy_Template::check_syntax($validFile, 'test');
+            $result = Zpte::check_syntax($validFile, 'test');
             // check_syntax 在语法正确时不会 halt，所以这里主要测试不会报错
             // 实际测试需要检查使用了哪个方法（通过反射或日志）
 

@@ -103,7 +103,7 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册一个测试插件
-            Zandy_Template::registerDirective('test-directive', function ($content, $params, $context) {
+            Zpte::registerDirective('test-directive', function ($content, $params, $context) {
                 return "TEST: $params - $content";
             }, 'after');
 
@@ -131,7 +131,7 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册一个测试插件
-            Zandy_Template::registerDirective('test-before', function ($content, $params, $context) {
+            Zpte::registerDirective('test-before', function ($content, $params, $context) {
                 return "BEFORE: $params";
             }, 'before');
 
@@ -159,7 +159,7 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册一个测试函数插件
-            Zandy_Template::registerFunction('test-func', function ($value, $params = '') {
+            Zpte::registerFunction('test-func', function ($value, $params = '') {
                 return "FUNC: $value";
             }, 'after');
 
@@ -187,14 +187,14 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册一个测试插件
-            Zandy_Template::registerDirective('custom-loop', function ($content, $params, $context) {
+            Zpte::registerDirective('custom-loop', function ($content, $params, $context) {
                 $EOB = $context['EOB'];
                 return "\r\n$EOB;\r\nforeach($params as \$item) { echo <<<$EOB\r\n$content\r\n$EOB;\r\n} echo <<<$EOB\r\n";
             }, 'after');
 
             // 测试模板
             $template = '<!--{custom-loop $items}-->Item: {$item}<!--{/custom-loop}-->';
-            $result = Zandy_Template::parse($template);
+            $result = Zpte::parse($template);
 
             // 验证结果包含 foreach 循环
             return strpos($result, 'foreach') !== false && strpos($result, '$items') !== false;
@@ -219,13 +219,13 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册一个测试插件
-            Zandy_Template::registerDirective('custom-command', function ($content, $params, $context) {
+            Zpte::registerDirective('custom-command', function ($content, $params, $context) {
                 return "CUSTOM: $params";
             }, 'after');
 
             // 测试模板
             $template = '<!--{custom-command $param}-->';
-            $result = Zandy_Template::parse($template);
+            $result = Zpte::parse($template);
 
             // 验证结果包含自定义内容
             return strpos($result, 'CUSTOM:') !== false;
@@ -250,18 +250,18 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册 before 插件
-            Zandy_Template::registerDirective('before-plugin', function ($content, $params, $context) {
+            Zpte::registerDirective('before-plugin', function ($content, $params, $context) {
                 return "BEFORE_PLUGIN";
             }, 'before');
 
             // 注册 after 插件
-            Zandy_Template::registerDirective('after-plugin', function ($content, $params, $context) {
+            Zpte::registerDirective('after-plugin', function ($content, $params, $context) {
                 return "AFTER_PLUGIN";
             }, 'after');
 
             // 测试模板
             $template = '<!--{before-plugin}--><!--{after-plugin}-->';
-            $result = Zandy_Template::parse($template);
+            $result = Zpte::parse($template);
 
             // 验证 before 插件和 after 插件都能正确执行，且执行顺序正确
             // 注意：
@@ -284,7 +284,7 @@ class PluginSystemTest extends TestKit
             // 验证两个插件都被执行了，且都在产物内容中
             //（native 形态产物可为纯 HTML 序列——无 echo/heredoc/岛标签，
             // firstEchoPos 检查仅对非 native 形态有意义）
-            $isNative = Zandy_Template::productSyntaxMode() === 'native';
+            $isNative = Zpte::productSyntaxMode() === 'native';
             if ($beforePos === false || $afterPos === false || (!$isNative && $firstEchoPos === false)) {
                 return false;
             }
@@ -315,7 +315,7 @@ class PluginSystemTest extends TestKit
             $contextReceived = null;
 
             // 注册一个测试插件，捕获上下文
-            Zandy_Template::registerDirective('context-test', function ($content, $params, $context) use (&$contextReceived) {
+            Zpte::registerDirective('context-test', function ($content, $params, $context) use (&$contextReceived) {
                 $contextReceived = $context;
                 return "CONTEXT_TEST";
             }, 'after');
@@ -324,7 +324,7 @@ class PluginSystemTest extends TestKit
             $template = '<!--{context-test}-->';
             $tplDir = '/test/templates';
             $cacheDir = '/test/cache';
-            Zandy_Template::parse($template, $tplDir, $cacheDir);
+            Zpte::parse($template, $tplDir, $cacheDir);
 
             // 验证上下文信息
             // F-01：tplDir 经 normalizeTplDir 统一补尾部分隔符（核心与插件同一约定），
@@ -358,13 +358,13 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册一个测试函数插件
-            Zandy_Template::registerFunction('upper', function ($value, $params = '') {
+            Zpte::registerFunction('upper', function ($value, $params = '') {
                 return "strtoupper($value)";
             }, 'after');
 
             // 测试模板
             $template = 'Hello: {$name|upper}';
-            $result = Zandy_Template::parse($template);
+            $result = Zpte::parse($template);
 
             // 验证结果包含转换后的代码
             // {$name|upper} 应该被转换为 {echo strtoupper($name)}
@@ -389,14 +389,14 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册一个带参数的函数插件
-            Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
+            Zpte::registerFunction('truncate', function ($value, $params = '') {
                 $length = !empty($params) ? (int)$params : 50;
                 return "substr($value, 0, $length)";
             }, 'after');
 
             // 测试模板
             $template = 'Text: {$text|truncate:10}';
-            $result = Zandy_Template::parse($template);
+            $result = Zpte::parse($template);
 
             // 验证结果包含转换后的代码
             // {$text|truncate:10} 应该被转换为 {echo substr($text, 0, 10)}
@@ -421,28 +421,28 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册多个函数插件
-            Zandy_Template::registerFunction('upper', function ($value, $params = '') {
+            Zpte::registerFunction('upper', function ($value, $params = '') {
                 return "strtoupper($value)";
             }, 'after');
 
-            Zandy_Template::registerFunction('escape', function ($value, $params = '') {
+            Zpte::registerFunction('escape', function ($value, $params = '') {
                 return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
             }, 'after');
 
-            Zandy_Template::registerFunction('lower', function ($value, $params = '') {
+            Zpte::registerFunction('lower', function ($value, $params = '') {
                 return "strtolower($value)";
             }, 'after');
 
             // 测试 1: 单个过滤器（向后兼容）
             $template1 = '{$var|upper}';
-            $result1 = Zandy_Template::parse($template1);
+            $result1 = Zpte::parse($template1);
             if (strpos($result1, 'strtoupper($var)') === false) {
                 return false;
             }
 
             // 测试 2: 过滤器链（两个过滤器）
             $template2 = '{$var|upper|escape}';
-            $result2 = Zandy_Template::parse($template2);
+            $result2 = Zpte::parse($template2);
             // 应该生成：htmlspecialchars(strtoupper($var), ENT_QUOTES, 'UTF-8')
             //（mock 处理器原样产出——引擎 (string) cast 仅作用于引擎自有包裹层）
             if (strpos($result2, 'htmlspecialchars(strtoupper($var)') === false) {
@@ -451,7 +451,7 @@ class PluginSystemTest extends TestKit
 
             // 测试 3: 过滤器链（三个过滤器）
             $template3 = '{$var|lower|upper|escape}';
-            $result3 = Zandy_Template::parse($template3);
+            $result3 = Zpte::parse($template3);
             // 应该生成：htmlspecialchars(strtoupper(strtolower($var)), ENT_QUOTES, 'UTF-8')
             if (strpos($result3, 'htmlspecialchars(strtoupper(strtolower($var)') === false) {
                 return false;
@@ -478,22 +478,22 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册测试过滤器
-            Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
+            Zpte::registerFunction('truncate', function ($value, $params = '') {
                 $length = !empty($params) ? (int)$params : 50;
                 return "substr($value, 0, $length)";
             }, 'after');
 
-            Zandy_Template::registerFunction('upper', function ($value, $params = '') {
+            Zpte::registerFunction('upper', function ($value, $params = '') {
                 return "strtoupper($value)";
             }, 'after');
 
-            Zandy_Template::registerFunction('escape', function ($value, $params = '') {
+            Zpte::registerFunction('escape', function ($value, $params = '') {
                 return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
             }, 'after');
 
             // 测试：过滤器链（带参数）
             $template = '{$var|truncate:10|upper|escape}';
-            $result = Zandy_Template::parse($template);
+            $result = Zpte::parse($template);
             // 应该生成：htmlspecialchars(strtoupper(substr($var, 0, 10)), ENT_QUOTES, 'UTF-8')
             if (strpos($result, 'htmlspecialchars(strtoupper(substr($var, 0, 10)') === false) {
                 return false;
@@ -520,7 +520,7 @@ class PluginSystemTest extends TestKit
             ]);
 
             // 注册测试过滤器（参数中包含 | 字符）
-            Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
+            Zpte::registerFunction('truncate', function ($value, $params = '') {
                 // 参数可能是 "10|20" 这样的格式，需要解析
                 if (strpos($params, '|') !== false) {
                     $parts = explode('|', $params);
@@ -531,13 +531,13 @@ class PluginSystemTest extends TestKit
                 return "substr($value, 0, $length)";
             }, 'after');
 
-            Zandy_Template::registerFunction('escape', function ($value, $params = '') {
+            Zpte::registerFunction('escape', function ($value, $params = '') {
                 return "htmlspecialchars($value, ENT_QUOTES, 'UTF-8')";
             }, 'after');
 
             // 测试1：双引号参数
             $template1 = '{$var|truncate:"10|20"|escape}';
-            $result1 = Zandy_Template::parse($template1);
+            $result1 = Zpte::parse($template1);
             // 应该生成：htmlspecialchars(substr($var, 0, 10), ENT_QUOTES, 'UTF-8')
             // 参数应该是 "10|20"（完整字符串），但实际使用时会解析为 10
             if (strpos($result1, 'htmlspecialchars(substr($var, 0, 10)') === false) {
@@ -546,7 +546,7 @@ class PluginSystemTest extends TestKit
 
             // 测试2：单引号参数
             $template2 = '{$var|truncate:\'10|20\'|escape}';
-            $result2 = Zandy_Template::parse($template2);
+            $result2 = Zpte::parse($template2);
             // 应该生成：htmlspecialchars(substr($var, 0, 10), ENT_QUOTES, 'UTF-8')
             if (strpos($result2, 'htmlspecialchars(substr($var, 0, 10)') === false) {
                 return false;
@@ -572,7 +572,7 @@ $pluginRequire
 \$expectedError = %s;
 ob_start();
 try {
-    Zandy_Template::parse(\$template);
+    Zpte::parse(\$template);
     \$output = ob_get_clean();
     if (\$expectedError === null) {
         // 应该成功，没有错误输出
@@ -617,7 +617,7 @@ PHP;
             $template1 = '<!--{when $a}-->A<!--{else-when $b}-->B<!--{end-when}-->';
             $test1 = false;
             try {
-                $result1 = Zandy_Template::parse($template1);
+                $result1 = Zpte::parse($template1);
                 $test1 = true; // 应该成功，不抛出异常
             } catch (Exception $e) {
                 $test1 = false;
@@ -636,7 +636,7 @@ PHP;
             $template5 = '<!--{when $a}-->A<!--{when $b}-->B<!--{end-when}--><!--{end-when}-->';
             $test5 = false;
             try {
-                $result5 = Zandy_Template::parse($template5);
+                $result5 = Zpte::parse($template5);
                 $test5 = true; // 应该成功
             } catch (Exception $e) {
                 $test5 = false;
@@ -646,7 +646,7 @@ PHP;
             $template6 = '<!--{when $a}-->A<!--{end-when}--><!--{when $b}-->B<!--{end-when}-->';
             $test6 = false;
             try {
-                $result6 = Zandy_Template::parse($template6);
+                $result6 = Zpte::parse($template6);
                 $test6 = true; // 应该成功
             } catch (Exception $e) {
                 $test6 = false;
@@ -665,7 +665,7 @@ PHP;
             $template1 = '<!--{custom-loop $items as $item}--><div>Item: {$item}</div><!--{/custom-loop}-->';
             $test1 = false;
             try {
-                $result1 = Zandy_Template::parse($template1);
+                $result1 = Zpte::parse($template1);
                 $test1 = true; // 应该成功，不抛出异常
             } catch (Exception $e) {
                 $test1 = false;
@@ -681,7 +681,7 @@ PHP;
             $template4 = '<!--{custom-loop $items as $item}--><div>Item: {$item}<!--{custom-loop $subitems as $subitem}--><span>{$subitem}</span><!--{/custom-loop}--></div><!--{/custom-loop}-->';
             $test4 = false;
             try {
-                $result4 = Zandy_Template::parse($template4);
+                $result4 = Zpte::parse($template4);
                 $test4 = true; // 应该成功
             } catch (Exception $e) {
                 $test4 = false;
@@ -691,7 +691,7 @@ PHP;
             $template5 = '<!--{custom-loop $items as $item}--><div>Item: {$item}</div><!--{/custom-loop}--><!--{custom-loop $users as $user}--><div>User: {$user}</div><!--{/custom-loop}-->';
             $test5 = false;
             try {
-                $result5 = Zandy_Template::parse($template5);
+                $result5 = Zpte::parse($template5);
                 $test5 = true; // 应该成功
             } catch (Exception $e) {
                 $test5 = false;
@@ -713,9 +713,9 @@ PHP;
             // 测试 1: tpl_debug 未开启（fail-closed）——不得输出任何调试信息
             // 历史缺陷：门禁变量计算后未使用，调试信息无条件输出（信息泄露面）
             unset($GLOBALS['siteConf']['tpl_debug'], $GLOBALS['siteConf']['tpl_debug_full']);
-            $code1 = Zandy_Template::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
+            $code1 = Zpte::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
             ob_start();
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code1 : $code1);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code1 : $code1);
             $html1 = ob_get_clean();
             // fail-closed：门禁关闭时运行时零输出（编译产物含生成代码属正常，断言运行时行为）
             $test1 = ($html1 === '');
@@ -723,15 +723,15 @@ PHP;
 
             // 测试 2: tpl_debug=true 时运行时代码包含基础信息输出
             $GLOBALS['siteConf']['tpl_debug'] = true;
-            $result2 = Zandy_Template::parse('<!--{debug-info}-->', '/test/tpl', '/test/cache', 'test.htm');
+            $result2 = Zpte::parse('<!--{debug-info}-->', '/test/tpl', '/test/cache', 'test.htm');
             $test2 = (strpos($result2, '模板调试信息') !== false && strpos($result2, "date('Y-m-d H:i:s')") !== false);
             $details[] = 't2运行时代码=' . var_export($test2, true);
 
             // 测试 3: 运行时求值——eval 后输出运行时时间（非编译期快照）与变量（含敏感过滤）
             $GLOBALS['siteConf']['tpl_debug'] = true;
-            $code3 = Zandy_Template::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
+            $code3 = Zpte::parse('<!--{debug-info vars}-->', '/test/tpl', '/test/cache', 'test.htm');
             ob_start();
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code3 : $code3);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code3 : $code3);
             $html3 = ob_get_clean();
             $test3 = (strpos($html3, 'test_value') !== false
                 && strpos($html3, 'super-secret') === false
@@ -748,9 +748,9 @@ PHP;
             // 测试 4: tpl_debug_full=false 时 full 参数降级为基础信息（无堆栈/变量）
             $GLOBALS['siteConf']['tpl_debug'] = true;
             unset($GLOBALS['siteConf']['tpl_debug_full']);
-            $code4 = Zandy_Template::parse('<!--{debug-info full}-->', '/test/tpl', '/test/cache', 'test.htm');
+            $code4 = Zpte::parse('<!--{debug-info full}-->', '/test/tpl', '/test/cache', 'test.htm');
             ob_start();
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code4 : $code4);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code4 : $code4);
             $html4 = ob_get_clean();
             $test4 = (strpos($html4, 'test_value') === false && strpos($html4, '调用堆栈') === false);
             $details[] = 't4降级=' . var_export($test4, true) . ' 输出=' . substr($html4, 0, 200);
@@ -784,64 +784,64 @@ PHP;
             unset($pl['functions_after']['upper'], $pl['functions_after']['escape'], $pl['functions_after']['raw']);
             $prop->setValue(null, $pl);
 
-            Zandy_Template::registerFunction('upper', function ($value, $params = '') {
+            Zpte::registerFunction('upper', function ($value, $params = '') {
                 return "strtoupper($value)";
             }, 'after');
-            Zandy_Template::registerFunction('escape', function ($value, $params = '') {
+            Zpte::registerFunction('escape', function ($value, $params = '') {
                 // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（N4 修复）
                 return "htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
             }, 'after');
-            Zandy_Template::registerFunction('raw', function ($value, $params = '') {
+            Zpte::registerFunction('raw', function ($value, $params = '') {
                 return $value; // 返回原值，不转义
             }, 'after');
 
             // 测试 1: auto_escape 不设置时，{$var} 统一 echo(expr)（N3 修复后 off 态脱离 heredoc 插值）
             unset($GLOBALS['siteConf']['auto_escape']);
             $template1 = '{$var}';
-            $result1 = Zandy_Template::parse($template1);
+            $result1 = Zpte::parse($template1);
             $test1 = (strpos($result1, 'echo ($var);') !== false); // 统一 echo(expr) 形态
 
             // 测试 2: auto_escape=false 时，{$var} 统一 echo(expr)（渲染输出等价于原插值）
             $GLOBALS['siteConf']['auto_escape'] = false;
             $template2 = '{$var}';
-            $result2 = Zandy_Template::parse($template2);
+            $result2 = Zpte::parse($template2);
             $test2 = (strpos($result2, 'echo ($var);') !== false); // 统一 echo(expr) 形态
 
             // 测试 3: auto_escape=true 时，{$var} 应该转换为 htmlspecialchars
             //（N4 修复后含 ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞空）
             $GLOBALS['siteConf']['auto_escape'] = true;
             $template3 = '{$var}';
-            $result3 = Zandy_Template::parse($template3);
+            $result3 = Zpte::parse($template3);
             $test3 = (strpos($result3, 'htmlspecialchars($var, ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
 
             // 测试 4: auto_escape=true 时，{$var|raw} 应该不转义
             //（|raw 走过滤器链，codegen 为 echo $result; 无括号形态）
             $template4 = '{$var|raw}';
-            $result4 = Zandy_Template::parse($template4);
+            $result4 = Zpte::parse($template4);
             $r4a = (strpos($result4, 'htmlspecialchars') === false);
             $r4b = (strpos($result4, 'echo $var;') !== false);
             $test4 = ($r4a && $r4b);
 
             // 测试 5: auto_escape=true 时，{$var|upper} 应该自动添加 escape
             $template5 = '{$var|upper}';
-            $result5 = Zandy_Template::parse($template5);
+            $result5 = Zpte::parse($template5);
             // v1.17.0：引擎 auto_escape 包裹加 (string) cast（数组/null 警告形态而非 TypeError）
             $test5 = (strpos($result5, 'htmlspecialchars((string)(strtoupper($var)), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
 
             // 测试 6: auto_escape=true 时，{$var|upper|escape} 应该转义（不重复）
             $template6 = '{$var|upper|escape}';
-            $result6 = Zandy_Template::parse($template6);
+            $result6 = Zpte::parse($template6);
             $test6 = (strpos($result6, 'htmlspecialchars(strtoupper($var), ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
 
             // 测试 7: auto_escape=true 时，{$var|upper|raw} 应该不转义
             $template7 = '{$var|upper|raw}';
-            $result7 = Zandy_Template::parse($template7);
+            $result7 = Zpte::parse($template7);
             $test7 = (strpos($result7, 'htmlspecialchars') === false && strpos($result7, 'strtoupper($var)') !== false);
 
             // 测试 8: auto_escape=false 时，{$var|upper} 应该不自动添加 escape
             $GLOBALS['siteConf']['auto_escape'] = false;
             $template8 = '{$var|upper}';
-            $result8 = Zandy_Template::parse($template8);
+            $result8 = Zpte::parse($template8);
             $test8 = (strpos($result8, 'htmlspecialchars') === false && strpos($result8, 'strtoupper($var)') !== false);
 
             // 清理
@@ -860,24 +860,24 @@ PHP;
             // 场景 1: CSS 花括号——auto_escape=true 时 {color:red} 不得被转成 htmlspecialchars(color:red,...)
             //（历史缺陷：正则匹配任意 {...}，真实页面的 CSS/JS 会导致编译失败）
             $template1 = '<style>.a{color:red}</style>';
-            $result1 = Zandy_Template::parse($template1);
+            $result1 = Zpte::parse($template1);
             $test1 = (strpos($result1, 'htmlspecialchars(color:red') === false);
             $test2 = (strpos($result1, 'color:red') !== false); // CSS 文本保留
 
             // 场景 2: JS 对象字面量
             $template2 = '<script>var o={a:1};</script>';
-            $result2 = Zandy_Template::parse($template2);
+            $result2 = Zpte::parse($template2);
             $test3 = (strpos($result2, 'htmlspecialchars(a:1') === false);
             $test4 = (strpos($result2, 'var o={a:1};') !== false);
 
             // 场景 3: {LANG key} 语法不被 auto_escape 阶段抢先命中
             $template3 = '{LANG hello}';
-            $result3 = Zandy_Template::parse($template3);
+            $result3 = Zpte::parse($template3);
             $test5 = (strpos($result3, 'htmlspecialchars(hello') === false);
 
             // 场景 4: 真正的 {$var} 输出在 auto_escape=true 下仍被转义（功能不回归）
             //（N4 修复后含 ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞空）
-            $result4 = Zandy_Template::parse('{$var}');
+            $result4 = Zpte::parse('{$var}');
             $test6 = (strpos($result4, 'htmlspecialchars($var, ENT_QUOTES | ENT_SUBSTITUTE, \'UTF-8\')') !== false);
 
             // 清理

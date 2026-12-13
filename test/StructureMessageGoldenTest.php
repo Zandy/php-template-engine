@@ -32,7 +32,7 @@ class StructureMessageGoldenTest extends TestKit
             . 'chdir(' . var_export($baseDir, true) . ");\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . 'ob_start();' . "\n"
-            . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
+            . 'Zpte::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_gold_' . uniqid() . '.php';
@@ -162,7 +162,7 @@ class StructureMessageGoldenTest extends TestKit
         // ---------- halt 退出码锁定（复核 Minor-2 补录） ----------
         // halt($msg, true) = 告警邮件 + 503 + exit(255)——退出码回归即告警链路断裂
         $rcFile = sys_get_temp_dir() . '/zpte_gold_rc_' . uniqid() . '.php';
-        file_put_contents($rcFile, '<?php chdir(' . var_export(dirname(__DIR__), true) . '); require ' . var_export(dirname(__DIR__) . '/Template.php', true) . '; Zandy_Template::parse(' . var_export('<!--{/if}-->', true) . ');');
+        file_put_contents($rcFile, '<?php chdir(' . var_export(dirname(__DIR__), true) . '); require ' . var_export(dirname(__DIR__) . '/Template.php', true) . '; Zpte::parse(' . var_export('<!--{/if}-->', true) . ');');
         $junk = array();
         exec('php ' . escapeshellarg($rcFile) . ' 2>/dev/null', $junk, $haltRc);
         @unlink($rcFile);
@@ -202,7 +202,7 @@ class StructureMessageGoldenTest extends TestKit
             . 'chdir(' . var_export($baseDir, true) . ");\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . 'ob_start();' . "\n"
-            . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
+            . 'Zpte::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_goldraw_' . uniqid() . '.php';

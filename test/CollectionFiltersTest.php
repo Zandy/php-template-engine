@@ -46,7 +46,7 @@ class CollectionFiltersTest extends TestKit
     private function render($template, $vars)
     {
         file_put_contents($this->tplDir . 't.htm', $template);
-        return Zandy_Template::outString('t.htm', $this->tplDir, $this->cacheDir, false, $vars);
+        return Zpte::outString('t.htm', $this->tplDir, $this->cacheDir, false, $vars);
     }
 
     /** 契约 1a：map 闭包表达式（PHP >= 7.4） */
@@ -129,11 +129,11 @@ class CollectionFiltersTest extends TestKit
     public function testProductCodegen()
     {
         $tpl = '{$rows|map:fn($r) => $r["name"]|filter:fn($n) => $n !== ""|sort|column:\'x\'}';
-        $code = Zandy_Template::parse($tpl, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($tpl, $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, 'array_map(') !== false, 'map 产物为 array_map 表达式');
         $this->assertTrue(strpos($code, 'array_filter(') !== false, 'filter 产物为 array_filter 表达式');
         $this->assertTrue(strpos($code, 'asort($arr)') !== false, 'sort 空参形态产物为 asort IIFE');
-        $codeCmp = Zandy_Template::parse('{$rows|sort:fn($a, $b) => $a["x"] <=> $b["x"]}', $this->tplDir, $this->cacheDir);
+        $codeCmp = Zpte::parse('{$rows|sort:fn($a, $b) => $a["x"] <=> $b["x"]}', $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($codeCmp, 'usort($arr, $cmp)') !== false, 'sort 比较器形态产物为 usort IIFE');
         $this->assertTrue(strpos($code, 'array_column(') !== false, 'column 产物为 array_column 表达式');
         $this->assertTrue(strpos($code, 'eval') === false, '产物零 eval（安全口径）');
@@ -148,10 +148,10 @@ class CollectionFiltersTest extends TestKit
             . ", 'tpl_sandbox' => true, 'tpl_sandbox_policy' => array('functions' => array('strtolower', 'count')));\n"
             . "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . "require_once " . var_export(self::baseDir() . '/plugins/filters.php', true) . ";\n"
-            . "\$d = Zandy_Template::validateDetailed('{\$a|map:system(\"id\")}');\n"
+            . "\$d = Zpte::validateDetailed('{\$a|map:system(\"id\")}');\n"
             . "echo 'DIAG=', count(\$d), ' CODE=', isset(\$d[0]['code']) ? \$d[0]['code'] : '-';\n"
             . "\$halted = false;\n"
-            . "try { Zandy_Template::parse('{\$a|map:system(\"id\")}'); } catch (Throwable \$e) { \$halted = true; echo ' HALT=', get_class(\$e); } catch (Exception \$e) { \$halted = true; echo ' HALT=', get_class(\$e); }\n"
+            . "try { Zpte::parse('{\$a|map:system(\"id\")}'); } catch (Throwable \$e) { \$halted = true; echo ' HALT=', get_class(\$e); } catch (Exception \$e) { \$halted = true; echo ' HALT=', get_class(\$e); }\n"
             . "echo ' HALTED=', var_export(\$halted, true);\n";
         $out = self::runPhp($code);
         // 沙箱下 system 不在白名单：编译期诊断（validateDetailed）或直接 halt（parse 路径）

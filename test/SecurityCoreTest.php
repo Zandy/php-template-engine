@@ -111,7 +111,7 @@ class SecurityCoreTest extends TestKit
         $code .= '$GLOBALS["siteConf"] = ' . var_export($siteConf, true) . ";\n";
         $code .= '$tpl = ' . var_export($template, true) . ";\n";
         $code .= "ob_start();\n";
-        $code .= '$compiled = Zandy_Template::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n";
+        $code .= '$compiled = Zpte::parse($tpl, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ");\n";
         $code .= "\$noise = ob_get_clean();\n";
         $code .= "echo \$noise;\n";
         $code .= "echo \"PARSE_OK\";\n";
@@ -119,7 +119,7 @@ class SecurityCoreTest extends TestKit
             $vars = isset($opts['vars']) ? $opts['vars'] : array();
             $code .= "ob_start();\n";
             $code .= 'extract(' . var_export($vars, true) . ");\n";
-            $code .= "eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$compiled : \$compiled);\n";
+            $code .= "eval(Zpte::productSyntaxMode() === 'native' ? '?>' . \$compiled : \$compiled);\n";
             $code .= "\$rendered = ob_get_clean();\n";
             $code .= "echo \"OUT[\" . \$rendered . \"]\";\n";
         }
@@ -414,7 +414,7 @@ class SecurityCoreTest extends TestKit
             . '"tplBaseDir" => $zpte_root,'
             . '"tplCacheBaseDir" => $zpte_root . "/cache/"'
             . ");\n"
-            . '$out = Zandy_Template::outString("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, '
+            . '$out = Zpte::outString("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, '
             . 'array("tplDir" => $zpte_root . "/decoy/", "tplFileName" => "secret.htm"));'
             . 'echo "OUT[" . $out . "]";';
         $out = self::runSnippet($body, $root);
@@ -430,7 +430,7 @@ class SecurityCoreTest extends TestKit
             . '"tplCacheBaseDir" => $zpte_root . "/cache/"'
             . ");\n"
             . 'ob_start();'
-            . 'Zandy_Template::includeTemplate("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, '
+            . 'Zpte::includeTemplate("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, '
             . 'array("tplDir" => $zpte_root . "/decoy/", "tplFileName" => "secret.htm"));'
             . '$out = ob_get_clean();'
             . 'echo "OUT[" . $out . "]";';
@@ -454,7 +454,7 @@ class SecurityCoreTest extends TestKit
                 . '"tplBaseDir" => $zpte_root,'
                 . '"tplCacheBaseDir" => $zpte_root . "/cache/"'
                 . ");\n"
-                . 'Zandy_Template::outString("c3.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);';
+                . 'Zpte::outString("c3.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);';
             self::runSnippet($body, $root);
             $this->assertTrue(
                 file_exists($marker) && file_get_contents($marker) === 'KEEP',
@@ -475,7 +475,7 @@ class SecurityCoreTest extends TestKit
             . '"tplCacheBaseDir" => $zpte_root . "/cache/",'
             . '"cacheHTMLDir" => $zpte_root . "/cache/"'
             . ");\n"
-            . 'Zandy_Template::outHTML("c2.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);';
+            . 'Zpte::outHTML("c2.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);';
         $out = self::runSnippet($body, $root);
         $this->assertTrue(
             !file_exists($target),
@@ -490,10 +490,10 @@ class SecurityCoreTest extends TestKit
             . '"tplBaseDir" => $zpte_root,'
             . '"tplCacheBaseDir" => $zpte_root . "/cache/"'
             . ");\n"
-            . '$cache = Zandy_Template::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$cache = Zpte::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . '@unlink($cache);'
             . '@symlink(' . var_export($victim, true) . ', $cache);'
-            . '$again = Zandy_Template::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$again = Zpte::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . 'echo "AGAIN[" . var_export($again, true) . "]";';
         $out = self::runSnippet($body, $root);
         $this->assertTrue(
@@ -523,19 +523,19 @@ class SecurityCoreTest extends TestKit
             . '"tplCacheBaseDir" => $zpte_root . "/cache/",'
             . '"auto_escape" => false'
             . ");\n"
-            . '$p1 = Zandy_Template::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$p1 = Zpte::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . '$GLOBALS["siteConf"]["auto_escape"] = true;'
-            . '$p2 = Zandy_Template::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$p2 = Zpte::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . 'echo "ESC[" . ($p1 === $p2 ? "SAME" : "DIFF") . "]";'
             . '$GLOBALS["siteConf"]["tpl_sandbox"] = true;'
             . '$GLOBALS["siteConf"]["tpl_sandbox_policy"] = array("functions" => array("strtoupper"));'
-            . '$p3 = Zandy_Template::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$p3 = Zpte::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . 'echo "SBX[" . ($p2 === $p3 ? "SAME" : "DIFF") . "]";'
             . '$GLOBALS["siteConf"]["tpl_sandbox_policy"] = array("functions" => array("strtolower"));'
-            . '$p4 = Zandy_Template::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$p4 = Zpte::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . 'echo "POL[" . ($p3 === $p4 ? "SAME" : "DIFF") . "]";'
             . '$GLOBALS["siteConf"]["tpl_strict_variables"] = true;'
-            . '$p5 = Zandy_Template::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$p5 = Zpte::outCache("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . 'echo "STR[" . ($p4 === $p5 ? "SAME" : "DIFF") . "]";';
         $out = self::runSnippet($body, $root);
         $this->assertTrue(strpos($out, 'ESC[DIFF]') !== false, '5.1 outCache 缓存键纳入 auto_escape');
@@ -551,13 +551,13 @@ class SecurityCoreTest extends TestKit
             . '"tplBaseDir" => $zpte_root,'
             . '"tplCacheBaseDir" => $zpte_root . "/cache/"'
             . ");\n"
-            . '$p = Zandy_Template::outCache("s.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
+            . '$p = Zpte::outCache("s.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true);'
             . 'echo "FIRST_OK";'
             // 让缓存 mtime 严格新于模板，排除 mtime 失效的干扰
             . '@touch(' . var_export($root2 . 'tpl/s.htm', true) . ', time() - 60);'
             . '$GLOBALS["siteConf"]["tpl_sandbox"] = true;'
             . '$GLOBALS["siteConf"]["tpl_sandbox_policy"] = array("functions" => array(), "methods" => array(), "properties" => array(), "statics" => array());'
-            . '$p2 = Zandy_Template::outCache("s.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", false);'
+            . '$p2 = Zpte::outCache("s.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", false);'
             . 'echo "PARSE_OK";';
         $out = self::runSnippet($body, $root2);
         $this->assertTrue(
@@ -572,13 +572,13 @@ class SecurityCoreTest extends TestKit
             . '"tplCacheBaseDir" => $zpte_root . "/cache/",'
             . '"cacheHTMLDir" => $zpte_root . "/cache/"'
             . ");\n"
-            . '$p1 = Zandy_Template::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
-            . '$p2 = Zandy_Template::outHTML("a.htm", $zpte_root . "/tplB/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
+            . '$p1 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
+            . '$p2 = Zpte::outHTML("a.htm", $zpte_root . "/tplB/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
             . 'echo "DIR[" . ($p1 === $p2 ? "SAME" : "DIFF") . "]";'
             . '$_SERVER["HTTP_HOST"] = "a.example.com";'
-            . '$p3 = Zandy_Template::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
+            . '$p3 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
             . '$_SERVER["HTTP_HOST"] = "b.example.com";'
-            . '$p4 = Zandy_Template::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
+            . '$p4 = Zpte::outHTML("a.htm", $zpte_root . "/tpl/", $zpte_root . "/cache/", true, ZANDY_TEMPLATE_CACHE_MOD_HTML);'
             . 'echo "HOST[" . ($p3 === $p4 ? "SAME" : "DIFF") . "]";';
         $out = self::runSnippet($body, $root);
         $this->assertTrue(strpos($out, 'DIR[DIFF]') !== false, '5.3 outHTML 缓存键纳入 tplDir（H3）');

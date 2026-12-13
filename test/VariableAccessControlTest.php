@@ -64,10 +64,10 @@ class VariableAccessControlTest extends TestKit
         $GLOBALS['data'] = array('title' => '测试');
         $GLOBALS['secret'] = '这是敏感信息';
 
-        $html = Zandy_Template::outString('basic.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir);
 
         // open 模式应该可以访问所有全局变量
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
 
         $this->assertTrue(isset($vars['user']), 'open 模式：可以访问 user');
         $this->assertTrue(isset($vars['data']), 'open 模式：可以访问 data');
@@ -89,7 +89,7 @@ class VariableAccessControlTest extends TestKit
         $GLOBALS['data'] = array('title' => '测试');
         $GLOBALS['secret'] = '这是敏感信息，不应该被访问';
 
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
 
         $this->assertTrue(isset($vars['user']), 'whitelist 模式：可以访问白名单中的 user');
         $this->assertTrue(isset($vars['data']), 'whitelist 模式：可以访问白名单中的 data');
@@ -115,7 +115,7 @@ class VariableAccessControlTest extends TestKit
 
         $GLOBALS['user'] = array('name' => '王五');
 
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
 
         // 空白名单为严格模式：不回落 open，全局变量不注入
         $this->assertTrue(!isset($vars['user']), 'whitelist 模式（空）：严格模式，不注入全局变量 user');
@@ -136,7 +136,7 @@ class VariableAccessControlTest extends TestKit
         $GLOBALS['user'] = array('name' => '赵六');
         $GLOBALS['secret'] = '这是敏感信息，不应该被访问';
 
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
 
         $this->assertTrue(!isset($vars['user']), 'explicit 模式：不能访问全局变量 user');
         $this->assertTrue(!isset($vars['secret']), 'explicit 模式：不能访问全局变量 secret');
@@ -164,7 +164,7 @@ class VariableAccessControlTest extends TestKit
             'custom' => array('value' => '自定义变量')
         );
 
-        $vars = Zandy_Template::getTemplateVars($explicitVars);
+        $vars = Zpte::getTemplateVars($explicitVars);
 
         $this->assertTrue(isset($vars['user']), '显式传递：包含显式传递的变量');
         $this->assertTrue($vars['user']['name'] === '显式变量', '显式传递：优先级高于全局变量');
@@ -188,9 +188,9 @@ class VariableAccessControlTest extends TestKit
         $GLOBALS['api_key'] = 'key456';
 
         // 使用 outString 应该可以访问（open 模式）
-        $html = Zandy_Template::outString('basic.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir);
 
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
 
         // open 模式下，所有变量都可以访问（这是设计特性）
         $this->assertTrue(isset($vars['sensitive_db_password']), 'open 模式：可以访问敏感变量（设计特性）');
@@ -211,7 +211,7 @@ class VariableAccessControlTest extends TestKit
         $GLOBALS['sensitive_db_password'] = 'secret123';
         $GLOBALS['api_key'] = 'key456';
 
-        $vars = Zandy_Template::getTemplateVars();
+        $vars = Zpte::getTemplateVars();
 
         $this->assertTrue(isset($vars['user']), 'whitelist 模式：可以访问白名单变量');
         $this->assertTrue(!isset($vars['sensitive_db_password']), 'whitelist 模式：不能访问敏感变量');
@@ -237,7 +237,7 @@ class VariableAccessControlTest extends TestKit
             'user' => array('name' => '用户')
         );
 
-        $vars = Zandy_Template::getTemplateVars($explicitVars);
+        $vars = Zpte::getTemplateVars($explicitVars);
 
         $this->assertTrue(isset($vars['user']), 'explicit 模式：可以访问显式传递的变量');
         $this->assertTrue(!isset($vars['sensitive_db_password']), 'explicit 模式：不能访问敏感变量');
@@ -259,7 +259,7 @@ class VariableAccessControlTest extends TestKit
             'local_var' => '局部变量'
         );
 
-        $html = Zandy_Template::outString('basic.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
+        $html = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
 
         // 验证模板可以访问显式传递的变量
         $this->assertTrue(!empty($html), 'outString() 显式传递变量');
@@ -280,7 +280,7 @@ class VariableAccessControlTest extends TestKit
         );
 
         ob_start();
-        Zandy_Template::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
+        Zpte::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
         $output = ob_get_clean();
 
         $this->assertTrue(!empty($output), 'includeTemplate() 显式传递变量');

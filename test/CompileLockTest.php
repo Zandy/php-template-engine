@@ -41,7 +41,7 @@ class CompileLockTest extends TestKit
     {
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'a.htm', 'A={$x}');
-        $cache = Zandy_Template::outCache('a.htm', $tplDir, $tplDir . 'cache/');
+        $cache = Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/');
         $lockFile = $cache . '.lock';
         $ok = is_file($lockFile);
         if ($ok) {
@@ -61,15 +61,15 @@ class CompileLockTest extends TestKit
         $tplDir = $this->makeEnv();
         $counter = $tplDir . 'compile.count';
         file_put_contents($counter, '');
-        Zandy_Template::registerDirective('countcompile', function ($content, $params, $ctx) use ($counter) {
+        Zpte::registerDirective('countcompile', function ($content, $params, $ctx) use ($counter) {
             file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
             return '';
         });
         file_put_contents($tplDir . 'b.htm', 'B<!--{countcompile}-->={$x}');
         // 回拨模板 mtime：避开同秒 mtime 精度陷阱（tplMtime >= cacheMtime 会误判过期）
         touch($tplDir . 'b.htm', time() - 10);
-        Zandy_Template::outCache('b.htm', $tplDir, $tplDir . 'cache/');
-        Zandy_Template::outCache('b.htm', $tplDir, $tplDir . 'cache/');
+        Zpte::outCache('b.htm', $tplDir, $tplDir . 'cache/');
+        Zpte::outCache('b.htm', $tplDir, $tplDir . 'cache/');
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(count($lines) === 1, '顺序二次调用为缓存命中（编译计数 = 1）');
     }
@@ -86,7 +86,7 @@ class CompileLockTest extends TestKit
         file_put_contents($counter, '');
         $goFile = $tplDir . 'go';
         // 编译计数 + 200ms 睡眠（拉宽竞态窗口，无锁时必现重复编译）
-        Zandy_Template::registerDirective('slowcompile', function ($content, $params, $ctx) use ($counter) {
+        Zpte::registerDirective('slowcompile', function ($content, $params, $ctx) use ($counter) {
             file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
             usleep(200000);
             return '';
@@ -105,7 +105,7 @@ class CompileLockTest extends TestKit
                     usleep(10000);
                 }
                 try {
-                    Zandy_Template::outCache('c.htm', $tplDir, $tplDir . 'cache/');
+                    Zpte::outCache('c.htm', $tplDir, $tplDir . 'cache/');
                 } catch (Throwable $e) {
                     // 子进程异常不中断父进程
                 }

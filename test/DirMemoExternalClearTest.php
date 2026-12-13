@@ -61,7 +61,7 @@ class DirMemoExternalClearTest extends TestKit
     {
         $GLOBALS['a'] = isset($vars['a']) ? $vars['a'] : true;
         $GLOBALS['items'] = $vars['items'];
-        $out = Zandy_Template::outString('bench.htm', $this->root . 'tpl/', $this->root . 'cache/');
+        $out = Zpte::outString('bench.htm', $this->root . 'tpl/', $this->root . 'cache/');
         unset($GLOBALS['a'], $GLOBALS['items']);
         return $out;
     }

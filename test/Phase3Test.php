@@ -35,7 +35,7 @@ class Phase3Test extends TestKit
         ob_start();
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (Throwable $e) {
             ob_end_clean();
@@ -81,7 +81,7 @@ class Phase3Test extends TestKit
         // 配对校验纳入块栈（子进程：halt 会 die）
         $baseDir = dirname(__DIR__);
         $f = sys_get_temp_dir() . '/zpte_p3_' . uniqid() . '.php';
-        file_put_contents($f, '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";ob_start();Zandy_Template::parse('<!--{literal}-->X');");
+        file_put_contents($f, '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";ob_start();Zpte::parse('<!--{literal}-->X');");
         $output = array();
         exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
         @unlink($f);
@@ -95,10 +95,10 @@ class Phase3Test extends TestKit
     {
         $t = '<!--{if $a}-->X<!--{/if}-->' . "\n" . '<!--{if $b}-->Y<!--{/if}-->';
         self::invokePrivate('compileViaTokens', $t);
-        $map = Zandy_Template::getLastSourceMap();
+        $map = Zpte::getLastSourceMap();
         // native 产物行紧凑（多指令共享产物行，映射首中即记）——计数阈值
         // 按形态调整；heredoc/nowdoc/quote 每指令独立产物行（>=4）
-        $min = Zandy_Template::productSyntaxMode() === 'native' ? 2 : 4;
+        $min = Zpte::productSyntaxMode() === 'native' ? 2 : 4;
         $ok = is_array($map) && count($map) >= $min;
         // 四个指令 token（2 if + 2 /if）都应登记映射
         $this->assertTrue($ok, 'source map 收集指令 token 的 产物行→模板行 映射');
@@ -110,7 +110,7 @@ class Phase3Test extends TestKit
     {
         // 多错误一次收集：多余闭合 + 交错嵌套
         $t = '<!--{/loop}--><!--{if $a}--><!--{loop $b AS $v}--><!--{/if}-->';
-        $diags = Zandy_Template::validate($t);
+        $diags = Zpte::validate($t);
         $text = implode("\n", $diags);
         $ok = is_array($diags) && count($diags) >= 2 && strpos($text, '/loop') !== false && strpos($text, '交错') !== false;
         $this->assertTrue($ok, 'validate() 一次收集全部结构诊断（不 halt）');
@@ -119,7 +119,7 @@ class Phase3Test extends TestKit
     private function testValidateValidEmpty()
     {
         $t = '<!--{if $a}--><!--{loop $b AS $v}--><!--{/loop}--><!--{/if}-->';
-        $diags = Zandy_Template::validate($t);
+        $diags = Zpte::validate($t);
         $this->assertTrue($diags === array(), '合法模板 validate() 返回空数组');
     }
 
@@ -140,7 +140,7 @@ class Phase3Test extends TestKit
             $f = sys_get_temp_dir() . '/zpte_p3_' . uniqid() . '.php';
             $code = '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
                 . '$GLOBALS["siteConf"]["tpl_sandbox"] = true;' . "\n"
-                . 'ob_start();Zandy_Template::parse(' . var_export($c[1], true) . ");\n";
+                . 'ob_start();Zpte::parse(' . var_export($c[1], true) . ");\n";
             file_put_contents($f, $code);
             $output = array();
             exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
@@ -196,7 +196,7 @@ class Phase3Test extends TestKit
                 . ", \"tplCacheBaseDir\" => " . var_export($tplDir . 'cache/', true)
                 . ($switchOff ? ", \"tpl_eval_fallback\" => false" : "") . ");\n"
                 . "ob_start();\n"
-                . "Zandy_Template::outCache('side.htm', " . var_export($tplDir, true) . ", " . var_export($tplDir . 'cache/', true) . ");\n"
+                . "Zpte::outCache('side.htm', " . var_export($tplDir, true) . ", " . var_export($tplDir . 'cache/', true) . ");\n"
                 . "ob_end_clean();\n"
                 . "echo file_exists(" . var_export($marker, true) . ") ? 'MARKER_YES' : 'MARKER_NO';\n";
             $f = sys_get_temp_dir() . '/zpte_eval_' . uniqid() . '.php';
@@ -223,15 +223,15 @@ class Phase3Test extends TestKit
             eval('function send_mail($to, $msg, $a = "", $cc = "", $from = "", $b = "") { $GLOBALS["__alarm_count"]++; }');
         }
         $GLOBALS['siteConf'] = array('alarmEmailThrottle' => 300);
-        Zandy_Template::sendAlarmEmail('模板语法错误：测试告警X', E_USER_ERROR);
-        Zandy_Template::sendAlarmEmail('模板语法错误：测试告警X', E_USER_ERROR);
+        Zpte::sendAlarmEmail('模板语法错误：测试告警X', E_USER_ERROR);
+        Zpte::sendAlarmEmail('模板语法错误：测试告警X', E_USER_ERROR);
         $ok = $GLOBALS['__alarm_count'] === 1;
         // 不同签名 → 各发一封
-        Zandy_Template::sendAlarmEmail('模板语法错误：测试告警Y', E_USER_ERROR);
+        Zpte::sendAlarmEmail('模板语法错误：测试告警Y', E_USER_ERROR);
         $ok = $ok && $GLOBALS['__alarm_count'] === 2;
         // 频控关闭（0）→ 同签名也发
         $GLOBALS['siteConf']['alarmEmailThrottle'] = 0;
-        Zandy_Template::sendAlarmEmail('模板语法错误：测试告警Y', E_USER_ERROR);
+        Zpte::sendAlarmEmail('模板语法错误：测试告警Y', E_USER_ERROR);
         $ok = $ok && $GLOBALS['__alarm_count'] === 3;
         unset($GLOBALS['siteConf']);
         $this->assertTrue($ok, '告警邮件频控去重（同签名窗口去重/异签名各发/0 关闭频控）');

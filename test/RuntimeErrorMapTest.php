@@ -43,8 +43,8 @@ class RuntimeErrorMapTest extends TestKit
         $tplFile = $this->tplDir . 'map.htm';
         file_put_contents($tplFile, "line1\nline2\n<p>{\$x}</p>\nline4\n");
         touch($tplFile, time() - 3600);
-        $code = Zandy_Template::parse(file_get_contents($tplFile), $this->tplDir, $this->cacheDir);
-        $mapReal = Zandy_Template::getLastSourceMap();
+        $code = Zpte::parse(file_get_contents($tplFile), $this->tplDir, $this->cacheDir);
+        $mapReal = Zpte::getLastSourceMap();
         $this->assertTrue(!empty($mapReal), '编译后 source map 非空');
         // 找产物中 $x 编译表达式的行，映射应回到模板第 3 行
         //（heredoc/nowdoc：echo ($x); 独立语句；quote：合并进多参数 echo
@@ -68,7 +68,7 @@ class RuntimeErrorMapTest extends TestKit
 
         $wrapped = null;
         try {
-            Zandy_Template::outString('boom.htm', $this->tplDir, $this->cacheDir);
+            Zpte::outString('boom.htm', $this->tplDir, $this->cacheDir);
         } catch (Zandy_Template_RuntimeException $e) {
             $wrapped = $e;
         } catch (Exception $e) {
@@ -92,7 +92,7 @@ class RuntimeErrorMapTest extends TestKit
         $GLOBALS['siteConf']['tpl_error_map'] = false;
         $raw = null;
         try {
-            Zandy_Template::outString('boom.htm', $this->tplDir, $this->cacheDir);
+            Zpte::outString('boom.htm', $this->tplDir, $this->cacheDir);
         } catch (Exception $e) {
             $raw = $e;
         }
@@ -105,7 +105,7 @@ class RuntimeErrorMapTest extends TestKit
         file_put_contents($okTpl, '<p>{$v}</p>');
         touch($okTpl, time() - 3600);
         $GLOBALS['v'] = 'ok';
-        $out = Zandy_Template::outString('ok.htm', $this->tplDir, $this->cacheDir);
+        $out = Zpte::outString('ok.htm', $this->tplDir, $this->cacheDir);
         $this->assertTrue($out === '<p>ok</p>', '开启映射时合法模板正常渲染');
         unset($GLOBALS['v']);
         $GLOBALS['siteConf']['tpl_error_map'] = false;

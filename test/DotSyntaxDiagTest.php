@@ -45,7 +45,7 @@ class DotSyntaxDiagTest extends TestKit
             $body = TestKit::bootstrapCode($root)
                 . '$GLOBALS["siteConf"]["tplDir"] = ' . var_export($root . 'tpl/', true) . ';'
                 . 'file_put_contents($GLOBALS["siteConf"]["tplDir"] . "c.htm", ' . var_export($case[1], true) . ');'
-                . 'try { ob_start(); Zandy_Template::outString("c.htm", $GLOBALS["siteConf"]["tplDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"], false, array("_n" => 1)); ob_end_clean(); echo "NO-HALT"; }'
+                . 'try { ob_start(); Zpte::outString("c.htm", $GLOBALS["siteConf"]["tplDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"], false, array("_n" => 1)); ob_end_clean(); echo "NO-HALT"; }'
                 . ' catch (Throwable $e) { echo "THROWN:" . $e->getMessage(); }';
             $stderr = null;
             $out = self::runPhp($body, $stderr);
@@ -76,7 +76,7 @@ class DotSyntaxDiagTest extends TestKit
                 . '$GLOBALS["obj"] = new class { public $name = "对象值"; };'
                 . '$GLOBALS["item"] = array("name" => "数组值");'
                 . 'file_put_contents($GLOBALS["siteConf"]["tplDir"] . "b' . $idx . '.htm", ' . var_export($case[1], true) . ');'
-                . 'echo Zandy_Template::outString("b' . $idx . '.htm", $GLOBALS["siteConf"]["tplDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"]);';
+                . 'echo Zpte::outString("b' . $idx . '.htm", $GLOBALS["siteConf"]["tplDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"]);';
             $stderr = null;
             $out = self::runPhp($body, $stderr);
             $this->assertEquals($case[2], trim($out), $case[0] . ' 合法形态零破坏（输出 ' . $case[2] . '）');
@@ -87,15 +87,15 @@ class DotSyntaxDiagTest extends TestKit
     public function testValidateSync()
     {
         // validate 消息为 validate 语境文案（判定与编译期同一 detectDotSyntax）
-        $d1 = Zandy_Template::validateDetailed('{$item.name}');
+        $d1 = Zpte::validateDetailed('{$item.name}');
         $this->assertTrue(count($d1) > 0 && strpos($d1[0]['message'], '检测到点语法') !== false,
             'validate 对字母键出诊断（检测到点语法）');
-        $d2 = Zandy_Template::validateDetailed('{$item.5}');
+        $d2 = Zpte::validateDetailed('{$item.5}');
         $this->assertTrue(count($d2) > 0 && strpos($d2[0]['message'], '检测到点语法') !== false,
             'validate 对数字键出诊断（检测到点语法）');
-        $d3 = Zandy_Template::validateDetailed('{$a.$b}');
+        $d3 = Zpte::validateDetailed('{$a.$b}');
         $this->assertTrue(count($d3) === 0, '变量连接 $a.$b 零误报（保持 PHP 连接语义）');
-        $d4 = Zandy_Template::validateDetailed('{$x + 1.5}');
+        $d4 = Zpte::validateDetailed('{$x + 1.5}');
         $this->assertTrue(count($d4) === 0, '浮点字面量零误报');
 
         // 指令参数全段 validate 同步（L5：validate 覆盖对齐编译期，双路径不漂移）
@@ -108,7 +108,7 @@ class DotSyntaxDiagTest extends TestKit
             array('set', '<!--{set $s = $a.b}-->'),
         );
         foreach ($directiveCases as $case) {
-            $d = Zandy_Template::validateDetailed($case[1]);
+            $d = Zpte::validateDetailed($case[1]);
             $hasDot = false;
             foreach ($d as $item) {
                 if (strpos($item['message'], '检测到点语法') !== false) {
@@ -119,9 +119,9 @@ class DotSyntaxDiagTest extends TestKit
             $this->assertTrue($hasDot, $case[0] . ' 指令参数点语法 validate 同步诊断');
         }
         // 合法连接零误报（指令参数）
-        $ok1 = Zandy_Template::validateDetailed('<!--{if $a . $b}-->X<!--{/if}-->');
+        $ok1 = Zpte::validateDetailed('<!--{if $a . $b}-->X<!--{/if}-->');
         $this->assertTrue(count($ok1) === 0, 'if 合法连接零误报');
-        $ok2 = Zandy_Template::validateDetailed('<!--{set $s = $a . 5}-->');
+        $ok2 = Zpte::validateDetailed('<!--{set $s = $a . 5}-->');
         $this->assertTrue(count($ok2) === 0, 'set 合法连接零误报');
     }
 }

@@ -52,42 +52,42 @@ class CaseInsensitiveDirectiveTest extends TestKit
         // ── 语义验证（穿透回归在此变红：产物无赋值/无加载内容） ──
         // SET 大写真赋值
         file_put_contents($tplDir . 'set_up.htm', '<!--{SET $v = 7}-->值={$v}');
-        $html = Zandy_Template::outString('set_up.htm', $tplDir, $cacheDir, true, array());
+        $html = Zpte::outString('set_up.htm', $tplDir, $cacheDir, true, array());
         $this->assertTrue(strpos($html, '值=7') !== false, 'SET 大写语义：真赋值渲染');
         $n++;
         // INCLUDE 大写真加载（不引号规范形态）
         file_put_contents($tplDir . 'inc_up.htm', '<!--{INCLUDE sub.htm}-->');
-        $html = Zandy_Template::outString('inc_up.htm', $tplDir, $cacheDir, true, array());
+        $html = Zpte::outString('inc_up.htm', $tplDir, $cacheDir, true, array());
         $this->assertTrue(strpos($html, '子模板内容') !== false, 'INCLUDE 大写语义：真加载子模板');
         $n++;
         // TEMPLATE 大写真加载
         file_put_contents($tplDir . 'tpl_up.htm', '<!--{TEMPLATE sub.htm}-->');
-        $html = Zandy_Template::outString('tpl_up.htm', $tplDir, $cacheDir, true, array());
+        $html = Zpte::outString('tpl_up.htm', $tplDir, $cacheDir, true, array());
         $this->assertTrue(strpos($html, '子模板内容') !== false, 'TEMPLATE 大写语义：真加载子模板');
         $n++;
         // IF 大写条件渲染
         file_put_contents($tplDir . 'if_up.htm', '<!--{IF $flag}-->YES<!--{else}-->NO<!--{/if}-->');
-        $html = Zandy_Template::outString('if_up.htm', $tplDir, $cacheDir, true, array('flag' => true));
+        $html = Zpte::outString('if_up.htm', $tplDir, $cacheDir, true, array('flag' => true));
         $this->assertTrue(strpos($html, 'YES') !== false, 'IF 大写语义：真分支渲染');
         $n++;
         // ELSE 大写语义渲染（修复前 body === 'else' 严格比较——ELSE 静默穿透字面文本）
         file_put_contents($tplDir . 'else_up.htm', '<!--{IF $flag}-->YES<!--{ELSE}-->NO<!--{/if}-->');
-        $html = Zandy_Template::outString('else_up.htm', $tplDir, $cacheDir, true, array('flag' => false));
+        $html = Zpte::outString('else_up.htm', $tplDir, $cacheDir, true, array('flag' => false));
         $this->assertTrue(strpos($html, 'NO') !== false, 'ELSE 大写语义：假分支渲染（修复前 ELSE 穿透字面）');
         $n++;
         // Else 混合大小写
         file_put_contents($tplDir . 'else_mix.htm', '<!--{IF $flag}-->YES<!--{Else}-->NO<!--{/if}-->');
-        $html = Zandy_Template::outString('else_mix.htm', $tplDir, $cacheDir, true, array('flag' => false));
+        $html = Zpte::outString('else_mix.htm', $tplDir, $cacheDir, true, array('flag' => false));
         $this->assertTrue(strpos($html, 'NO') !== false, 'Else 混合大小写语义：假分支渲染');
         $n++;
 
         // ── 小写对照组（/i 不得改变既有行为） ──
         file_put_contents($tplDir . 'set_lo.htm', '<!--{set $v = 7}-->值={$v}');
-        $html = Zandy_Template::outString('set_lo.htm', $tplDir, $cacheDir, true, array());
+        $html = Zpte::outString('set_lo.htm', $tplDir, $cacheDir, true, array());
         $this->assertTrue(strpos($html, '值=7') !== false, '小写 set 对照：行为不变');
         $n++;
         file_put_contents($tplDir . 'if_lo.htm', '<!--{if $flag}-->YES<!--{else}-->NO<!--{/if}-->');
-        $html = Zandy_Template::outString('if_lo.htm', $tplDir, $cacheDir, true, array('flag' => true));
+        $html = Zpte::outString('if_lo.htm', $tplDir, $cacheDir, true, array('flag' => true));
         $this->assertTrue(strpos($html, 'YES') !== false, '小写 if 对照：行为不变');
         $n++;
 
@@ -102,7 +102,7 @@ class CaseInsensitiveDirectiveTest extends TestKit
             . 'chdir(' . var_export($baseDir, true) . ");\n"
             . 'require_once ' . var_export($baseDir . '/Template.php', true) . ";\n"
             . 'ob_start();' . "\n"
-            . 'Zandy_Template::parse(' . var_export($template, true) . ");\n"
+            . 'Zpte::parse(' . var_export($template, true) . ");\n"
             . 'ob_end_clean();' . "\n"
             . 'echo "PARSE_OK";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_ci_' . uniqid() . '.php';

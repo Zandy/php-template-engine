@@ -52,7 +52,7 @@ class ForeachElseNestingTest extends TestKit
             'tplCacheBaseDir' => $this->cacheDir,
             'tplDir' => $this->tplDir,
         );
-        $code = Zandy_Template::parse($template, $this->tplDir, $this->cacheDir);
+        $code = Zpte::parse($template, $this->tplDir, $this->cacheDir);
         foreach ($vars as $k => $v) {
             $GLOBALS[$k] = $v;
         }
@@ -60,7 +60,7 @@ class ForeachElseNestingTest extends TestKit
         $ok = true;
         try {
             extract($GLOBALS, EXTR_SKIP);
-            eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . $code : $code);
+            eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);
             $out = ob_get_clean();
         } catch (ParseError $e) {
             ob_end_clean();
@@ -134,8 +134,8 @@ class ForeachElseNestingTest extends TestKit
             . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
             . "\$GLOBALS['arr'] = array('a', 'b');"
-            . "\$code = Zandy_Template::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
-            . "eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$code : \$code);"
+            . "\$code = Zpte::parse(" . var_export($tpl, true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "eval(Zpte::productSyntaxMode() === 'native' ? '?>' . \$code : \$code);"
             . "echo \$GLOBALS['arr'][0], ',', \$GLOBALS['arr'][1];"
         );
         $this->assertTrue(strpos($out, 'a!,b!') !== false, "引用写回契约：循环体内修改 \$v 写回调用方数组（实际 {$out}）");
@@ -152,8 +152,8 @@ class ForeachElseNestingTest extends TestKit
             . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($this->tplDir) . '/', true)
             . ", 'tplCacheBaseDir' => " . var_export($this->cacheDir, true) . ", 'tplDir' => " . var_export($this->tplDir, true) . ");\n"
             . "\$GLOBALS['arr'] = array('a', 'b');"
-            . "\$code = Zandy_Template::parse(" . var_export('<!--{foreach $arr as $k => &$v}--><!--{php}-->$v = $v . "!";<!--{/php}--><!--{/foreach}-->', true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
-            . "eval(Zandy_Template::productSyntaxMode() === 'native' ? '?>' . \$code : \$code);"
+            . "\$code = Zpte::parse(" . var_export('<!--{foreach $arr as $k => &$v}--><!--{php}-->$v = $v . "!";<!--{/php}--><!--{/foreach}-->', true) . ", \$GLOBALS['siteConf']['tplDir'], \$GLOBALS['siteConf']['tplCacheBaseDir']);"
+            . "eval(Zpte::productSyntaxMode() === 'native' ? '?>' . \$code : \$code);"
             . "echo \$GLOBALS['arr'][0], ',', \$GLOBALS['arr'][1];"
         );
         $this->assertTrue(strpos($out2, 'a!,b!') !== false, "键引用写回契约（实际 {$out2}）");
@@ -168,10 +168,10 @@ class ForeachElseNestingTest extends TestKit
             $script = sys_get_temp_dir() . '/zpte_cb_' . uniqid() . '.php';
             $baseDir = dirname(rtrim($this->tplDir, '/'));
             $code = '<?php require ' . var_export(__DIR__ . '/../Template.php', true) . ';'
-                . 'Zandy_Template::setSiteConf(array("tplDir" => ' . var_export($this->tplDir, true)
+                . 'Zpte::setSiteConf(array("tplDir" => ' . var_export($this->tplDir, true)
                 . ', "tplBaseDir" => ' . var_export($baseDir, true)
                 . ', "tplCacheBaseDir" => ' . var_export($this->cacheDir, true) . '));'
-                . 'Zandy_Template::outString(' . var_export(basename($f), true) . ', "", "", true, array("l" => array(1), "o" => array(1), "i" => array(1)));'
+                . 'Zpte::outString(' . var_export(basename($f), true) . ', "", "", true, array("l" => array(1), "o" => array(1), "i" => array(1)));'
                 . 'echo "RENDER_OK";';
             file_put_contents($script, $code);
             $out = array();
