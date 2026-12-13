@@ -2368,15 +2368,13 @@ private static function escapeHaltHtml($value)
             }
             $handlerName = 'zpte_error_handler';
         }
-        // PHP 8.4+ 中 E_STRICT 已被废弃，需要兼容处理
-        // 通过文件分离避免在 PHP 8.4+ 中访问 E_STRICT 常量
-        if (PHP_VERSION_ID >= 80400) {
-            // PHP 8.4+ 直接使用 E_ALL（E_STRICT 已移除）
-            $error_level = E_ALL;
-        } else {
-            // PHP 8.4 以下版本，包含配置文件（避免在 PHP 8.4+ 中解析时访问 E_STRICT）
-            require __DIR__ . '/Template_error_reporting.php';
-        }
+        // 错误级别：PHP 8.4+ 已废弃 E_STRICT（E_ALL 即完整集合）；8.4 以下需排除。
+        // 用 constant() 以字符串运行时取值——编译期零 E_STRICT 常量解析（8.4+
+        // 不产生任何弃用噪音），且消除原 require Template_error_reporting.php
+        // 的多文件依赖（PHP < 8.4 纯单文件交付曾因缺该文件渲染 fatal）
+        $error_level = PHP_VERSION_ID >= 80400
+            ? E_ALL
+            : E_ALL ^ constant('E_STRICT');
         set_error_handler($handlerName, $error_level);
     }
 

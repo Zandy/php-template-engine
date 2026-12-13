@@ -271,9 +271,10 @@ if (!function_exists('zpte_component_render')) {
             if ($cacheDir !== '') {
                 $engineConf['tplCacheBaseDir'] = $cacheDir;
             }
-            // 受限运行时声明继承（tpl_skip_exec_lint）：withSiteConf overlay 会
-            // 以实例配置替换 $GLOBALS['siteConf']——宿主声明不继承则实例 lint
-            // 的 exec 档在 php-wasm 等环境使请求挂起（组件渲染死锁），显式继承
+            // 受限运行时声明继承（tpl_skip_exec_lint）：withSiteConf overlay
+            // 语义为"宿主 siteConf + 实例配置合并"，宿主键通常保留——显式写入
+            // engineConf 属防御性继承，确保实例 lint 的 exec 档在任何 overlay
+            // 语义变化下都被跳过（php-wasm 等 exec 调用即抛异常会使请求挂起）
             $skipExecLint = Zandy_Template::siteConfValue('tpl_skip_exec_lint');
             if ($skipExecLint !== null) {
                 $engineConf['tpl_skip_exec_lint'] = $skipExecLint;
