@@ -220,7 +220,7 @@ class ErrorSystemTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 错误体系现代化测试\n";
+        echo "Zpte 错误体系现代化测试\n";
         echo "========================================\n\n";
 
         $this->testDefaultLangIsChinese();

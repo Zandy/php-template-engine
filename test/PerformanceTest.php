@@ -290,7 +290,7 @@ class PerformanceTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 性能测试\n";
+        echo "Zpte 性能测试\n";
         echo "========================================\n";
         echo "注意：性能测试结果会因环境而异，主要用于相对比较\n\n";
 

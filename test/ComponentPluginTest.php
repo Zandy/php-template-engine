@@ -362,7 +362,7 @@ class ComponentPluginTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 组件与槽插件测试\n";
+        echo "Zpte 组件与槽插件测试\n";
         echo "========================================\n\n";
 
         $this->testBasicRenderAndSlots();

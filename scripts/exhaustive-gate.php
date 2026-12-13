@@ -28,7 +28,7 @@ if (isset($argv[2]) && $argv[1] === '--worker') {
     @mkdir($root . 'tpl', 0777, true);
     @mkdir($root . 'cache', 0777, true);
     require __DIR__ . '/../Template.php';
-    Zandy_Template::setSiteConf(array('tplBaseDir' => $root . 'tpl/', 'tplCacheBaseDir' => $root . 'cache/'));
+    Zpte::setSiteConf(array('tplBaseDir' => $root . 'tpl/', 'tplCacheBaseDir' => $root . 'cache/'));
     require __DIR__ . '/../plugins/custom-loop.php';
     require __DIR__ . '/../plugins/when-directive.php';
     $pairs = array('p1', 'p2');
@@ -36,7 +36,7 @@ if (isset($argv[2]) && $argv[1] === '--worker') {
     foreach ($list as $name => $tpl) {
         file_put_contents($root . 'tpl/' . $name . '.htm', $tpl);
         try {
-            $out = Zandy_Template::outString($name . '.htm', $root . 'tpl/', $root . 'cache/', true, array('pairs' => $pairs));
+            $out = Zpte::outString($name . '.htm', $root . 'tpl/', $root . 'cache/', true, array('pairs' => $pairs));
             if (strpos($out, '<!--{') !== false) {
                 $fails[] = $name . ':标签字面泄漏';
             }

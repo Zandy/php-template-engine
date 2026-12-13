@@ -428,7 +428,7 @@ class BasicFeaturesTest extends TestKit
         }
 
         $GLOBALS['_LANG'] = array(
-            'welcome' => '欢迎使用 Zandy_Template',
+            'welcome' => '欢迎使用 Zpte',
             'hello' => '你好',
             'goodbye' => '再见',
             'title' => '语言包示例',
@@ -1501,7 +1501,7 @@ class BasicFeaturesTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 基本功能单元测试\n";
+        echo "Zpte 基本功能单元测试\n";
         echo "========================================\n\n";
 
         // 确保 siteConf 已设置（可能被之前的测试清理了）

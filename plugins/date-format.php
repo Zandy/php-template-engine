@@ -15,16 +15,16 @@
  * @date 2026-01
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
-Zandy_Template::registerDirective('date-format', function ($content, $params, $context) {
+Zpte::registerDirective('date-format', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // $params 应该是日期格式，例如 "Y-m-d"
     $format = !empty($params) ? $params : 'Y-m-d H:i:s';
     // 格式串拼入单引号字符串前转义（含引号的格式会破坏生成代码）
     $formatSafe = addslashes($format);
-    return Zandy_Template::staticIslandClose($EOB) . "\r\necho date('$formatSafe'); " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\necho date('$formatSafe'); " . Zpte::staticIslandOpen($EOB);
 }, 'after');

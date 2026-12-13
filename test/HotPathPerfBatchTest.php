@@ -217,7 +217,7 @@ class HotPathPerfBatchTest extends TestKit
         $this->writeAgedTemplate('<!--{foreach $items as $it}--><li>{$it}</li><!--{/foreach}-->');
         $this->renderOnce();
 
-        $rp = new ReflectionProperty('Zandy_Template', 'fingerprintVerified');
+        $rp = new ReflectionProperty('Zpte', 'fingerprintVerified');
         $keys = array_keys($rp->getValue());
         $hasFastMarker = false;
         foreach ($keys as $k) {

@@ -24,7 +24,7 @@ class TemplateInheritanceTest extends TestKit
     public function run()
     {
         echo "========================================\n";
-        echo "Zandy_Template 模板继承功能单元测试\n";
+        echo "Zpte 模板继承功能单元测试\n";
         echo "========================================\n\n";
 
         $this->root = self::makeRoot('zpte_inh_');

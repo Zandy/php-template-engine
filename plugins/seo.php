@@ -18,7 +18,7 @@
  * @author Zandy
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
@@ -101,7 +101,7 @@ if (!function_exists('zpte_seo_parse_attrs')) {
                     // P0-2：表达式直通前必须过核心沙箱/策略检查（与
                     // custom-loop/fragment-cache 等插件同一契约）——历史实现
                     // 未检查，沙箱下 $GLOBALS 等超级全局可经属性注入执行
-                    Zandy_Template::checkExpressionAllowed($v);
+                    Zpte::checkExpressionAllowed($v);
                 }
                 $pairs[] = var_export($attr[1], true) . ' => ' . ($v !== '' && $v[0] === '$' ? $v : var_export($v, true));
             }
@@ -110,17 +110,17 @@ if (!function_exists('zpte_seo_parse_attrs')) {
     }
 }
 
-Zandy_Template::registerDirective('seo_meta', function ($content, $params, $context) {
+Zpte::registerDirective('seo_meta', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zpte_seo_meta_tags(" . zpte_seo_parse_attrs($params) . "); " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\necho zpte_seo_meta_tags(" . zpte_seo_parse_attrs($params) . "); " . Zpte::staticIslandOpen($EOB);
 });
 
-Zandy_Template::registerDirective('seo_og', function ($content, $params, $context) {
+Zpte::registerDirective('seo_og', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zpte_seo_og_tags(" . zpte_seo_parse_attrs($params) . "); " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\necho zpte_seo_og_tags(" . zpte_seo_parse_attrs($params) . "); " . Zpte::staticIslandOpen($EOB);
 });
 
-Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $context) {
+Zpte::registerDirective('seo_jsonld', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $expr = trim($params);
     if ($expr === '') {
@@ -129,9 +129,9 @@ Zandy_Template::registerDirective('seo_jsonld', function ($content, $params, $co
         // P0-2：参数整体拼进产物 PHP（echo zpte_seo_jsonld_tag(<expr>)），
         // 沙箱/策略下必须过核心表达式检查——历史实现未检查，
         // <!--{seo_jsonld $GLOBALS["siteConf"]["tplBaseDir"]}--> 可回显内部配置
-        Zandy_Template::checkExpressionAllowed($expr);
+        Zpte::checkExpressionAllowed($expr);
     }
-    return Zandy_Template::staticIslandClose($EOB) . "\r\necho zpte_seo_jsonld_tag(" . $expr . "); " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\necho zpte_seo_jsonld_tag(" . $expr . "); " . Zpte::staticIslandOpen($EOB);
 });
 
 /**

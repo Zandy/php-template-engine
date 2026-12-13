@@ -29,12 +29,12 @@
  * @date 2026-01
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
-Zandy_Template::registerDirective('debug-info', function ($content, $params, $context) {
+Zpte::registerDirective('debug-info', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $tplDir = $context['tplDir'] ?: '(未设置)';
     $cacheDir = $context['cacheDir'] ?: '(未设置)';
@@ -79,13 +79,13 @@ Zandy_Template::registerDirective('debug-info', function ($content, $params, $co
     $lines[] = '        \'缓存目录\' => ' . $cacheDirExp . ',';
     $lines[] = '        \'当前时间\' => date(\'Y-m-d H:i:s\'),';
     $lines[] = '        \'PHP 版本\' => PHP_VERSION,';
-    $lines[] = '        \'模板引擎版本\' => \'Zandy_Template\',';
+    $lines[] = '        \'模板引擎版本\' => \'Zpte\',';
     $lines[] = '        \'内存使用\' => number_format(memory_get_usage() / 1024 / 1024, 2) . \' MB（峰值 \' . number_format(memory_get_peak_usage() / 1024 / 1024, 2) . \' MB）\',';
     $lines[] = '    );';
     $lines[] = '    $__zpte_showVars = ($__zpte_di_params === \'vars\') || $__zpte_full;';
     $lines[] = '    $__zpte_showStack = ($__zpte_di_params === \'stack\') || $__zpte_full;';
     $lines[] = '    if ($__zpte_showVars) {';
-    $lines[] = '        $__zpte_raw_vars = Zandy_Template::getTemplateVars();';
+    $lines[] = '        $__zpte_raw_vars = Zpte::getTemplateVars();';
     $lines[] = '        foreach ($__zpte_raw_vars as $__zpte_k => $__zpte_v) {';
     $lines[] = '            $__zpte_hidden = false;';
     $lines[] = '            foreach (' . $sensitiveExp . ' as $__zpte_w) {';
@@ -109,9 +109,9 @@ Zandy_Template::registerDirective('debug-info', function ($content, $params, $co
     $lines[] = '}';
 
     // 生成代码嵌入 heredoc 结构（与原实现一致的包装方式）
-    $output = Zandy_Template::staticIslandClose($EOB) . "\r\n";
+    $output = Zpte::staticIslandClose($EOB) . "\r\n";
     $output .= implode("\n", $lines);
-    $output .= "\r\n" . Zandy_Template::staticIslandOpen($EOB);
+    $output .= "\r\n" . Zpte::staticIslandOpen($EOB);
 
     return $output;
 }, 'after');

@@ -26,7 +26,7 @@ if (PHP_SAPI !== 'cli') {
 
 $sizeKB = isset($argv[1]) ? max(10, (int)$argv[1]) : 400;
 require_once dirname(__DIR__) . '/Template.php';
-Zandy_Template::setSiteConf(array(
+Zpte::setSiteConf(array(
     'tplBaseDir' => sys_get_temp_dir() . '/',
     'tplCacheBaseDir' => sys_get_temp_dir() . '/',
     'tplDir' => sys_get_temp_dir() . '/',
@@ -59,13 +59,13 @@ function medianMs($fn, $rounds = 5)
 
 echo "模板: " . round($tplSize / 1024) . "KB（if/foreach 嵌套 + 静态文本）\n";
 
-Zandy_Template::setValidationEnabled(true);
+Zpte::setValidationEnabled(true);
 $tOn = medianMs(function () use ($tpl) {
-    Zandy_Template::parse($tpl, Zandy_Template::siteConfValue('tplDir'), Zandy_Template::siteConfValue('tplCacheBaseDir'));
+    Zpte::parse($tpl, Zpte::siteConfValue('tplDir'), Zpte::siteConfValue('tplCacheBaseDir'));
 });
-Zandy_Template::setValidationEnabled(false);
+Zpte::setValidationEnabled(false);
 $tOff = medianMs(function () use ($tpl) {
-    Zandy_Template::parse($tpl, Zandy_Template::siteConfValue('tplDir'), Zandy_Template::siteConfValue('tplCacheBaseDir'));
+    Zpte::parse($tpl, Zpte::siteConfValue('tplDir'), Zpte::siteConfValue('tplCacheBaseDir'));
 });
 
 $peak = memory_get_peak_usage(true);
@@ -86,7 +86,7 @@ echo "\n";
 
 // 栅栏展示上下文步骤独立测量（literalizeDisplayFences 单遍）——
 // 与编译全程区分口径：无栅栏输入 strpos 早退；含栅栏输入含配对与包裹
-$rm = new ReflectionMethod('Zandy_Template', 'literalizeDisplayFences');
+$rm = new ReflectionMethod('Zpte', 'literalizeDisplayFences');
 if (PHP_VERSION_ID < 80100) {
     $rm->setAccessible(true);
 }

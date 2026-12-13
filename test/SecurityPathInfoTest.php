@@ -80,7 +80,7 @@ class SecurityPathInfoTest extends TestKit
             . ", 'tplCacheBaseDir' => " . var_export($root . 'cache/', true) . ");\n"
             . 'require ' . var_export(self::baseDir() . '/Template.php', true) . ";\n"
             . "\$r1 = Zpte::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"
-            . "\$ref = new ReflectionProperty('Zandy_Template', 'tplBaseDirOpenWarned');\n"
+            . "\$ref = new ReflectionProperty('Zpte', 'tplBaseDirOpenWarned');\n"
             . "\$ref->setAccessible(true);\n"
             . "\$ref->setValue(null, date('Ymd', strtotime('-1 day')));\n"
             . "\$r2 = Zpte::outEval('c3_open.htm', " . var_export($root . 'tpl/', true) . ");\n"

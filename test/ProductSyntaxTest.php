@@ -192,7 +192,7 @@ class ProductSyntaxTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 产物语法开关测试\n";
+        echo "Zpte 产物语法开关测试\n";
         echo "========================================\n\n";
         // ZPTE_PRODUCT_SYNTAX 环境变量（全套件×三形态矩阵钩子）会覆盖
         // siteConf——本套件的形态解析断言只在无覆盖时有效，覆盖下整体

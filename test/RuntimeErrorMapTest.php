@@ -33,11 +33,11 @@ class RuntimeErrorMapTest extends TestKit
     {
         // ── mapCompiledLine 基本 ──
         $map = array(1 => 1, 3 => 2, 10 => 9);
-        $this->assertTrue(Zandy_Template::mapCompiledLine(1, $map) === 1, 'mapCompiledLine 精确命中');
-        $this->assertTrue(Zandy_Template::mapCompiledLine(3, $map) === 2, 'mapCompiledLine 中间命中');
-        $this->assertTrue(Zandy_Template::mapCompiledLine(5, $map) === 2, 'mapCompiledLine 未命中向前找最近（5→2）');
-        $this->assertTrue(Zandy_Template::mapCompiledLine(0, $map) === null, 'mapCompiledLine 越界返回 null');
-        $this->assertTrue(Zandy_Template::mapCompiledLine(3, array()) === null, 'mapCompiledLine 空映射返回 null');
+        $this->assertTrue(Zpte::mapCompiledLine(1, $map) === 1, 'mapCompiledLine 精确命中');
+        $this->assertTrue(Zpte::mapCompiledLine(3, $map) === 2, 'mapCompiledLine 中间命中');
+        $this->assertTrue(Zpte::mapCompiledLine(5, $map) === 2, 'mapCompiledLine 未命中向前找最近（5→2）');
+        $this->assertTrue(Zpte::mapCompiledLine(0, $map) === null, 'mapCompiledLine 越界返回 null');
+        $this->assertTrue(Zpte::mapCompiledLine(3, array()) === null, 'mapCompiledLine 空映射返回 null');
 
         // ── 编译产物映射到模板行（真实编译） ──
         $tplFile = $this->tplDir . 'map.htm';
@@ -53,7 +53,7 @@ class RuntimeErrorMapTest extends TestKit
         $found = false;
         foreach ($lines as $i => $l) {
             if (strpos($l, '($x)') !== false) {
-                $tplLine = Zandy_Template::mapCompiledLine($i + 1, $mapReal);
+                $tplLine = Zpte::mapCompiledLine($i + 1, $mapReal);
                 $found = ($tplLine === 3);
                 break;
             }

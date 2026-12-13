@@ -119,7 +119,7 @@ foreach ($ranges as $r) {
 
 $lines = array();
 $lines[] = '==========================================';
-$lines[] = 'Zandy_Template 覆盖率报告（phpdbg oplog 采集，PHP ' . PHP_VERSION . '）';
+$lines[] = 'Zpte 覆盖率报告（phpdbg oplog 采集，PHP ' . PHP_VERSION . '）';
 $lines[] = '==========================================';
 $lines[] = '目标：Template.php';
 $lines[] = '可执行行：' . $total . '；命中：' . $hit . '；覆盖率：' . $pct . '%';

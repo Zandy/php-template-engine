@@ -137,7 +137,7 @@ class MapCliTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template map CLI 测试\n";
+        echo "Zpte map CLI 测试\n";
         echo "========================================\n\n";
 
         $this->testScanEdgesAndFreq();

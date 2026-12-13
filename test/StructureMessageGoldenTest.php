@@ -22,7 +22,7 @@ class StructureMessageGoldenTest extends TestKit
 {
     /**
      * 子进程执行 parse()（halt 会 exit(255)，必须隔离）。
-     * 提取 echo 行（stdout）——error_log 行带「Zandy_Template halt: 」前缀，
+     * 提取 echo 行（stdout）——error_log 行带「Zpte halt: 」前缀，
      * 2>&1 合并后按行首「模板语法错误：」过滤即得产物诊断行。
      */
     private static function parseDiag($template)

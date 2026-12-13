@@ -37,7 +37,7 @@ class TransCountParamTest extends TestKit
             if ($line === 'PARSE_OK') {
                 return 'PARSE_OK';
             }
-            if (strpos($line, "Zandy_Template halt:") === 0) {
+            if (strpos($line, "Zpte halt:") === 0) {
                 return $line;
             }
         }

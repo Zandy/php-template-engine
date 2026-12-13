@@ -138,7 +138,7 @@ if (!function_exists('zpte_cov_report')) {
         }
 
         $out = "==========================================\n";
-        $out .= "Zandy_Template 覆盖率报告（PCOV 零依赖采集）\n";
+        $out .= "Zpte 覆盖率报告（PCOV 零依赖采集）\n";
         $out .= "==========================================\n";
         $out .= '目标：' . $target . "\n";
         $out .= sprintf("可执行行（近似）：%d；命中：%d；覆盖率：%.2f%%\n", $total, $covered, $rate);

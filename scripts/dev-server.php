@@ -165,7 +165,7 @@ function zpte_devserver_render($conf, $name)
         }
     }
     try {
-        $engine = new Zandy_Template_Engine(array(
+        $engine = new ZpteEngine(array(
             'tplDir' => $realTplDir,
             'cacheDir' => $cacheDir,
         ));

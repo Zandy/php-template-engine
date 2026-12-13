@@ -381,7 +381,7 @@ class EdgeCasesTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 边界情况单元测试\n";
+        echo "Zpte 边界情况单元测试\n";
         echo "========================================\n\n";
 
         $this->testEmptyArray();

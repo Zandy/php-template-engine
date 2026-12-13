@@ -241,7 +241,7 @@ EOP
     /** 反射调用词法器（三态词法契约） */
     private static function lexTokens($tpl)
     {
-        $m = new ReflectionMethod('Zandy_Template', 'lexTokenStream');
+        $m = new ReflectionMethod('Zpte', 'lexTokenStream');
         if (PHP_VERSION_ID < 80100) {
             // PHP 8.1 起反射默认可访问私有成员，setAccessible 已弃用（8.5 噪音）
             $m->setAccessible(true);
@@ -781,7 +781,7 @@ EOP
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template {| 函数输出} 语法测试\n";
+        echo "Zpte {| 函数输出} 语法测试\n";
         echo "========================================\n\n";
 
         $this->testBareFunctions();

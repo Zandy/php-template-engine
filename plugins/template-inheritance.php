@@ -46,7 +46,7 @@
  * @date 2026-01
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
@@ -295,16 +295,16 @@ function zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited
 {
     // F-01：tplDir 统一规范化（补尾部分隔符）——与核心 parse() 同一约定，
     // 无尾斜杠时父模板路径曾拼成 "<dir>parent.htm" 报文件不存在
-    $tplDir = Zandy_Template::normalizeTplDir($tplDir);
+    $tplDir = Zpte::normalizeTplDir($tplDir);
     // C2：literal 保护区——extends/block 预处理不得穿透 literal 词法语义。
     // literal 内的字面 <!--{block ...}--> 不是可覆盖 block、字面 <!--{extends}-->
     // 不是继承指令（与 macros/fragment-cache/插件三路径同一保护形态）。
     // guards 跨递归累积（每层模板各保护一次），由 zpte_parse_inheritance 统一还原。
-    $template = Zandy_Template::protectLiteralBlocks($template, $inheritGuards);
+    $template = Zpte::protectLiteralBlocks($template, $inheritGuards);
     // 检测 extends 指令（必须在模板第一行，忽略空白和注释）
     // F-02：线性扫描判定（核心共享实现）——嵌套量词正则在 16+ 个 HTML
     // 注释时回溯爆炸，合法模板被误判"extends 不在第一行"
-    $leadingExtends = Zandy_Template::matchLeadingExtends($template);
+    $leadingExtends = Zpte::matchLeadingExtends($template);
     if ($leadingExtends === null) {
         // 没有 extends 指令：继承链的顶层，内容中的 block 标记保持原样
         $chain[] = array(
@@ -331,7 +331,7 @@ function zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited
         // 条件永远不生效，用户以为运行时会选择，实际输出与预期不符且无任何告警）。
         // 替代方案：使用字面量路径的多模板方案，或在控制器层选择模板后传入
         $quoted = preg_match_all('/[\'"]([^\'"]+)[\'"]/', $parentPathExpr, $qm);
-        Zandy_Template::halt('不支持运行时条件继承: <!--{extends ' . htmlspecialchars($parentPathExpr, ENT_QUOTES, 'UTF-8') . '}-->——'
+        Zpte::halt('不支持运行时条件继承: <!--{extends ' . htmlspecialchars($parentPathExpr, ENT_QUOTES, 'UTF-8') . '}-->——'
             . '编译期无法计算条件，历史实现会静默使用第一个路径 (' . ($quoted ? htmlspecialchars($qm[1][0], ENT_QUOTES, 'UTF-8') : '(未知)') . ')。'
             . '请改用字面量路径，或在控制器层完成模板选择。', true);
     } else {
@@ -348,7 +348,7 @@ function zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited
     $parentKey = md5($tplDir . $parentPath);
     if (isset($visited[$parentKey])) {
         $cycle = implode(' -> ', array_keys($visited)) . ' -> ' . $parentPath;
-        Zandy_Template::halt("模板继承错误：检测到循环继承 - $cycle", true);
+        Zpte::halt("模板继承错误：检测到循环继承 - $cycle", true);
     }
     $visited[$parentKey] = true;
 
@@ -371,16 +371,16 @@ function zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited
         }
 
         if (!$parentFile) {
-            Zandy_Template::halt("模板继承错误：条件继承需要在运行时计算，但当前无法确定父模板路径。请确保表达式中的变量已定义，或使用字符串字面量。表达式: $parentPathExpr", true);
+            Zpte::halt("模板继承错误：条件继承需要在运行时计算，但当前无法确定父模板路径。请确保表达式中的变量已定义，或使用字符串字面量。表达式: $parentPathExpr", true);
         }
     } else {
         $parentFile = $tplDir . $parentPath;
         if (!file_exists($parentFile)) {
-            Zandy_Template::halt("模板继承错误：父模板文件不存在 - $parentFile", true);
+            Zpte::halt("模板继承错误：父模板文件不存在 - $parentFile", true);
         }
         // 路径边界校验：父模板必须位于模板目录之内（../ 可读取目录外任意文件）
-        if (!Zandy_Template::isTemplatePathInTplDir($parentFile, $tplDir)) {
-            Zandy_Template::halt('模板继承错误：父模板路径越界（模板目录之外）- ' . $parentFile, true);
+        if (!Zpte::isTemplatePathInTplDir($parentFile, $tplDir)) {
+            Zpte::halt('模板继承错误：父模板路径越界（模板目录之外）- ' . $parentFile, true);
         }
     }
 
@@ -392,7 +392,7 @@ function zpte_collect_inheritance_chain($template, $tplDir, $cacheDir, &$visited
     // 展示上下文：父模板内容先过栅栏 literal 化——继承合并阶段对父内
     // 指令标签的扫描（块提取/布局切分）不得把栅栏内示例当真指令处理
     //（未保护时"栅栏内含指令"形态的父布局切分会咬掉栅栏前缀）
-    $parentContent = Zandy_Template::displayFenceLiteralize($parentContent);
+    $parentContent = Zpte::displayFenceLiteralize($parentContent);
 
     // 先递归收集父模板一侧的继承链，再把自己追加到链尾（顶层父模板在前）
     zpte_collect_inheritance_chain($parentContent, $tplDir, $cacheDir, $visited, $delimiterLeft, $delimiterRight, $chain, $inheritGuards);
@@ -428,7 +428,7 @@ function zpte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array
 
     // 没有 extends 指令：继承链只有自身，原样返回（先还原 literal 保护区）
     if (count($chain) < 2) {
-        return Zandy_Template::restoreLiteralBlocks(isset($chain[0]['content']) ? $chain[0]['content'] : $template, $inheritGuards);
+        return Zpte::restoreLiteralBlocks(isset($chain[0]['content']) ? $chain[0]['content'] : $template, $inheritGuards);
     }
 
     // 自底向上合并：顶层父模板提供默认内容，派生模板逐层覆盖
@@ -484,7 +484,7 @@ function zpte_parse_inheritance($template, $tplDir, $cacheDir, &$visited = array
     }
 
     // C2：还原 literal 保护区（占位符 → 原始字面块）
-    return Zandy_Template::restoreLiteralBlocks($rootContent, $inheritGuards);
+    return Zpte::restoreLiteralBlocks($rootContent, $inheritGuards);
 }
 }
 
@@ -514,7 +514,7 @@ function zpte_preprocess_inheritance($template, $tplDir, $cacheDir)
 
 // 注册 block 指令（在阶段 1 执行，before 位置）
 // block 指令在 extends 处理时已经被处理，这里主要是为了验证和清理
-Zandy_Template::registerDirective('block', function ($content, $params, $context) {
+Zpte::registerDirective('block', function ($content, $params, $context) {
     // block 指令在 extends 处理时已经被处理
     // 如果没有 extends，block 指令应该被移除（因为没有父模板）
     return '';
@@ -522,7 +522,7 @@ Zandy_Template::registerDirective('block', function ($content, $params, $context
 
 // 注册 parent 指令（在阶段 1 执行，before 位置）
 // 注意：parent 指令在 extends 处理时已经被处理
-Zandy_Template::registerDirective('parent', function ($content, $params, $context) {
+Zpte::registerDirective('parent', function ($content, $params, $context) {
     // parent 指令在 extends 处理时已经被处理
     // 如果不在 block 内，应该被移除
     return '';

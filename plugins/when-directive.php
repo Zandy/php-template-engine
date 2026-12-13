@@ -26,12 +26,12 @@
  * @date 2026-01
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
 // 注册验证回调（在插件处理之前执行）
-Zandy_Template::registerValidator(function ($s, $protectedRanges = null) {
+Zpte::registerValidator(function ($s, $protectedRanges = null) {
     $delimiterLeft = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
     $delimiterRight = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
 
@@ -79,14 +79,14 @@ Zandy_Template::registerValidator(function ($s, $protectedRanges = null) {
         } elseif ($directive === 'else-when') {
             if (empty($stack) || $stack[count($stack) - 1]['type'] !== 'when') {
                 // else-when 必须在 when 之后
-                Zandy_Template::halt("模板语法错误：'else-when' 指令必须在 'when' 指令之后（第 $lineNumber 行）", true);
+                Zpte::halt("模板语法错误：'else-when' 指令必须在 'when' 指令之后（第 $lineNumber 行）", true);
             }
             // else-when 不改变栈结构，只是标记
         } elseif ($directive === 'end-when') {
             $endWhenCount++;
             if (empty($stack)) {
                 // 多余的 end-when
-                Zandy_Template::halt("模板语法错误：多余的 'end-when' 指令（第 $lineNumber 行），没有对应的 'when' 指令", true);
+                Zpte::halt("模板语法错误：多余的 'end-when' 指令（第 $lineNumber 行），没有对应的 'when' 指令", true);
             }
             array_pop($stack);
         }
@@ -98,35 +98,35 @@ Zandy_Template::registerValidator(function ($s, $protectedRanges = null) {
             return $item['line'];
         }, $stack);
         $linesStr = implode(', ', $unclosedLines);
-        Zandy_Template::halt("模板语法错误：'when' 和 'end-when' 不配对（when: $whenCount 个，end-when: $endWhenCount 个）。未闭合的 'when' 在第 $linesStr 行", true);
+        Zpte::halt("模板语法错误：'when' 和 'end-when' 不配对（when: $whenCount 个，end-when: $endWhenCount 个）。未闭合的 'when' 在第 $linesStr 行", true);
     }
 });
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
-Zandy_Template::registerDirective('when', function ($content, $params, $context) {
+Zpte::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // C1：参数直接拼进 if(...)——沙箱/策略下复用核心表达式检查
     if (trim($params) !== '') {
-        Zandy_Template::checkExpressionAllowed($params);
+        Zpte::checkExpressionAllowed($params);
     }
     // F-08：参数直接拼进 if(...)，编译期语法校验（引号/括号不配对曾致产物 php -l 致命）
-    Zandy_Template::assertExpressionSyntax('if (' . $params . '){}', 0, "'when' 条件表达式");
-    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params){ " . Zandy_Template::staticIslandOpen($EOB);
+    Zpte::assertExpressionSyntax('if (' . $params . '){}', 0, "'when' 条件表达式");
+    return Zpte::staticIslandClose($EOB) . "\r\nif ($params){ " . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
-Zandy_Template::registerDirective('else-when', function ($content, $params, $context) {
+Zpte::registerDirective('else-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     if (empty(trim($params))) {
-        return Zandy_Template::staticIslandClose($EOB) . "\r\n}else{ " . Zandy_Template::staticIslandOpen($EOB);
+        return Zpte::staticIslandClose($EOB) . "\r\n}else{ " . Zpte::staticIslandOpen($EOB);
     }
     // C1：同 when，elseif 参数必须过沙箱/策略检查
-    Zandy_Template::checkExpressionAllowed($params);
+    Zpte::checkExpressionAllowed($params);
     // F-08：同 when，编译期语法校验
-    Zandy_Template::assertExpressionSyntax('if (' . $params . '){}', 0, "'else-when' 条件表达式");
-    return Zandy_Template::staticIslandClose($EOB) . "\r\n}elseif ($params){ " . Zandy_Template::staticIslandOpen($EOB);
+    Zpte::assertExpressionSyntax('if (' . $params . '){}', 0, "'else-when' 条件表达式");
+    return Zpte::staticIslandClose($EOB) . "\r\n}elseif ($params){ " . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
-Zandy_Template::registerDirective('end-when', function ($content, $params, $context) {
+Zpte::registerDirective('end-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
-    return Zandy_Template::staticIslandClose($EOB) . "\r\n}" . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\n}" . Zpte::staticIslandOpen($EOB);
 }, 'after');

@@ -25,7 +25,7 @@
  * @date 2026-01
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
@@ -116,17 +116,17 @@ if (!function_exists('zpte_filter_key_expr')) {
     }
 }
 
-Zandy_Template::registerFunction('upper', function ($value, $params = '') {
+Zpte::registerFunction('upper', function ($value, $params = '') {
     return "strtoupper($value)";
 }, 'after');
 
 // 注册 lower 过滤器：转换为小写
-Zandy_Template::registerFunction('lower', function ($value, $params = '') {
+Zpte::registerFunction('lower', function ($value, $params = '') {
     return "strtolower($value)";
 }, 'after');
 
 // 注册 escape 过滤器：HTML 转义
-Zandy_Template::registerFunction('escape', function ($value, $params = '') {
+Zpte::registerFunction('escape', function ($value, $params = '') {
     // ENT_SUBSTITUTE：非法 UTF-8 用替代符而非吞成空串（评审批次 N4 修复）
     return "htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')";
 }, 'after');
@@ -135,7 +135,7 @@ Zandy_Template::registerFunction('escape', function ($value, $params = '') {
 // 按 UTF-8 字符截断，纯正则实现（/s 让 . 匹配换行、/u 保证按字符且拒绝非法 UTF-8），
 // 无 mbstring 扩展依赖——所有环境行为一致（历史实现按环境分叉：有 mbstring 按字符、
 // 无则 substr 按字节截断中文产生乱码，同一模板跨环境输出不一致）
-Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
+Zpte::registerFunction('truncate', function ($value, $params = '') {
     // v1.14.0：参数 $ 开头按表达式直通（与插件参数约定一致），其余按字面量；
     // 表达式模式须运行时拼接进正则（单引号正则内变量不插值）
     if ($params !== '' && $params[0] === '$') {
@@ -146,7 +146,7 @@ Zandy_Template::registerFunction('truncate', function ($value, $params = '') {
 }, 'after');
 
 // 注册 default 过滤器：默认值
-Zandy_Template::registerFunction('default', function ($value, $params = '') {
+Zpte::registerFunction('default', function ($value, $params = '') {
     $default = !empty($params) ? $params : "''";
     // v1.14.0：$ 开头按表达式直通；引号包裹原样；其余按字符串字面量
     if ($default !== "''" && $default[0] !== '$' && !preg_match('/^[\'"]/', $default)) {
@@ -156,12 +156,12 @@ Zandy_Template::registerFunction('default', function ($value, $params = '') {
 }, 'after');
 
 // 注册 nl2br 过滤器：换行符转换为 <br>
-Zandy_Template::registerFunction('nl2br', function ($value, $params = '') {
+Zpte::registerFunction('nl2br', function ($value, $params = '') {
     return "nl2br($value)";
 }, 'after');
 
 // 注册 date 过滤器：日期格式化
-Zandy_Template::registerFunction('date', function ($value, $params = '') {
+Zpte::registerFunction('date', function ($value, $params = '') {
     $format = !empty($params) ? $params : "'Y-m-d H:i:s'";
     // v1.14.0：$ 开头按表达式直通；引号包裹原样；其余按字符串字面量
     if ($format[0] !== '$' && !preg_match('/^[\'"]/', $format)) {
@@ -173,7 +173,7 @@ Zandy_Template::registerFunction('date', function ($value, $params = '') {
 // 注册 raw 过滤器：不转义，返回原值
 // 功能：当 auto_escape=true 时，可以使用 {$var|raw} 来禁用自动转义
 // 说明：raw 过滤器会被自动移除，不会影响其他过滤器的执行
-Zandy_Template::registerFunction('raw', function ($value, $params = '') {
+Zpte::registerFunction('raw', function ($value, $params = '') {
     return $value; // 返回原值，不转义
 }, 'after');
 
@@ -184,27 +184,27 @@ Zandy_Template::registerFunction('raw', function ($value, $params = '') {
 // ============================================================
 
 // capitalize：首字母大写，其余小写
-Zandy_Template::registerFunction('capitalize', function ($value, $params = '') {
+Zpte::registerFunction('capitalize', function ($value, $params = '') {
     return "ucfirst(strtolower($value))";
 }, 'after');
 
 // title：每个单词首字母大写
-Zandy_Template::registerFunction('title', function ($value, $params = '') {
+Zpte::registerFunction('title', function ($value, $params = '') {
     return "ucwords(strtolower($value))";
 }, 'after');
 
 // trim：去除首尾空白
-Zandy_Template::registerFunction('trim', function ($value, $params = '') {
+Zpte::registerFunction('trim', function ($value, $params = '') {
     return "trim($value)";
 }, 'after');
 
 // length：字符串 UTF-8 字符数或数组元素数（无 mbstring 依赖）
-Zandy_Template::registerFunction('length', function ($value, $params = '') {
+Zpte::registerFunction('length', function ($value, $params = '') {
     return "(is_array($value) ? count($value) : preg_match_all('/./us', (string)$value))";
 }, 'after');
 
 // number_format：数字格式化，参数 "小数位[,小数点,千分位]"
-Zandy_Template::registerFunction('number_format', function ($value, $params = '') {
+Zpte::registerFunction('number_format', function ($value, $params = '') {
     // v1.19.0：顶层逗号分割（感知引号/括号）——千分位 "," 等引号包裹的实参不再被
     // explode 误拆成空串（{$v|number_format:2,".",","} 曾丢失千分位）。判空用 !== ''：
     // '0' 是合法的小数位实参（empty('0') 为真，曾使 number_format:0 被当成无参数）
@@ -216,12 +216,12 @@ Zandy_Template::registerFunction('number_format', function ($value, $params = ''
 }, 'after');
 
 // json：JSON 编码（HEX 全套，JS 上下文安全）
-Zandy_Template::registerFunction('json', function ($value, $params = '') {
+Zpte::registerFunction('json', function ($value, $params = '') {
     return "json_encode($value, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)";
 }, 'after');
 
 // slice：切片，参数 "偏移[,长度]"——数组 array_slice / 字符串 UTF-8 字符切片
-Zandy_Template::registerFunction('slice', function ($value, $params = '') {
+Zpte::registerFunction('slice', function ($value, $params = '') {
     // v1.19.0：顶层逗号分割（感知引号/括号），与 number_format / reduce 同口径
     $parts = $params !== '' ? zpte_filter_split_top($params) : array('0');
     // v1.14.0：各项 $ 开头按表达式直通，其余按整数；表达式模式运行时拼接进正则
@@ -242,44 +242,44 @@ Zandy_Template::registerFunction('slice', function ($value, $params = '') {
 }, 'after');
 
 // first：数组首元素或字符串首字符（UTF-8 安全）
-Zandy_Template::registerFunction('first', function ($value, $params = '') {
+Zpte::registerFunction('first', function ($value, $params = '') {
     return "(is_array($value) ? (count($value) ? array_values($value)[0] : null) : preg_replace('/^(.).*$/su', '\\\\1', (string)$value))";
 }, 'after');
 
 // last：数组末元素或字符串末字符（UTF-8 安全）
-Zandy_Template::registerFunction('last', function ($value, $params = '') {
+Zpte::registerFunction('last', function ($value, $params = '') {
     return "(is_array($value) ? (count($value) ? array_values($value)[count($value) - 1] : null) : preg_replace('/^.*(.)$/su', '\\\\1', (string)$value))";
 }, 'after');
 
 // reverse：数组逆序或字符串反转（UTF-8 安全）
-Zandy_Template::registerFunction('reverse', function ($value, $params = '') {
+Zpte::registerFunction('reverse', function ($value, $params = '') {
     return "(is_array($value) ? array_reverse($value) : implode('', array_reverse(preg_split('//u', (string)$value, -1, PREG_SPLIT_NO_EMPTY))))";
 }, 'after');
 
 // merge：数组合并，参数为要合并的表达式（不透明 PHP 串）
-Zandy_Template::registerFunction('merge', function ($value, $params = '') {
+Zpte::registerFunction('merge', function ($value, $params = '') {
     $with = !empty($params) ? $params : 'array()';
     return "array_merge((array)$value, (array)$with)";
 }, 'after');
 
 // round：四舍五入，参数 "精度"
-Zandy_Template::registerFunction('round', function ($value, $params = '') {
+Zpte::registerFunction('round', function ($value, $params = '') {
     $precision = !empty($params) ? (int)$params : 0;
     return "round((float)$value, $precision)";
 }, 'after');
 
 // abs：绝对值
-Zandy_Template::registerFunction('abs', function ($value, $params = '') {
+Zpte::registerFunction('abs', function ($value, $params = '') {
     return "abs($value)";
 }, 'after');
 
 // url_encode：URL 编码（rawurlencode，RFC 3986）
-Zandy_Template::registerFunction('url_encode', function ($value, $params = '') {
+Zpte::registerFunction('url_encode', function ($value, $params = '') {
     return "rawurlencode((string)$value)";
 }, 'after');
 
 // ── 集合管道过滤器（业界通行数据管道，ZPTE 正名批）──
-Zandy_Template::registerFunction('map', function ($value, $params = '') {
+Zpte::registerFunction('map', function ($value, $params = '') {
     // {$items|map:fn($r) => $r["score"] * 2} / {$items|map:'strtoupper'}
     if ($value === '' || trim($params) === '') { return $value; } // 空表达式透传
     $cb = trim($params);
@@ -287,7 +287,7 @@ Zandy_Template::registerFunction('map', function ($value, $params = '') {
     return 'array_map(' . $cb . ', (array)(' . $value . '))';
 });
 
-Zandy_Template::registerFunction('filter', function ($value, $params = '') {
+Zpte::registerFunction('filter', function ($value, $params = '') {
     // {$items|filter:fn($v) => $v > 10}；空参 = 真值过滤（键保留）
     if (!is_string($value) || $value === '') {
         return $value;
@@ -302,7 +302,7 @@ Zandy_Template::registerFunction('filter', function ($value, $params = '') {
     return 'array_filter((array)(' . $value . '), ' . $cb . ')';
 });
 
-Zandy_Template::registerFunction('reduce', function ($value, $params = '') {
+Zpte::registerFunction('reduce', function ($value, $params = '') {
     // {$nums|reduce:fn($a, $b) => $a + $b, 10}——顶层逗号分割闭包与初值
     if (!is_string($value) || $value === '') { return $value; }
     $parts = zpte_filter_split_top($params);
@@ -317,7 +317,7 @@ Zandy_Template::registerFunction('reduce', function ($value, $params = '') {
     return 'array_reduce((array)(' . $value . '), ' . $cbExpr . ', ' . zpte_filter_key_expr($initialExpr) . ')';
 });
 
-Zandy_Template::registerFunction('sort', function ($value, $params = '') {
+Zpte::registerFunction('sort', function ($value, $params = '') {
     // {$items|sort}（关联键保留，值升序）/ {$items|sort:fn($a, $b) => $a["id"] <=> $b["id"]}（重建索引）
     if (!is_string($value) || $value === '') { return $value; }
     $cb = trim($params);
@@ -329,7 +329,7 @@ Zandy_Template::registerFunction('sort', function ($value, $params = '') {
     return 'call_user_func(function ($arr, $cmp) { usort($arr, $cmp); return $arr; }, (array)(' . $value . '), ' . $cb . ')';
 });
 
-Zandy_Template::registerFunction('column', function ($value, $params = '') {
+Zpte::registerFunction('column', function ($value, $params = '') {
     // {$rows|column:'name'}（array_column；键经 zpte_filter_key_expr）
     if (!is_string($value) || $value === '') { return $value; }
     return 'array_column((array)(' . $value . '), ' . zpte_filter_key_expr($params) . ')';
@@ -434,7 +434,7 @@ if (!function_exists('zpte_filter_plural')) {
     }
 }
 
-Zandy_Template::registerFunction('plural', function ($value, $params = '') {
+Zpte::registerFunction('plural', function ($value, $params = '') {
     // 编译期 codegen：返回运行时词形表达式串（$value=链值表达式串——
     // 契约同集合管道过滤器，勿按运行时值范式写）
     return 'zpte_filter_plural(' . $value . ')';
@@ -471,7 +471,7 @@ if (!function_exists('zpte_filter_constant_inlinable')) {
 // 注册 constant 过滤器（v1.19.0，内置 28 → 29）：过滤器通道的常量输出
 // {'PHP_VERSION'|constant}——语法已符合既有管道规则（F-10：变量段以引号开头，
 // {"path"|asset} 先例），无需新词法。与 {|constant:'PHP_VERSION'} 函数通道并存。
-Zandy_Template::registerFunction('constant', function ($value, $params = '') {
+Zpte::registerFunction('constant', function ($value, $params = '') {
     // 编译期 codegen（契约同集合管道过滤器 / plural）——$value 是链值表达式串：
     //   {'PHP_VERSION'|constant}   字面量常量名（单/双引号）
     //   {$name|constant}           动态常量名
@@ -486,7 +486,7 @@ Zandy_Template::registerFunction('constant', function ($value, $params = '') {
         //    产物级 after 插件通道的最后一步（functions），不会被二次匹配
         // M1 复核修复：内联前同样过沙箱策略门（与运行时形态一致）——否则
         // 沙箱模板可通过内联读取任意已定义常量（DB 密码/密钥类常量泄露）
-        Zandy_Template::checkExpressionAllowed("constant('" . $name . "')");
+        Zpte::checkExpressionAllowed("constant('" . $name . "')");
         $constVal = constant($name);
         if (zpte_filter_constant_inlinable($constVal)) {
             // A.4 修正：内联值不在此处转义——转义由 compileFilterMatch 末尾
@@ -501,6 +501,6 @@ Zandy_Template::registerFunction('constant', function ($value, $params = '') {
     //      7.x 及以下告警并返回 null），不在编译期拦截（与 {echo} 同哲学）。运行时
     //      形态引入 constant() 调用面——沙箱策略口径与 {echo constant(…)} 一致
     //      （插件边界：模板表达式进产物前复用核心安全门）
-    Zandy_Template::checkExpressionAllowed('constant(' . $value . ')');
+    Zpte::checkExpressionAllowed('constant(' . $value . ')');
     return 'constant(' . $value . ')';
 });

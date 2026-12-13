@@ -15,7 +15,7 @@
  * @author Zandy
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
@@ -80,7 +80,7 @@ if (!function_exists('zpte_pagination_links')) {
 }
 
 // 注册 page_links 过滤器：当前页 | page_links:总页数:URL模式[:窗口半径]
-Zandy_Template::registerFunction('page_links', function ($value, $params = '') {
+Zpte::registerFunction('page_links', function ($value, $params = '') {
     $parts = !empty($params) ? zpte_filter_split_top($params) : array(); // 顶层逗号分割（感知引号/括号——与 filters.php 同款）
     $total = isset($parts[0]) && trim($parts[0]) !== '' ? trim($parts[0]) : '1';
     $window = isset($parts[2]) && trim($parts[2]) !== '' ? (int)$parts[2] : 2;

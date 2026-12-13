@@ -2,7 +2,7 @@
 /**
  * 基础使用示例
  *
- * 展示 Zandy_Template 的基本用法
+ * 展示 Zpte 的基本用法
  */
 
 require_once __DIR__ . '/../Template.php';
@@ -21,7 +21,7 @@ $engine = Zpte::engine(array(
 
 // 准备数据
 $data = array(
-    'title' => '欢迎使用 Zandy_Template',
+    'title' => '欢迎使用 Zpte',
     'user' => array(
         'name' => '张三',
         'email' => 'zhangsan@example.com',

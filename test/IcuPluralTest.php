@@ -302,7 +302,7 @@ class IcuPluralTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template ICU 复数块 + plural 过滤器测试\n";
+        echo "Zpte ICU 复数块 + plural 过滤器测试\n";
         echo "========================================\n\n";
 
         $this->testCldrCategories();

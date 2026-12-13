@@ -21,7 +21,7 @@ $engine = Zpte::engine(array(
 
 // 准备语言包数据
 $_LANG = array(
-    'welcome' => '欢迎使用 Zandy_Template',
+    'welcome' => '欢迎使用 Zpte',
     'hello' => '你好',
     'goodbye' => '再见',
     'title' => '语言包示例',

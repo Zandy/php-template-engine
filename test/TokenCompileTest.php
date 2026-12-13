@@ -23,7 +23,7 @@ class TokenCompileTest extends TestKit
     /** 反射调用私有方法（词法器/编译器在翻转前保持私有） */
     private static function invokePrivate($method, ...$args)
     {
-        $m = new ReflectionMethod('Zandy_Template', $method);
+        $m = new ReflectionMethod('Zpte', $method);
         if (PHP_VERSION_ID < 80100) {
             // PHP 8.1 起反射默认可访问私有成员，setAccessible 已弃用（8.5 噪音）
             $m->setAccessible(true);
@@ -323,7 +323,7 @@ class TokenCompileTest extends TestKit
     {
         $items = array('i1', 'i2');
         $empty = array();
-        $m = new ReflectionMethod('Zandy_Template', 'compileViaTokens');
+        $m = new ReflectionMethod('Zpte', 'compileViaTokens');
         if (PHP_VERSION_ID < 80100) {
             $m->setAccessible(true);
         }
@@ -427,7 +427,7 @@ class TokenCompileTest extends TestKit
             if ($mode === 'old') {
                 $code .= "Zpte::parse(\$t);\n";
             } else {
-                $code .= "\$rm = new ReflectionMethod('Zandy_Template', 'compileViaTokens');\n"
+                $code .= "\$rm = new ReflectionMethod('Zpte', 'compileViaTokens');\n"
                     . "if (PHP_VERSION_ID < 80100) { \$rm->setAccessible(true); }\n"
                     . "\$rm->invoke(null, \$t);\n";
             }
@@ -592,7 +592,7 @@ class TokenCompileTest extends TestKit
         if ($mode === 'old') {
             $code .= '$_c = Zpte::parse($content, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n";
         } else {
-            $code .= '$_rm = new ReflectionMethod("Zandy_Template", "compileViaTokens");' . "\n"
+            $code .= '$_rm = new ReflectionMethod("Zpte", "compileViaTokens");' . "\n"
                 . 'if (PHP_VERSION_ID < 80100) { $_rm->setAccessible(true); }' . "\n"
                 . '$_c = $_rm->invoke(null, $content, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\n";
         }

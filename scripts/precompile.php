@@ -42,7 +42,7 @@ foreach (glob(dirname(__DIR__) . '/plugins/*.php') as $pf) {
     }
 }
 
-Zandy_Template::setSiteConf(array(
+Zpte::setSiteConf(array(
     'tplDir' => $tplDir,
     'tplBaseDir' => dirname(rtrim($tplDir, '/')),
     'tplCacheBaseDir' => $cacheDir,
@@ -71,7 +71,7 @@ $ok = 0;
 $fail = 0;
 foreach ($files as $name) {
     try {
-        $result = Zandy_Template::outCache($name, $tplDir, $cacheDir);
+        $result = Zpte::outCache($name, $tplDir, $cacheDir);
         if ($result) {
             $ok++;
             echo "✓ {$name}\n";

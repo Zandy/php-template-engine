@@ -214,7 +214,7 @@ class ForeachElseNestingTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template foreach-else 深嵌套与空态语义守护测试\n";
+        echo "Zpte foreach-else 深嵌套与空态语义守护测试\n";
         echo "========================================\n\n";
 
         $this->testDeepNestingOwnership();

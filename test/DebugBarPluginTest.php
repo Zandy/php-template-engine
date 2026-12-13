@@ -145,7 +145,7 @@ class DebugBarPluginTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template debug-bar 插件守护测试\n";
+        echo "Zpte debug-bar 插件守护测试\n";
         echo "========================================\n\n";
 
         $this->testFailClosedWithoutTplDebug();

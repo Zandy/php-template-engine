@@ -160,27 +160,13 @@ class Zpte
     /**
      * 构造函数（PHP 5+）
      *
-     * Zandy_Template 类使用静态方法，构造函数为空。
+     * Zpte 类使用静态方法，构造函数为空。
      * 保留此方法以支持实例化语法（虽然不推荐）。
      *
      * @return void
      */
     public function __construct()
     {
-    }
-
-    /**
-     * 构造函数（PHP 4 兼容）
-     *
-     * PHP 4 风格的构造函数，用于向后兼容。
-     * Zandy_Template 类使用静态方法，构造函数为空。
-     *
-     * @return void
-     */
-    public function Zandy_Template()
-    {
-        //self::__construct();
-        $this->__construct();
     }
 
     // {{{ 插件系统

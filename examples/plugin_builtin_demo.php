@@ -2,7 +2,7 @@
 /**
  * 内置插件使用示例
  *
- * 本示例演示如何使用 Zandy_Template 的内置插件。
+ * 本示例演示如何使用 Zpte 的内置插件。
  *
  * 内置插件位于 plugins/ 目录，可以通过以下方式加载：
  * 1. 使用 loadBuiltinPlugins() 方法（推荐）
@@ -63,7 +63,7 @@ echo "方式 2: 选择性加载特定插件\n";
 echo "========================================\n\n";
 
 // 清空之前注册的插件（仅用于演示）
-$reflection = new ReflectionClass('Zandy_Template');
+$reflection = new ReflectionClass('Zpte');
 $property = $reflection->getProperty('plugins');
 if (PHP_VERSION_ID < 80100) {
     $property->setAccessible(true);

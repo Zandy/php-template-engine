@@ -1,6 +1,6 @@
 <?php
 /**
- * Zandy_Template 内置插件集合
+ * Zpte 内置插件集合
  *
  * 本文件自动加载所有内置插件。
  * 这些插件是可选功能，默认不启用，用户可以根据需要加载。
@@ -9,7 +9,7 @@
  *   require_once 'plugins/builtin.php';
  *
  * 或者使用自动加载方法：
- *   Zandy_Template::loadBuiltinPlugins();
+ *   Zpte::loadBuiltinPlugins();
  *
  * 内置插件列表：
  *
@@ -32,7 +32,7 @@
  * @date 2026-01
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 

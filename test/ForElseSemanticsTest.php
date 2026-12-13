@@ -299,7 +299,7 @@ class ForElseSemanticsTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template for-else 空态分支语义测试\n";
+        echo "Zpte for-else 空态分支语义测试\n";
         echo "========================================\n\n";
 
         $this->testEmptyState();

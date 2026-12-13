@@ -175,7 +175,7 @@ class ArchitectureP0Test extends TestKit
         $this->assertTrue(strpos($out, 'PARSE_OK') !== false, 'P0-2 非沙箱模式 seo_jsonld 保持既有行为——实际: ' . substr($out, 0, 200));
 
         // isCachePathSafe 必须是 public（文档承诺插件可调用）
-        $rm = new ReflectionMethod('Zandy_Template', 'isCachePathSafe');
+        $rm = new ReflectionMethod('Zpte', 'isCachePathSafe');
         $this->assertTrue($rm->isPublic(), 'P0-2 isCachePathSafe 为 public（插件可用）');
         if ($rm->isPublic()) {
             $root = self::makeRoot('zpte_ap0_');
@@ -499,8 +499,8 @@ class ArchitectureP0Test extends TestKit
             'P0-9 外层循环变量使用外层模板前缀（不被子模板覆盖）——实际: ' . substr($out, 0, 240));
 
         // 9.2 parse 返回后 compileSeq/compileSeqPrefix 恢复入口值（反射直读）
-        $rp = new ReflectionProperty('Zandy_Template', 'compileSeqPrefix');
-        $rs = new ReflectionProperty('Zandy_Template', 'compileSeq');
+        $rp = new ReflectionProperty('Zpte', 'compileSeqPrefix');
+        $rs = new ReflectionProperty('Zpte', 'compileSeq');
         if (PHP_VERSION_ID < 80100) {
             // PHP 8.1 起反射属性默认可访问，setAccessible 在 8.5+ 已弃用
             $rp->setAccessible(true);

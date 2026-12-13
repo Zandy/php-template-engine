@@ -26,7 +26,7 @@ class TransIcuTest extends TestKit
     public function run()
     {
         echo "========================================\n";
-        echo "Zandy_Template trans ICU 复数指令单元测试\n";
+        echo "Zpte trans ICU 复数指令单元测试\n";
         echo "========================================\n\n";
 
         $n = 0;

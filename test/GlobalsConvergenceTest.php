@@ -113,7 +113,7 @@ class GlobalsConvergenceTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template \$GLOBALS 读点收敛守护测试\n";
+        echo "Zpte \$GLOBALS 读点收敛守护测试\n";
         echo "========================================\n\n";
 
         $this->testUnsetSiteConfNotInjected();

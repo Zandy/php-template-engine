@@ -15,7 +15,7 @@
  * @author Zandy
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
@@ -83,18 +83,18 @@ if (!function_exists('zpte_text_mask')) {
 }
 
 // slug：URL 友好化
-Zandy_Template::registerFunction('slug', function ($value, $params = '') {
+Zpte::registerFunction('slug', function ($value, $params = '') {
     return "zpte_text_slug($value)";
 }, 'after');
 
 // excerpt：摘要，参数 "长度"（默认 100）
-Zandy_Template::registerFunction('excerpt', function ($value, $params = '') {
+Zpte::registerFunction('excerpt', function ($value, $params = '') {
     $len = !empty($params) ? (int)$params : 100;
     return "zpte_text_excerpt($value, $len)";
 }, 'after');
 
 // mask：打码，参数 "头部保留,尾部保留"（默认 3,4）
-Zandy_Template::registerFunction('mask', function ($value, $params = '') {
+Zpte::registerFunction('mask', function ($value, $params = '') {
     $parts = !empty($params) ? zpte_filter_split_top($params) : array(); // 顶层逗号分割（感知引号/括号——与 filters.php 同款）
     $head = isset($parts[0]) && trim($parts[0]) !== '' ? (int)$parts[0] : 3;
     $tail = isset($parts[1]) && trim($parts[1]) !== '' ? (int)$parts[1] : 4;

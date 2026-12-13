@@ -43,7 +43,7 @@ echo "\n\n";
 
 echo "=== 方式3: out() - 通用方法，指定缓存模式 ===\n";
 // 返回 HTML 内容
-$html = $engine->out('basic.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = $engine->out('basic.htm', null, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
 echo $html;
 echo "\n\n";
 
@@ -53,7 +53,7 @@ echo "HTML 文件路径: $htmlFile\n";
 echo "\n";
 
 // 返回 HTML 内容
-$htmlContent = $engine->outHTML('basic.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$htmlContent = $engine->outHTML('basic.htm', null, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
 echo "HTML 内容:\n";
 echo $htmlContent;
 echo "\n\n";

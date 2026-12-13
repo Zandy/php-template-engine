@@ -30,12 +30,12 @@
  * @date 2026-12
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
 // 注册插件（registerDirective 方法内部已包含防重复注册机制）
-Zandy_Template::registerDirective('debug-bar', function ($content, $params, $context) {
+Zpte::registerDirective('debug-bar', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     $tplDir = $context['tplDir'] ?: '(未设置)';
     $cacheDir = $context['cacheDir'] ?: '(未设置)';
@@ -51,7 +51,7 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $sensitiveExp = var_export(array('password', 'passwd', 'pwd', 'secret', 'token', 'key', 'api_key'), true);
 
     // 引擎版本信息为编译期常量（协议版本/编译器版本不随请求变化）
-    $engineNameExp = var_export('Zpte（编译器 ' . ZPTE_COMPILER_VERSION . '，扩展协议 ' . Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION . '）', true);
+    $engineNameExp = var_export('Zpte（编译器 ' . ZPTE_COMPILER_VERSION . '，扩展协议 ' . Zpte::ZPTE_EXTENSION_PROTOCOL_VERSION . '）', true);
 
     // 生成运行时门禁 + 运行时求值代码（内部变量统一 __zpte_db_ 前缀，用后即清）：
     // ① tpl_debug 未开启时零输出（fail-closed）
@@ -162,9 +162,9 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $lines[] = '}';
 
     // 生成代码嵌入 heredoc 结构（与 debug-info 一致的包装方式）
-    $output = Zandy_Template::staticIslandClose($EOB) . "\r\n";
+    $output = Zpte::staticIslandClose($EOB) . "\r\n";
     $output .= implode("\n", $lines);
-    $output .= "\r\n" . Zandy_Template::staticIslandOpen($EOB);
+    $output .= "\r\n" . Zpte::staticIslandOpen($EOB);
 
     return $output;
 }, 'after');

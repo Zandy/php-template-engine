@@ -102,7 +102,7 @@ class WithParamDiagnosticTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template with 传参诊断守护测试\n";
+        echo "Zpte with 传参诊断守护测试\n";
         echo "========================================\n\n";
 
         $this->testMissingEqualsBracketFormHalts();

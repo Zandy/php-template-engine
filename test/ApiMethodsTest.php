@@ -1077,7 +1077,7 @@ echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_O
         file_put_contents($d . 'bad.php', 'if ($x is foo) { echo <<<ZPTE_EOB' . "\n" . '内容' . "\n" . 'ZPTE_EOB;' . "\n");
         file_put_contents($d . 'good.php', '$v = 1; echo <<<ZPTE_EOB' . "\n" . '内容$v' . "\n" . 'ZPTE_EOB;' . "\n");
 
-        $m = new ReflectionMethod('Zandy_Template', 'check_syntax_with_eval');
+        $m = new ReflectionMethod('Zpte', 'check_syntax_with_eval');
         // PHP 8.1+ 反射默认可调私有方法，低版本必须显式 setAccessible
         if (PHP_VERSION_ID < 80100) {
             $m->setAccessible(true);
@@ -1805,7 +1805,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $this->testErrorHandlerDoesNotSwallowWarnings();
         $this->testOpcacheInvalidateAfterCompile();
         echo "========================================\n";
-        echo "Zandy_Template API 方法单元测试\n";
+        echo "Zpte API 方法单元测试\n";
         echo "========================================\n\n";
 
         echo "[诊断] siteConf=", isset($GLOBALS["siteConf"]) ? var_export($GLOBALS["siteConf"], true) : "(未设置)", PHP_EOL;

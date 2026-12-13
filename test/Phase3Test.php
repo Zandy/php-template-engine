@@ -20,7 +20,7 @@ class Phase3Test extends TestKit
 {
     private static function invokePrivate($method, ...$args)
     {
-        $m = new ReflectionMethod('Zandy_Template', $method);
+        $m = new ReflectionMethod('Zpte', $method);
         if (PHP_VERSION_ID < 80100) {
             $m->setAccessible(true);
         }

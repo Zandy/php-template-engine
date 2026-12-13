@@ -29,7 +29,7 @@
  * @date 2026-01
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
@@ -83,7 +83,7 @@ if (!function_exists('zpte_preprocess_macros')) {
         // 其中的 macro/call 标签必须原样输出（历史实现宏正则在 literal
         // 内照常定义/展开）。处理完毕统一还原。
         $literalGuards = array();
-        $content = Zandy_Template::protectLiteralBlocks($content, $literalGuards);
+        $content = Zpte::protectLiteralBlocks($content, $literalGuards);
 
         // 清空宏注册表（每个模板文件独立）
         zpte_clear_macros();
@@ -214,7 +214,7 @@ if (!function_exists('zpte_preprocess_macros')) {
         // }}}
 
         // P0-3：还原 literal 保护区
-        return Zandy_Template::restoreLiteralBlocks($content, $literalGuards);
+        return Zpte::restoreLiteralBlocks($content, $literalGuards);
     }
 }
 

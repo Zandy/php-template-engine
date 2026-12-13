@@ -35,7 +35,7 @@
  * @date 2026-12
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
@@ -129,8 +129,8 @@ if (!function_exists('zpte_component_begin')) {
         // self.htm）无限递归会耗尽内存；同 tpl 深嵌套（评论树等）是合法用法，
         // 故只限总深度（64 层远超正常嵌套）而非禁止同 tpl
         if ($n >= 64) {
-            if (class_exists('Zandy_Template', false)) {
-                Zandy_Template::halt('组件嵌套深度超限（64 层）——疑似组件模板自引用无限递归（' . htmlspecialchars((string)$tpl, ENT_QUOTES, 'UTF-8') . '）', true);
+            if (class_exists('Zpte', false)) {
+                Zpte::halt('组件嵌套深度超限（64 层）——疑似组件模板自引用无限递归（' . htmlspecialchars((string)$tpl, ENT_QUOTES, 'UTF-8') . '）', true);
             }
             throw new RuntimeException('组件嵌套深度超限（64 层）——疑似组件模板自引用无限递归：' . $tpl);
         }
@@ -264,7 +264,7 @@ if (!function_exists('zpte_component_render')) {
             // 未配时引擎 halt——主路径既有语义，本组件不放宽）
             $cacheDir = $frame['cacheDir'];
             if ($cacheDir === '') {
-                $siteCache = Zandy_Template::siteConfValue('tplCacheBaseDir');
+                $siteCache = Zpte::siteConfValue('tplCacheBaseDir');
                 $cacheDir = is_string($siteCache) ? $siteCache : '';
             }
             $engineConf = array('tplDir' => $frame['tplDir']);
@@ -275,7 +275,7 @@ if (!function_exists('zpte_component_render')) {
             // 语义为"宿主 siteConf + 实例配置合并"，宿主键通常保留——显式写入
             // engineConf 属防御性继承，确保实例 lint 的 exec 档在任何 overlay
             // 语义变化下都被跳过（php-wasm 等 exec 调用即抛异常会使请求挂起）
-            $skipExecLint = Zandy_Template::siteConfValue('tpl_skip_exec_lint');
+            $skipExecLint = Zpte::siteConfValue('tpl_skip_exec_lint');
             if ($skipExecLint !== null) {
                 $engineConf['tpl_skip_exec_lint'] = $skipExecLint;
             }
@@ -408,8 +408,8 @@ if (!function_exists('zpte_component_compile_handler')) {
         $key = md5($directive . '|' . $tplName . '|' . $params);
         $attrsCode = zpte_component_parse_attrs($params, $tplName);
 
-        $heredocEnd = Zandy_Template::staticIslandClose($EOB) . "\r\n";
-        $heredocStart = Zandy_Template::staticIslandOpen($EOB);
+        $heredocEnd = Zpte::staticIslandClose($EOB) . "\r\n";
+        $heredocStart = Zpte::staticIslandOpen($EOB);
         // heredoc 接管契约（custom-loop 同构）：$content 是静态文本形态
         // （内层展开的代码已按"关+代码+重开"平衡嵌入），须以 heredoc 重开
         // 包住再关闭——EOB 终止/重开数量守恒，产物语法完整。
@@ -424,7 +424,7 @@ if (!function_exists('zpte_component_compile_handler')) {
             'zpte_component_begin(' . var_export($key, true) . ', ' . var_export($tplName, true) . ', ' . $attrsCode . ', ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\r\n" .
             'ob_start();' . "\r\n" .
             $heredocStart .
-            $content . Zandy_Template::staticIslandClose($EOB) . "\r\n" .
+            $content . Zpte::staticIslandClose($EOB) . "\r\n" .
             '$__zpte_body = ob_get_clean();' . "\r\n" .
             'if (trim($__zpte_body) !== \'\') { zpte_component_slot(\'_\', $__zpte_body); }' . "\r\n" .
             'zpte_component_render();' . "\r\n" .
@@ -432,11 +432,11 @@ if (!function_exists('zpte_component_compile_handler')) {
     }
 }
 
-Zandy_Template::registerDirective('component', function ($content, $params, $context) {
+Zpte::registerDirective('component', function ($content, $params, $context) {
     return zpte_component_compile_handler($content, $params, $context, 'component');
 }, 'after');
 
-Zandy_Template::registerDirective('embed', function ($content, $params, $context) {
+Zpte::registerDirective('embed', function ($content, $params, $context) {
     return zpte_component_compile_handler($content, $params, $context, 'embed');
 }, 'after');
 
@@ -447,18 +447,18 @@ Zandy_Template::registerDirective('embed', function ($content, $params, $context
 // gate/close 门控形态：落点（emit 帧）已注入同名槽时 gate 返回 true
 // 跳过整段渲染——默认内容惰性求值（默认分支含重指令/嵌套组件时
 // 不再产生急切求值副作用）
-Zandy_Template::registerDirective('slot', function ($content, $params, $context) {
+Zpte::registerDirective('slot', function ($content, $params, $context) {
     $name = '_';
     if (preg_match('/(?<![A-Za-z0-9_\-\'\"])name\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m)) {
         // 组序：m[1]=含引号整体、m[2]=双引号内容、m[3]=单引号内容
         $name = trim(isset($m[1][0]) && $m[1][0] === '"' ? $m[2] : (isset($m[3]) ? $m[3] : ''));
     }
     $EOB = $context['EOB'];
-    return Zandy_Template::staticIslandClose($EOB) . "\r\n" .
+    return Zpte::staticIslandClose($EOB) . "\r\n" .
         'if (!zpte_component_slot_gate(' . var_export($name, true) . ')) {' . "\r\n" .
         'ob_start();' . "\r\n" .
-        Zandy_Template::staticIslandOpen($EOB) .
-        $content . Zandy_Template::staticIslandClose($EOB) . "\r\n" .
+        Zpte::staticIslandOpen($EOB) .
+        $content . Zpte::staticIslandClose($EOB) . "\r\n" .
         'zpte_component_slot_close(' . var_export($name, true) . ');' . "\r\n" .
-        '}' . Zandy_Template::staticIslandOpen($EOB);
+        '}' . Zpte::staticIslandOpen($EOB);
 }, 'after');

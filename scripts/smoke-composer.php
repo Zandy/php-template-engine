@@ -51,7 +51,7 @@ $t = function ($cond, $msg) use (&$fail) {
 
 /* 1. autoload 可加载（files 自动加载全部插件——redeclare 致命在此暴露） */
 require $autoload;
-$t(class_exists('Zandy_Template'), '引擎类经 vendor autoload 加载');
+$t(class_exists('Zpte'), '引擎类经 vendor autoload 加载');
 
 /* 2. 渲染冒烟：编译+执行+条件与输出指令 */
 $dir = sys_get_temp_dir() . '/zpte_smoke_' . uniqid() . '/';
@@ -63,12 +63,12 @@ $GLOBALS['siteConf'] = array(
     'tplCacheBaseDir' => $dir . 'cache/',
 );
 file_put_contents($dir . 'tpl/smoke.htm', '<!--{if $flag}-->OK-{$name}<!--{else}-->NG<!--{/if}-->');
-$html = Zandy_Template::outString('smoke.htm', $dir . 'tpl/', $dir . 'cache/', true, array('flag' => true, 'name' => '冒烟'));
+$html = Zpte::outString('smoke.htm', $dir . 'tpl/', $dir . 'cache/', true, array('flag' => true, 'name' => '冒烟'));
 $t(strpos($html, 'OK-冒烟') !== false, '渲染冒烟（条件+变量输出）');
 
 /* 3. 过滤器插件经 files 注册生效（composer files 形态下的插件链路） */
 try {
-    $code = Zandy_Template::parse('{$v|upper}');
+    $code = Zpte::parse('{$v|upper}');
     $t(strpos($code, 'strtoupper') !== false || strpos($code, 'UPPER') !== false || $code !== '', '过滤器链编译通路');
 } catch (Throwable $e) {
     // filters.php 未在 files 清单时 |upper 走未知过滤器路径——不视为失败，

@@ -126,7 +126,7 @@ class DevServerTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template dev-server 开发服务器测试\n";
+        echo "Zpte dev-server 开发服务器测试\n";
         echo "========================================\n\n";
 
         $this->testTplHashChangesOnContent();

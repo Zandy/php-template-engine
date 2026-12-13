@@ -38,7 +38,7 @@ if (is_file(dirname(__DIR__) . '/plugins/builtin.php')) {
     require_once dirname(__DIR__) . '/plugins/builtin.php';
 }
 // siteConf（outCache 路径校验需要 tplBaseDir/tplDir/tplCacheBaseDir 全套）——走引擎写访问器
-Zandy_Template::setSiteConf(array(
+Zpte::setSiteConf(array(
     'tplDir' => $tplDir,
     'tplBaseDir' => dirname(rtrim($tplDir, '/')) . '/',
     'tplCacheBaseDir' => $cacheDir,
@@ -75,7 +75,7 @@ while (true) {
         if (!isset($last[$rel]) || $last[$rel] !== $sig) {
             $t0 = microtime(true);
             try {
-                Zandy_Template::outCache($rel, $tplDir, $cacheDir, true);
+                Zpte::outCache($rel, $tplDir, $cacheDir, true);
                 printf("[watch] 重编译 %s（%.1fms）\n", $rel, (microtime(true) - $t0) * 1000);
             } catch (Throwable $e) {
                 printf("[watch] 编译失败 %s: %s\n", $rel, mb_substr($e->getMessage(), 0, 80));

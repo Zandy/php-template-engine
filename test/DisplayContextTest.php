@@ -268,7 +268,7 @@ class DisplayContextTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 展示上下文（markdown 栅栏）守护测试\n";
+        echo "Zpte 展示上下文（markdown 栅栏）守护测试\n";
         echo "========================================\n\n";
 
         $this->testFencedBalancedIfVerbatim();

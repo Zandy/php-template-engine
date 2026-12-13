@@ -33,7 +33,7 @@
  * @date 2026-01
  */
 
-if (!class_exists('Zandy_Template')) {
+if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
 }
 
@@ -73,7 +73,7 @@ if (!function_exists('zpte_fragment_store_exists')) {
      * 片段缓存存储委托：存在性判定
      *
      * 默认（未注册外部存储）：文件存在性判定，语义与历史实现逐字等价。
-     * 注册外部存储（Zandy_Template::setFragmentCacheStore）后委托钩子——
+     * 注册外部存储（Zpte::setFragmentCacheStore）后委托钩子——
      * 适配 PSR-16 等外部后端（zpte-cache-psr16 桥提供适配器）。
      *
      * 注意：外部存储模式下进程内 memo（文件 mtime 键控）自动旁路
@@ -84,7 +84,7 @@ if (!function_exists('zpte_fragment_store_exists')) {
      */
     function zpte_fragment_store_exists($file)
     {
-        $hooks = Zandy_Template::fragmentStoreHooks();
+        $hooks = Zpte::fragmentStoreHooks();
         if ($hooks !== null) {
             return (bool)call_user_func($hooks['exists'], $file);
         }
@@ -99,7 +99,7 @@ if (!function_exists('zpte_fragment_store_read')) {
      */
     function zpte_fragment_store_read($file)
     {
-        $hooks = Zandy_Template::fragmentStoreHooks();
+        $hooks = Zpte::fragmentStoreHooks();
         if ($hooks !== null) {
             return call_user_func($hooks['read'], $file);
         }
@@ -117,7 +117,7 @@ if (!function_exists('zpte_fragment_store_write')) {
      */
     function zpte_fragment_store_write($file, $raw)
     {
-        $hooks = Zandy_Template::fragmentStoreHooks();
+        $hooks = Zpte::fragmentStoreHooks();
         if ($hooks !== null) {
             return (bool)call_user_func($hooks['write'], $file, $raw);
         }
@@ -153,7 +153,7 @@ if (!function_exists('zpte_fragment_literal_spans')) {
     function zpte_fragment_literal_spans($content)
     {
         // literal 开/闭标签正则由 LOGIC 定界符常量驱动（与
-        // Zandy_Template::protectLiteralBlocks 同构；-? 空白控制适配）
+        // Zpte::protectLiteralBlocks 同构；-? 空白控制适配）
         $leftQ = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
         $rightQ = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
         $openPattern = '/' . $leftQ . '-?literal-?' . $rightQ . '/is';
@@ -189,14 +189,14 @@ if (!function_exists('zpte_preprocess_fragment_cache')) {
         $delimiterRightPattern = preg_quote($delimiterRight, '/');
 
         // 初始化缓存块存储
-        if (Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks') === null) {
-            Zandy_Template::fragmentRuntimeSet('__fragment_cache_blocks', array());
+        if (Zpte::fragmentRuntimeGet('__fragment_cache_blocks') === null) {
+            Zpte::fragmentRuntimeSet('__fragment_cache_blocks', array());
         }
 
         // 缓存目录：$cacheDir . '/fragments/'
         // 如果 $cacheDir 为空，尝试从站点配置（siteConf）获取
         if (empty($cacheDir)) {
-            $siteConf = Zandy_Template::getSiteConf();
+            $siteConf = Zpte::getSiteConf();
             $cacheDir = isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '';
         }
         $fragmentCacheDir = rtrim($cacheDir, '/') . '/fragments/';
@@ -314,14 +314,14 @@ if (!function_exists('zpte_preprocess_fragment_cache')) {
 
                     // 然后解析为 PHP 代码（此时内层缓存块已经被替换为标记）
                     // 注意：需要跳过后处理阶段，避免内层标记被提前替换
-                    $originalFlag = Zandy_Template::fragmentRuntimeGet('__zpte_parsing_fragment_cache', false);
-                    Zandy_Template::fragmentRuntimeSet('__zpte_parsing_fragment_cache', true);
+                    $originalFlag = Zpte::fragmentRuntimeGet('__zpte_parsing_fragment_cache', false);
+                    Zpte::fragmentRuntimeSet('__zpte_parsing_fragment_cache', true);
                     // 临时禁用后处理，避免内层标记被提前替换
-                    $originalPostprocessFlag = Zandy_Template::fragmentRuntimeGet('__zpte_skip_postprocess_fragment_cache', false);
-                    Zandy_Template::fragmentRuntimeSet('__zpte_skip_postprocess_fragment_cache', true);
-                    $parsedContent = Zandy_Template::parse($processedContent, $tplDir, $cacheDir);
-                    Zandy_Template::fragmentRuntimeSet('__zpte_skip_postprocess_fragment_cache', $originalPostprocessFlag);
-                    Zandy_Template::fragmentRuntimeSet('__zpte_parsing_fragment_cache', $originalFlag);
+                    $originalPostprocessFlag = Zpte::fragmentRuntimeGet('__zpte_skip_postprocess_fragment_cache', false);
+                    Zpte::fragmentRuntimeSet('__zpte_skip_postprocess_fragment_cache', true);
+                    $parsedContent = Zpte::parse($processedContent, $tplDir, $cacheDir);
+                    Zpte::fragmentRuntimeSet('__zpte_skip_postprocess_fragment_cache', $originalPostprocessFlag);
+                    Zpte::fragmentRuntimeSet('__zpte_parsing_fragment_cache', $originalFlag);
 
                     // parse() 产物本身是完整合法的 PHP 片段（heredoc 包裹的静态文本 +
                     // 指令代码），直接作为片段内容嵌入即可，无需剥离外层 heredoc。
@@ -336,7 +336,7 @@ if (!function_exists('zpte_preprocess_fragment_cache')) {
                     $marker = '__FRAGMENT_CACHE_MARKER_' . $markerCounter . '_' . md5($cacheKey . $cacheTime . $cacheContent) . '__';
 
                     // 存储块信息和已解析的内容
-                    $fragmentBlocks = Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks', array());
+                    $fragmentBlocks = Zpte::fragmentRuntimeGet('__fragment_cache_blocks', array());
                     $fragmentBlocks[$marker] = array(
                         'key' => $cacheKey,
                         'time' => $cacheTime,
@@ -348,7 +348,7 @@ if (!function_exists('zpte_preprocess_fragment_cache')) {
                         'cacheDir' => $fragmentCacheDir,
                         'tplDir' => $tplDir
                     );
-                    Zandy_Template::fragmentRuntimeSet('__fragment_cache_blocks', $fragmentBlocks);
+                    Zpte::fragmentRuntimeSet('__fragment_cache_blocks', $fragmentBlocks);
 
                     // 将标记添加到结果
                     $result .= $marker;
@@ -505,13 +505,13 @@ if (!function_exists('zpte_fragment_extract_between')) {
 if (!function_exists('zpte_fragment_quote_product')) {
     function zpte_fragment_quote_product()
     {
-        if (!class_exists('Zandy_Template') || !method_exists('Zandy_Template', 'productSyntaxMode')) {
+        if (!class_exists('Zpte') || !method_exists('Zpte', 'productSyntaxMode')) {
             return false;
         }
         // 与引擎同一判定（env 矩阵钩子 > siteConf > 默认）——插件自读
         // siteConf 会漏掉 ZPTE_PRODUCT_SYNTAX 环境覆盖（矩阵测试下
         // quote 产物落入 heredoc 通道，缓存 PHP 被 str_replace 进单引号串）
-        return Zandy_Template::productSyntaxMode() === 'quote';
+        return Zpte::productSyntaxMode() === 'quote';
     }
 }
 
@@ -524,10 +524,10 @@ if (!function_exists('zpte_fragment_quote_product')) {
 if (!function_exists('zpte_fragment_native_product')) {
     function zpte_fragment_native_product()
     {
-        if (!class_exists('Zandy_Template') || !method_exists('Zandy_Template', 'productSyntaxMode')) {
+        if (!class_exists('Zpte') || !method_exists('Zpte', 'productSyntaxMode')) {
             return false;
         }
-        return Zandy_Template::productSyntaxMode() === 'native';
+        return Zpte::productSyntaxMode() === 'native';
     }
 }
 
@@ -828,7 +828,7 @@ if (!function_exists('zpte_fragment_quote_edits')) {
 if (!function_exists('zpte_postprocess_fragment_cache')) {
     function zpte_postprocess_fragment_cache($content, $tplDir = '', $cacheDir = '')
     {
-        if (empty(Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks'))) {
+        if (empty(Zpte::fragmentRuntimeGet('__fragment_cache_blocks'))) {
             return $content;
         }
 
@@ -840,10 +840,10 @@ if (!function_exists('zpte_postprocess_fragment_cache')) {
         // 遍历顺序确定，同内容两次编译产物逐字节一致
         $heredocSeq = 0;
 
-        while (!empty(Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks')) && $iteration < $maxIterations) {
+        while (!empty(Zpte::fragmentRuntimeGet('__fragment_cache_blocks')) && $iteration < $maxIterations) {
             $iteration++;
             $processedAny = false;
-            $blocks = Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks', array());
+            $blocks = Zpte::fragmentRuntimeGet('__fragment_cache_blocks', array());
 
             // D3：本轮的标记位置与 heredoc 边界各扫一遍（O(内容)），
             // 不再对每个标记重跑"嵌套负向断言"大正则（块数 × 产物大小，且会触发 JIT 栈上限）
@@ -930,7 +930,7 @@ if (!function_exists('zpte_postprocess_fragment_cache')) {
                         $heredocSeq++;
                         // M2 复核修复：pre 重发按产品形态走（getHeredocStart/End）——
                         // nowdoc 模式下不再被按 heredoc 发射（$foo 插值/\t 变 TAB）
-                        $replacement .= Zandy_Template::getHeredocStart($preId) . $preText . Zandy_Template::getHeredocEnd($preId) . "\n";
+                        $replacement .= Zpte::getHeredocStart($preId) . $preText . Zpte::getHeredocEnd($preId) . "\n";
                     }
                     $replacement .= $cacheCode;
                     $cursor = $markerPos + strlen($marker);
@@ -947,7 +947,7 @@ if (!function_exists('zpte_postprocess_fragment_cache')) {
                     $postId = 'Z_' . md5($postText . '_post_' . $heredocSeq) . '_Y';
                     $heredocSeq++;
                     // M2 复核修复：post 重发按产品形态走（同 pre）
-                    $replacement .= Zandy_Template::getHeredocStart($postId) . $postText . Zandy_Template::getHeredocEnd($postId) . "\n";
+                    $replacement .= Zpte::getHeredocStart($postId) . $postText . Zpte::getHeredocEnd($postId) . "\n";
                 }
                 $edits[] = array($hd['start'], $hd['end'], $replacement);
             }
@@ -992,9 +992,9 @@ if (!function_exists('zpte_postprocess_fragment_cache')) {
 
             // 移除已处理的标记
             foreach (array_keys($processed) as $marker) {
-                $fragmentBlocks = Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks', array());
+                $fragmentBlocks = Zpte::fragmentRuntimeGet('__fragment_cache_blocks', array());
                 unset($fragmentBlocks[$marker]);
-                Zandy_Template::fragmentRuntimeSet('__fragment_cache_blocks', $fragmentBlocks);
+                Zpte::fragmentRuntimeSet('__fragment_cache_blocks', $fragmentBlocks);
             }
 
             // 如果这一轮没有处理任何标记，跳出循环
@@ -1004,11 +1004,11 @@ if (!function_exists('zpte_postprocess_fragment_cache')) {
         }
 
         // 清理剩余的未处理标记（如果有）
-        if (!empty(Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks'))) {
+        if (!empty(Zpte::fragmentRuntimeGet('__fragment_cache_blocks'))) {
             // 记录警告，但不影响执行
-            error_log('Fragment cache: Some markers were not processed: ' . implode(', ', array_keys(Zandy_Template::fragmentRuntimeGet('__fragment_cache_blocks', array()))));
+            error_log('Fragment cache: Some markers were not processed: ' . implode(', ', array_keys(Zpte::fragmentRuntimeGet('__fragment_cache_blocks', array()))));
         }
-        Zandy_Template::fragmentRuntimeUnset('__fragment_cache_blocks');
+        Zpte::fragmentRuntimeUnset('__fragment_cache_blocks');
 
         return $content;
     }
@@ -1034,18 +1034,18 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
 
         // C1：属性值会裸拼进产物 PHP（if 恒为表达式；key/time/depends 以 $
         // 开头时按表达式直通）——沙箱/策略下复用核心表达式检查。
-        if (class_exists('Zandy_Template')) {
+        if (class_exists('Zpte')) {
             foreach (array('key' => $cacheKey, 'time' => $cacheTime, 'if' => $cacheIf, 'tags' => $cacheTags, 'depends' => $cacheDepends) as $attrName => $attrRaw) {
                 if (strpos($attrRaw, "\n") !== false || strpos($attrRaw, "\r") !== false) {
-                    Zandy_Template::halt('fragment-cache 属性非法：' . $attrName . ' 不得包含换行', true);
+                    Zpte::halt('fragment-cache 属性非法：' . $attrName . ' 不得包含换行', true);
                 }
             }
             if ('' !== trim($cacheIf)) {
-                Zandy_Template::checkExpressionAllowed($cacheIf);
+                Zpte::checkExpressionAllowed($cacheIf);
             }
             foreach (array($cacheKey, $cacheTime, $cacheDepends) as $attrValue) {
                 if ('' !== $attrValue && $attrValue[0] === '$') {
-                    Zandy_Template::checkExpressionAllowed($attrValue);
+                    Zpte::checkExpressionAllowed($attrValue);
                 }
             }
         }
@@ -1094,7 +1094,7 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
         // 优化后：md5($key . $cacheKeyBase) - 编译时计算 $cacheKeyBase
         // 缓存键基础：模板目录 + 模板文件标识（历史实现只有模板目录，
         // 不同模板共用相同 key 时会互相覆盖内容、跨页面串内容）
-        $tplFileId = Zandy_Template::$fragmentTplFile !== null ? Zandy_Template::$fragmentTplFile : "";
+        $tplFileId = Zpte::$fragmentTplFile !== null ? Zpte::$fragmentTplFile : "";
         $cacheKeyBase = md5($tplDir . '|' . $tplFileId); // 编译时计算固定部分
         $cacheKeyBaseExpr = '"' . $cacheKeyBase . '"';
 
@@ -1387,7 +1387,7 @@ if (!function_exists('zpte_clear_cache_by_tag')) {
     {
         // 获取缓存目录
         if (empty($cacheDir)) {
-            $siteConf = Zandy_Template::getSiteConf();
+            $siteConf = Zpte::getSiteConf();
             $cacheDir = isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '';
             if (empty($cacheDir)) {
                 error_log('Fragment cache: Cache directory not specified');
@@ -1450,7 +1450,7 @@ if (!function_exists('zpte_clear_all_fragment_cache')) {
     {
         // 获取缓存目录
         if (empty($cacheDir)) {
-            $siteConf = Zandy_Template::getSiteConf();
+            $siteConf = Zpte::getSiteConf();
             $cacheDir = isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '';
             if (empty($cacheDir)) {
                 error_log('Fragment cache: Cache directory not specified');
@@ -1514,7 +1514,7 @@ if (!function_exists('zpte_fragment_memo_get')) {
     if (!function_exists('zpte_fragment_memo_get')) {
         function zpte_fragment_memo_get($file)
         {
-            $fragmentMemo = Zandy_Template::fragmentRuntimeGet('__zpte_fragment_memo', array());
+            $fragmentMemo = Zpte::fragmentRuntimeGet('__zpte_fragment_memo', array());
             if (!isset($fragmentMemo[$file])) {
                 return null;
             }
@@ -1528,7 +1528,7 @@ if (!function_exists('zpte_fragment_memo_get')) {
             $mtime = @filemtime($file);
             if ($mtime === false || $mtime !== $entry['mtime'] || filesize($file) !== $entry['size']) {
                 unset($fragmentMemo[$file]);
-                Zandy_Template::fragmentRuntimeSet('__zpte_fragment_memo', $fragmentMemo);
+                Zpte::fragmentRuntimeSet('__zpte_fragment_memo', $fragmentMemo);
                 return null;
             }
             return $entry['raw'];
@@ -1546,12 +1546,12 @@ if (!function_exists('zpte_fragment_memo_get')) {
             if ($mtime === false) {
                 return; // 文件不可见（已被删除）：不 memo
             }
-            $fragmentMemo = Zandy_Template::fragmentRuntimeGet('__zpte_fragment_memo', array());
+            $fragmentMemo = Zpte::fragmentRuntimeGet('__zpte_fragment_memo', array());
             if (count($fragmentMemo) > 96) {
                 $fragmentMemo = array();
             }
             $fragmentMemo[$file] = array('raw' => $raw, 'mtime' => $mtime, 'size' => filesize($file));
-            Zandy_Template::fragmentRuntimeSet('__zpte_fragment_memo', $fragmentMemo);
+            Zpte::fragmentRuntimeSet('__zpte_fragment_memo', $fragmentMemo);
         }
     }
 
@@ -1567,7 +1567,7 @@ if (!function_exists('zpte_fragment_memo_get')) {
     if (!function_exists('zpte_fragment_memo_flush')) {
         function zpte_fragment_memo_flush()
         {
-            Zandy_Template::fragmentRuntimeSet('__zpte_fragment_memo', array());
+            Zpte::fragmentRuntimeSet('__zpte_fragment_memo', array());
         }
     }
 
@@ -1582,7 +1582,7 @@ if (!function_exists('zpte_fragment_memo_get')) {
         }
 
         // 初始化/更新统计（存储委托：fragmentRuntimeState 注册表）
-        $statsState = Zandy_Template::fragmentRuntimeGet('__zpte_fragment_cache_stats', array(
+        $statsState = Zpte::fragmentRuntimeGet('__zpte_fragment_cache_stats', array(
             'hit' => 0,
             'miss' => 0,
             'skip' => 0,
@@ -1606,7 +1606,7 @@ if (!function_exists('zpte_fragment_memo_get')) {
         if (isset($statsState['keys'][$key][$type])) {
             $statsState['keys'][$key][$type]++;
         }
-        Zandy_Template::fragmentRuntimeSet('__zpte_fragment_cache_stats', $statsState);
+        Zpte::fragmentRuntimeSet('__zpte_fragment_cache_stats', $statsState);
     }
 }
 
@@ -1619,7 +1619,7 @@ if (!function_exists('zpte_get_fragment_cache_stats')) {
     /** 片段缓存统计（规范名，ZPTE 正名批；zte_ 旧名由下方兼容包装承接） */
     function zpte_get_fragment_cache_stats()
     {
-        $stats = Zandy_Template::fragmentRuntimeGet('__zpte_fragment_cache_stats', array(
+        $stats = Zpte::fragmentRuntimeGet('__zpte_fragment_cache_stats', array(
             'hit' => 0,
             'miss' => 0,
             'skip' => 0,
@@ -1645,7 +1645,7 @@ if (!function_exists('zpte_get_fragment_cache_stats')) {
 if (!function_exists('zpte_reset_fragment_cache_stats')) {
     function zpte_reset_fragment_cache_stats()
     {
-        Zandy_Template::fragmentRuntimeUnset('__zpte_fragment_cache_stats');
+        Zpte::fragmentRuntimeUnset('__zpte_fragment_cache_stats');
     }
 }
 
@@ -1693,7 +1693,7 @@ if (!function_exists('zpte_fragment_cache')) {
         }
 
         // 获取缓存目录
-        $siteConf = Zandy_Template::getSiteConf();
+        $siteConf = Zpte::getSiteConf();
         $cacheDir = isset($siteConf['tplCacheBaseDir']) ? $siteConf['tplCacheBaseDir'] : '';
         if (empty($cacheDir)) {
             // 直接执行回调，不缓存

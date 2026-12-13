@@ -17,7 +17,7 @@ class PluginSystemTest extends TestKit
     public function run()
     {
         echo "========================================\n";
-        echo "Zandy_Template 插件系统单元测试\n";
+        echo "Zpte 插件系统单元测试\n";
         echo "========================================\n\n";
 
         // 测试 1: 注册指令插件（after）
@@ -89,7 +89,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("注册指令插件（after）", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -117,7 +117,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("注册指令插件（before）", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -145,7 +145,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("注册函数插件", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -173,7 +173,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("插件解析功能（块级语法）", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -205,7 +205,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("插件解析功能（单行语法）", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -236,7 +236,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("插件执行顺序", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -299,7 +299,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("插件上下文信息", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -345,7 +345,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("函数插件基础功能", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             if (PHP_VERSION_ID < 80100) {
                 $property->setAccessible(true);
@@ -376,7 +376,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("函数插件带参数", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             if (PHP_VERSION_ID < 80100) {
                 $property->setAccessible(true);
@@ -408,7 +408,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("函数插件链式调用", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             if (PHP_VERSION_ID < 80100) {
                 $property->setAccessible(true);
@@ -465,7 +465,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("函数插件链式调用（带参数）", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             if (PHP_VERSION_ID < 80100) {
                 $property->setAccessible(true);
@@ -507,7 +507,7 @@ class PluginSystemTest extends TestKit
     {
         $this->test("函数插件链式调用（引号参数）", function () {
             // 清空插件注册表
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $property = $reflection->getProperty('plugins');
             if (PHP_VERSION_ID < 80100) {
                 $property->setAccessible(true);
@@ -775,7 +775,7 @@ PHP;
             // 且 testRegisterFunction 会注册旧版 escape（无 ENT_SUBSTITUTE）；
             // registerFunction 有防重复注册（已注册即跳过），故必须先移除再注册，
             // 确保本测试使用 ENT_SUBSTITUTE 版过滤器
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $prop = $reflection->getProperty('plugins');
             if (PHP_VERSION_ID < 80100) {
                 $prop->setAccessible(true);

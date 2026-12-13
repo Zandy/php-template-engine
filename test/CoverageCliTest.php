@@ -66,7 +66,7 @@ class CoverageCliTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template coverage CLI 测试\n";
+        echo "Zpte coverage CLI 测试\n";
         echo "========================================\n\n";
 
         $this->testMergeTakesMaxAndDropsInvalid();

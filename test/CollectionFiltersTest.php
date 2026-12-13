@@ -164,7 +164,7 @@ class CollectionFiltersTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 集合管道过滤器测试\n";
+        echo "Zpte 集合管道过滤器测试\n";
         echo "========================================\n\n";
 
         $this->testMapArrowClosure();

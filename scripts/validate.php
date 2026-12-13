@@ -3,7 +3,7 @@
  * 模板结构诊断 CLI（v1.14.0，--audit 转义审计 v1.19 未发布）
  *
  * 批量检查模板目录的结构错误——CI 闸门：任一模板有结构错误时退出码 1。
- * 复用 Zandy_Template::validateDetailed()（错误码/行号/建议/片段）。
+ * 复用 Zpte::validateDetailed()（错误码/行号/建议/片段）。
  *
  * 用法：
  *   php scripts/validate.php <模板目录> [--json] [--quiet] [--audit]
@@ -56,16 +56,16 @@ $tplDir = rtrim($dir, '/') . '/';
  */
 function zpte_validate_audit_points($src)
 {
-    $L = ZANDY_TEMPLATE_DELIMITER_VAR_LEFT;
-    $R = ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT;
+    $L = ZPTE_DELIMITER_VAR_LEFT;
+    $R = ZPTE_DELIMITER_VAR_RIGHT;
     $points = array();
 
     // 排除区折叠为等长空格占位（M10 复核修复：原替换为 '' 删掉换行导致
     // 行号错位——改为等长空格占位，保留换行结构，行号与源一致）
     $masked = preg_replace_callback(
         array(
-            '/' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . '\s*literal\s*' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '.*?' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . '\s*\/literal\s*' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '/is',
-            '/' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . '\*.*?\*' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '/s',
+            '/' . preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/') . '\s*literal\s*' . preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/') . '.*?' . preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/') . '\s*\/literal\s*' . preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/') . '/is',
+            '/' . preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/') . '\*.*?\*' . preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/') . '/s',
             '/^(?:[ \t]*(?:```|~~~)).*?^(?:[ \t]*(?:```|~~~))[^\n]*$/ms',
         ),
         function ($m) {
@@ -77,7 +77,7 @@ function zpte_validate_audit_points($src)
 
     // autoescape 块范围收集（块内输出点计 escaped）
     $autoRanges = array();
-    if (preg_match_all('/' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . '\s*autoescape\s+([a-zA-Z_][\w]*)\s*' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '.*?' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT, '/') . '\s*\/autoescape\s*' . preg_quote(ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT, '/') . '/is', $masked, $ms, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+    if (preg_match_all('/' . preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/') . '\s*autoescape\s+([a-zA-Z_][\w]*)\s*' . preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/') . '.*?' . preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/') . '\s*\/autoescape\s*' . preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/') . '/is', $masked, $ms, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
         foreach ($ms as $m) {
             $autoRanges[] = array($m[0][1], $m[0][1] + strlen($m[0][0]));
         }
@@ -163,7 +163,7 @@ foreach ($files as $name) {
     if ($src === false) {
         continue;
     }
-    $diags = Zandy_Template::validateDetailed($src);
+    $diags = Zpte::validateDetailed($src);
     $audit = $auditMode ? zpte_validate_audit_points($src) : array();
     foreach ($audit as $p) {
         $auditTotals[$p['class']]++;

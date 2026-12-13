@@ -15,8 +15,8 @@
 
 date_default_timezone_set("Asia/Shanghai");
 
-define('ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT', '<!--{');
-define('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT', '}-->');
+define('ZPTE_DELIMITER_LOGIC_LEFT', '<!--{');
+define('ZPTE_DELIMITER_LOGIC_RIGHT', '}-->');
 
 // 配置模板文件目录（可通过命令行参数覆盖）
 $tplDir = isset($argv[1]) ? $argv[1] : __DIR__ . '/../templates';
@@ -24,24 +24,24 @@ $tplDir = isset($argv[1]) ? $argv[1] : __DIR__ . '/../templates';
 // 配置newold正则
 $preg = array(
     array(
-        "old" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU",
-        "new" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU"
+        "old" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU",
+        "new" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU"
     ),
     array(
-        "old" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU",
-        "new" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU"
+        "old" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU",
+        "new" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU"
     ),
     array(
-        "old" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU",
-        "new" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU"
+        "old" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU",
+        "new" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s+(\\S+)\\s*" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU"
     ),
     array(
-        "old" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU",
-        "new" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU"
+        "old" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU",
+        "new" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU"
     ),
     array(
-        "old" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU",
-        "new" => "/" . ZANDY_TEMPLATE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT . "/siU"
+        "old" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU",
+        "new" => "/" . ZPTE_DELIMITER_LOGIC_LEFT . "(loop)\\s+(\\S+)\\s+AS\\s+(\\S+)\\s*\\=\\>\\s*(\\S+)\\s*" . ZPTE_DELIMITER_LOGIC_RIGHT . "/siU"
     )
 );
 

@@ -30,7 +30,7 @@ class CheckSyntaxTest extends TestKit
         $oldErrorReporting = error_reporting(E_ALL & ~E_WARNING);
 
         echo "========================================\n";
-        echo "Zandy_Template check_syntax 单元测试\n";
+        echo "Zpte check_syntax 单元测试\n";
         echo "========================================\n\n";
 
         // 测试优先级逻辑
@@ -93,7 +93,7 @@ class CheckSyntaxTest extends TestKit
         // 测试正确的语法
         $this->test("opcache: 测试正确的 PHP 语法", function () {
             $file = $this->createTestFile('valid.php', '<?php echo "test"; ?>');
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_opcache');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -118,7 +118,7 @@ class CheckSyntaxTest extends TestKit
         // 测试错误的语法
         $this->test("opcache: 测试错误的 PHP 语法", function () {
             $file = $this->createTestFile('invalid.php', '<?php echo "test"');
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_opcache');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -135,7 +135,7 @@ class CheckSyntaxTest extends TestKit
         // 测试语法错误（缺少分号）
         $this->test("opcache: 测试缺少分号的语法错误", function () {
             $file = $this->createTestFile('syntax_error.php', '<?php if ($a {');
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_opcache');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -163,7 +163,7 @@ class CheckSyntaxTest extends TestKit
         // 测试正确的语法
         $this->test("php-cli: 测试正确的 PHP 语法", function () {
             $file = $this->createTestFile('valid_cli.php', '<?php echo "test"; ?>');
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_php_cli');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -180,7 +180,7 @@ class CheckSyntaxTest extends TestKit
         // 测试错误的语法
         $this->test("php-cli: 测试错误的 PHP 语法", function () {
             $file = $this->createTestFile('invalid_cli.php', '<?php echo "test"');
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_php_cli');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -197,7 +197,7 @@ class CheckSyntaxTest extends TestKit
         // 测试不存在的文件
         $this->test("php-cli: 测试不存在的文件", function () {
             $file = $this->testDir . DIRECTORY_SEPARATOR . 'nonexistent.php';
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_php_cli');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -220,7 +220,7 @@ class CheckSyntaxTest extends TestKit
         // 测试正确的语法
         $this->test("eval: 测试正确的 PHP 语法", function () {
             $file = $this->createTestFile('valid_eval.php', '<?php echo "test"; ?>');
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_eval');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -237,7 +237,7 @@ class CheckSyntaxTest extends TestKit
         // 测试错误的语法
         $this->test("eval: 测试错误的 PHP 语法", function () {
             $file = $this->createTestFile('invalid_eval.php', '<?php echo "test"');
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_eval');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -254,7 +254,7 @@ class CheckSyntaxTest extends TestKit
         // 测试错误信息格式（应该包含行号）
         $this->test("eval: 测试错误信息格式包含行号", function () {
             $file = $this->createTestFile('error_format.php', "<?php\necho \"test\"");
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_eval');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -280,7 +280,7 @@ class CheckSyntaxTest extends TestKit
 
             // 测试 opcache
             if (function_exists('opcache_compile_file')) {
-                $reflection = new ReflectionClass('Zandy_Template');
+                $reflection = new ReflectionClass('Zpte');
                 $method = $reflection->getMethod('check_syntax_with_opcache');
                 // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
                 if (PHP_VERSION_ID < 80100) {
@@ -296,7 +296,7 @@ class CheckSyntaxTest extends TestKit
 
             // 测试 php-cli
             if (function_exists('exec') && !ini_get('safe_mode')) {
-                $reflection = new ReflectionClass('Zandy_Template');
+                $reflection = new ReflectionClass('Zpte');
                 $method = $reflection->getMethod('check_syntax_with_php_cli');
                 // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
                 if (PHP_VERSION_ID < 80100) {
@@ -311,7 +311,7 @@ class CheckSyntaxTest extends TestKit
             }
 
             // 测试 eval
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_eval');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -355,7 +355,7 @@ class CheckSyntaxTest extends TestKit
         }
 
         $this->test("跨平台路径: 测试 " . ($is_windows ? "Windows" : "Unix") . " 路径处理", function () use ($is_windows) {
-            $reflection = new ReflectionClass('Zandy_Template');
+            $reflection = new ReflectionClass('Zpte');
             $method = $reflection->getMethod('check_syntax_with_php_cli');
             // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
             if (PHP_VERSION_ID < 80100) {
@@ -381,7 +381,7 @@ class CheckSyntaxTest extends TestKit
                 // 这个测试主要验证代码逻辑，实际测试需要模拟 PHP_BINARY
                 // 由于无法直接修改 PHP_BINARY，我们验证方法能正常处理
                 $file = $this->createTestFile('windows_test.php', '<?php echo "test"; ?>');
-                $reflection = new ReflectionClass('Zandy_Template');
+                $reflection = new ReflectionClass('Zpte');
                 $method = $reflection->getMethod('check_syntax_with_php_cli');
                 // PHP 8.1+ 中 setAccessible 已无效果，但为了兼容性保留
                 if (PHP_VERSION_ID < 80100) {

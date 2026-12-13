@@ -149,7 +149,7 @@ class DeprecationSystemTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "Zandy_Template 弃用通知系统测试\n";
+        echo "Zpte 弃用通知系统测试\n";
         echo "========================================\n\n";
 
         $this->testDirectiveDeprecation();

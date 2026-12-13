@@ -244,7 +244,7 @@ exit($bad > 0 ? 3 : 0);
                 // 去重收集 halt 首行（间歇性失败时的定位证据）
                 foreach (explode("\n", (string) $out) as $line) {
                     $line = trim($line);
-                    if ($line !== '' && strpos($line, 'Zandy_Template halt:') === 0 && !isset($haltMessages[$line])) {
+                    if ($line !== '' && strpos($line, 'Zpte halt:') === 0 && !isset($haltMessages[$line])) {
                         $haltMessages[$line] = true;
                         break; // 每个取值取第一条 halt 即可
                     }
