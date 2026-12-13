@@ -276,6 +276,10 @@ run_test MapCliTest.php
 # 运行错误体系测试（目录/语言/异常模式/ZPTE 正名别名）
 echo "0t. 运行错误体系测试..."
 run_test ErrorSystemTest.php
+
+# 运行 A1 双名等价验收测试（v1.21 反转批：compat 存续期双名等同使用守护）
+echo "0u. 运行双名等价验收测试..."
+run_test DualNameEquivalenceTest.php
 echo "0v. 运行弃用通知系统测试..."
 run_test DeprecationSystemTest.php
 
