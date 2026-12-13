@@ -1,6 +1,6 @@
 # 更新日志
 
-## v1.20.7（未发布）
+## v1.20.7（2026-12-13）
 
 - **示例与教学文档迁移至 `Zpte::`**：examples 两个插件演示（38 处）与
   usage/cookbook/extensions/security/performance/syntax/cheatsheet 七个
