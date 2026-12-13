@@ -4,9 +4,17 @@
 
 - **示例与教学文档迁移至 `Zpte::`**：examples 两个插件演示（38 处）与
   usage/cookbook/extensions/security/performance/syntax/cheatsheet 七个
-  教学页（约 92 处）的静态调用全部改写 `Zpte::`；api.md 引言改为
-  「ZPTE 模板引擎」（参考页保留真实类名与三条入口结构）；清除
+  教学页（约 92 处）的静态调用全部改写 `Zpte::`（经门面 `__callStatic`
+  全量转发，行为等价）；api.md 引言改为「ZPTE 模板引擎」；清除
   examples/cachezptec/ 误提交的编译缓存产物
+- **短别名表述修正**：api.md / api.en.md / README（中英）/ Template.php 注释中
+  「Zpte = Zandy_Template_Engine 短别名」的混写表述已修正——`ZpteEngine`
+  才是引擎实例类别名；`Zpte` 为独立的静态门面类（显式转发常用入口 +
+  `__callStatic` 全量兜底转发 `Zandy_Template`）
+- **CHANGELOG 段位校正 + 版本矩阵补行**：v1.20.6 定版（2026-12-13，tag 实际
+  发布日）+ 错误级别内联条目归位（1944b8a 在 tag 内）；docs/versions.md/.en
+  v1.20.5 定版补记 + v1.20.6 行（tag 已发布 2026-12-13）；llms-full.txt
+  重新生成
 
 ## v1.20.6（2026-12-13）
 
