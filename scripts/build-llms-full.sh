@@ -4,6 +4,9 @@
 # 纪律：llms-full.txt 由本脚本生成，禁止手工编辑（DocAsTest 同步测试把关）
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# 可选第 2 参数：源文档根目录覆盖（供发版完整性门禁对任意 commit 的树
+# 重生成校验用；缺省 = 本仓工作区，行为不变）
+ROOT="${2:-$ROOT}"
 OUT="${1:-$ROOT/llms-full.txt}"
 {
   echo "# Zandy PHP Template Engine — 完整文档（llms-full.txt）"
