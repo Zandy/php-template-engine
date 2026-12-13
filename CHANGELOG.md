@@ -2,17 +2,6 @@
 
 ## v1.20.7（未发布）
 
-- **Zpte 静态门面全量可达**：`Zpte` 门面补 `__callStatic` 全量转发
-  `Zandy_Template`（与引擎 `__callStatic` 同构）——插件/宿主所需的全部
-  引擎静态 28 个方法经 `Zpte::` 全部可达（此前显式转发 32 个之外，
-  插件所需的 18 个方法不可达；另 debug-bar 引用的类常量
-  ZPTE_EXTENSION_PROTOCOL_VERSION 不经 __callStatic，仍走
-  `Zandy_Template::`）
-- **ZPTE 短名常量别名**：`ZPTE_CACHE_MOD_*`（×4）/`ZPTE_DELIMITER_*`（×4）/
-  `ZPTE_COMPILER_VERSION` 九个常量以 defined 守卫镜像 `ZANDY_TEMPLATE_*`
-  同值——常量面与类别名（Zpte/ZpteError）同哲学：宿主已定义同名时让位
-- **文档修正**：api.md「短别名」段此前将 `Zpte` 与 `ZpteEngine` 混写——
-  已改为准确表述（`ZpteEngine` = 引擎实例类别名；`Zpte` = 独立静态门面类）
 - **示例与教学文档迁移至 `Zpte::`**：examples 两个插件演示（38 处）与
   usage/cookbook/extensions/security/performance/syntax/cheatsheet 七个
   教学页（约 92 处）的静态调用全部改写 `Zpte::`；api.md 引言改为
@@ -39,6 +28,18 @@
   消除 `Template_error_reporting.php` 依赖（文件随之移除；constant()
   字符串运行时取值，8.4+ 编译期零已废弃常量解析）。修复 PHP < 8.4
   纯单文件交付每次渲染缺该文件 fatal 的问题
+
+- **Zpte 静态门面全量可达**：`Zpte` 门面补 `__callStatic` 全量转发
+  `Zandy_Template`（与引擎 `__callStatic` 同构）——插件/宿主所需的全部
+  引擎静态 28 个方法经 `Zpte::` 全部可达（此前显式转发 32 个之外，
+  插件所需的 18 个方法不可达；另 debug-bar 引用的类常量
+  ZPTE_EXTENSION_PROTOCOL_VERSION 不经 __callStatic，仍走
+  `Zandy_Template::`）
+- **ZPTE 短名常量别名**：`ZPTE_CACHE_MOD_*`（×4）/`ZPTE_DELIMITER_*`（×4）/
+  `ZPTE_COMPILER_VERSION` 九个常量以 defined 守卫镜像 `ZANDY_TEMPLATE_*`
+  同值——常量面与类别名（Zpte/ZpteError）同哲学：宿主已定义同名时让位
+- **文档修正**：api.md「短别名」段此前将 `Zpte` 与 `ZpteEngine` 混写——
+  已改为准确表述（`ZpteEngine` = 引擎实例类别名；`Zpte` = 独立静态门面类）
 
 ## v1.20.5（2026-12-12）
 
