@@ -51,7 +51,7 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $sensitiveExp = var_export(array('password', 'passwd', 'pwd', 'secret', 'token', 'key', 'api_key'), true);
 
     // 引擎版本信息为编译期常量（协议版本/编译器版本不随请求变化）
-    $engineNameExp = var_export('Zandy_Template（编译器 ' . ZPTE_COMPILER_VERSION . '，扩展协议 ' . Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION . '）', true);
+    $engineNameExp = var_export('Zpte（编译器 ' . ZPTE_COMPILER_VERSION . '，扩展协议 ' . Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION . '）', true);
 
     // 生成运行时门禁 + 运行时求值代码（内部变量统一 __zpte_db_ 前缀，用后即清）：
     // ① tpl_debug 未开启时零输出（fail-closed）
@@ -85,8 +85,8 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     $lines[] = '    );';
     $lines[] = '    unset($__zpte_db_req, $__zpte_db_cacheCount, $__zpte_db_cd);';
     // 片段缓存统计段：zte_get_fragment_cache_stats（fragment-cache 插件）就绪时展示
-    $lines[] = '    if (method_exists(\'Zandy_Template\', \'getDeprecations\')) {';
-    $lines[] = '        $__zpte_db_deps = Zandy_Template::getDeprecations();';
+    $lines[] = '    if (method_exists(\'Zpte\', \'getDeprecations\')) {';
+    $lines[] = '        $__zpte_db_deps = Zpte::getDeprecations();';
     $lines[] = '        $__zpte_db_depsText = \'\';';
     $lines[] = '        foreach ($__zpte_db_deps as $__zpte_db_dk => $__zpte_db_dv) {';
     $lines[] = '            $__zpte_db_depsText .= ($__zpte_db_depsText === \'\' ? \'\' : \'\\n\') . \'[\' . ($__zpte_db_dk + 1) . \'/\' . count($__zpte_db_deps) . \'] \' . $__zpte_db_dv[\'message\'];';
@@ -117,7 +117,7 @@ Zandy_Template::registerDirective('debug-bar', function ($content, $params, $con
     // 变量快照先入局部再遍历（对齐 debug-info：避免 foreach 头部反复重拍快照卷入循环残留变量）
     $lines[] = '        if ($__zpte_db_full) {';
     $lines[] = '            $__zpte_db_vars = array();';
-    $lines[] = '            $__zpte_db_raw = Zandy_Template::getTemplateVars();';
+    $lines[] = '            $__zpte_db_raw = Zpte::getTemplateVars();';
     // 超全局排除（V2-09 同族安全治理）：$_SERVER/$_ENV 等是服务器环境
     // 泄露面（HOSTNAME/请求头/绝对路径全暴露——实测 CI 容器 HOSTNAME
     // 为 runner 任务名直接打面板）且非模板用户变量——不进变量快照。

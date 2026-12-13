@@ -1,7 +1,7 @@
 <?php
 /**
  * ZPTE — Zandy PHP Template Engine（zpte.dev）
- * 引擎类：Zandy_Template（2006 年创始类名，与品牌名自然一致）
+ * 引擎真身类：Zpte（v1.21 反转批；Zandy_Template 系为兼容别名，移除时机另行公告）
  * 单文件 · 零依赖 · HTML 注释语法（浏览器可直接预览）· PHP 5.6-8.6
  *
  * 历史沿革：20060211 创建（ZandyTemplate → 20070528 改名 Zandy_Template
@@ -59,7 +59,7 @@
 // }}}
 // 文件级自守卫（v1.21 反转批）：双重 include 早退——守卫为引擎自身正常
 // 工作，非让位宿主；宿主撞名属宿主自理（真身名受控 die / 旧名 class_alias 警告）。
-if (defined('Zandy_Template')) {
+if (defined('ZPTE_LOADED')) {
     return;
 }
 // 撞名受控报错（指纹自识，用户口径：守卫为引擎自己正常工作，非让位）——
@@ -68,7 +68,7 @@ if (class_exists('Zpte', false)
     && (!defined('Zpte::ZPTE_ENGINE_ID') || Zpte::ZPTE_ENGINE_ID !== 'zpte-engine-id-1')) {
     die('ZPTE 致命错误：当前进程已存在同名类 Zpte 且非本引擎（自标识指纹缺失或不符）——请将宿主侧类改名后重试');
 }
-defined('Zandy_Template') || define('Zandy_Template', true);
+defined('ZPTE_LOADED') || define('ZPTE_LOADED', true);
 defined('ZPTE_CACHE_MOD_PHPC') || define('ZPTE_CACHE_MOD_PHPC', 1); // parsed a file and return the result file name
 defined('ZPTE_CACHE_MOD_HTML') || define('ZPTE_CACHE_MOD_HTML', 2); // cache as a html file and return the html file name
 defined('ZPTE_CACHE_MOD_EVAL') || define('ZPTE_CACHE_MOD_EVAL', 4); // parsed a file and return as a string for eval
@@ -98,7 +98,8 @@ defined('ZPTE_DELIMITER_VAR_RIGHT') || define('ZPTE_DELIMITER_VAR_RIGHT', '}'); 
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
 // v1.19.0 bump：{| 函数输出} 新语法（原按字面输出的 {|…} 改编译为 echo 调用）
 // + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
-define('ZPTE_COMPILER_VERSION', '1797081600'); // 世代 bump：默认产物形态 heredoc → quote（升级全量新缓存文件名，旧产物隔离）
+define('ZPTE_COMPILER_VERSION', '1797167716'); // v1.21 世代 bump：发射物实现类名/守卫常量名翻 Zpte*（Zandy_Template::halt→Zpte::halt 等），
+// 旧产物缓存键全量隔离自愈；上一次 bump：默认产物形态 heredoc → quote
 
 
 /**
@@ -984,7 +985,7 @@ private static function escapeHaltHtml($value)
         // 完整诊断先写 error_log（运维可查），页面只输出绝对路径已替换的诊断，
         // 避免向终端用户泄露部署目录结构。开发模式保持原文（调试便利）。
         if (!self::isDebugMode()) {
-            @error_log('Zandy_Template halt: ' . strip_tags((string)$msg));
+            @error_log('Zpte halt: ' . strip_tags((string)$msg));
             $msg = self::redactAbsolutePaths($msg);
         }
         echo $msg;
@@ -2319,7 +2320,7 @@ private static function escapeHaltHtml($value)
             return $cacheRealFilename;
         } else {
             // V2-10：页面只显示模板名（不含部署绝对路径），完整路径写 error_log
-            @error_log('Zandy_Template 模板不存在：' . $f);
+            @error_log('Zpte 模板不存在：' . $f);
             $msg = '<p>The template file <b>' . self::escapeHaltHtml($tplFileName) . '</b> does not exists!</p>';
             self::halt($msg, true);
             die();
@@ -2655,10 +2656,10 @@ private static function escapeHaltHtml($value)
             // native 形态：产物头闭岛——内容为 HTML+岛自包含序列，
             // 尾部不得再挂闭合标签（HTML 模式下会成字面输出，破坏字节一致）
             $r = '<?php /* ZPTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZPTE-TPL-NAME: ' . $nameTag
-                . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\'); ?>' . $r;
+                . ' */ defined(\'ZPTE_LOADED\') || die(\'<h3>Access denied !</h3>\'); ?>' . $r;
         } else {
             $r = '<?php /* ZPTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZPTE-TPL-NAME: ' . $nameTag
-                . ' */ defined(\'Zandy_Template\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
+                . ' */ defined(\'ZPTE_LOADED\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
         }
 
         // V2-11 + D-01：tempnam 临时文件写入 → 先对临时产物做语法
@@ -3467,7 +3468,7 @@ private static function escapeHaltHtml($value)
         }
         self::$lockDegradeLogged[$cacheRealFilename] = true;
         error_log(
-            'Zandy_Template: 编译锁不可用（' . $reason . '），降级为无锁编译'
+            'Zpte: 编译锁不可用（' . $reason . '），降级为无锁编译'
             . '（并发惊群保护失效）：' . $cacheRealFilename
         );
     }
@@ -3663,7 +3664,7 @@ private static function escapeHaltHtml($value)
                     $result = false;
                     $error_message = null;
                     $error_line = 0;
-                    error_log('Zandy_Template: php -l 语法检查不可用（exec 调用抛异常：' . $lint_e->getMessage() . '），降级至 eval 兜底优先级');
+                    error_log('Zpte: php -l 语法检查不可用（exec 调用抛异常：' . $lint_e->getMessage() . '），降级至 eval 兜底优先级');
                 }
             }
             // 优先级3: 使用 eval 兜底 (不安全，但兼容性最好)
@@ -3674,7 +3675,7 @@ private static function escapeHaltHtml($value)
                 // "无法校验"（放行 + error_log 告警），不执行模板代码
                 $evalFallbackEnabled = self::siteConfValue('tpl_eval_fallback') === null || self::siteConfValue('tpl_eval_fallback');
                 if (!$evalFallbackEnabled) {
-                    error_log('Zandy_Template: 语法检查跳过——opcache 与 exec 均不可用，且 tpl_eval_fallback 已关闭（产物未经语法验证直接交付）');
+                    error_log('Zpte: 语法检查跳过——opcache 与 exec 均不可用，且 tpl_eval_fallback 已关闭（产物未经语法验证直接交付）');
                     return true;
                 }
                 $result = self::check_syntax_with_eval($filename, $error_message, $error_line);
@@ -3704,7 +3705,7 @@ private static function escapeHaltHtml($value)
                 $displayTpl = !empty($tplName) ? basename($tplName) : '模板';
                 $lineInfo = $error_line > 0 ? '，第 ' . $error_line . ' 行' : '';
                 @error_log(
-                    'Zandy_Template 语法错误：模板 ' . $template_file
+                    'Zpte 语法错误：模板 ' . $template_file
                     . '；编译产物 ' . $compiled_file
                     . '；行 ' . $error_line
                     . '；详情 ' . $error_message
@@ -5907,7 +5908,7 @@ private static function escapeHaltHtml($value)
             $warnDay = date('Ymd');
             if (self::$tplBaseDirOpenWarned !== $warnDay) {
                 self::$tplBaseDirOpenWarned = $warnDay;
-                @error_log('Zandy_Template 安全提示（按天提醒）：siteConf.tplBaseDir 未配置，outHTML/outEval 的模板路径边界校验被跳过（fail-open）。'
+                @error_log('Zpte 安全提示（按天提醒）：siteConf.tplBaseDir 未配置，outHTML/outEval 的模板路径边界校验被跳过（fail-open）。'
                     . '建议配置 tplBaseDir，或设置 tplRequireBaseDir=true 强制校验。');
                 $alarm = isset($siteConf['alarmEmail']) && is_string($siteConf['alarmEmail']) && $siteConf['alarmEmail'] !== '' ? $siteConf['alarmEmail'] : '';
                 if ($alarm !== '' && function_exists('mail')) {
@@ -11938,4 +11939,5 @@ defined('ZANDY_TEMPLATE_DELIMITER_LOGIC_RIGHT') || define('ZANDY_TEMPLATE_DELIMI
 defined('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT') || define('ZANDY_TEMPLATE_DELIMITER_VAR_LEFT', ZPTE_DELIMITER_VAR_LEFT);
 defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', ZPTE_DELIMITER_VAR_RIGHT);
 defined('ZANDY_TEMPLATE_COMPILER_VERSION') || define('ZANDY_TEMPLATE_COMPILER_VERSION', ZPTE_COMPILER_VERSION);
+defined('Zandy_Template') || define('Zandy_Template', true); // compat：旧发射产物与宿主存在性检测（新产物已检查 ZPTE_LOADED）
 // [COMPAT-END]
