@@ -68,6 +68,35 @@ jobs:
       - name: 运行全套测试套件
         run: bash test/run_tests.sh
 
+
+  # A2 删区块演练（v1.21 反转批）：剥掉 Template.php 的 compat 区跑全量套件
+  # ——「Zandy_Template 兼容层随时可整体删除」的常态化证明。任何对 compat
+  # 的功能依赖（类/常量/标记/发射产物守卫）在此红灯。单版本跑即可：剥层
+  # 证明力与版本数无关，全量兼容矩阵由 tests job 覆盖。
+  compat-removal-rehearsal:
+    name: A2 剥层演练（compat 可整体删除证明）
+    runs-on: ubuntu-latest
+    container:
+      image: php:8.3-cli
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码（PHP 原生拉取解包——与 tests job 同款）
+        run: |
+          php -r 'copy(getenv("CI_SERVER_URL")."/".getenv("CI_REPO")."/archive/".getenv("GITHUB_SHA").".tar.gz", "/tmp/repo.tar.gz") || exit(1);'
+          php -r '$p = new PharData("/tmp/repo.tar.gz"); $p->decompress();'
+          rm -rf /tmp/ex && mkdir -p /tmp/ex
+          php -r '$p = new PharData("/tmp/repo.tar"); $p->extractTo("/tmp/ex", null, true);'
+          cp -a /tmp/ex/*/. "$GITHUB_WORKSPACE/"
+          test -f "$GITHUB_WORKSPACE/scripts/check-compat-removal.sh" || { echo "检出失败：缺剥层演练脚本"; exit 1; }
+
+      - name: PHP ini 配置
+        run: |
+          printf 'zend.assertions=1\nerror_reporting=E_ALL\ndisplay_errors=1\n' \
+            > /usr/local/etc/php/conf.d/zte-ci.ini
+
+      - name: 剥层演练（剥 compat 区 → 全量套件）
+        run: bash scripts/check-compat-removal.sh
+
   # fuzz 抽样门禁：每次 push 固定 seed 快速批（500 样本）——崩溃/挂起/
   # OOM/产物语法错/渲染未捕获任一即红灯。固定 seed 保证可复现；发现
   # 为新类别时先 --task 重放定位再修复（test/fuzz.php 用法见文件头）。
