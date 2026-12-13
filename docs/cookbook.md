@@ -48,7 +48,7 @@ $vars = array(
     'kwEnc' => 'zpte',  // 已编码的搜索词
     'single' => 1,      // 单页场景
 );
-$html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**（page=5，totalPages=20，窗口半径 1）：
@@ -110,7 +110,7 @@ $vars = array(
         array('url' => '/docs/cookbook', 'label' => 'Cookbook'),
     ),
 );
-$html = Zandy_Template::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -162,7 +162,7 @@ $vars = array(
     'countries' => array('us' => 'United States', 'cn' => 'China', 'jp' => 'Japan'),
     'plans' => array('free', 'pro', 'team'),
 );
-$html = Zandy_Template::outString('form.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -203,7 +203,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
             'greet_user' => '你好，{name}！',
         ),
     );
-    $html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir, true, $vars);
+    $html = Zpte::outString('page.htm', $tplDir, $cacheDir, true, $vars);
 }
 ```
 
@@ -292,7 +292,7 @@ $vars = array(
         array('name' => 'Bohr', 'role' => 'Editor'),
     ),
 );
-$html = Zandy_Template::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -331,7 +331,7 @@ define('ZPTE_FRAGMENT_CACHE_DEBUG', true); // 片段缓存统计门禁（旧名 
 require_once 'plugins/fragment-cache.php';
 
 function renderDash($tplDir, $cacheDir, $rev, $items) {
-    return Zandy_Template::outString('dash.htm', $tplDir, $cacheDir, true, array(
+    return Zpte::outString('dash.htm', $tplDir, $cacheDir, true, array(
         'dataRev' => $rev,
         'listKey' => 'products:list', // 变量缓存键（$ 开头按表达式直通）
         'items' => $items,
@@ -393,16 +393,16 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 **数据与渲染**（三种形态各渲染一次）：
 
 ```php
-$hData = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hData = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => array(array('title' => 'First post'), array('title' => 'Second post')),
     'comments' => array('nice!', '+1'),
     'tagline' => 'Ship fast',
     'n' => 2,
 ));
-$hNull = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hNull = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => null, 'comments' => array(), 'tagline' => '', 'n' => 0,
 ));
-$hEmpty = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hEmpty = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => array(), 'comments' => array(), 'tagline' => 'Ship fast', 'n' => 0,
 ));
 ```
@@ -438,7 +438,7 @@ $GLOBALS['name'] = 'Zandy';
 $GLOBALS['password'] = 'hunter2';  // 敏感键（黑名单子串匹配）
 $GLOBALS['api_key'] = 'sk-123';
 
-$html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
 ```
 
 **输出要点**（实测）：

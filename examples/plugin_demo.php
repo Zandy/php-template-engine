@@ -35,24 +35,24 @@ Zpte::registerDirective('custom-loop', function ($content, $params, $context) {
     if (preg_match('/^(\S+)\s+as\s+(\S+)$/i', $params, $matches)) {
         $arr = $matches[1];
         $item = $matches[2];
-        return Zandy_Template::staticIslandClose($EOB)
+        return Zpte::staticIslandClose($EOB)
             . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { "
-            . Zandy_Template::staticIslandOpen($EOB)
+            . Zpte::staticIslandOpen($EOB)
             . $content
-            . Zandy_Template::staticIslandClose($EOB)
+            . Zpte::staticIslandClose($EOB)
             . " } } "
-            . Zandy_Template::staticIslandOpen($EOB);
+            . Zpte::staticIslandOpen($EOB);
     } else {
         // 简单格式：$arr
         $arr = $params;
         $item = '$item';
-        return Zandy_Template::staticIslandClose($EOB)
+        return Zpte::staticIslandClose($EOB)
             . "\r\nif (is_array($arr) && count($arr) > 0) { foreach($arr as $item) { "
-            . Zandy_Template::staticIslandOpen($EOB)
+            . Zpte::staticIslandOpen($EOB)
             . $content
-            . Zandy_Template::staticIslandClose($EOB)
+            . Zpte::staticIslandClose($EOB)
             . " } } "
-            . Zandy_Template::staticIslandOpen($EOB);
+            . Zpte::staticIslandOpen($EOB);
     }
 }, 'after');
 
@@ -160,7 +160,7 @@ echo "========================================\n\n";
 Zpte::registerDirective('when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 参考内置 if：先关闭当前 heredoc，然后开始 if 块
-    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params){ " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\nif ($params){ " . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 // 注册 else-when 指令（单行语法，elseif 或 else）
@@ -168,16 +168,16 @@ Zpte::registerDirective('else-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 如果没有参数，则作为 else 处理
     if (empty(trim($params))) {
-        return Zandy_Template::staticIslandClose($EOB) . "\r\n}else{ " . Zandy_Template::staticIslandOpen($EOB);
+        return Zpte::staticIslandClose($EOB) . "\r\n}else{ " . Zpte::staticIslandOpen($EOB);
     }
-    return Zandy_Template::staticIslandClose($EOB) . "\r\n}elseif ($params){ " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\n}elseif ($params){ " . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 // 注册 end-when 指令（单行语法，结束 if 块）
 Zpte::registerDirective('end-when', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 参考内置 /if：先关闭当前 heredoc，然后关闭 if 块
-    return Zandy_Template::staticIslandClose($EOB) . "\r\n} " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\n} " . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 $template3 = <<<'TPL'
@@ -217,9 +217,9 @@ Zpte::registerDirective('my-date-format', function ($content, $params, $context)
     $EOB = $context['EOB'];
     // $params 应该是日期格式，例如 "Y-m-d"
     $format = !empty($params) ? $params : 'Y-m-d H:i:s';
-    return Zandy_Template::staticIslandClose($EOB)
+    return Zpte::staticIslandClose($EOB)
         . "\r\necho date('" . addslashes($format) . "'); "
-        . Zandy_Template::staticIslandOpen($EOB);
+        . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 $template4 = <<<'TPL'
@@ -298,9 +298,9 @@ Zpte::registerDirective('debug-info', function ($content, $params, $context) {
     ];
 
     $infoStr = htmlspecialchars(print_r($info, true));
-    return Zandy_Template::staticIslandClose($EOB)
+    return Zpte::staticIslandClose($EOB)
         . "\r\necho '<pre>Debug Info: " . addslashes($infoStr) . "</pre>'; "
-        . Zandy_Template::staticIslandOpen($EOB);
+        . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 $template6 = <<<'TPL'

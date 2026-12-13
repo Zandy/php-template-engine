@@ -4,12 +4,12 @@
 
 > 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
 > 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
-> 插件为逆向样本。协议版本常量：`Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
+> 插件为逆向样本。协议版本常量：`Zpte::ZPTE_EXTENSION_PROTOCOL_VERSION`
 > （规范名，v1.18.0；旧名 `ZTE_EXTENSION_PROTOCOL_VERSION` 已于 v1.20.1 移除）。
 
 ## 一、三个扩展点总览
 
-> 另有**错误消息语言包**注册 API：`Zandy_Template::registerErrorMessages($lang,
+> 另有**错误消息语言包**注册 API：`Zpte::registerErrorMessages($lang,
 > $messages, $suggestions)`（或经 `Zpte::registerErrorMessages(...)` 门面）——
 > 第三方语言以插件文件形态注册，不属于扩展协议版本化范围，契约见
 > [api.md](api.md#registererrormessages)。
@@ -22,7 +22,7 @@
 
 `$options`（v1.19.0）：`array('deprecated' => array('since' => 'x.y', 'use' => '替代写法',
 'message' => '补充说明'))` 标记弃用——模板用到时编译期触发 `E_USER_DEPRECATED` 并计入
-`Zandy_Template::getDeprecations()`（键 `directive:<名>` / `function:<名>`，同键每进程一次）；
+`Zpte::getDeprecations()`（键 `directive:<名>` / `function:<名>`，同键每进程一次）；
 功能保留。`contract` 选项已于 v1.16.0 移除，传入触发告警。
 
 > **Composer 安装说明**：通过 Composer 安装时，`composer.json` 的 `autoload.files`
@@ -38,7 +38,7 @@
 ## 二、指令插件契约
 
 ```php
-Zandy_Template::registerDirective('my-tag', function ($content, $params, $context) {
+Zpte::registerDirective('my-tag', function ($content, $params, $context) {
     return '<div class="my">' . $content . '</div>';
 });
 ```
@@ -68,16 +68,16 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 **发射形态（静态岛接管契约，v1.19.0 起标记经 API 取得）**：handler 返回值原样进入产物，
 产物此时正处于静态上下文中（heredoc/nowdoc=heredoc 岛、quote=单引号 echo 串、
 native=内联 HTML）——需要插入 PHP 代码时必须「关闭当前静态上下文 → 代码 →
-重开静态上下文」，开 / 关标记**经 `Zandy_Template::staticIslandClose($EOB)` /
+重开静态上下文」，开 / 关标记**经 `Zpte::staticIslandClose($EOB)` /
 `staticIslandOpen($EOB)` 取得**（四产物形态自适应），不要硬编码 `echo <<<$EOB` /
 `$EOB;`，也不要用 `getHeredocStart($EOB)` / `getHeredocEnd($EOB)`（后者服务编译器
 核心，quote 形态返回空串——替换的 PHP 会落进单引号字符串字面量，产物损坏）：
 
 ```php
-Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
+Zpte::registerDirective('my-if', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 单行形态：if (...) {   —— 闭合由配对的 /my-end 类指令发射
-    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\nif ($params) { " . Zpte::staticIslandOpen($EOB);
 });
 ```
 
@@ -91,7 +91,7 @@ Zandy_Template::registerDirective('my-if', function ($content, $params, $context
   标记路由」与「heredoc 接管契约」（EOB 终止/重开数量守恒，
   custom-loop 同构）；
 - **关键约束**（踩坑回归锁，新块级插件必读）：handler **不得**对
-  `$content` 递归 `Zandy_Template::parse()`——栈式配对由内向外替换后，
+  `$content` 递归 `Zpte::parse()`——栈式配对由内向外替换后，
   content 是「静态文本 + 内层产物代码」混合体，二次编译会把产物代码
   当静态文本处理（heredoc 系形态塞进静态块并遭阶段 13 转义，quote /
   native 形态落进单引号串 / 内联 HTML），嵌套场景产物必然损坏；
@@ -103,7 +103,7 @@ Zandy_Template::registerDirective('my-if', function ($content, $params, $context
 ## 三、过滤器插件契约
 
 ```php
-Zandy_Template::registerFunction('my-filter', function ($value, $params) {
+Zpte::registerFunction('my-filter', function ($value, $params) {
     return 'my_php_func(' . $value . ', ' . var_export($params, true) . ')';
 });
 ```
@@ -151,15 +151,15 @@ $wrap = function($p) {
 ## 四、校验器契约
 
 ```php
-Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = null) {
+Zpte::registerValidator(function ($templateSource, $protectedRanges = null) {
     if (strpos($templateSource, 'FORBIDDEN') !== false) {
-        Zandy_Template::halt('模板含禁用内容', true);
+        Zpte::halt('模板含禁用内容', true);
     }
 });
 ```
 
 **签名**：`function (string $templateSource, array|null $protectedRanges = null): void`
-- 入参为**源模板**（编译前）；发现问题调用 `Zandy_Template::halt($msg, true)`
+- 入参为**源模板**（编译前）；发现问题调用 `Zpte::halt($msg, true)`
 - `$protectedRanges`（v1.17.0）：受保护区间表——每项 `array(起始字节偏移, 结束字节偏移)`，
   覆盖 literal 块与 markdown 代码栅栏（展示上下文）；区间内的指令标签是展示文本
   （文档示例），正则扫描应跳过（内置 when / custom-loop 校验器已按此实现）
@@ -193,10 +193,10 @@ Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = 
 > 全部 function_exists 包裹，引入零运行时冲突。
 
 ```php
-Zandy_Template::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
-Zandy_Template::getRegisteredFunctions();   // 同上
-Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名已于 v1.20.1 移除）
+Zpte::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
+Zpte::getRegisteredFunctions();   // 同上
+Zpte::getRegisteredValidators();  // array(callable, ...)
+Zpte::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名已于 v1.20.1 移除）
 ```
 
 ## 八、插件骨架与最佳实践
@@ -207,7 +207,7 @@ Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧
 2. **输出转义**：handler 输出的用户数据必须 `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`
 3. **halt 诊断**：校验失败用 `halt($msg, true)` 并含足够定位信息
 4. **沙箱兼容**：不要把模板属性/参数当 PHP 表达式裸拼——先调用
-   `Zandy_Template::checkExpressionAllowed($expr, $line)`（沙箱/策略不通过会 halt）
+   `Zpte::checkExpressionAllowed($expr, $line)`（沙箱/策略不通过会 halt）
 5. **单文件分发**：插件为单 PHP 文件，require 即注册，无构造无状态
 
 ## 九、沙箱与插件边界（v1.14.x）
@@ -223,10 +223,10 @@ Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧
 
 ```php
 // 指令插件：属性值作为表达式使用前
-Zandy_Template::checkExpressionAllowed($expr, $line); // 超全局/危险构造/策略白名单
+Zpte::checkExpressionAllowed($expr, $line); // 超全局/危险构造/策略白名单
 
 // 过滤器插件：参数作为表达式使用时同样处理
-Zandy_Template::checkExpressionAllowed($arg, $line);
+Zpte::checkExpressionAllowed($arg, $line);
 ```
 
 插件内若生成动态文件路径，还需自行做边界校验（`isTemplatePathInTplDir()`、

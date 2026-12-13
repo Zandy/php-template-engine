@@ -441,8 +441,8 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 |---|---|---|
 | 沙箱模式 | `tpl_sandbox => true` | 编译期禁用 `php`/`include`/`include_once` 指令与超全局访问（$_GET/$_POST/$_REQUEST/$_SERVER/$_COOKIE/$_FILES/$_ENV/$_SESSION），诊断含模板行号 |
 | 严格变量 | `tpl_strict_variables => true` | 简单变量输出编译 isset 检查，未定义变量运行期告警（不中断渲染）；默认关闭（静默输出空） |
-| 结构诊断 | `Zandy_Template::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
-| 结构化诊断 | `Zandy_Template::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
+| 结构诊断 | `Zpte::validate($tpl)` | 收集全部结构错误返回诊断数组（不 halt），升级前存量模板批量预检 |
+| 结构化诊断 | `Zpte::validateDetailed($tpl)` | 每条诊断含错误码（ZPTE100-107 / ZPTE110）/行号/修复建议/源码片段——IDE 与 CI 直接消费 |
 | 运行时错误映射 | `tpl_error_map => true` | PHP 7+：outString 运行时异常包装为 Zandy_Template_RuntimeException，携带模板名与模板行号（source map 反查；默认关） |
 | 编译锁超时 | `tpl_lock_timeout => 30` | 编译锁等待总超时（秒，默认 30）；超时降级无锁编译并 error_log 告警 |
 | 包含深度上限 | `tpl_include_max_depth => 32` | template 指令嵌套包含深度上限（默认 32）；超限明确 halt，含包含环检测 |
@@ -450,7 +450,7 @@ define('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT', '$}');
 | 新鲜度口径 | `tpl_freshness_mode => 'strict'`（默认）/ `'fast'` | v1.20.0：模板头 4KB 指纹的改写检出口径——strict（默认）指纹带 1s 固定窗 TTL + 元数据快路径（同 ctime 秒同 size 的 mtime 保持改写检出延迟 ≤1s，有界）；fast 跳过非 tie 分支指纹（aged 部署形态单 worker −27%）——CI 2317 类跨模板串扰两档均不重开（键含产物路径前缀）。typo 非 fast 值回落 strict |
 | 错误语言 / 错误模式 | `tpl_error_lang => 'zh'`（默认）/ `'en'`；`tpl_error_mode => 'halt'`（默认）/ `'exception'` | v1.18.0：结构诊断文案语言（第三方语言包经 `registerErrorMessages()` 注册）；exception 模式下结构诊断改抛 `Zandy_Template_Error`（进程内可捕获），halt 默认行为不变 |
 | ICU 复数 locale | `tpl_default_locale => 'ru'` | v1.19.0：ICU 复数块（`{$n, plural, …}`）的 CLDR 类别判定语言，渲染时读取；未配置按英文式规则（n=1 → one） |
-| 转义审计 | `php scripts/validate.php <目录> --audit [--json]` | v1.19.0：`{$…}` 输出点三分类（escaped / raw / unannotated）的信息性报告，退出码不受审计点影响；API `Zandy_Template::audit()` 另覆盖 `{echo}` / `{\|…}` 直出面——详见 security.md |
+| 转义审计 | `php scripts/validate.php <目录> --audit [--json]` | v1.19.0：`{$…}` 输出点三分类（escaped / raw / unannotated）的信息性报告，退出码不受审计点影响；API `Zpte::audit()` 另覆盖 `{echo}` / `{\|…}` 直出面——详见 security.md |
 | eval 兜底 | `tpl_eval_fallback`（设为 `false` 关闭） | 默认开：exec+opcache 双缺时用 eval 做语法兜底（**会完整执行一次编译产物**，与 include 副作用等价——含写操作的模板每编译周期双触发）；关闭后双缺环境降级为无法校验 + error_log 告警 |
 | 跳过 exec 档语法检查 | `tpl_skip_exec_lint`（设为 `true` 声明） | 默认关：声明后 `check_syntax` 跳过 `php -l`（exec）档、opcache 档失败直接走 eval 兜底。供 php-wasm 等受限运行时声明——exec 函数存在但调用即抛 popen/proc_open 不支持异常（穿透运行时使请求挂起），必须从源头不调用；官方 playground 已声明 |
 
@@ -1409,7 +1409,7 @@ index/
 | `{LANG key}` | 保留 | — |
 
 弃用形态编译时经 `addDeprecation()` 触发 `E_USER_DEPRECATED`（`@` 抑制，默认
-静默），并计入 `Zandy_Template::getDeprecations()`（键 `output:time` /
+静默），并计入 `Zpte::getDeprecations()`（键 `output:time` /
 `output:now` / `output:date` / `output:const`，同键每进程一次）——debug-bar 与
 CI 可程序化消费。
 
@@ -1849,12 +1849,12 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 
 > 本文是模板引擎扩展点的**成文契约**：三个扩展点的签名、参数、返回值、
 > 生命周期、挂点时机与稳定承诺。第三方插件以本协议为准，而非以既有
-> 插件为逆向样本。协议版本常量：`Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION`
+> 插件为逆向样本。协议版本常量：`Zpte::ZPTE_EXTENSION_PROTOCOL_VERSION`
 > （规范名，v1.18.0；旧名 `ZTE_EXTENSION_PROTOCOL_VERSION` 已于 v1.20.1 移除）。
 
 ## 一、三个扩展点总览
 
-> 另有**错误消息语言包**注册 API：`Zandy_Template::registerErrorMessages($lang,
+> 另有**错误消息语言包**注册 API：`Zpte::registerErrorMessages($lang,
 > $messages, $suggestions)`（或经 `Zpte::registerErrorMessages(...)` 门面）——
 > 第三方语言以插件文件形态注册，不属于扩展协议版本化范围，契约见
 > [api.md](api.md#registererrormessages)。
@@ -1867,7 +1867,7 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 
 `$options`（v1.19.0）：`array('deprecated' => array('since' => 'x.y', 'use' => '替代写法',
 'message' => '补充说明'))` 标记弃用——模板用到时编译期触发 `E_USER_DEPRECATED` 并计入
-`Zandy_Template::getDeprecations()`（键 `directive:<名>` / `function:<名>`，同键每进程一次）；
+`Zpte::getDeprecations()`（键 `directive:<名>` / `function:<名>`，同键每进程一次）；
 功能保留。`contract` 选项已于 v1.16.0 移除，传入触发告警。
 
 > **Composer 安装说明**：通过 Composer 安装时，`composer.json` 的 `autoload.files`
@@ -1883,7 +1883,7 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
 ## 二、指令插件契约
 
 ```php
-Zandy_Template::registerDirective('my-tag', function ($content, $params, $context) {
+Zpte::registerDirective('my-tag', function ($content, $params, $context) {
     return '<div class="my">' . $content . '</div>';
 });
 ```
@@ -1913,16 +1913,16 @@ Zandy_Template::registerDirective('my-tag', function ($content, $params, $contex
 **发射形态（静态岛接管契约，v1.19.0 起标记经 API 取得）**：handler 返回值原样进入产物，
 产物此时正处于静态上下文中（heredoc/nowdoc=heredoc 岛、quote=单引号 echo 串、
 native=内联 HTML）——需要插入 PHP 代码时必须「关闭当前静态上下文 → 代码 →
-重开静态上下文」，开 / 关标记**经 `Zandy_Template::staticIslandClose($EOB)` /
+重开静态上下文」，开 / 关标记**经 `Zpte::staticIslandClose($EOB)` /
 `staticIslandOpen($EOB)` 取得**（四产物形态自适应），不要硬编码 `echo <<<$EOB` /
 `$EOB;`，也不要用 `getHeredocStart($EOB)` / `getHeredocEnd($EOB)`（后者服务编译器
 核心，quote 形态返回空串——替换的 PHP 会落进单引号字符串字面量，产物损坏）：
 
 ```php
-Zandy_Template::registerDirective('my-if', function ($content, $params, $context) {
+Zpte::registerDirective('my-if', function ($content, $params, $context) {
     $EOB = $context['EOB'];
     // 单行形态：if (...) {   —— 闭合由配对的 /my-end 类指令发射
-    return Zandy_Template::staticIslandClose($EOB) . "\r\nif ($params) { " . Zandy_Template::staticIslandOpen($EOB);
+    return Zpte::staticIslandClose($EOB) . "\r\nif ($params) { " . Zpte::staticIslandOpen($EOB);
 });
 ```
 
@@ -1936,7 +1936,7 @@ Zandy_Template::registerDirective('my-if', function ($content, $params, $context
   标记路由」与「heredoc 接管契约」（EOB 终止/重开数量守恒，
   custom-loop 同构）；
 - **关键约束**（踩坑回归锁，新块级插件必读）：handler **不得**对
-  `$content` 递归 `Zandy_Template::parse()`——栈式配对由内向外替换后，
+  `$content` 递归 `Zpte::parse()`——栈式配对由内向外替换后，
   content 是「静态文本 + 内层产物代码」混合体，二次编译会把产物代码
   当静态文本处理（heredoc 系形态塞进静态块并遭阶段 13 转义，quote /
   native 形态落进单引号串 / 内联 HTML），嵌套场景产物必然损坏；
@@ -1948,7 +1948,7 @@ Zandy_Template::registerDirective('my-if', function ($content, $params, $context
 ## 三、过滤器插件契约
 
 ```php
-Zandy_Template::registerFunction('my-filter', function ($value, $params) {
+Zpte::registerFunction('my-filter', function ($value, $params) {
     return 'my_php_func(' . $value . ', ' . var_export($params, true) . ')';
 });
 ```
@@ -1996,15 +1996,15 @@ $wrap = function($p) {
 ## 四、校验器契约
 
 ```php
-Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = null) {
+Zpte::registerValidator(function ($templateSource, $protectedRanges = null) {
     if (strpos($templateSource, 'FORBIDDEN') !== false) {
-        Zandy_Template::halt('模板含禁用内容', true);
+        Zpte::halt('模板含禁用内容', true);
     }
 });
 ```
 
 **签名**：`function (string $templateSource, array|null $protectedRanges = null): void`
-- 入参为**源模板**（编译前）；发现问题调用 `Zandy_Template::halt($msg, true)`
+- 入参为**源模板**（编译前）；发现问题调用 `Zpte::halt($msg, true)`
 - `$protectedRanges`（v1.17.0）：受保护区间表——每项 `array(起始字节偏移, 结束字节偏移)`，
   覆盖 literal 块与 markdown 代码栅栏（展示上下文）；区间内的指令标签是展示文本
   （文档示例），正则扫描应跳过（内置 when / custom-loop 校验器已按此实现）
@@ -2038,10 +2038,10 @@ Zandy_Template::registerValidator(function ($templateSource, $protectedRanges = 
 > 全部 function_exists 包裹，引入零运行时冲突。
 
 ```php
-Zandy_Template::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
-Zandy_Template::getRegisteredFunctions();   // 同上
-Zandy_Template::getRegisteredValidators();  // array(callable, ...)
-Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名已于 v1.20.1 移除）
+Zpte::getRegisteredDirectives();  // array('before'=>[名=>handler], 'after'=>[...])
+Zpte::getRegisteredFunctions();   // 同上
+Zpte::getRegisteredValidators();  // array(callable, ...)
+Zpte::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧名已于 v1.20.1 移除）
 ```
 
 ## 八、插件骨架与最佳实践
@@ -2052,7 +2052,7 @@ Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧
 2. **输出转义**：handler 输出的用户数据必须 `htmlspecialchars(..., ENT_QUOTES, 'UTF-8')`
 3. **halt 诊断**：校验失败用 `halt($msg, true)` 并含足够定位信息
 4. **沙箱兼容**：不要把模板属性/参数当 PHP 表达式裸拼——先调用
-   `Zandy_Template::checkExpressionAllowed($expr, $line)`（沙箱/策略不通过会 halt）
+   `Zpte::checkExpressionAllowed($expr, $line)`（沙箱/策略不通过会 halt）
 5. **单文件分发**：插件为单 PHP 文件，require 即注册，无构造无状态
 
 ## 九、沙箱与插件边界（v1.14.x）
@@ -2068,10 +2068,10 @@ Zandy_Template::ZPTE_EXTENSION_PROTOCOL_VERSION; // '1.0'（规范名；ZTE_ 旧
 
 ```php
 // 指令插件：属性值作为表达式使用前
-Zandy_Template::checkExpressionAllowed($expr, $line); // 超全局/危险构造/策略白名单
+Zpte::checkExpressionAllowed($expr, $line); // 超全局/危险构造/策略白名单
 
 // 过滤器插件：参数作为表达式使用时同样处理
-Zandy_Template::checkExpressionAllowed($arg, $line);
+Zpte::checkExpressionAllowed($arg, $line);
 ```
 
 插件内若生成动态文件路径，还需自行做边界校验（`isTemplatePathInTplDir()`、
@@ -2095,7 +2095,7 @@ Zandy_Template::checkExpressionAllowed($arg, $line);
 
 > [English](api.en.md) | 中文
 
-本文档提供 Zandy_Template 模板引擎的完整 API 参考。
+本文档提供 ZPTE 模板引擎的完整 API 参考。
 
 > **API 形态**：三条等价入口——① 实例 API `Zpte::engine(array('tplDir' => ...))`
 > （返回 `Zandy_Template_Engine`，状态隔离，新代码首选）；② 静态门面
@@ -3681,7 +3681,7 @@ $GLOBALS['siteConf'] = array(
 - `tpl_default_escape` - 可选，默认输出转义上下文（v1.17.0 引入）。
   设为 `'html'`（推荐）后所有输出形态（`{$var}` / echo / `{|函数}` / 过滤器链 / trans
   占位符 / ICU `#`）默认转义（XSS 兜底），`|raw` 逐输出豁免；未配置保持历史不转义
-  行为。等价 API：`Zandy_Template::setDefaultEscape('html')`（静态设置优先于本键）。
+  行为。等价 API：`Zpte::setDefaultEscape('html')`（静态设置优先于本键）。
   详见 security.md。本键在编译缓存键签名内（v1.19.0 起）——切换后旧产物自动失效
   重编译，无需手动清缓存
 - `tpl_default_locale` - 可选，ICU 复数块的 CLDR 类别判定语言（v1.19.0 引入，如
@@ -3717,11 +3717,11 @@ $GLOBALS['siteConf'] = array(
 );
 
 // 方式1：返回 HTML 字符串（推荐）
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 echo $html;
 
 // 方式2：直接 include（直接显示结果）
-include Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+include Zpte::outCache('template.htm', $tplDir, $cacheDir);
 ```
 
 ## 变量传递方式
@@ -3734,7 +3734,7 @@ include Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
 // 使用全局变量（最简单，向后兼容）
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **特点**：
@@ -3752,7 +3752,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // 使用方式不变
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **特点**：
@@ -3785,7 +3785,7 @@ require_once 'plugins/seo.php';         // seo_meta/seo_og/seo_jsonld
 
 ```php
 // 显式传递变量，完全控制变量访问
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'items' => $items
@@ -3823,10 +3823,10 @@ $cacheDir = '/path/to/cache/';
 
 // 方式1：使用全局变量（向后兼容）
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 // 方式2：显式传递（推荐，更安全）
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### 场景2：函数内部使用
@@ -3844,7 +3844,7 @@ function renderUserProfile($userId) {
     $stats = getUserStats($userId);
     
     // 推荐：显式传递（避免污染全局变量）
-    return Zandy_Template::outString('user_profile.htm', $tplDir, $cacheDir, false, [
+    return Zpte::outString('user_profile.htm', $tplDir, $cacheDir, false, [
         'user' => $user,
         'posts' => $posts,
         'stats' => $stats
@@ -3867,7 +3867,7 @@ class UserController {
         $posts = $this->getUserPosts($userId);
         
         // 推荐：显式传递
-        return Zandy_Template::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        return Zpte::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -3878,7 +3878,7 @@ class UserController {
         $user = $this->getUserById($userId);
         $posts = $this->getUserPosts($userId);
         
-        Zandy_Template::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        Zpte::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -3892,8 +3892,8 @@ class UserController {
 <?php
 // 面向过程使用
 $GLOBALS['user'] = $user;
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-extract(Zandy_Template::getTemplateVars());  // 使用配置模式
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zpte::getTemplateVars());  // 使用配置模式
 include $cacheFile;
 
 // 函数内部使用（推荐）
@@ -3901,13 +3901,13 @@ function renderPage() {
     $user = getUser();
     
     // 方式1：使用 includeTemplate()（最推荐）
-    Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
+    Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
         'user' => $user
     ]);
     
     // 方式2：使用 getTemplateVars() 辅助函数
-    $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-    extract(Zandy_Template::getTemplateVars(['user' => $user]));
+    $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+    extract(Zpte::getTemplateVars(['user' => $user]));
     include $cacheFile;
 }
 ```
@@ -4187,7 +4187,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 **高安全要求**：
 ```php
 // 使用显式传递模式
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -4282,11 +4282,11 @@ php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz 引用图
 
 ```php
 // 语言：'zh' 默认 | 'en'；第三方语言包经 registerErrorMessages() 注册后按键激活
-Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
+Zpte::setSiteConfValue('tpl_error_lang', 'en');
 // 模式：'halt' 默认 | 'exception'（编译诊断抛 Zandy_Template_Error，进程内可捕获）
-Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
+Zpte::setSiteConfValue('tpl_error_mode', 'exception');
 // 恢复默认
-Zandy_Template::clearSiteConfValue('tpl_error_lang');
+Zpte::clearSiteConfValue('tpl_error_lang');
 
 // 实例 API：构造参数等价，构造后可单独设置
 $engine = Zpte::engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));
@@ -4353,7 +4353,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // 使用方式不变
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **优点**：
@@ -4365,7 +4365,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
 
 ```php
 // 显式传递变量，完全控制变量访问
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -4480,7 +4480,7 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
   可被低权限角色修改的插件文件。
 - **插件不得把模板参数当 PHP 表达式裸拼**：过滤器/指令处理器若需要把
   属性值或参数当作表达式使用，必须先调用
-  `Zandy_Template::checkExpressionAllowed($expr, $line)` 复用核心的
+  `Zpte::checkExpressionAllowed($expr, $line)` 复用核心的
   超全局/危险构造/策略白名单检查，通过后再拼接。
 - 插件生成的动态文件路径同样要做边界校验（`isTemplatePathInTplDir()` /
   `isCachePathSafe()`），不要假定沙箱会替你兜底。
@@ -4488,7 +4488,7 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
 ```php
 // 指令插件中把属性值当表达式使用前的正确做法
 if (strpos($value, '$') !== false || preg_match('/[A-Za-z_]/', $value)) {
-    Zandy_Template::checkExpressionAllowed($value, $line); // 沙箱/策略不通过会 halt
+    Zpte::checkExpressionAllowed($value, $line); // 沙箱/策略不通过会 halt
 }
 ```
 
@@ -4587,7 +4587,7 @@ XSS 兜底（escape-by-default 等价能力）：
 
 ```php
 // 方式一：静态设置（引擎加载后执行一次）
-Zandy_Template::setDefaultEscape('html');
+Zpte::setDefaultEscape('html');
 
 // 方式二：siteConf 配置键（与 tpl_sandbox 同通道）
 $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
@@ -4636,7 +4636,7 @@ php scripts/validate.php ./templates --audit --json   # CI/工具消费
 
 **覆盖面**：CLI 审计只分类 `{$…}` 变量 / 管道输出点（与引擎 F-10 同口径：`$` / 引号 / 数字
 开头）；`{echo …}` 与 `{|…}` 直出形态不在三分类内——需要盘点这两类直出面时用 API
-`Zandy_Template::audit()`（类别 `echo直出` / `函数直出` / `raw管道`，见 api.md）。
+`Zpte::audit()`（类别 `echo直出` / `函数直出` / `raw管道`，见 api.md）。
 启用 `tpl_default_escape` 后，`unannotated` 点在运行时实际已被转义——审计分类反映的是
 **源码意图**而非生效配置。
 
@@ -4791,7 +4791,7 @@ htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
 ```php
 // 可以使用完全开放模式（默认），方便调试
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 ### 生产环境
@@ -4801,14 +4801,14 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 ### 高安全要求
 
 ```php
 // 推荐：显式传递模式
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -4820,7 +4820,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 1. **使用显式传递模式**：
    ```php
-   $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+   $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
        'user' => $user
    ]);
    ```
@@ -4939,13 +4939,13 @@ Zandy_Template 是一个**编译型模板引擎**，具有以下性能特性：
 ```php
 // ✅ 推荐：充分利用缓存
 // 首次编译（较慢，约 30-50ms）
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 // 后续使用（很快，约 0.5-2ms，性能提升 90%+）
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 // 模板修改后，强制刷新（开发环境）
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, true);
 ```
 
 ### 缓存目录优化
@@ -4999,7 +4999,7 @@ v1.16.0 起编译走 **流式词法**（token 生成器，不物化 token 数组
 质量与拦截能力保持完整）；仍有极致性能诉求时：
 
 ```php
-Zandy_Template::setValidationEnabled(false);
+Zpte::setValidationEnabled(false);
 ```
 
 关闭后跳过结构校验（时间再省 15%~21%），代价是结构错误不再编译期
@@ -5118,13 +5118,13 @@ headline 矛盾，属失效测量，不应引用。开关值纳入缓存键签�
 
 ```php
 // ✅ 推荐：只传递需要的变量
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,      // 只传递模板需要的变量
     'data' => $data
 ]);
 
 // ❌ 不推荐：传递大量不需要的变量
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'unused1' => $large_array,  // 模板不需要，浪费内存
@@ -5184,14 +5184,14 @@ $large_array = [/* 10000+ 项 */];
 $chunk_size = 100;
 for ($i = 0; $i < count($large_array); $i += $chunk_size) {
     $chunk = array_slice($large_array, $i, $chunk_size);
-    $html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, [
+    $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
         'items' => $chunk
     ]);
     echo $html;
 }
 
 // ❌ 不推荐：一次性处理大数组
-$html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
     'items' => $large_array  // 可能导致内存溢出
 ]);
 ```
@@ -5201,7 +5201,7 @@ $html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, [
 ```php
 // ✅ 推荐：使用输出缓冲控制内存
 ob_start();
-Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
 $html = ob_get_clean();
 
 // 对于大模板，可以设置输出缓冲大小
@@ -5217,14 +5217,14 @@ ini_set('output_buffering', '4096');
 ```php
 // 测试编译性能
 $start = microtime(true);
-Zandy_Template::outCache('template.htm', $tplDir, $cacheDir, true);
+Zpte::outCache('template.htm', $tplDir, $cacheDir, true);
 $compile_time = (microtime(true) - $start) * 1000;  // 毫秒
 
 // 测试运行时性能
 $iterations = 100;
 $start = microtime(true);
 for ($i = 0; $i < $iterations; $i++) {
-    Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+    Zpte::outString('template.htm', $tplDir, $cacheDir);
 }
 $runtime_time = ((microtime(true) - $start) / $iterations) * 1000;  // 毫秒/次
 
@@ -5868,7 +5868,7 @@ php scripts/benchmark.php [sizeKB]               # 性能基准
 
 ## 安全
 
-- API：`Zandy_Template::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 / ZPTE110 规范码）
+- API：`Zpte::validate($tpl)` / `validateDetailed($tpl)`（ZPTE100-107 / ZPTE110 规范码）
 - 转义审计：`--audit` 对 `{$…}` 输出点三分类（escaped / raw / unannotated）；API `audit()` 另覆盖 `{echo}` / `{|…}` 直出面（详见 security.md）
 - 沙箱：`tpl_sandbox` + `tpl_sandbox_policy` 白名单——`{|…}` 在沙箱下 fail-closed；布尔沙箱不限制函数调用，不可信模板必须配策略
 - 弃用通道：`{time}` / `{now}` / `{date …}` / `{CONST}` 编译期触发 `E_USER_DEPRECATED` 并计入 `getDeprecations()`（同键每进程一次）
@@ -5926,7 +5926,7 @@ $vars = array(
     'kwEnc' => 'zpte',  // 已编码的搜索词
     'single' => 1,      // 单页场景
 );
-$html = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**（page=5，totalPages=20，窗口半径 1）：
@@ -5988,7 +5988,7 @@ $vars = array(
         array('url' => '/docs/cookbook', 'label' => 'Cookbook'),
     ),
 );
-$html = Zandy_Template::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -6040,7 +6040,7 @@ $vars = array(
     'countries' => array('us' => 'United States', 'cn' => 'China', 'jp' => 'Japan'),
     'plans' => array('free', 'pro', 'team'),
 );
-$html = Zandy_Template::outString('form.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -6081,7 +6081,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
             'greet_user' => '你好，{name}！',
         ),
     );
-    $html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir, true, $vars);
+    $html = Zpte::outString('page.htm', $tplDir, $cacheDir, true, $vars);
 }
 ```
 
@@ -6170,7 +6170,7 @@ $vars = array(
         array('name' => 'Bohr', 'role' => 'Editor'),
     ),
 );
-$html = Zandy_Template::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -6209,7 +6209,7 @@ define('ZPTE_FRAGMENT_CACHE_DEBUG', true); // 片段缓存统计门禁（旧名 
 require_once 'plugins/fragment-cache.php';
 
 function renderDash($tplDir, $cacheDir, $rev, $items) {
-    return Zandy_Template::outString('dash.htm', $tplDir, $cacheDir, true, array(
+    return Zpte::outString('dash.htm', $tplDir, $cacheDir, true, array(
         'dataRev' => $rev,
         'listKey' => 'products:list', // 变量缓存键（$ 开头按表达式直通）
         'items' => $items,
@@ -6271,16 +6271,16 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 **数据与渲染**（三种形态各渲染一次）：
 
 ```php
-$hData = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hData = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => array(array('title' => 'First post'), array('title' => 'Second post')),
     'comments' => array('nice!', '+1'),
     'tagline' => 'Ship fast',
     'n' => 2,
 ));
-$hNull = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hNull = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => null, 'comments' => array(), 'tagline' => '', 'n' => 0,
 ));
-$hEmpty = Zandy_Template::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hEmpty = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
     'items' => array(), 'comments' => array(), 'tagline' => 'Ship fast', 'n' => 0,
 ));
 ```
@@ -6316,7 +6316,7 @@ $GLOBALS['name'] = 'Zandy';
 $GLOBALS['password'] = 'hunter2';  // 敏感键（黑名单子串匹配）
 $GLOBALS['api_key'] = 'sk-123';
 
-$html = Zandy_Template::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
 ```
 
 **输出要点**（实测）：

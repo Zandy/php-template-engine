@@ -2,7 +2,7 @@
 
 > [English](api.en.md) | 中文
 
-本文档提供 Zandy_Template 模板引擎的完整 API 参考。
+本文档提供 ZPTE 模板引擎的完整 API 参考。
 
 > **API 形态**：三条等价入口——① 实例 API `Zpte::engine(array('tplDir' => ...))`
 > （返回 `Zandy_Template_Engine`，状态隔离，新代码首选）；② 静态门面

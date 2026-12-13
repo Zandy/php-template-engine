@@ -1,6 +1,6 @@
 # API Reference
 
-This document provides the complete API reference for the Zandy_Template template engine.
+This document provides the complete API reference for ZPTE, the Zandy PHP Template Engine.
 
 > **API shape**: three equivalent entries — ① instance API `Zpte::engine(array('tplDir' => ...))`
 > (returns `Zandy_Template_Engine`, state-isolated; preferred for new code); ② static facade

@@ -36,7 +36,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // 使用方式不变
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **优点**：
@@ -48,7 +48,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
 
 ```php
 // 显式传递变量，完全控制变量访问
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -163,7 +163,7 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
   可被低权限角色修改的插件文件。
 - **插件不得把模板参数当 PHP 表达式裸拼**：过滤器/指令处理器若需要把
   属性值或参数当作表达式使用，必须先调用
-  `Zandy_Template::checkExpressionAllowed($expr, $line)` 复用核心的
+  `Zpte::checkExpressionAllowed($expr, $line)` 复用核心的
   超全局/危险构造/策略白名单检查，通过后再拼接。
 - 插件生成的动态文件路径同样要做边界校验（`isTemplatePathInTplDir()` /
   `isCachePathSafe()`），不要假定沙箱会替你兜底。
@@ -171,7 +171,7 @@ $policy->allowFunction('date')->allowStatic('Helper::shout');
 ```php
 // 指令插件中把属性值当表达式使用前的正确做法
 if (strpos($value, '$') !== false || preg_match('/[A-Za-z_]/', $value)) {
-    Zandy_Template::checkExpressionAllowed($value, $line); // 沙箱/策略不通过会 halt
+    Zpte::checkExpressionAllowed($value, $line); // 沙箱/策略不通过会 halt
 }
 ```
 
@@ -270,7 +270,7 @@ XSS 兜底（escape-by-default 等价能力）：
 
 ```php
 // 方式一：静态设置（引擎加载后执行一次）
-Zandy_Template::setDefaultEscape('html');
+Zpte::setDefaultEscape('html');
 
 // 方式二：siteConf 配置键（与 tpl_sandbox 同通道）
 $GLOBALS['siteConf']['tpl_default_escape'] = 'html';
@@ -319,7 +319,7 @@ php scripts/validate.php ./templates --audit --json   # CI/工具消费
 
 **覆盖面**：CLI 审计只分类 `{$…}` 变量 / 管道输出点（与引擎 F-10 同口径：`$` / 引号 / 数字
 开头）；`{echo …}` 与 `{|…}` 直出形态不在三分类内——需要盘点这两类直出面时用 API
-`Zandy_Template::audit()`（类别 `echo直出` / `函数直出` / `raw管道`，见 api.md）。
+`Zpte::audit()`（类别 `echo直出` / `函数直出` / `raw管道`，见 api.md）。
 启用 `tpl_default_escape` 后，`unannotated` 点在运行时实际已被转义——审计分类反映的是
 **源码意图**而非生效配置。
 
@@ -474,7 +474,7 @@ htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
 ```php
 // 可以使用完全开放模式（默认），方便调试
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 ### 生产环境
@@ -484,14 +484,14 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 ### 高安全要求
 
 ```php
 // 推荐：显式传递模式
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -503,7 +503,7 @@ $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
 
 1. **使用显式传递模式**：
    ```php
-   $html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+   $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
        'user' => $user
    ]);
    ```

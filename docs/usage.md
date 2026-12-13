@@ -113,7 +113,7 @@ $GLOBALS['siteConf'] = array(
 - `tpl_default_escape` - 可选，默认输出转义上下文（v1.17.0 引入）。
   设为 `'html'`（推荐）后所有输出形态（`{$var}` / echo / `{|函数}` / 过滤器链 / trans
   占位符 / ICU `#`）默认转义（XSS 兜底），`|raw` 逐输出豁免；未配置保持历史不转义
-  行为。等价 API：`Zandy_Template::setDefaultEscape('html')`（静态设置优先于本键）。
+  行为。等价 API：`Zpte::setDefaultEscape('html')`（静态设置优先于本键）。
   详见 security.md。本键在编译缓存键签名内（v1.19.0 起）——切换后旧产物自动失效
   重编译，无需手动清缓存
 - `tpl_default_locale` - 可选，ICU 复数块的 CLDR 类别判定语言（v1.19.0 引入，如
@@ -149,11 +149,11 @@ $GLOBALS['siteConf'] = array(
 );
 
 // 方式1：返回 HTML 字符串（推荐）
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 echo $html;
 
 // 方式2：直接 include（直接显示结果）
-include Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
+include Zpte::outCache('template.htm', $tplDir, $cacheDir);
 ```
 
 ## 变量传递方式
@@ -166,7 +166,7 @@ include Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
 // 使用全局变量（最简单，向后兼容）
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **特点**：
@@ -184,7 +184,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // 使用方式不变
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ```
 
 **特点**：
@@ -217,7 +217,7 @@ require_once 'plugins/seo.php';         // seo_meta/seo_og/seo_jsonld
 
 ```php
 // 显式传递变量，完全控制变量访问
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'items' => $items
@@ -255,10 +255,10 @@ $cacheDir = '/path/to/cache/';
 
 // 方式1：使用全局变量（向后兼容）
 $GLOBALS['user'] = $user;
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 // 方式2：显式传递（推荐，更安全）
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### 场景2：函数内部使用
@@ -276,7 +276,7 @@ function renderUserProfile($userId) {
     $stats = getUserStats($userId);
     
     // 推荐：显式传递（避免污染全局变量）
-    return Zandy_Template::outString('user_profile.htm', $tplDir, $cacheDir, false, [
+    return Zpte::outString('user_profile.htm', $tplDir, $cacheDir, false, [
         'user' => $user,
         'posts' => $posts,
         'stats' => $stats
@@ -299,7 +299,7 @@ class UserController {
         $posts = $this->getUserPosts($userId);
         
         // 推荐：显式传递
-        return Zandy_Template::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        return Zpte::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -310,7 +310,7 @@ class UserController {
         $user = $this->getUserById($userId);
         $posts = $this->getUserPosts($userId);
         
-        Zandy_Template::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        Zpte::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -324,8 +324,8 @@ class UserController {
 <?php
 // 面向过程使用
 $GLOBALS['user'] = $user;
-$cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-extract(Zandy_Template::getTemplateVars());  // 使用配置模式
+$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+extract(Zpte::getTemplateVars());  // 使用配置模式
 include $cacheFile;
 
 // 函数内部使用（推荐）
@@ -333,13 +333,13 @@ function renderPage() {
     $user = getUser();
     
     // 方式1：使用 includeTemplate()（最推荐）
-    Zandy_Template::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
+    Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
         'user' => $user
     ]);
     
     // 方式2：使用 getTemplateVars() 辅助函数
-    $cacheFile = Zandy_Template::outCache('template.htm', $tplDir, $cacheDir);
-    extract(Zandy_Template::getTemplateVars(['user' => $user]));
+    $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+    extract(Zpte::getTemplateVars(['user' => $user]));
     include $cacheFile;
 }
 ```
@@ -619,7 +619,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 **高安全要求**：
 ```php
 // 使用显式传递模式
-$html = Zandy_Template::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -714,11 +714,11 @@ php scripts/map.php --tpl-dir ./templates --format=dot    # Graphviz 引用图
 
 ```php
 // 语言：'zh' 默认 | 'en'；第三方语言包经 registerErrorMessages() 注册后按键激活
-Zandy_Template::setSiteConfValue('tpl_error_lang', 'en');
+Zpte::setSiteConfValue('tpl_error_lang', 'en');
 // 模式：'halt' 默认 | 'exception'（编译诊断抛 Zandy_Template_Error，进程内可捕获）
-Zandy_Template::setSiteConfValue('tpl_error_mode', 'exception');
+Zpte::setSiteConfValue('tpl_error_mode', 'exception');
 // 恢复默认
-Zandy_Template::clearSiteConfValue('tpl_error_lang');
+Zpte::clearSiteConfValue('tpl_error_lang');
 
 // 实例 API：构造参数等价，构造后可单独设置
 $engine = Zpte::engine(array('tpl_error_lang' => 'ja', 'tpl_error_mode' => 'exception'));

@@ -43,12 +43,12 @@ Zpte::registerDirective('block', function ($content, $params, $context) {
     // 简化实现：直接输出 block 内容
     // 实际实现中需要将 block 内容存储起来，在 extends 时进行替换
     // 注意：block 不是控制结构，不需要额外的 }
-    return Zandy_Template::staticIslandClose($EOB)
+    return Zpte::staticIslandClose($EOB)
         . "\r\n// Block: " . $blockName . "\r\n"
-        . Zandy_Template::staticIslandOpen($EOB)
+        . Zpte::staticIslandOpen($EOB)
         . $content
-        . Zandy_Template::staticIslandClose($EOB)
-        . Zandy_Template::staticIslandOpen($EOB);
+        . Zpte::staticIslandClose($EOB)
+        . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 $template1 = <<<'TPL'
@@ -95,13 +95,13 @@ Zpte::registerDirective('component', function ($content, $params, $context) {
     // 实际实现中需要加载组件模板并传递 props
     // 注意：这里需要先 extract props，然后输出内容
     // 注意：component 不是控制结构，不需要额外的 }
-    return Zandy_Template::staticIslandClose($EOB)
+    return Zpte::staticIslandClose($EOB)
         . "\r\n// Component: " . $componentName . " with props: " . $props . "\r\n"
         . "if (is_array(" . $props . ")) { extract(" . $props . "); }\r\n"
-        . Zandy_Template::staticIslandOpen($EOB)
+        . Zpte::staticIslandOpen($EOB)
         . $content
-        . Zandy_Template::staticIslandClose($EOB)
-        . Zandy_Template::staticIslandOpen($EOB);
+        . Zpte::staticIslandClose($EOB)
+        . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 $template2 = <<<'TPL'
@@ -163,9 +163,9 @@ Zpte::registerDirective('filter', function ($content, $params, $context) {
             }
         }
 
-        return Zandy_Template::staticIslandClose($EOB)
+        return Zpte::staticIslandClose($EOB)
             . "\r\necho " . $result . "; "
-            . Zandy_Template::staticIslandOpen($EOB);
+            . Zpte::staticIslandOpen($EOB);
     }
 
     return $content;
@@ -214,13 +214,13 @@ Zpte::registerDirective('loop-if', function ($content, $params, $context) {
         $item = $matches[2];
         $condition = $matches[3];
 
-        return Zandy_Template::staticIslandClose($EOB)
+        return Zpte::staticIslandClose($EOB)
             . "\r\nif (is_array($array) && count($array) > 0) { foreach($array as $item) { if ($condition) { "
-            . Zandy_Template::staticIslandOpen($EOB)
+            . Zpte::staticIslandOpen($EOB)
             . $content
-            . Zandy_Template::staticIslandClose($EOB)
+            . Zpte::staticIslandClose($EOB)
             . " } } } "
-            . Zandy_Template::staticIslandOpen($EOB);
+            . Zpte::staticIslandOpen($EOB);
     }
 
     return $content;
@@ -277,12 +277,12 @@ Zpte::registerDirective('cache', function ($content, $params, $context) {
 
     // 简化实现：直接输出内容，实际实现中需要处理缓存逻辑
     // 注意：cache 不是控制结构，不需要额外的 }
-    return Zandy_Template::staticIslandClose($EOB)
+    return Zpte::staticIslandClose($EOB)
         . "\r\n// Cache: key=" . $key . ", ttl=" . $ttl . "\r\n"
-        . Zandy_Template::staticIslandOpen($EOB)
+        . Zpte::staticIslandOpen($EOB)
         . $content
-        . Zandy_Template::staticIslandClose($EOB)
-        . Zandy_Template::staticIslandOpen($EOB);
+        . Zpte::staticIslandClose($EOB)
+        . Zpte::staticIslandOpen($EOB);
 }, 'after');
 
 $template5 = <<<'TPL'
