@@ -88,11 +88,32 @@ class TestKit
         $errFile = tempnam(sys_get_temp_dir(), 'zpte_tk_err_') . '.log';
         file_put_contents($script, "<?php\n" . $body);
         $lines = array();
+        // v1.21.1 A1：覆盖率采集态（ZPTE_COV_DIR 已设且本进程有 pcov）→ 子进程
+        // 注入 pcov 采集钩子并落独立 JSON（聚合端本就 glob 合并目录全部 JSON）；
+        // 非采集态与无 pcov 环境（PHP 5.6/7.0）完全走原路径，零行为变化。
+        $covDir = getenv('ZPTE_COV_DIR');
+        $covCmd = '';
+        if (is_string($covDir) && $covDir !== '' && function_exists('pcov\\start')) {
+            $covOut = rtrim($covDir, '/\\') . '/inner_' . getmypid() . '_' . substr(md5(uniqid('', true)), 0, 8) . '.json';
+            $prevCovOut = getenv('ZPTE_COV_OUT');
+            putenv('ZPTE_COV_OUT=' . $covOut);
+            $covCmd = ' -d pcov.enabled=1 -d pcov.directory=' . escapeshellarg(self::baseDir())
+                . ' -d auto_prepend_file=' . escapeshellarg(self::baseDir() . '/scripts/coverage.php')
+                . ' -d auto_append_file=' . escapeshellarg(self::baseDir() . '/scripts/coverage.php');
+            $covExt = getenv('ZPTE_COV_EXT');
+            if (is_string($covExt) && $covExt !== '') {
+                $covCmd .= ' -d extension=' . escapeshellarg($covExt);
+            }
+        }
         exec(
-            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script)
+            escapeshellarg(PHP_BINARY) . $covCmd . ' ' . escapeshellarg($script)
             . ' 2> ' . escapeshellarg($errFile),
             $lines
         );
+        if ($covCmd !== '') {
+            // 恢复外层套件的输出路径（直接 exec 的普通子进程仍会走 prepend 采集，空路径会抛 ValueError）
+            putenv(is_string($prevCovOut) ? 'ZPTE_COV_OUT=' . $prevCovOut : 'ZPTE_COV_OUT');
+        }
         $stderr = is_file($errFile) ? file_get_contents($errFile) : '';
         @unlink($script);
         @unlink($errFile);

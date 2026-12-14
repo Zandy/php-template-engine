@@ -145,8 +145,10 @@ if (!function_exists('zpte_cov_report')) {
         $out .= '套件：' . $suiteTotal . " 个（失败 " . $suiteFailed . " 个）\n";
         $out .= '未覆盖行区间：' . count($ranges) . " 个";
         if (!empty($ranges)) {
-            $out .= "（前 " . min($maxRanges, count($ranges)) . " 个）\n";
-            foreach (array_slice($ranges, 0, $maxRanges) as $range) {
+            // PHP array_slice 长度 0 = 空数组；--max-ranges 0 语义 = 全量区间
+            $limit = $maxRanges === 0 ? count($ranges) : $maxRanges;
+            $out .= ($maxRanges === 0 ? "（全量）\n" : "（前 " . min($limit, count($ranges)) . " 个）\n");
+            foreach (array_slice($ranges, 0, $limit) as $range) {
                 $out .= $range[0] === $range[1]
                     ? '  - L' . $range[0] . "\n"
                     : '  - L' . $range[0] . '-L' . $range[1] . "\n";
@@ -167,6 +169,9 @@ if (!function_exists('zpte_cov_child_collect')) {
      */
     function zpte_cov_child_collect($outFile)
     {
+        if ($outFile === '' || $outFile === null) {
+            return; // 无指定输出路径时静默跳过，避免 PHP 8 file_put_contents('') 抛 ValueError
+        }
         if (!function_exists('pcov\\collect')) {
             return;
         }
@@ -209,6 +214,7 @@ $args = array_slice($argv, 1);
 $testsArg = null;
 $targetArg = null;
 $outArg = null;
+$maxRangesArg = 40;
 for ($i = 0; $i < count($args); $i++) {
     $a = $args[$i];
     if ($a === '--tests' && isset($args[$i + 1])) {
@@ -217,8 +223,10 @@ for ($i = 0; $i < count($args); $i++) {
         $targetArg = $args[++$i];
     } elseif ($a === '--out' && isset($args[$i + 1])) {
         $outArg = $args[++$i];
+    } elseif ($a === '--max-ranges' && isset($args[$i + 1])) {
+        $maxRangesArg = max(0, (int)$args[++$i]);
     } elseif ($a === '-h' || $a === '--help') {
-        fwrite(STDERR, "用法：php scripts/coverage.php [--tests X.php,Y.php] [--target Template.php] [--out 报告.txt]\n");
+        fwrite(STDERR, "用法：php scripts/coverage.php [--tests X.php,Y.php] [--target Template.php] [--out 报告.txt] [--max-ranges N（默认 40；0=全量区间）]\n");
         exit(0);
     }
 }
@@ -226,7 +234,13 @@ for ($i = 0; $i < count($args); $i++) {
 // 父进程不装 pcov 也可运行（采集在子进程）——探测子进程能否加载
 // PHP_OS_FAMILY 是 7.2+ 常量——5.6 兼容口径按 PHP_OS 前缀判定
 $pcovExt = (defined('PHP_OS_FAMILY') ? PHP_OS_FAMILY : (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? 'Windows' : '')) === 'Windows' ? 'pcov.dll' : 'pcov.so';
-$probe = shell_exec(escapeshellarg(PHP_BINARY) . ' -d extension=' . escapeshellarg($pcovExt) . ' -m 2>/dev/null');
+$probe = shell_exec(escapeshellarg(PHP_BINARY) . ' -m 2>/dev/null');
+if (strpos((string)$probe, 'pcov') !== false) {
+    // ini 已加载 pcov——置空扩展名：禁止再传 -d extension，防「Module already loaded」污染子进程 stdout
+    $pcovExt = '';
+} else {
+    $probe = shell_exec(escapeshellarg(PHP_BINARY) . ' -d extension=' . escapeshellarg($pcovExt) . ' -m 2>/dev/null');
+}
 if (strpos((string)$probe, 'pcov') === false) {
     fwrite(STDERR, "覆盖率采集需要子进程可加载 pcov 扩展（pecl install pcov，PHP 7.1+）。探测失败。\n");
     exit(2);
@@ -277,7 +291,7 @@ $done = 0;
 foreach ($suites as $suite) {
     $covOut = $tmpDir . '/' . basename($suite) . '.json';
     $cmd = escapeshellarg(PHP_BINARY)
-        . ' -d extension=' . escapeshellarg($pcovExt)
+        . ($pcovExt !== '' ? ' -d extension=' . escapeshellarg($pcovExt) : '')
         . ' -d pcov.enabled=1'
         . ' -d pcov.directory=' . escapeshellarg($root) // 采集范围：仓库根（默认 cwd 口径会漏 Template.php）
         . ' -d auto_prepend_file=' . escapeshellarg($self)
@@ -286,6 +300,8 @@ foreach ($suites as $suite) {
     $env = array_merge($_SERVER, $_ENV, array(
         'ZPTE_COV_CHILD' => '1',
         'ZPTE_COV_OUT' => $covOut,
+        'ZPTE_COV_EXT' => $pcovExt, // ini 已加载时为空串：内层子进程不再 -d extension（防重复加载警告）
+        'ZPTE_COV_DIR' => getenv('ZPTE_COV_INNER') === '0' ? '' : $tmpDir, // 内层 runPhp 子进程落盘目录（ZPTE_COV_INNER=0 可关，便于 A/B 对照）
     ));
     $proc = proc_open($cmd, array(), $pipes, $testDir, $env);
     if (!is_resource($proc)) {
@@ -322,7 +338,7 @@ foreach ((array)glob($tmpDir . '/*.json') as $f) {
 }
 @rmdir($tmpDir);
 
-$report = zpte_cov_report($agg, $target, $done, $failed);
+$report = zpte_cov_report($agg, $target, $done, $failed, $maxRangesArg);
 if ($outArg !== null && $outArg !== '') {
     if (@file_put_contents($outArg, $report) === false) {
         fwrite(STDERR, "报告写回失败：{$outArg}\n");
