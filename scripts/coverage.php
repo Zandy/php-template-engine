@@ -258,6 +258,11 @@ if (empty($suites)) {
 }
 
 $target = ($targetArg !== null && $targetArg !== '') ? $targetArg : $root . '/Template.php';
+// 归一化为绝对路径——PCOV 采集键为绝对路径，相对目标会导致合并查找落空（0 命中）
+$targetReal = realpath($target);
+if ($targetReal !== false) {
+    $target = $targetReal;
+}
 if (!is_file($target)) {
     fwrite(STDERR, "目标文件不存在：{$target}\n");
     exit(2);
