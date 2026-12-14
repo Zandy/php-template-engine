@@ -35,7 +35,9 @@ compat 区纯别名（结构上随时可整体删除），兼容期双名等同�
   README 双语标题翻 ZPTE；composer.json 描述 ZPTE 优先
 - **宿主可见变化**：运行时日志前缀翻 `Zpte …`；debug-bar 显示串翻
   `Zpte（编译器…）`；`Engine` 别名移除；PHP4 风格方法 `Zandy_Template()`
-  移除；cache-key bump 后旧产物首渲染自愈（输出逐字节不变）
+  移除；cache-key bump 后旧产物首渲染自愈（输出逐字节不变）；
+  宿主预定义保留标记 `ZPTE_LOADED` → 受控拒载（防静默半加载）；
+  v1.20.x 时代旧类名序列化载荷经 compat 别名正常反序列化
 - **D2**：pgtest 草稿目录已不存在（前批清理覆盖，无遗留）
 
 ## v1.20.7（2026-12-13）

@@ -11927,4 +11927,9 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 defined('ZANDY_TEMPLATE_COMPILER_VERSION') || define('ZANDY_TEMPLATE_COMPILER_VERSION', ZPTE_COMPILER_VERSION);
 defined('Zandy_Template') || define('Zandy_Template', true); // compat：旧发射产物与宿主存在性检测（新产物已检查 ZPTE_LOADED）
 // [COMPAT-END]
+} elseif (!class_exists('Zpte', false)) {
+    // 宿主预定义了引擎保留标记（ZPTE_LOADED 是引擎内部常量，非公共 API）——
+    // 若放行将静默半加载（类不存在、调用点远处才报 class not found）。
+    // 按受控报错口径：绝不静默残废，直接说清该谁改。
+    die('ZPTE 致命错误：常量 ZPTE_LOADED 已被外部预定义（该名为引擎保留标记）且引擎类未加载——请移除外部定义后重试');
 }
