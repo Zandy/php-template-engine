@@ -92,7 +92,7 @@ echo Zpte::outString("v04.htm", ' . var_export($this->tplDir, true) . ', ' . var
         file_put_contents($linkTarget, 'poison');
         $linkPath = $this->cacheDir . 'ztec_link_symlink.php';
         @unlink($linkPath);
-        symlink($linkTarget, $linkPath);
+        @symlink($linkTarget, $linkPath); // 不可建链环境抑制告警，走下方 is_link 自跳过兜底
         if (is_link($linkPath)) {
             // 强制写入一个"会被符号链接替换"的缓存文件路径
             $name = 'islink_' . uniqid() . '.htm';

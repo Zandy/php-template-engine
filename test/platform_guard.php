@@ -2,9 +2,9 @@
 /**
  * 跨平台测试平台守卫（test/platform_guard.php）
  *
- * Windows CI 收口用：POSIX 专属语义（symlink 权限模型 / fork 系并发 /
- * chmod 权限位）在 Windows 上不可用或语义不同——相关套件统一走本守卫
- * 跳过（ skipped ≠ failed，跨平台矩阵绿灯 = 剩余用例真实通过）。
+ * Windows CI 收口用：POSIX 专属语义（fork 系并发 / chmod 权限位）在
+ * Windows 上不可用或语义不同——相关套件统一走本守卫跳过（symlink 单点
+ * 由用例内自跳过覆盖；skipped ≠ failed，矩阵绿灯 = 剩余用例真实通过）。
  *
  * 用法（套件文件内）：
  *   require_once __DIR__ . '/platform_guard.php';
