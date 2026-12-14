@@ -14,7 +14,7 @@
  *
  * 退出码：0 = 报告生成；2 = 环境不满足（pcov 缺失 / 目录不存在）。
  * 注意：子进程用例（runPhp 编译验证类）的执行不在采集范围——报告为
- * 「主进程内执行路径」的覆盖，属已知边界（不做 gloss）。
+ * 主进程 + TestKit::runPhp 子进程路径（直接 exec 子进程不在采集范围，属已知边界）。
  */
 
 /* ------------------------------------------------------------------ */
@@ -156,7 +156,7 @@ if (!function_exists('zpte_cov_report')) {
         } else {
             $out .= "\n";
         }
-        $out .= "边界：子进程用例（runPhp 编译验证）不在采集范围；可执行行为 token 近似。\n";
+        $out .= "边界：TestKit::runPhp 子进程已并入采集；直接 exec/proc_open 的子进程用例与无 pcov 环境（<7.1）不在采集范围；可执行行为 token 近似。\n";
         return $out;
     }
 }
@@ -297,7 +297,7 @@ foreach ($suites as $suite) {
         . ' -d auto_prepend_file=' . escapeshellarg($self)
         . ' -d auto_append_file=' . escapeshellarg($self)
         . ' ' . escapeshellarg($suite);
-    $env = array_merge($_SERVER, $_ENV, array(
+    $env = array_merge(array_filter(array_merge($_SERVER, $_ENV), 'is_scalar'), array(
         'ZPTE_COV_CHILD' => '1',
         'ZPTE_COV_OUT' => $covOut,
         'ZPTE_COV_EXT' => $pcovExt, // ini 已加载时为空串：内层子进程不再 -d extension（防重复加载警告）
