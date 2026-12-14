@@ -157,7 +157,7 @@ class DualNameEquivalenceTest extends TestKit
     public function testDoubleInclude()
     {
         $before = get_class_methods('Zpte');
-        require __DIR__ . '/../Template.php'; // 第二次到达文件级守卫直接 return
+        require __DIR__ . '/../Template.php'; // 第二次到达条件壳整块跳过
         $this->assertTrue(get_class_methods('Zpte') === $before, '双重 include 后类面不变（条件壳整块跳过无副作用）');
     }
 
