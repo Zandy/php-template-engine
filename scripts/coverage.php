@@ -13,8 +13,8 @@
  *   php scripts/coverage.php --target Template.php --out /tmp/cov.txt
  *
  * 退出码：0 = 报告生成；2 = 环境不满足（pcov 缺失 / 目录不存在）。
- * 注意：子进程用例（runPhp 编译验证类）的执行不在采集范围——报告为
- * 主进程 + TestKit::runPhp 子进程路径（直接 exec 子进程不在采集范围，属已知边界）。
+ * 注意：报告覆盖主进程 + TestKit::runPhp 子进程路径；直接 exec/proc_open
+ * 的子进程用例与无 pcov 环境（<7.1）不在采集范围，属已知边界（不做 gloss）。
  */
 
 /* ------------------------------------------------------------------ */
