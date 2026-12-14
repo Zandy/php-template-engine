@@ -1,7 +1,7 @@
 <?php
 /**
  * ZPTE — Zandy PHP Template Engine（zpte.dev）
- * 引擎真身类：Zpte（v1.21 反转批；Zandy_Template 系为兼容别名，移除时机另行公告）
+ * 引擎真身类：Zpte（v1.21.0 反转批；Zandy_Template 系为兼容别名，移除时机另行公告）
  * 单文件 · 零依赖 · HTML 注释语法（浏览器可直接预览）· PHP 5.6-8.6
  *
  * 历史沿革：20060211 创建（ZandyTemplate → 20070528 改名 Zandy_Template
@@ -63,7 +63,7 @@ if (class_exists('Zpte', false)
     && (!defined('Zpte::ZPTE_ENGINE_ID') || Zpte::ZPTE_ENGINE_ID !== 'zpte-engine-id-1')) {
     die('ZPTE 致命错误：当前进程已存在同名类 Zpte 且非本引擎（自标识指纹缺失或不符）——请将宿主侧类改名后重试');
 }
-// 文件级自守卫（v1.21 反转批）：整个文件体收进条件壳——双重 include 时
+// 文件级自守卫（v1.21.0 反转批）：整个文件体收进条件壳——双重 include 时
 // 第二次直接跳过（PHP ≤7.3 的类声明编译期提前绑定会在重 include 时 fatal，
 // 早退守卫防不住，条件壳根治）；守卫为引擎自身正常工作，非让位宿主——
 // 宿主撞真身名属宿主自理（受控报错），旧名撞名 class_alias 按语言语义警告。
@@ -98,7 +98,7 @@ defined('ZPTE_DELIMITER_VAR_RIGHT') || define('ZPTE_DELIMITER_VAR_RIGHT', '}'); 
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
 // v1.19.0 bump：{| 函数输出} 新语法（原按字面输出的 {|…} 改编译为 echo 调用）
 // + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
-define('ZPTE_COMPILER_VERSION', '1797167716'); // v1.21 世代 bump：发射物实现类名/守卫常量名翻 Zpte*（Zandy_Template::halt→Zpte::halt 等），
+define('ZPTE_COMPILER_VERSION', '1797167716'); // v1.21.0 世代 bump：发射物实现类名/守卫常量名翻 Zpte*（Zandy_Template::halt→Zpte::halt 等），
 // 旧产物缓存键全量隔离自愈；上一次 bump：默认产物形态 heredoc → quote
 
 
@@ -150,7 +150,7 @@ if (version_compare(PHP_VERSION, '7.0.0', '<') && empty(ini_get('date.timezone')
 
 class Zpte
 {
-    /** 自标识指纹（撞名受控报错用；v1.21 反转后随真身保留） */
+    /** 自标识指纹（撞名受控报错用；v1.21.0 反转后随真身保留） */
     const ZPTE_ENGINE_ID = 'zpte-engine-id-1';
     /** 实例工厂：Zpte::engine(array('tplDir' => ...)) → 引擎实例 */
     public static function engine($config = array())
@@ -11899,13 +11899,13 @@ class ZpteEngine
     }
 }
 
-// 品牌正名短别名（ZPTE 正名批）：ZpteEngine / ZpteError 自 v1.21 反转批起
+// 品牌正名短别名（ZPTE 正名批）：ZpteEngine / ZpteError 自 v1.21.0 反转批起
 // 均为真身（声明见上）；旧名经 compat 区 class_alias 等同可用。
 // 静态门面另立 Zpte 类（见下）——静态便捷入口不占用实例类名。
 
 
 
-// [COMPAT-BEGIN] Zandy_Template 兼容层（v1.21 反转批）——旧名与新名等同使用
+// [COMPAT-BEGIN] Zandy_Template 兼容层（v1.21.0 反转批）——旧名与新名等同使用
 //（一等公民，无弃用通知），移除时机另行公告；删除本区块即完成清理。
 // 撞名口径：宿主与引擎类名冲突属宿主自理——真身名撞名 include 时 fatal，
 // 旧名撞名 class_alias 按 PHP 自带语义警告、宿主保留自己的类。

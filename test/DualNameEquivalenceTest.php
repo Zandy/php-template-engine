@@ -1,6 +1,6 @@
 <?php
 /**
- * v1.21 反转批 A1：双名等价验收测试
+ * v1.21.0 反转批 A1：双名等价验收测试
  *
  * 锁定契约（compat 存续期，用户口径「Zandy_Template 与 Zpte 等同使用」）：
  * 1. Zpte 全部 public 静态方法经旧名 Zandy_Template:: 全量可调（反射枚举，
@@ -33,7 +33,7 @@ class DualNameEquivalenceTest extends TestKit
     public function runAll()
     {
         echo "========================================\n";
-        echo "ZPTE 双名等价验收测试（v1.21 反转批 A1）\n";
+        echo "ZPTE 双名等价验收测试（v1.21.0 反转批 A1）\n";
         echo "========================================\n\n";
 
         $this->compat = class_exists('Zandy_Template', false);

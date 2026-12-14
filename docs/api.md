@@ -4,9 +4,9 @@
 
 本文档提供 ZPTE 模板引擎的完整 API 参考。
 
-> **API 形态**：两条真名入口 + 一组兼容别名（v1.21 反转批）——① 实例 API
+> **API 形态**：两条真名入口 + 一组兼容别名（v1.21.0 反转批）——① 实例 API
 > `Zpte::engine(array('tplDir' => ...))`（返回 `ZpteEngine`，状态隔离，新代码首选）；
-> ② 静态入口 `Zpte::validate(...)` 等（v1.21 起 `Zpte` 为真身实现，非转发）。
+> ② 静态入口 `Zpte::validate(...)` 等（v1.21.0 起 `Zpte` 为真身实现，非转发）。
 > **兼容别名**：旧名 `Zandy_Template` / `Zandy_Template_Engine` / `Zandy_Template_Error` /
 > `Zandy_Template_RuntimeException` / `Zandy_Template_SandboxPolicy` 经 class_alias 与新名
 > **等同可用**（一等公民，无弃用通知；移除时机另行公告）。
@@ -1447,7 +1447,7 @@ pagination / asset / text / number / nav / seo。
 
 ### Engine 委托方法清单
 
-> 命名与兼容（v1.21 反转批）：真身类为 `Zpte`（静态入口）、`ZpteEngine`（实例）、
+> 命名与兼容（v1.21.0 反转批）：真身类为 `Zpte`（静态入口）、`ZpteEngine`（实例）、
 > `ZpteError` / `ZpteRuntimeException` / `ZpteSandboxPolicy`（辅助）；旧名
 > `Zandy_Template` / `Zandy_Template_Engine` / `Zandy_Template_Error` /
 > `Zandy_Template_RuntimeException` / `Zandy_Template_SandboxPolicy` 经

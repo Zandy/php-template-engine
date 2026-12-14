@@ -2,11 +2,11 @@
 
 This document provides the complete API reference for ZPTE, the Zandy PHP Template Engine.
 
-> **API shape**: two canonical entries plus a set of compat aliases (v1.21
+> **API shape**: two canonical entries plus a set of compat aliases (v1.21.0
 > inversion batch) - ① instance API `Zpte::engine(array('tplDir' => ...))`
 > (returns `ZpteEngine`, state-isolated; preferred for new code); ② static
 > entries `Zpte::validate(...)` etc. (`Zpte` is the real implementation since
-> v1.21, not a forwarder). **Compat aliases**: the legacy names `Zandy_Template`,
+> v1.21.0, not a forwarder). **Compat aliases**: the legacy names `Zandy_Template`,
 > `Zandy_Template_Engine`, `Zandy_Template_Error`, `Zandy_Template_RuntimeException`,
 > `Zandy_Template_SandboxPolicy` are class_alias-equivalent to the new names
 > (first-class citizens, no deprecation notices; removal timing TBA).
