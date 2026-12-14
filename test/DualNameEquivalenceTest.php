@@ -11,7 +11,7 @@
  * 4. 九个 ZANDY_TEMPLATE_* 常量与 ZPTE_* 同值（compat 镜像）；
  * 5. 实例工厂与 catch 等价：engine() 双名返回 ZpteEngine；抛 ZpteError
  *    可被 catch (Zandy_Template_Error) 捕获且载荷完整；
- * 6. 文件级自守卫：同进程双重 include 走早退，无 fatal、类面不变；
+ * 6. 文件级自守卫：同进程双重 include 整块跳过（条件壳），无 fatal、类面不变；
  * 7. 撞名口径（子进程实证）：真身名撞名 → 受控 die 输出中文诊断；
  *    旧名撞名 → PHP 警告、宿主保留自己的类、引擎不 fatal；
  * 8. 在场检测：compat 缺席（A2 剥层演练路径）时旧名侧断言自动跳过，
@@ -153,12 +153,12 @@ class DualNameEquivalenceTest extends TestKit
         $this->assertTrue($thrown, 'ZpteError 可被 catch (Zandy_Template_Error) 捕获');
     }
 
-    /** 6. 双重 include 早退（同进程二次 require，类面不变） */
+    /** 6. 双重 include 整块跳过（同进程二次 require，类面不变） */
     public function testDoubleInclude()
     {
         $before = get_class_methods('Zpte');
         require __DIR__ . '/../Template.php'; // 第二次到达文件级守卫直接 return
-        $this->assertTrue(get_class_methods('Zpte') === $before, '双重 include 后类面不变（早退无副作用）');
+        $this->assertTrue(get_class_methods('Zpte') === $before, '双重 include 后类面不变（条件壳整块跳过无副作用）');
     }
 
     /** 7. 撞名口径（子进程实证） */

@@ -12,8 +12,10 @@ compat 区纯别名（结构上随时可整体删除），兼容期双名等同�
 - **compat 区**（Template.php 尾部 `[COMPAT-BEGIN/END]` 单一区块）：class_alias ×5 +
   `ZANDY_TEMPLATE_*` 常量镜像 ×9 + 旧标记镜像 1——无条件注册、零弃用通知
   （兼容期旧名一等公民），移除时机另行公告；**删除该区块即完成清理**
-- **文件级自守卫**（口径：守卫为引擎自己正常工作，非让位宿主）：双重 include
-  早退（`ZPTE_LOADED`）+ 撞名指纹受控 die（`ZPTE_ENGINE_ID` 挂真身类，
+- **文件级自守卫**（口径：守卫为引擎自己正常工作，非让位宿主）：整个文件体
+  收进 `ZPTE_LOADED` 条件壳——双重 include 整块跳过（PHP ≤7.3 类声明
+  编译期提前绑定会在重 include 时 fatal，早退守卫防不住，条件壳根治）
+  + 撞名指纹受控 die（`ZPTE_ENGINE_ID` 挂真身类，
   宿主撞真身名受控报错改名、撞旧名 class_alias 警告宿主保留自己的类）；
   既有 class_exists 条件注册全部移除；`Engine` 便捷别名废弃（用 `ZpteEngine`）
 - **常量反转**：`ZPTE_*` 九常量（CACHE_MOD×4/DELIMITER×4/COMPILER_VERSION）

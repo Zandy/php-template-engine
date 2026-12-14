@@ -3545,8 +3545,8 @@ pagination / asset / text / number / nav / seo。
 > `Zandy_Template` / `Zandy_Template_Engine` / `Zandy_Template_Error` /
 > `Zandy_Template_RuntimeException` / `Zandy_Template_SandboxPolicy` 经
 > class_alias 与新名**等同可用**（一等公民，无弃用通知；移除时机另行公告）。
-> 引擎加载自守卫：双重 include 早退；宿主撞真身名为宿主侧问题（受控报错，
-> 不让位、不静默）。
+> 引擎加载自守卫：整个文件体收进条件壳（双重 include 整块跳过）；宿主撞
+> 真身名为宿主侧问题（受控报错，不让位、不静默）。
 
 实例 API 与静态 API 方法对齐（v1.14.0 补齐）：渲染 `out/outString/outHTML/outCache/
 outEval/includeTemplate/includeCompiledWithVars`；编译 `parse/validate/validateDetailed/

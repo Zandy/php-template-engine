@@ -57,18 +57,18 @@
 #!defined('TPL_DIR')         && die('please define tpl const var TPL_DIR');
 #!defined('TPL_COMPILE_DIR') && die('please define tpl const var TPL_COMPILE_DIR');
 // }}}
-// 文件级自守卫（v1.21 反转批）：双重 include 早退——守卫为引擎自身正常
-// 工作，非让位宿主；宿主撞名属宿主自理（真身名受控 die / 旧名 class_alias 警告）。
-if (defined('ZPTE_LOADED')) {
-    return;
-}
 // 撞名受控报错（指纹自识，用户口径：守卫为引擎自己正常工作，非让位）——
 // 进程内已有同名 Zpte 且指纹缺失/不符 → 拒载并说清该谁改；引擎绝不静默残废。
 if (class_exists('Zpte', false)
     && (!defined('Zpte::ZPTE_ENGINE_ID') || Zpte::ZPTE_ENGINE_ID !== 'zpte-engine-id-1')) {
     die('ZPTE 致命错误：当前进程已存在同名类 Zpte 且非本引擎（自标识指纹缺失或不符）——请将宿主侧类改名后重试');
 }
-defined('ZPTE_LOADED') || define('ZPTE_LOADED', true);
+// 文件级自守卫（v1.21 反转批）：整个文件体收进条件壳——双重 include 时
+// 第二次直接跳过（PHP ≤7.3 的类声明编译期提前绑定会在重 include 时 fatal，
+// 早退守卫防不住，条件壳根治）；守卫为引擎自身正常工作，非让位宿主——
+// 宿主撞真身名属宿主自理（受控报错），旧名撞名 class_alias 按语言语义警告。
+if (!defined('ZPTE_LOADED')) {
+    define('ZPTE_LOADED', true);
 defined('ZPTE_CACHE_MOD_PHPC') || define('ZPTE_CACHE_MOD_PHPC', 1); // parsed a file and return the result file name
 defined('ZPTE_CACHE_MOD_HTML') || define('ZPTE_CACHE_MOD_HTML', 2); // cache as a html file and return the html file name
 defined('ZPTE_CACHE_MOD_EVAL') || define('ZPTE_CACHE_MOD_EVAL', 4); // parsed a file and return as a string for eval
@@ -11927,3 +11927,4 @@ defined('ZANDY_TEMPLATE_DELIMITER_VAR_RIGHT') || define('ZANDY_TEMPLATE_DELIMITE
 defined('ZANDY_TEMPLATE_COMPILER_VERSION') || define('ZANDY_TEMPLATE_COMPILER_VERSION', ZPTE_COMPILER_VERSION);
 defined('Zandy_Template') || define('Zandy_Template', true); // compat：旧发射产物与宿主存在性检测（新产物已检查 ZPTE_LOADED）
 // [COMPAT-END]
+}
