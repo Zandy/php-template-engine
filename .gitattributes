@@ -1,0 +1,2 @@
+# 统一文本行尾为 LF（防 Windows 本地 autocrlf=true clone 打挂 golden 逐字节测试）
+* text=auto eol=lf

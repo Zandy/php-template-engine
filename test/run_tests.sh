@@ -18,7 +18,7 @@ run_test() {
     echo ""
 }
 
-# Windows 平台守卫：POSIX 专属语义套件（fork 系并发 / symlink 权限模型）跳过。
+# Windows 平台守卫：POSIX 专属语义套件（fork 系并发与权限模型）跳过；symlink 单点已由用例内自跳过覆盖。
 # skipped ≠ failed——跨平台矩阵绿灯 = 剩余用例真实通过（Windows 适配专项收敛后
 # 逐套件迁回完整断言）。macOS / Linux 全量照跑。
 IS_WINDOWS=$(php -r 'echo (defined("PHP_OS_FAMILY") ? PHP_OS_FAMILY : (strtoupper(substr(PHP_OS,0,3)) === "WIN" ? "Windows" : "Unknown"));')
@@ -131,7 +131,7 @@ run_test OutputSafetyTest.php
 
 # 运行变异逃逸点补测（v1.14.0：沙箱切换缓存失效/is_link/lang 引号/url 矩阵）
 echo "0k. 运行变异逃逸点补测..."
-run_test_posix MutationGapTest.php
+run_test MutationGapTest.php  # is_link 子项内部自带不可建链自跳过（Windows 无 symlink 特权时安全降级）
 
 # 运行循环语义边界测试（正确性阶段 4：M1/M2/M3/M4/M5/M13/M14）
 echo "0j2. 运行循环语义边界测试..."
