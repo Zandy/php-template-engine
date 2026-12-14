@@ -15,8 +15,8 @@
  * 7. 撞名口径（子进程实证）：真身名撞名 → 受控 die 输出中文诊断；
  *    旧名撞名 → PHP 警告、宿主保留自己的类、引擎不 fatal；
  *    宿主预定义保留标记 ZPTE_LOADED → 受控拒载（防静默半加载）；
- * 9. 旧序列化载荷（含旧类名）经 compat 别名正常反序列化；
- * 8. 在场检测：compat 缺席（A2 剥层演练路径）时旧名侧断言自动跳过，
+ * 8. 旧序列化载荷（含旧类名）经 compat 别名正常反序列化；
+ * 9. 在场检测：compat 缺席（A2 剥层演练路径）时旧名侧断言自动跳过，
  *    新名侧照跑——保证「剥掉 compat 跑全量」与本测试共存。
  */
 
@@ -183,6 +183,7 @@ class DualNameEquivalenceTest extends TestKit
         exec($php . ' -r ' . escapeshellarg($body3) . ' 2>&1', $out3, $code3);
         $text3 = implode("\n", $out3);
         $this->assertTrue(strpos($text3, '请移除外部定义后重试') !== false, '宿主预定义保留标记 → 受控拒载输出中文诊断');
+        $this->assertTrue(strpos($text3, 'NOT-REACHED') === false, '受控拒载后不继续执行（无静默半加载）');
 
         // 8b. 旧名撞名 → PHP 警告、宿主保留自己的类、不 fatal
         $body2 = 'class Zandy_Template_Error {} require ' . $tpl . ';'
