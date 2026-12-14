@@ -16,8 +16,8 @@ if (PHP_SAPI !== 'phpdbg') {
     fwrite(STDERR, "cov-one: 需在 phpdbg 下运行（phpdbg -qrr scripts/cov-one.php ...）\n");
     exit(2);
 }
-$suite = $argv[1] ?? '';
-$out = $argv[2] ?? '';
+$suite = isset($argv[1]) ? $argv[1] : '';
+$out = isset($argv[2]) ? $argv[2] : '';
 if ($suite === '' || $out === '' || !is_file($suite)) {
     fwrite(STDERR, "用法: phpdbg -qrr scripts/cov-one.php <套件.php> <输出json>\n");
     exit(2);

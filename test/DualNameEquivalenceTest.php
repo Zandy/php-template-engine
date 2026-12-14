@@ -164,39 +164,38 @@ class DualNameEquivalenceTest extends TestKit
         $this->assertTrue(get_class_methods('Zpte') === $before, '双重 include 后类面不变（条件壳整块跳过无副作用）');
     }
 
+    /** 子进程执行引擎场景：代码体落临时文件、php 直跑——零 shell 元字符，POSIX/Windows 一致 */
+    private function runEngineSubprocess($bodyPhp)
+    {
+        $f = tempnam(sys_get_temp_dir(), 'zpte_a1_');
+        file_put_contents($f, "<?php\n" . $bodyPhp . "\n");
+        $out = array(); $code = 0;
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($f) . ' 2>&1', $out, $code);
+        unlink($f);
+        return array(implode("\n", $out), $code);
+    }
+
     /** 7. 撞名口径（子进程实证） */
     public function testCollisionSubprocess()
     {
-        $php = escapeshellarg(PHP_BINARY);
-        $tpl = var_export(__DIR__ . '/../Template.php', true);
-
         // 7a. 真身名撞名 → 受控 die 中文诊断（引擎拒绝加载，绝不让宿主类顶替引擎）
-        $body = 'class Zpte {} require ' . $tpl . ';';
-        $out = array(); $code = 0;
-        exec($php . ' -r ' . escapeshellarg($body) . ' 2>&1', $out, $code);
-        $text = implode("\n", $out);
+        list($text, $code) = $this->runEngineSubprocess('class Zpte {} require ' . var_export(__DIR__ . '/../Template.php', true) . ';');
         $this->assertTrue(strpos($text, '请将宿主侧类改名后重试') !== false, '真身撞名 → 受控 die 输出中文诊断');
 
         // 7c. 宿主预定义引擎保留标记 ZPTE_LOADED → 受控拒载（防静默半加载）
-        $body3 = 'define("ZPTE_LOADED", true); require ' . $tpl . '; echo "NOT-REACHED";';
-        $out3 = array(); $code3 = 0;
-        exec($php . ' -r ' . escapeshellarg($body3) . ' 2>&1', $out3, $code3);
-        $text3 = implode("\n", $out3);
+        list($text3, $code3) = $this->runEngineSubprocess('define("ZPTE_LOADED", true); require ' . var_export(__DIR__ . '/../Template.php', true) . '; echo "NOT-REACHED";');
         $this->assertTrue(strpos($text3, '请移除外部定义后重试') !== false, '宿主预定义保留标记 → 受控拒载输出中文诊断');
         $this->assertTrue(strpos($text3, 'NOT-REACHED') === false, '受控拒载后不继续执行（无静默半加载）');
 
-        // 8b. 旧名撞名 → PHP 警告、宿主保留自己的类、不 fatal
-        $body2 = 'class Zandy_Template_Error {} require ' . $tpl . ';'
-            . ' echo class_exists("Zandy_Template_Error", false) ? "HOST_KEPT" : "HOST_LOST";';
-        $out2 = array(); $code2 = 0;
-        exec($php . ' -r ' . escapeshellarg($body2) . ' 2>&1', $out2, $code2);
-        $text2 = implode("\n", $out2);
+        // 7b. 旧名撞名 → PHP 警告、宿主保留自己的类、不 fatal
+        list($text2, $code2) = $this->runEngineSubprocess('class Zandy_Template_Error {} require ' . var_export(__DIR__ . '/../Template.php', true) . '; echo class_exists("Zandy_Template_Error", false) ? "HOST_KEPT" : "HOST_LOST";');
         $this->assertTrue(strpos($text2, 'HOST_KEPT') !== false, '旧名撞名 → 宿主保留自己的类（引擎不 fatal）');
     }
 
     /** 9. 旧序列化载荷兼容（v1.20.x 时代串含旧类名，compat 期反序列化等同） */
     public function testLegacySerializedPayload()
     {
+        if (!$this->compat) { $this->skippedOld++; return; } // 剥层路径：compat 已删，旧名载荷不再支持（在场检测，同契约 8）
         $s = serialize(new ZpteEngine(array()));
         $legacy = str_replace('O:10:"ZpteEngine"', 'O:21:"Zandy_Template_Engine"', $s);
         $o = unserialize($legacy);
