@@ -86,25 +86,45 @@ echo Zpte::outString("v04.htm", ' . var_export($this->tplDir, true) . ', ' . var
         unset($GLOBALS['_GET']);
         $GLOBALS['siteConf']['tpl_sandbox'] = false;
 
-        // ── V26/V53：is_link 写入防护 ──
+        // ── V26/V53：is_link 写入防护（真实产物路径）──
+        // 历史缺陷：原实现在 $cacheDir/ztec_link_symlink.php 建链，但引擎真实产物
+        // 位于 cache/zptec/<host>/<md5>.php——引擎从不写该路径，断言恒过（空转测试）。
+        // 现于同一子进程内完成「编译取真实产物路径 → 原位替换为符号链接 → 强制刷新」
+        //（父子进程 siteConf 键集差异会改变配置摘要与产物文件名，必须同进程自洽），
+        // 命中缓存路径符号链接守卫：必须 halt 且 poison 目标零覆写。
+        $name = 'islink_' . uniqid() . '.htm';
+        $this->makeTpl($name, '<p>{$v}</p>');
         $linkTarget = $this->cacheDir . 'ztec_link_target.txt';
         file_put_contents($linkTarget, 'poison');
-        $linkPath = $this->cacheDir . 'ztec_link_symlink.php';
-        @unlink($linkPath);
-        @symlink($linkTarget, $linkPath); // 不可建链环境抑制告警，走下方 is_link 自跳过兜底
-        if (is_link($linkPath)) {
-            // 强制写入一个"会被符号链接替换"的缓存文件路径
-            $name = 'islink_' . uniqid() . '.htm';
-            $this->makeTpl($name, '<p>{$v}</p>');
-            $GLOBALS['v'] = 'X';
-            $out = Zpte::outString($name, $this->tplDir, $this->cacheDir);
-            $this->assertTrue($out === '<p>X</p>', '符号链接存在时渲染正常（is_link 防护路径不崩溃）');
-            $this->assertTrue(!is_link($this->cacheDir . 'ztec_link_symlink.php') || file_get_contents($linkTarget) === 'poison',
-                '符号链接目标未被覆写');
-            unlink($linkPath);
-        } else {
+        $runner = sys_get_temp_dir() . '/zpte_mgap_v26_' . uniqid() . '.php';
+        file_put_contents($runner, '<?php
+require ' . var_export(dirname(__DIR__) . '/Template.php', true) . ';
+$tplDir = ' . var_export($this->tplDir, true) . ';
+$cacheDir = ' . var_export($this->cacheDir, true) . ';
+$GLOBALS["siteConf"] = array("tplBaseDir" => ' . var_export(dirname($this->tplDir), true) . ', "tplCacheBaseDir" => $cacheDir, "tplDir" => $tplDir);
+$GLOBALS["v"] = "X";
+$art = Zpte::outCache(' . var_export($name, true) . ', $tplDir, $cacheDir, true);
+unlink($art);
+if (!@symlink(' . var_export($linkTarget, true) . ', $art) || !is_link($art)) {
+    echo "SYMLINK_UNSUPPORTED";
+    exit(0);
+}
+Zpte::outCache(' . var_export($name, true) . ', $tplDir, $cacheDir, true);');
+        $outText = TestKit::runScriptFile($runner, array(), $v26Code);
+        unlink($runner);
+        if (strpos($outText, 'SYMLINK_UNSUPPORTED') !== false) {
             $this->assertTrue(true, '符号链接创建不可用（环境限制，跳过断言）');
+        } else {
+            $this->assertTrue(
+                $v26Code !== 0 && strpos($outText, '符号链接') !== false,
+                'V26/V53 真实产物被符号链接替换时缓存守卫拒绝并 halt（exit=' . $v26Code . '；输出: ' . substr($outText, 0, 100) . '）'
+            );
+            $this->assertTrue(
+                file_get_contents($linkTarget) === 'poison',
+                'V26/V53 符号链接目标 poison 未被覆写'
+            );
         }
+        @unlink($linkTarget);
 
         // ── V43：lang 键含单引号（产物不 ParseError）──
         $GLOBALS['_LANG'] = array("a'b" => '你好');

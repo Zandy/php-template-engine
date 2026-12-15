@@ -13,8 +13,8 @@
  *   php scripts/coverage.php --target Template.php --out /tmp/cov.txt
  *
  * 退出码：0 = 报告生成；2 = 环境不满足（pcov 缺失 / 目录不存在）。
- * 注意：报告覆盖主进程 + TestKit::runPhp 子进程路径；直接 exec/proc_open
- * 的子进程用例与无 pcov 环境（<7.1）不在采集范围，属已知边界（不做 gloss）。
+ * 注意：报告覆盖主进程 + TestKit::runPhp / runScriptFile / spawnWorkers
+ * 子进程路径；无 pcov 环境（PHP <7.1）与少量 CLI 契约子进程不在采集范围。
  */
 
 /* ------------------------------------------------------------------ */
@@ -156,7 +156,7 @@ if (!function_exists('zpte_cov_report')) {
         } else {
             $out .= "\n";
         }
-        $out .= "边界：TestKit::runPhp 子进程已并入采集；直接 exec/proc_open 的子进程用例与无 pcov 环境（<7.1）不在采集范围；可执行行为 token 近似。\n";
+        $out .= "边界：TestKit::runPhp / runScriptFile / spawnWorkers 子进程已并入采集；无 pcov 环境（<7.1）不在采集范围；可执行行为 token 近似。\n";
         return $out;
     }
 }

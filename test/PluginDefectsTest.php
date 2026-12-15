@@ -105,6 +105,8 @@ class PluginDefectsTest extends TestKit
         $this->testFragmentCacheDirectiveFirst();
         $this->testFragmentCacheVariableFirst();
 
+        $this->testDirectiveRegistrationGuards();
+
         TestKit::cleanupRoots();
 
         return $this->summary('插件缺陷测试');
@@ -116,6 +118,33 @@ class PluginDefectsTest extends TestKit
      * bug 报告原始复现：L1 定义 a/b，L2 覆盖 a，L3 覆盖 b，leaf 覆盖 b
      * 预期 A=[MA] B=[CHILD-B]（历史实现 B=[PB]，leaf 覆盖被丢弃）
      */
+    /** registerDirective 注册防护：空名 / 非法 position 回退 / 内置保留名拒绝 / 重复注册先到先得（L15 拒绝不留 meta） */
+    private function testDirectiveRegistrationGuards()
+    {
+        $suffix = substr(md5(uniqid('', true)), 0, 8);
+        $badPos = 'pd_badpos_' . $suffix;
+        $dup = 'pd_dup_' . $suffix;
+        $errs = array();
+        set_error_handler(function ($no, $str) use (&$errs) {
+            $errs[] = $str;
+            return true;
+        });
+        Zpte::registerDirective('', function () { return ''; });
+        Zpte::registerDirective($badPos, function () { return 'OK'; }, 'sideways');
+        Zpte::registerDirective('if', function () { return 'EVIL'; }, 'after', array('deprecated' => array('since' => '9.9')));
+        Zpte::registerDirective($dup, function () { return 'FIRST'; });
+        Zpte::registerDirective($dup, function () { return 'SECOND'; }, 'after', array('deprecated' => array('since' => '9.9')));
+        restore_error_handler();
+
+        $joined = implode("\n", $errs);
+        $this->assertTrue(count($errs) === 4, '四类非法/冲突注册各触发一次告警（实际 ' . count($errs) . ' 次）');
+        $this->assertTrue(strpos($joined, 'non-empty string') !== false, '空指令名触发告警');
+        $this->assertTrue(strpos($joined, 'must be "before" or "after"') !== false, '非法 position 触发告警并回退 after');
+        $this->assertTrue(strpos($joined, "name 'if' conflicts with a built-in directive") !== false, '内置保留名 if 拒绝注册');
+        $this->assertTrue(strpos($joined, 'duplicate registration ignored (first registration wins)') !== false, '重复注册先到先得并告警');
+        $this->assertTrue(Zpte::getDeprecations() === array(), 'L15 回归锁：被拒绝的注册不得残留 deprecated meta');
+    }
+
     private function testInheritanceLeafOverride()
     {
         $files = array(

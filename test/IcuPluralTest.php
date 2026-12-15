@@ -210,6 +210,29 @@ class IcuPluralTest extends TestKit
         $this->assertTrue($found, 'ICU 分支未闭合给 ZTE110/ZPTE110 结构诊断');
     }
 
+    /** 畸形 ICU 分支诊断（选择器语法 / 缺文本体花括号）与引号内花括号状态机 */
+    public function testMalformedBranchDiagnostics()
+    {
+        $cases = array(
+            array('{$n, plural, {无} other {# 项}}', '分支选择器语法错误', '空选择器（{ 起始）报分支选择器语法错误'),
+            array('{$n, plural, =0 无 other {# 项}}', "分支 '=0' 缺少 { 文本体", '选择器后缺 { 报缺少文本体'),
+        );
+        foreach ($cases as $c) {
+            $diags = Zpte::validateDetailed($c[0]);
+            $hit = false;
+            foreach ($diags as $d) {
+                if (isset($d['message']) && strpos($d['message'], $c[1]) !== false) {
+                    $hit = true;
+                    break;
+                }
+            }
+            $this->assertTrue($hit, $c[2] . '（实际: ' . json_encode($diags, JSON_UNESCAPED_UNICODE) . '）');
+        }
+        // 引号状态机：双引号内的 } 不参与分支深度计数，引号闭合后正常收尾
+        $out = $this->render('{$g, select, male {He said "}"} other {#}}', array('g' => 'male'));
+        $this->assertEquals('He said "}"', $out, 'select 分支双引号内 } 不计深度且引号闭合后正常渲染');
+    }
+
     /** 契约 11：plural 词形过滤器（英文规则） */
     public function testPluralFilter()
     {
@@ -314,6 +337,7 @@ class IcuPluralTest extends TestKit
         $this->testTransCoexistence();
         $this->testLexicalRegression();
         $this->testValidateUnclosedBranch();
+        $this->testMalformedBranchDiagnostics();
         $this->testPluralFilter();
         $this->testProductPhp56Compat();
         $this->testOffsetClause();

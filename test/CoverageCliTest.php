@@ -54,7 +54,7 @@ class CoverageCliTest extends TestKit
         $this->assertTrue(strpos($report, '60.00%') !== false, '覆盖率 3/5 = 60.00%（实际: ' . $report . '）');
         $this->assertTrue(strpos($report, '- L1') !== false && strpos($report, '- L4') !== false, '未覆盖区间 L1 与 L4');
         $this->assertTrue(strpos($report, '套件：2 个') !== false, '套件计数展示');
-        $this->assertTrue(strpos($report, '子进程用例') !== false, '采集边界标注');
+        $this->assertTrue(strpos($report, 'runScriptFile / spawnWorkers 子进程已并入采集') !== false, '采集边界标注');
 
         // 连续未覆盖行归并（L1-L4 区间）
         $agg2 = zpte_cov_merge(array(array($file => array(5 => 1))));

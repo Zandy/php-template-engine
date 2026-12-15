@@ -209,9 +209,18 @@ class TestKit
         $procs = array();
         $pipes = array();
         $files = array();
+        $covDir = getenv('ZPTE_COV_DIR');
+        $covEnabled = is_string($covDir) && $covDir !== '' && function_exists('pcov\\start');
         foreach ($bodies as $i => $body) {
             $f = tempnam(sys_get_temp_dir(), 'zpte_wrk_');
-            file_put_contents($f, "<?php\n" . $body);
+            $prefix = "<?php\n";
+            if ($covEnabled) {
+                // coverage.php 在 shutdown 阶段读取 ZPTE_COV_OUT——worker 首行注入独立落盘路径即可
+                // 并入采集，无需改 proc_open 的 env 参数（避免 Windows 丢失 SystemRoot 等系统变量）
+                $covOut = rtrim($covDir, '/\\') . '/worker_' . getmypid() . '_' . $i . '_' . substr(md5(uniqid('', true)), 0, 8) . '.json';
+                $prefix .= 'putenv(' . var_export('ZPTE_COV_OUT=' . $covOut, true) . ");\n";
+            }
+            file_put_contents($f, $prefix . $body);
             $files[$i] = $f;
             $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($f);
             if (isset($args[$i]) && is_array($args[$i])) {
