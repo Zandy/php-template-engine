@@ -580,6 +580,26 @@ class ComponentPluginTest extends TestKit
         $this->assertEquals('<h3>纯覆盖无parent</h3>', $this->renderWithBlocks('p5.htm'),
             '未调用 parent 时骨架默认内容（含内嵌组件）保持惰性跳过');
 
+        // ⑤b 嵌套组件双 parent 帧隔离：外层 block 内嵌内层 component，两层各自引用骨架默认内容互不串扰
+        self::writeTemplate($this->root, 'inner_pc.htm',
+            '<i><!--{block name="u"}-->IU<!--{/block}--></i>');
+        self::writeTemplate($this->root, 'outer_pc.htm',
+            '<o><!--{block name="t"}-->OT<!--{/block}--></o>');
+        self::writeTemplate($this->root, 'p5b.htm',
+            '<!--{embed name="outer_pc.htm"}--><!--{block name="t"}-->A<!--{parent}-->B'
+            . '<!--{component name="inner_pc.htm"}--><!--{block name="u"}-->U<!--{parent}-->V<!--{/block}--><!--{/component}-->'
+            . '<!--{/block}--><!--{/embed}-->');
+        $this->assertEquals('<o>AOTB<i>UIUV</i></o>', $this->renderWithBlocks('p5b.htm'),
+            '嵌套组件双 parent：内外层帧与占位符替换互不串扰');
+
+        // ⑤c 骨架默认内容内嵌组件 + parent 正路径：调用 parent 时默认内容（含内层组件）完整渲染
+        self::writeTemplate($this->root, 'lazy_ok.htm',
+            '<h3><!--{block name="t"}-->D<!--{component name="inner_pc.htm"}--><!--{block name="u"}-->X<!--{/block}--><!--{/component}--><!--{/block}--></h3>');
+        self::writeTemplate($this->root, 'p5c.htm',
+            '<!--{embed name="lazy_ok.htm"}--><!--{block name="t"}-->P[<!--{parent}-->]<!--{/block}--><!--{/embed}-->');
+        $this->assertEquals('<h3>P[D<i>X</i>]</h3>', $this->renderWithBlocks('p5c.htm'),
+            '骨架默认内容内嵌组件在 parent 调用时完整渲染并注入');
+
         // ⑥ 非组件上下文 parent 仍输出空（零回归）
         self::writeTemplate($this->root, 'bare_parent.htm', 'A<!--{parent}-->B');
         $this->assertEquals('AB', $this->renderWithBlocks('bare_parent.htm'),
