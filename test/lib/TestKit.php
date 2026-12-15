@@ -84,8 +84,8 @@ class TestKit
      */
     public static function runPhp($body, &$stderr = null)
     {
-        $script = tempnam(sys_get_temp_dir(), 'zpte_tk_run_') . '.php';
-        $errFile = tempnam(sys_get_temp_dir(), 'zpte_tk_err_') . '.log';
+        $script = tempnam(sys_get_temp_dir(), 'zpte_tk_run_');
+        $errFile = tempnam(sys_get_temp_dir(), 'zpte_tk_err_');
         file_put_contents($script, "<?php\n" . $body);
         $lines = array();
         // v1.21.1 A1：覆盖率采集态（ZPTE_COV_DIR 已设且本进程有 pcov）→ 子进程
@@ -138,7 +138,7 @@ class TestKit
         $pipes = array();
         $files = array();
         foreach ($bodies as $i => $body) {
-            $f = tempnam(sys_get_temp_dir(), 'zpte_wrk_') . '.php';
+            $f = tempnam(sys_get_temp_dir(), 'zpte_wrk_');
             file_put_contents($f, "<?php\n" . $body);
             $files[$i] = $f;
             $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($f);

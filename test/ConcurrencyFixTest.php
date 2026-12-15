@@ -12,7 +12,7 @@
  *        修复：isCompiledCacheStale 在 mtime 判定后追加产物头 ZPTE-TPL-MD5
  *        内容指纹比对（默认启用）。
  *
- * 编写守则：halt 会 die 的用例一律子进程验证；pcntl 不可用时并发用例跳过。
+ * 编写守则：halt 会 die 的用例一律子进程验证；worker 不可用时并发用例跳过。
  */
 
 require_once __DIR__ . '/../Template.php';
@@ -136,19 +136,30 @@ class ConcurrencyFixTest extends TestKit
         $this->assertTrue(is_string($artifact) && is_file($artifact), 'D-01 竞态前置：产物已生成');
 
         // 独立 worker：紧凑循环删除正式产物（模拟 rm -rf cache/ 部署窗口；
-        // 只删 .php 产物，不碰 .ztew 临时文件与 .lock；3s 上限自终止兜底）
+        // 只删 .php 产物，不碰 .ztew 临时文件与 .lock；就绪屏障 + 删除计数防扰动空转）
         $worker = TestKit::workerBody($tplDir, <<<'PHP'
 $artifact = $argv[1];
-$stop = $argv[2];
-$end = microtime(true) + 3.0;
+$ready = $argv[2];
+$stop = $argv[3];
+$countFile = $argv[4];
+file_put_contents($ready, '1');
+$deleted = 0;
+$end = microtime(true) + 4.0;
 while (!file_exists($stop) && microtime(true) < $end) {
-    @unlink($artifact);
+    if (@unlink($artifact)) {
+        $deleted++;
+    }
     usleep(200);
 }
+file_put_contents($countFile, (string)$deleted);
 exit(0);
 PHP
         );
-        $pool = TestKit::spawnWorkers(array($worker), array(array($artifact, $tplDir . 'stop_d01')), 10);
+        $readyFile = $tplDir . 'ready_d01';
+        $stopFile = $tplDir . 'stop_d01';
+        $countFile = $tplDir . 'count_d01';
+        $pool = TestKit::spawnWorkers(array($worker), array(array($artifact, $readyFile, $stopFile, $countFile)), 10);
+        $readyOk = TestKit::waitFiles(array($readyFile), 5);
 
         // 主进程：持续强制重编译（每次都会写临时文件 + lint + rename）
         $survived = true;
@@ -159,9 +170,13 @@ PHP
                 break;
             }
         }
+        file_put_contents($stopFile, 'stop');
         $res = TestKit::collectWorkers($pool);
+        $deleted = (int)@file_get_contents($countFile);
+        $this->assertTrue($readyOk, 'D-01 扰动 worker 5s 内就绪（就绪屏障保证竞态窗口重叠）');
         $this->assertTrue($survived, 'D-01 清缓存竞态下 30 次强制重编译全部存活（lint 作用于临时文件）');
         $this->assertTrue($res[0]['code'] === 0, 'D-01 扰动 worker 正常退出（实际 ' . $res[0]['code'] . '；输出 ' . trim($res[0]['out']) . '）');
+        $this->assertTrue($deleted > 0, 'D-01 扰动非空转：实际删除产物 ' . $deleted . ' 次');
     }
 
     // ==================== D-02 编译中模板被改写 ====================

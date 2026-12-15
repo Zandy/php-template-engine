@@ -36,7 +36,7 @@
  *   C 组（批次 2 文档遗留）
  *   C-1 extensions.md/llms-full.txt 的 validator 执行点描述过时（P0-7 后仅前置一次）
  *
- * 编写守则：halt 会 die 的用例一律子进程验证；pcntl 不可用时并发用例跳过。
+ * 编写守则：halt 会 die 的用例一律子进程验证；worker 不可用时并发用例跳过。
  */
 
 require_once __DIR__ . '/../Template.php';
@@ -46,6 +46,14 @@ require_once __DIR__ . '/lib/TestKit.php';
 
 class ConcurrencyP1Test extends TestKit
 {
+    /** 断言全部 worker 正常退出（防「1 个成功 + 其余崩溃/启动失败」静默假绿） */
+    private function assertWorkersOk(array $res, $label)
+    {
+        foreach ($res as $wi => $wr) {
+            $this->assertTrue($wr['code'] === 0, $label . " worker#$wi 正常退出（实际 " . $wr['code'] . '；输出 ' . trim($wr['out']) . '）');
+        }
+    }
+
     private function makeEnv()
     {
         $tplDir = sys_get_temp_dir() . '/zpte_concp1_' . uniqid() . '/';
@@ -69,24 +77,6 @@ class ConcurrencyP1Test extends TestKit
         exec('php ' . escapeshellarg($script) . ' 2>&1', $output, $rc);
         @unlink($script);
         return array($rc, implode("\n", $output));
-    }
-
-    /** 递归收集目录下匹配后缀的文件 */
-    private function findFiles($dir, $suffix)
-    {
-        $out = array();
-        if (!is_dir($dir)) {
-            return $out;
-        }
-        $it = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
-        );
-        foreach ($it as $f) {
-            if (substr($f->getFilename(), -strlen($suffix)) === $suffix) {
-                $out[] = $f->getPathname();
-            }
-        }
-        return $out;
     }
 
     public function run()
@@ -118,7 +108,7 @@ class ConcurrencyP1Test extends TestKit
     // ==================== A-1 flock 超时 ====================
 
     /**
-     * 持有者 SIGSTOP 冻结（模拟卡死），等待方须在 tpl_lock_timeout 内降级
+     * 持有者持锁停滞（模拟卡死，替代 POSIX SIGSTOP），等待方须在 tpl_lock_timeout 内降级
      * 无锁编译完成（而非无限期排队），且 error_log 留超时告警
      */
     private function testA1LockTimeoutDegrades()
@@ -189,7 +179,10 @@ PHP
         $res = array($holderRes[0], $waiterRes[0]);
         $this->assertTrue($doneOk, 'A-1 等待方 6s 内完成落盘');
 
-        $elapsed = file_exists($elapsedFile) ? (float)file_get_contents($elapsedFile) : -1;
+        $rawElapsed = @file_get_contents($elapsedFile);
+        // is_numeric 拦截 'THROW:...' 被 (float) 强转为 0.0 的假过（原实现缺陷）
+        $elapsed = is_numeric($rawElapsed) ? (float)$rawElapsed : -1;
+        $this->assertWorkersOk($res, 'A-1');
         $this->assertTrue(
             $elapsed >= 0 && $elapsed < 4.0,
             'A-1 持有者卡死时等待方在 tpl_lock_timeout(1s) 内降级完成（实际 ' . round($elapsed, 3) . 's；holder exit=' . $res[0]['code'] . ' waiter exit=' . $res[1]['code'] . '）'
@@ -226,22 +219,34 @@ PHP
 
         // 并发删除竞态（独立 worker）：紧凑 unlink 片段缓存，父进程持续渲染——
         // 修复后任何时刻输出都不得含 file_get_contents 告警文本
+        // 预置一次渲染确保片段缓存文件存在——删除器就绪即有目标可删（防慢环境启动晚于 1.5s 窗口空转）
+        Zpte::outString('f.htm', $tplDir, $tplDir . 'cache/', false, array('x' => 'V'));
         $fragDir = $tplDir . 'cache/fragments/';
         $stop = $tplDir . 'stop';
         $deleter = TestKit::workerBody($tplDir, <<<'PHP'
 $fragDir = $argv[1];
-$stop = $argv[2];
-$end = microtime(true) + 3.0;
+$ready = $argv[2];
+$stop = $argv[3];
+$countFile = $argv[4];
+file_put_contents($ready, '1');
+$deleted = 0;
+$end = microtime(true) + 4.0;
 while (!file_exists($stop) && microtime(true) < $end) {
     foreach (glob($fragDir . '*.cache') ?: array() as $f) {
-        @unlink($f);
+        if (@unlink($f)) {
+            $deleted++;
+        }
     }
     usleep(1000);
 }
+file_put_contents($countFile, (string)$deleted);
 exit(0);
 PHP
         );
-        $pool = TestKit::spawnWorkers(array($deleter), array(array($fragDir, $stop)), 10);
+        $readyFile = $tplDir . 'ready_a2';
+        $countFile = $tplDir . 'count_a2';
+        $pool = TestKit::spawnWorkers(array($deleter), array(array($fragDir, $readyFile, $stop, $countFile)), 10);
+        $readyOk = TestKit::waitFiles(array($readyFile), 5);
         $bad = 0;
         $renders = 0;
         $end = microtime(true) + 1.5;
@@ -253,7 +258,11 @@ PHP
             }
         }
         file_put_contents($stop, 'stop');
-        TestKit::collectWorkers($pool);
+        $res = TestKit::collectWorkers($pool);
+        $deleted = (int)@file_get_contents($countFile);
+        $this->assertTrue($readyOk, 'A-2 删除器 5s 内就绪');
+        $this->assertWorkersOk($res, 'A-2');
+        $this->assertTrue($deleted > 0, 'A-2 扰动非空转：实际删除片段缓存 ' . $deleted . ' 次');
         $this->assertTrue(
             $bad === 0 && $renders > 0,
             'A-2 片段缓存删除竞态下 ' . $renders . ' 次渲染零告警入页面（实际异常 ' . $bad . ' 次）'
@@ -309,7 +318,8 @@ PHP
         $pool = TestKit::spawnWorkers($bodies, $args, 15);
         $readyOk = TestKit::waitFiles($readyFiles, 5);
         file_put_contents($go, 'go');
-        TestKit::collectWorkers($pool);
+        $res = TestKit::collectWorkers($pool);
+        $this->assertWorkersOk($res, 'A-3');
         $this->assertTrue($readyOk, 'A-3 6 worker 5s 内全部就绪');
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(
@@ -371,7 +381,8 @@ PHP
         $pool = TestKit::spawnWorkers($bodies, $args, 15);
         $readyOk = TestKit::waitFiles($readyFiles, 5);
         file_put_contents($go, 'go');
-        TestKit::collectWorkers($pool);
+        $res = TestKit::collectWorkers($pool);
+        $this->assertWorkersOk($res, 'A-4');
         $this->assertTrue($readyOk, 'A-4 5 worker 5s 内全部就绪');
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(
@@ -438,20 +449,25 @@ PHP
         $cacheDir = $tplDir . 'cache/';
         $deleterBody = TestKit::workerBody($tplDir, <<<'PHP'
 $cacheDir = $argv[1];
-$stop = $argv[2];
-$end = microtime(true) + 3.0;
+$ready = $argv[2];
+$stop = $argv[3];
+$countFile = $argv[4];
+file_put_contents($ready, '1');
+$deleted = 0;
+$end = microtime(true) + 4.0;
 while (!file_exists($stop) && microtime(true) < $end) {
     // 产物在 cache/zptec/<host>/... 多级子目录下——须递归扫描（单层 glob 会空转）
     if (is_dir($cacheDir)) {
         $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($cacheDir, FilesystemIterator::SKIP_DOTS));
         foreach ($it as $f) {
-            if ($f->isFile() && substr($f->getFilename(), -4) === '.php') {
-                @unlink($f->getPathname());
+            if ($f->isFile() && substr($f->getFilename(), -4) === '.php' && @unlink($f->getPathname())) {
+                $deleted++;
             }
         }
     }
     usleep(1000);
 }
+file_put_contents($countFile, (string)$deleted);
 exit(0);
 PHP
         );
@@ -479,13 +495,24 @@ PHP
         );
         $resultFile = $tplDir . 'a5.result';
         @unlink($resultFile);
-        $pool = TestKit::spawnWorkers(
-            array($deleterBody, $runnerBody),
-            array(array($cacheDir, $stop), array($resultFile)),
+        $deleterReady = $tplDir . 'ready_a5';
+        $countFile = $tplDir . 'count_a5';
+        // 关键时序：先派删除器并就绪，再派 runner——保证 1.5s 竞态窗口全程有真实删除扰动
+        $deleterPool = TestKit::spawnWorkers(
+            array($deleterBody),
+            array(array($cacheDir, $deleterReady, $stop, $countFile)),
             10
         );
-        $res = TestKit::collectWorkers($pool);
+        $readyOk = TestKit::waitFiles(array($deleterReady), 5);
+        $runnerPool = TestKit::spawnWorkers(array($runnerBody), array(array($resultFile)), 10);
+        // runner 1.5s 竞态落盘即写 stop，不再等 deleter 4s 自停白等
+        $doneOk = TestKit::waitFiles(array($resultFile), 5);
         file_put_contents($stop, 'stop');
+        $res = array_merge(
+            TestKit::collectWorkers($deleterPool),
+            TestKit::collectWorkers($runnerPool)
+        );
+        $this->assertTrue($readyOk && $doneOk, 'A-5 删除器就绪且 runner 5s 内落盘');
         $resStr = (string)@file_get_contents($resultFile);
         parse_str(str_replace(';', '&', $resStr), $m);
         $mRenders = isset($m['renders']) ? $m['renders'] : 0;

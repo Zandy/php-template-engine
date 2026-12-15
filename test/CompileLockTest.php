@@ -122,8 +122,11 @@ PHP
         $pool = TestKit::spawnWorkers($bodies, $args, 15);
         $readyOk = TestKit::waitFiles($readyFiles, 5);
         file_put_contents($goFile, 'go');
-        TestKit::collectWorkers($pool);
+        $res = TestKit::collectWorkers($pool);
         $this->assertTrue($readyOk, '4 worker 5s 内全部就绪（go 屏障前确定性同步）');
+        foreach ($res as $wi => $wr) {
+            $this->assertTrue($wr['code'] === 0, "并发编译锁 worker#$wi 正常退出（防「1 个成功 + 其余崩溃」假绿；实际 " . $wr['code'] . '；输出 ' . trim($wr['out']) . '）');
+        }
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(count($lines) === 1, '并发编译锁：4 子进程同时编译同一过期模板，编译计数恰为 1（实际 ' . count($lines) . '）');
     }
