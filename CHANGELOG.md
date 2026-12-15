@@ -1,5 +1,34 @@
 # 更新日志
 
+## v1.22.0（未发布）
+
+**组件级输出缓存与流式延迟渲染**——慢组件性能与首屏交付范式升级，
+零 Breaking、零 Composer 依赖、PHP 5.6–8.6 兼容、默认零 JS。
+
+- **组件级输出缓存**（`plugins/component.php`）：`component`/`embed` 支持
+  `cache="秒数"` / `cache-key` / `cache-tags`（字面量、`$变量`、受限
+  `{$path}` 纯路径插值，编译期生成宿主作用域求值表达式并过沙箱校验）；
+  纯静态组件体约束（含动态节点即使显式 key 也编译期 halt，杜绝跨用户
+  串数据）；全维缓存键覆盖消费方模板与组件体摘要、骨架主文件与依赖链、
+  引擎配置签名、host 与世代、原始 attrs 与显式 key；命中零骨架执行、
+  空串正常缓存、1s 固定窗+stat 快路径；平铺写入 `cache/fragments/*.cache`
+  复用 `zpte_clear_cache_by_tag` 与 PSR-16 外部存储钩子
+- **流式渲染入口**（`Template.php` 仅新增 API，`outString` 契约不变）：
+  `Zpte::stream()` 返回 `\Generator`（首屏骨架先产出，`defer` 慢组件随后
+  分块产出）；`Zpte::outStream()` 回调式流式直出；每次 `yield` 前挂起流
+  上下文防交叉污染；流存活期间 shutdown 自动 flush 关闭，`break`/异常后
+  剩余队列静默丢弃零尾部倾倒；阶段 2 重锚 OB 层级防误关外层缓冲
+- **可插拔延迟交付插件**（`plugins/component-defer.php`，按需加载）：
+  - `defer="append"`（默认，零 JS 顺序分块，嵌套 defer 拓扑内联，64 层上限）
+  - `defer="script"`（显式开启 `tpl_defer_allow_script` 的原位回填，支持
+    CSP nonce；全 HEX JSON 转义防 `</script>`/`<!--`/U+2028/U+2029 逃逸，
+    非法 UTF-8 fail-closed 不输出脚本）
+  - `defer="event"`（独立 SSE 端点专用，强制 `emitHead => false` 防混流，
+    输出 `id`/`data` 帧与 `zpte-done` 结束帧防 EventSource 重连风暴）
+  - `defer="esi"`（CDN/Varnish/Nginx SSI 边缘并发包含，HMAC-SHA256 含过期
+    时间签名与验签纯函数，源站零入队）
+  - `cache` + `defer` 协同（命中内联，未命中延迟渲染并回填完整缓存）
+
 ## v1.21.2（2026-12-15）
 
 **模板组合可靠性闭环与发布管线提速**——依赖链联合指纹修复缓存失效边界、

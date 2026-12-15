@@ -1410,7 +1410,8 @@ Zpte::loadBuiltinPlugins();
 - `debug-info` - Debug information filter
 - `filters` - Built-in filter set (29 filters; list in syntax.en.md "Plugin System")
 - `template-inheritance` (extends/block/parent) / `macros` (macro/call) / `fragment-cache` (cache) /
-  `component` (component/slot/embed, v1.19.0; since v1.21.1 supports `with=[...]` expression attrs and `embed`/`component` can directly override `block` tags in skeletons without `extends`, while standalone rendering keeps blocks empty as before; `block` written inside the consumer registers slots just like `slot`, and `<!--{parent}-->` inside injected content expands to the skeleton default, which stays lazily skipped when unused)
+  `component` (component/slot/embed, v1.19.0; since v1.21.1 supports `with=[...]` expression attrs and `embed`/`component` can directly override `block` tags in skeletons without `extends`, while standalone rendering keeps blocks empty as before; `block` written inside the consumer registers slots just like `slot`, and `<!--{parent}-->` inside injected content expands to the skeleton default, which stays lazily skipped when unused; since v1.22.0 supports `cache`/`cache-key`/`cache-tags` output caching and `defer` streaming delivery)
+- **Streaming entry points (v1.22.0)**: `Zpte::stream($tplFileName, $tplDir = '', $cacheDir = '', $vars = null, array $options = array())` returns a `\Generator` (head skeleton first, then deferred components chunk by chunk); `Zpte::outStream($tplFileName, $tplDir = '', $cacheDir = '', $vars = null, $onChunk = null, array $options = array())` streams via callback
 
 On demand (not in the builtin chain): `debug-bar` (`require_once 'plugins/debug-bar.php'`) and the
 pagination / asset / text / number / nav / seo plugins.

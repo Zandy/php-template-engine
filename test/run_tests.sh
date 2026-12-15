@@ -274,6 +274,9 @@ run_test ComponentCacheTest.php
 echo "0af. 运行流式入口与延迟组件测试..."
 run_test ComponentStreamTest.php
 
+echo "0ag. 运行延迟交付进阶模式测试..."
+run_test ComponentDeferModesTest.php
+
 # 运行 map CLI 测试（引用边/频次/孤儿/穿越拒绝/CLI 形态）
 echo "0s. 运行 map CLI 测试..."
 run_test MapCliTest.php

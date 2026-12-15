@@ -3524,7 +3524,8 @@ Zpte::loadBuiltinPlugins();
 - `debug-info` - 调试信息过滤器
 - `filters` - 内置过滤器集合（29 个，清单见 syntax.md「插件系统」）
 - `template-inheritance`（extends/block/parent）/ `macros`（macro/call）/ `fragment-cache`（cache）/
-  `component`（component/slot/embed，v1.19.0；v1.21.1 起支持 `with=[...]` 表达式传参，且 `embed`/`component` 可直接覆盖无 `extends` 骨架中的 `block` 标记——非组件直渲时 `block` 仍不输出内容，行为不变；消费方体内直写 `block` 与 `slot` 同权注入，注入内容中的 `<!--{parent}-->` 替换为骨架同名默认内容，未调用时默认内容惰性跳过）
+  `component`（component/slot/embed，v1.19.0；v1.21.1 起支持 `with=[...]` 表达式传参，且 `embed`/`component` 可直接覆盖无 `extends` 骨架中的 `block` 标记——非组件直渲时 `block` 仍不输出内容，行为不变；消费方体内直写 `block` 与 `slot` 同权注入，注入内容中的 `<!--{parent}-->` 替换为骨架同名默认内容，未调用时默认内容惰性跳过；v1.22.0 起支持 `cache`/`cache-key`/`cache-tags` 组件级输出缓存与 `defer` 流式延迟交付）
+- **流式渲染入口（v1.22.0）**：`Zpte::stream($tplFileName, $tplDir = '', $cacheDir = '', $vars = null, array $options = array())` 返回 `\Generator`（首屏骨架先产出，`defer` 慢组件随后分块产出）；`Zpte::outStream($tplFileName, $tplDir = '', $cacheDir = '', $vars = null, $onChunk = null, array $options = array())` 回调式流式直出
 
 按需引入（不在 builtin 链）：`debug-bar`（`require_once 'plugins/debug-bar.php'`）与
 pagination / asset / text / number / nav / seo。
@@ -5844,6 +5845,8 @@ $a is array and is not empty （链式省略主语）
 | `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP 文件包含（引号可选，v1.17；按 PHP 语义执行，非模板） |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
 | `<!--{props title="默认" count:int="0" kind:required}-->` | 组件属性契约（plugins/component.php：默认值 / 类型 / 必填校验；int/float/bool 支持 k="v" 字面量强转，array/object 须用 with 传参） |
+| `<!--{component name="c.htm" cache="3600" cache-key="k" cache-tags="t"}-->` | 组件级输出缓存（纯静态组件体；改骨架/attrs/配置自动失效；支持标签清理与 PSR-16） |
+| `<!--{component name="slow.htm" defer}-->` | 流式延迟组件（plugins/component-defer.php；defer="append/script/event/esi"，配合 `Zpte::stream()` / `Zpte::outStream()`） |
 | `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | 片段缓存（plugins/fragment-cache.php，随 builtin 加载） |
 | `<!--{component name="c.htm" k="v" with=["k"=>$v]}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义，支持 with 表达式传参，骨架与消费方均可直接使用 block 标记，注入内容支持 parent 引用骨架默认内容） |
 

@@ -3299,13 +3299,20 @@ private static function escapeHaltHtml($value)
             if ($streamId !== null) {
                 zpte_defer_suspend_stream($streamId);
             }
-            if (!isset($options['emitHead']) || $options['emitHead'] !== false) {
+            $noHead = isset($options['emitHead']) && $options['emitHead'] === false;
+            if ($streamId !== null && function_exists('zpte_defer_stream_has_event') && zpte_defer_stream_has_event($streamId) && !$noHead) {
+                Zpte::halt('defer="event" 要求 stream() 设置 options[\'emitHead\'] => false（独立 text/event-stream 端点，禁止与 HTML 首屏混流）', true);
+            }
+            if (!$noHead) {
                 yield $head;
             }
             if ($streamId !== null) {
                 zpte_defer_resume_stream($streamId);
                 while ($item = zpte_defer_dequeue($streamId)) {
                     yield zpte_defer_render_item($item);
+                }
+                if ($noHead) {
+                    yield "event: zpte-done\ndata: {}\n\n";
                 }
                 zpte_defer_end_stream($streamId, false);
                 $streamId = null;

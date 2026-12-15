@@ -19,6 +19,7 @@ if (!function_exists('zpte_defer_state')) {
         static $state = array(
             'streamStack' => array(),
             'queues' => array(),
+            'streamFlags' => array(),
             'manualQueue' => array(),
             'seq' => 0,
             'autoFlush' => true,
@@ -33,6 +34,7 @@ if (!function_exists('zpte_defer_begin_stream')) {
         $st = &zpte_defer_state();
         $id = 's' . (++$st['seq']) . '_' . substr(md5(uniqid('', true)), 0, 8);
         $st['queues'][$id] = array();
+        $st['streamFlags'][$id] = array('hasEvent' => false);
         $st['streamStack'][] = $id;
         return $id;
     }
@@ -63,7 +65,7 @@ if (!function_exists('zpte_defer_end_stream')) {
     {
         $st = &zpte_defer_state();
         if ($discard) {
-            unset($st['queues'][$id]);
+            unset($st['queues'][$id], $st['streamFlags'][$id]);
         }
         zpte_defer_suspend_stream($id);
     }
@@ -76,6 +78,7 @@ if (!function_exists('zpte_defer_reset')) {
         $st = &zpte_defer_state();
         $st['streamStack'] = array();
         $st['queues'] = array();
+        $st['streamFlags'] = array();
         $st['manualQueue'] = array();
     }
 }
@@ -88,6 +91,51 @@ if (!function_exists('zpte_defer_set_auto_flush')) {
     }
 }
 
+if (!function_exists('zpte_defer_stream_has_event')) {
+    function zpte_defer_stream_has_event($id)
+    {
+        $st = &zpte_defer_state();
+        return !empty($st['streamFlags'][$id]['hasEvent']);
+    }
+}
+
+if (!function_exists('zpte_defer_sign_esi_params')) {
+    /** ESI 参数 HMAC-SHA256 签名（含 exp 过期时间戳） */
+    function zpte_defer_sign_esi_params(array $params, $secret, $ttl)
+    {
+        $params['exp'] = time() + (int)$ttl;
+        ksort($params);
+        $params['sig'] = hash_hmac('sha256', http_build_query($params), (string)$secret);
+        return $params;
+    }
+}
+
+if (!function_exists('zpte_defer_verify_esi_params')) {
+    /** ESI 参数验签：校验签名、exp 未过期、可选模板白名单回调；通过返回参数数组，否则 false */
+    function zpte_defer_verify_esi_params(array $query, $secret, $allowTpl = null)
+    {
+        if (!isset($query['sig']) || !is_string($query['sig']) || !isset($query['exp']) || !is_numeric($query['exp'])) {
+            return false;
+        }
+        if ((int)$query['exp'] < time()) {
+            return false;
+        }
+        $sig = $query['sig'];
+        unset($query['sig']);
+        ksort($query);
+        $expected = hash_hmac('sha256', http_build_query($query), (string)$secret);
+        if (!hash_equals($expected, $sig)) {
+            return false;
+        }
+        if ($allowTpl !== null) {
+            if (!isset($query['tpl']) || !is_string($query['tpl']) || !call_user_func($allowTpl, $query['tpl'])) {
+                return false;
+            }
+        }
+        return $query;
+    }
+}
+
 if (!function_exists('zpte_defer_compile_handler')) {
     /**
      * defer 组件编译处理器（支持 cache+defer：命中内联，未命中入队延迟渲染并回填缓存）
@@ -95,8 +143,8 @@ if (!function_exists('zpte_defer_compile_handler')) {
     function zpte_defer_compile_handler($directive, $tplName, $params, $content, $context, array $deferSpec)
     {
         $mode = $deferSpec['mode'];
-        if (!in_array($mode, array('append'), true)) {
-            Zpte::halt('组件 ' . $tplName . ' 的 defer 模式 ' . $mode . ' 在当前版本未启用（支持 append）', true);
+        if (!in_array($mode, array('append', 'script', 'event', 'esi'), true)) {
+            Zpte::halt('组件 ' . $tplName . ' 的 defer 模式 ' . $mode . ' 未知（支持 append/script/event/esi）', true);
         }
         $EOB = $context['EOB'];
         $tplDir = $context['tplDir'];
@@ -124,20 +172,37 @@ if (!function_exists('zpte_defer_compile_handler')) {
                 . var_export($consumerTpl, true) . ', ' . var_export($bodyHash, true) . ')';
         }
 
+        if ($mode === 'esi') {
+            // ESI 边缘并发：阶段 1 直接输出签名 include 注释，源站零入队零骨架渲染
+            return $heredocEnd . "\r\n"
+                . $vx . '_attrs = ' . $attrsCode . ";\r\n"
+                . $vx . '_secret = Zpte::siteConfValue(\'tpl_defer_secret\');' . "\r\n"
+                . 'if (!is_string(' . $vx . '_secret) || ' . $vx . '_secret === \'\') { Zpte::halt('
+                . var_export('组件 ' . $tplName . ' 使用 defer="esi" 需要配置 siteConf.tpl_defer_secret', true) . ', true); }' . "\r\n"
+                . $vx . '_base = Zpte::siteConfValue(\'tpl_defer_esi_base\');' . "\r\n"
+                . $vx . '_ttl = (int)Zpte::siteConfValue(\'tpl_defer_esi_ttl\');' . "\r\n"
+                . 'echo \'<!--esi:include src="\' . htmlspecialchars((is_string(' . $vx . '_base) && ' . $vx . '_base !== \'\' ? ' . $vx . '_base : \'/_zpte/esi\')'
+                . ' . \'?\' . http_build_query(zpte_defer_sign_esi_params(array_merge(array(\'tpl\' => ' . var_export($tplName, true) . '), ' . $vx . '_attrs), '
+                . $vx . '_secret, ' . $vx . '_ttl > 0 ? ' . $vx . '_ttl' . ' : 60)), ENT_QUOTES, \'UTF-8\') . \'"-->\';' . "\r\n"
+                . 'unset(' . $vx . '_attrs, ' . $vx . '_secret, ' . $vx . '_base, ' . $vx . '_ttl);' . "\r\n"
+                . $heredocStart;
+        }
         return $heredocEnd . "\r\n"
             . $vx . '_attrs = ' . $attrsCode . ";\r\n"
             . $vx . '_spec = ' . $specCode . ";\r\n"
             . 'if (' . $vx . '_spec !== false && (' . $vx . '_hit = zpte_component_cache_fetch(' . $vx . '_spec)) !== false) {' . "\r\n"
             . 'echo ' . $vx . '_hit;' . "\r\n"
             . '} else {' . "\r\n"
-            // 先登记父占位（拓扑顺序），再捕获默认槽
             . $vx . '_id = zpte_defer_enqueue_placeholder(' . var_export($mode, true) . ');' . "\r\n"
-            . 'echo \'<!--zpte-defer:\' . ' . $vx . '_id . \'-->\';' . "\r\n"
+            . ($mode === 'script'
+                ? 'echo \'<div id="zpte-defer:\' . ' . $vx . '_id . \'">\';' . "\r\n"
+                : 'echo \'<!--zpte-defer:\' . ' . $vx . '_id . \'-->\';' . "\r\n")
             . 'zpte_component_begin(' . var_export($key, true) . ', ' . var_export($tplName, true) . ', ' . $vx . '_attrs, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\r\n"
             . 'ob_start();' . "\r\n"
             . $heredocStart
             . $content . Zpte::staticIslandClose($EOB) . "\r\n"
             . $vx . '_body = ob_get_clean();' . "\r\n"
+            . ($mode === 'script' ? 'echo ' . $vx . '_body . \'</div>\';' . "\r\n" : '')
             . 'if (trim(' . $vx . '_body) !== \'\') { zpte_component_slot(\'_\', ' . $vx . '_body); }' . "\r\n"
             . 'zpte_defer_seal_placeholder(' . $vx . '_id, ' . $vx . '_spec);' . "\r\n"
             . 'unset(' . $vx . '_attrs, ' . $vx . '_spec, ' . $vx . '_hit, ' . $vx . '_body);' . "\r\n"
@@ -156,6 +221,9 @@ if (!function_exists('zpte_defer_enqueue_placeholder')) {
         $item = array('id' => $id, 'mode' => $mode, 'frame' => null, 'cacheSpec' => false);
         if ($cur !== null) {
             $st['queues'][$cur][] = $item;
+            if ($mode === 'event') {
+                $st['streamFlags'][$cur]['hasEvent'] = true;
+            }
         } else {
             $st['manualQueue'][] = $item;
         }
@@ -248,6 +316,36 @@ if (!function_exists('zpte_defer_render_item')) {
         $html = zpte_defer_inline_placeholders($html, $depth);
         if ($item['cacheSpec'] !== false) {
             zpte_component_cache_store($item['cacheSpec'], $html);
+        }
+        $mode = isset($item['mode']) ? $item['mode'] : 'append';
+        if ($mode === 'script') {
+            // 运行时显式开关：旧产物在关闭配置后不得输出脚本
+            if (Zpte::siteConfValue('tpl_defer_allow_script') !== true) {
+                return '<!--zpte-defer-disabled:' . $item['id'] . '-->';
+            }
+            // 仅用四个 HEX 旗标，禁用 JSON_UNESCAPED_UNICODE（防 5.6/7.0 U+2028/U+2029 脚本语法错误）
+            $json = json_encode($html, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+            if ($json === false) {
+                return '<!--zpte-defer-error:' . $item['id'] . '-->';
+            }
+            $nonce = Zpte::siteConfValue('tpl_defer_csp_nonce');
+            $nonceAttr = is_string($nonce) && $nonce !== '' ? ' nonce="' . htmlspecialchars($nonce, ENT_QUOTES, 'UTF-8') . '"' : '';
+            $domId = 'zpte-defer-' . $item['id'];
+            return '<script' . $nonceAttr . '>(function(){var e=document.getElementById("' . $domId . '");if(e){e.outerHTML=' . $json . ';}})();</script>';
+        }
+        if ($mode === 'event') {
+            $payload = json_encode(array('id' => $item['id'], 'html' => $html), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+            if ($payload === false) {
+                return 'id: ' . $item['id'] . "
+event: zpte-error
+data: {}
+
+";
+            }
+            return 'id: ' . $item['id'] . "
+data: " . $payload . "
+
+";
         }
         return $html;
     }

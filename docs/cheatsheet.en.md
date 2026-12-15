@@ -76,6 +76,8 @@ $a is array and is not empty (chained with omitted subject)
 | `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP file inclusion (quotes optional, v1.17; executed as PHP, not a template) |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | Macro (plugins/macros.php) |
 | `<!--{props title="Default" count:int="0" kind:required}-->` | Component props contract (plugins/component.php: defaults / types / required; int/float/bool coerce k="v" literals, array/object via with) |
+| `<!--{component name="c.htm" cache="3600" cache-key="k" cache-tags="t"}-->` | Component output cache (static bodies only; auto-invalidates on skeleton/attrs/config change; tag purge & PSR-16) |
+| `<!--{component name="slow.htm" defer}-->` | Streaming deferred component (plugins/component-defer.php; defer="append/script/event/esi" with `Zpte::stream()` / `Zpte::outStream()`) |
 | `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | Fragment cache (plugins/fragment-cache.php, loaded with builtin) |
 | `<!--{component name="c.htm" k="v" with=["k"=>$v]}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | Components and slots (plugins/component.php; embed synonym; supports `with=[...]` expression attrs reusing `block` skeletons/blocks, with `parent` referencing skeleton defaults) |
 
