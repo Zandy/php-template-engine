@@ -1431,7 +1431,7 @@ Zpte::loadBuiltinPlugins();
 - `debug-info` - 调试信息过滤器
 - `filters` - 内置过滤器集合（29 个，清单见 syntax.md「插件系统」）
 - `template-inheritance`（extends/block/parent）/ `macros`（macro/call）/ `fragment-cache`（cache）/
-  `component`（component/slot/embed，v1.19.0；v1.21.1 起支持 `with=[...]` 表达式传参，且 `embed`/`component` 可直接覆盖无 `extends` 骨架中的 `block` 标记——非组件直渲时 `block` 仍不输出内容，行为不变）
+  `component`（component/slot/embed，v1.19.0；v1.21.1 起支持 `with=[...]` 表达式传参，且 `embed`/`component` 可直接覆盖无 `extends` 骨架中的 `block` 标记——非组件直渲时 `block` 仍不输出内容，行为不变；消费方体内直写 `block` 与 `slot` 同权注入，注入内容中的 `<!--{parent}-->` 替换为骨架同名默认内容，未调用时默认内容惰性跳过）
 
 按需引入（不在 builtin 链）：`debug-bar`（`require_once 'plugins/debug-bar.php'`）与
 pagination / asset / text / number / nav / seo。

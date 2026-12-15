@@ -21,7 +21,10 @@
  *   - 组件模板内 `<!--{slot}-->` 输出注入的槽内容，未注入则输出
  *     槽标签自身内容（默认值）；
  *   - 槽内容在消费方作用域求值（先渲染后注入）——与主流组件模型一致；
- *   - 组件可嵌套；embed 为同义指令。
+ *   - 组件可嵌套；embed 为同义指令；
+ *   - 消费方体内直写 block（需加载 template-inheritance.php）与 slot 同权注入；
+ *     注入内容中的 parent 由骨架落点替换为同名 block/slot 默认内容（未调用
+ *     parent 时骨架默认内容保持惰性跳过）。
  *
  * 运行时架构（单栈类型标记）：
  *   - begin 压 pending 帧（捕获期）；slot 按栈顶帧类型路由：pending 顶
@@ -68,6 +71,28 @@ if (!function_exists('zpte_component_is_emitting')) {
         $stack = &zpte_component_stack();
         $n = count($stack);
         return $n > 0 && $stack[$n - 1]['type'] === 'emit';
+    }
+}
+
+if (!function_exists('zpte_component_has_frame')) {
+    /**
+     * 当前是否处于组件栈帧内（pending 捕获期或 emit 渲染期）——供 block 桥接：
+     * 消费方 pending 帧内直写的 block 与 slot 同权注册为槽；骨架 emit 帧内 block
+     * 作为落点输出注入槽/默认内容；空栈（组件外直渲骨架）仍不输出。
+     */
+    function zpte_component_has_frame()
+    {
+        $stack = &zpte_component_stack();
+        zpte_component_stack_purge_stale();
+        return count($stack) > 0;
+    }
+}
+
+if (!function_exists('zpte_component_parent_token')) {
+    /** 捕获期 parent 占位符（不可见控制字符序列，骨架落点收口时替换为同名默认内容） */
+    function zpte_component_parent_token()
+    {
+        return "\x1AZPTE_PARENT\x1A";
     }
 }
 
@@ -206,7 +231,14 @@ if (!function_exists('zpte_component_slot_gate')) {
         if ($n > 0) {
             $frame = &$stack[$n - 1];
             if ($frame['type'] === 'emit' && array_key_exists($name, $frame['slots'])) {
-                echo $frame['slots'][$name]; // 注入内容输出（默认内容被跳过）
+                $injected = $frame['slots'][$name];
+                if (strpos($injected, zpte_component_parent_token()) !== false) {
+                    // 注入内容调用了 parent：不跳过——进入骨架默认内容渲染，
+                    // 由 slot_close 用默认内容替换占位符（未调用 parent 仍惰性跳过）
+                    $frame['wrapParent'][$name] = true;
+                    return false;
+                }
+                echo $injected; // 注入内容输出（默认内容被跳过）
                 return true;
             }
         }
@@ -237,6 +269,11 @@ if (!function_exists('zpte_component_slot_close')) {
         $frame = &$stack[$n - 1];
         if ($frame['type'] === 'pending') {
             $frame['slots'][$name] = (isset($frame['slots'][$name]) ? $frame['slots'][$name] : '') . $html;
+            return;
+        }
+        if ($frame['type'] === 'emit' && !empty($frame['wrapParent'][$name])) {
+            unset($frame['wrapParent'][$name]);
+            echo str_replace(zpte_component_parent_token(), $html, $frame['slots'][$name]);
             return;
         }
         echo $html;

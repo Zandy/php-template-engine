@@ -26,9 +26,12 @@
   - `component` / `embed` 新增 `with=[...]` 表达式传参（复用内核 `template`
     同一语法与沙箱/策略校验器，支持数组/对象/表达式；原有 `k="v"` 字面
     属性保留并覆盖 `with` 同名键，`name`/`key`/`with`/`only` 保留字不注入）
-  - `embed` / `component` 可直接覆盖无 `extends` 骨架中的 `block` 标记
-    （运行时在组件渲染帧内按槽路由；`extends` 继承链与直接渲染/漏写
-    `extends` 时 `block` 不输出内容的既有行为完全不变）
+  - `embed` / `component` 可直接覆盖无 `extends` 骨架中的 `block` 标记，
+    且消费方体内直写 `block` 与 `slot` 同权注入；注入内容中的
+    `<!--{parent}-->` 由骨架落点替换为同名 `block`/`slot` 默认内容
+    （未调用 `parent` 时默认内容保持惰性跳过；`extends` 继承链与直接渲染/
+    漏写 `extends` 时 `block` 不输出内容的既有行为完全不变；编译期统一
+    组合模型留待后续大版本评估）
 - **不可达死代码清理**：移除旧正则流水线残留的 `processSingleTestDirective`、
   `Zpte::mkdir` 的 PHP 4 分支及 `compileViaTokensCore` 的 `$tokens = null`
   兜底（两处调用均显式传入 token 流）

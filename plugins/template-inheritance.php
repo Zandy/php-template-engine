@@ -550,7 +550,7 @@ Zpte::registerDirective('__zpte_comp_block', function ($content, $params, $conte
     $EOB = $context['EOB'];
     $nameExp = var_export($name, true);
     return Zpte::staticIslandClose($EOB) . "\r\n"
-        . 'if (function_exists(\'zpte_component_is_emitting\') && zpte_component_is_emitting()) {' . "\r\n"
+        . 'if (function_exists(\'zpte_component_has_frame\') && zpte_component_has_frame()) {' . "\r\n"
         . 'if (!zpte_component_slot_gate(' . $nameExp . ')) {' . "\r\n"
         . 'ob_start();' . "\r\n"
         . Zpte::staticIslandOpen($EOB)
@@ -561,12 +561,29 @@ Zpte::registerDirective('__zpte_comp_block', function ($content, $params, $conte
 }, 'after');
 
 // 注册 parent 指令（在阶段 1 执行，before 位置）
-// 注意：parent 指令在 extends 处理时已经被处理
+// 有 extends 时 parent 已在源码预处理阶段替换为父块内容；无 extends 时改写为内部
+// 单行指令 __zpte_comp_parent，由 after 阶段判定：仅在组件捕获期（pending 帧）输出
+// parent 占位符（供骨架落点用同名默认内容替换），其余上下文保持输出空（零回归）。
 Zpte::registerDirective('parent', function ($content, $params, $context) {
-    // parent 指令在 extends 处理时已经被处理
-    // 如果不在 block 内，应该被移除
-    return '';
+    return ZPTE_DELIMITER_LOGIC_LEFT . '__zpte_comp_parent' . ZPTE_DELIMITER_LOGIC_RIGHT;
 }, 'before');
+
+Zpte::registerDirective('__zpte_comp_parent', function ($content, $params, $context) {
+    if (!function_exists('zpte_component_parent_token')) {
+        return '';
+    }
+    // after 处理器在编译期执行——帧类型判定必须发射到产物中运行时求值：
+    // 仅 pending 捕获期输出占位符；emit 渲染期与空栈（孤立 parent）输出空
+    $EOB = $context['EOB'];
+    return Zpte::staticIslandClose($EOB) . "\r\n"
+        . 'if (function_exists(\'zpte_component_stack\') && function_exists(\'zpte_component_parent_token\')) {' . "\r\n"
+        . '$__zpte_ps = &zpte_component_stack();' . "\r\n"
+        . 'if (count($__zpte_ps) > 0 && $__zpte_ps[count($__zpte_ps) - 1][\'type\'] === \'pending\') {' . "\r\n"
+        . 'echo ' . var_export(zpte_component_parent_token(), true) . ';' . "\r\n"
+        . '}' . "\r\n"
+        . 'unset($__zpte_ps);' . "\r\n"
+        . '}' . Zpte::staticIslandOpen($EOB);
+}, 'after');
 
 /**
  * 兼容转发（ZPTE 正名批）：zte_ 旧名转发 zpte_ 规范名——

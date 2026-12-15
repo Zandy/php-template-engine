@@ -540,6 +540,52 @@ class ComponentPluginTest extends TestKit
             '单引号 block 名含双引号透传不变形');
     }
 
+    /** 方案 C+：embed 体内直写 block 注入 + parent 引用骨架默认内容（slot/block 双写法 + 惰性保持） */
+    public function testEmbedBlockAndParentSupport()
+    {
+        self::writeTemplate($this->root, 'pcard.htm',
+            '<h1><!--{block name="t"}-->默认标题<!--{/block}--></h1>');
+
+        // ① 消费方在 embed 体内直接写 block（不写 slot）即可覆盖骨架 block
+        self::writeTemplate($this->root, 'p1.htm',
+            '<!--{embed name="pcard.htm"}--><!--{block name="t"}-->直写块<!--{/block}--><!--{/embed}-->');
+        $this->assertEquals('<h1>直写块</h1>', $this->renderWithBlocks('p1.htm'),
+            'embed 体内直写 block 直接注入骨架同名 block');
+
+        // ② slot 写法 + parent 包装骨架默认内容
+        self::writeTemplate($this->root, 'p2.htm',
+            '<!--{embed name="pcard.htm"}--><!--{slot name="t"}-->【<!--{parent}-->】<!--{/slot}--><!--{/embed}-->');
+        $this->assertEquals('<h1>【默认标题】</h1>', $this->renderWithBlocks('p2.htm'),
+            'slot 内 parent 输出骨架 block 默认内容（前后包装）');
+
+        // ③ block 写法 + parent 完整对齐主流内嵌继承手感
+        self::writeTemplate($this->root, 'p3.htm',
+            '<!--{embed name="pcard.htm"}--><!--{block name="t"}-->新<!--{parent}-->尾<!--{/block}--><!--{/embed}-->');
+        $this->assertEquals('<h1>新默认标题尾</h1>', $this->renderWithBlocks('p3.htm'),
+            'block 内 parent 输出骨架 block 默认内容');
+
+        // ④ slot 骨架 + parent 同样生效
+        self::writeTemplate($this->root, 'scard.htm',
+            '<h2><!--{slot name="t"}-->槽默认<!--{/slot}--></h2>');
+        self::writeTemplate($this->root, 'p4.htm',
+            '<!--{embed name="scard.htm"}--><!--{block name="t"}-->包(<!--{parent}-->)<!--{/block}--><!--{/embed}-->');
+        $this->assertEquals('<h2>包(槽默认)</h2>', $this->renderWithBlocks('p4.htm'),
+            'slot 骨架落点同样支持 parent 默认值替换');
+
+        // ⑤ 未使用 parent 时骨架默认内容仍惰性跳过（默认内容内嵌组件不执行）
+        self::writeTemplate($this->root, 'lazy_card.htm',
+            '<h3><!--{block name="t"}-->默认<!--{component name="nonexistent_lazy.htm"}-->x<!--{/component}--><!--{/block}--></h3>');
+        self::writeTemplate($this->root, 'p5.htm',
+            '<!--{embed name="lazy_card.htm"}--><!--{block name="t"}-->纯覆盖无parent<!--{/block}--><!--{/embed}-->');
+        $this->assertEquals('<h3>纯覆盖无parent</h3>', $this->renderWithBlocks('p5.htm'),
+            '未调用 parent 时骨架默认内容（含内嵌组件）保持惰性跳过');
+
+        // ⑥ 非组件上下文 parent 仍输出空（零回归）
+        self::writeTemplate($this->root, 'bare_parent.htm', 'A<!--{parent}-->B');
+        $this->assertEquals('AB', $this->renderWithBlocks('bare_parent.htm'),
+            '零回归：组件外孤立 parent 仍输出空');
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -565,6 +611,7 @@ class ComponentPluginTest extends TestKit
         $this->testNonAsciiBlockNameEmbed();
         $this->testWithKeywordInsideAttrValue();
         $this->testComponentEdgeCasesClosure();
+        $this->testEmbedBlockAndParentSupport();
 
         $ok = $this->summary('组件与槽插件');
         self::cleanupRoots();
