@@ -552,6 +552,10 @@ if (!function_exists('zpte_component_compile_handler')) {
      */
     function zpte_component_parse_name($params)
     {
+        if (function_exists('zpte_scan_directive_name_attr')) {
+            return zpte_scan_directive_name_attr($params);
+        }
+        // 独立加载 component.php（未加载 template-inheritance.php）时的同款兜底
         $len = strlen($params);
         $quote = null;
         $i = 0;
@@ -573,7 +577,6 @@ if (!function_exists('zpte_component_compile_handler')) {
                 $i++;
                 continue;
             }
-            // 顶层：检查 name=（词首：前字符不能是标识符字符）
             if (($ch === 'n' || $ch === 'N') && ($i === 0 || !preg_match('/[A-Za-z0-9_\-]/', $params[$i - 1]))) {
                 if (preg_match('/\Gname\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m, 0, $i)) {
                     return isset($m[2]) && $m[2] !== '' ? $m[2] : (isset($m[3]) ? $m[3] : '');

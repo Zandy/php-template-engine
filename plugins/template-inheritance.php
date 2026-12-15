@@ -5,12 +5,11 @@
  * 实现模板继承功能，支持 extends、block、parent、append、prepend 等指令。
  *
  * 核心功能：
- * - extends 指令：<!--{extends parent.htm}--> 或 <!--{extends $parentTemplate}-->
+ * - extends 指令：<!--{extends parent.htm}-->（字面量路径；动态表达式编译期明确拒绝）
  * - block 指令：<!--{block name="content"}-->...<!--{/block}-->
  * - parent 调用：<!--{parent}-->
  * - append 追加：<!--{block name="content" append}-->...<!--{/block}-->
  * - prepend 前置：<!--{block name="content" prepend}-->...<!--{/block}-->
- * - 条件继承：<!--{extends $condition ? 'parent1.htm' : 'parent2.htm'}-->
  *
  * 语法示例：
  *
@@ -48,6 +47,110 @@
 
 if (!class_exists('Zpte')) {
     require_once __DIR__ . '/../Template.php';
+}
+
+/**
+ * 顶层引号感知扫描指令参数中的 name="..." / name='...' 属性
+ * （单一实现：component/embed 与静态依赖提取共用；字符串值内的 name= 不劫持）
+ *
+ * @param string $params 指令参数
+ * @return string name 属性值（无则空串）
+ */
+if (!function_exists('zpte_scan_directive_name_attr')) {
+    function zpte_scan_directive_name_attr($params)
+    {
+        $len = strlen($params);
+        $quote = null;
+        $i = 0;
+        while ($i < $len) {
+            $ch = $params[$i];
+            if ($quote !== null) {
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $i += 2;
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = null;
+                }
+                $i++;
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $quote = $ch;
+                $i++;
+                continue;
+            }
+            if (($ch === 'n' || $ch === 'N') && ($i === 0 || !preg_match('/[A-Za-z0-9_\-]/', $params[$i - 1]))) {
+                if (preg_match('/\Gname\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m, 0, $i)) {
+                    return isset($m[2]) && $m[2] !== '' ? $m[2] : (isset($m[3]) ? $m[3] : '');
+                }
+            }
+            $i++;
+        }
+        return '';
+    }
+}
+
+/**
+ * 从模板源码提取静态字面量模板依赖（extends / embed / component / template）
+ *
+ * 屏蔽 literal 块与模板注释（<!--{* ... *}-->）；普通 HTML 文本不屏蔽（与编译器
+ * 对非 literal 区域指令照常解析的语义一致）；含 $ 的动态路径表达式不产静态依赖。
+ * 按首次出现保序去重，供依赖链联合指纹消费。
+ *
+ * @param string $source 模板源码
+ * @return array array(array('type' => string, 'name' => string), ...)
+ */
+if (!function_exists('zpte_extract_static_template_deps')) {
+    function zpte_extract_static_template_deps($source)
+    {
+        if (!is_string($source) || $source === '') {
+            return array();
+        }
+        $guards = array();
+        $protected = Zpte::protectLiteralBlocks($source, $guards);
+        $left = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+        $right = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
+        // 模板注释透明剥离（与词法层阶段 3 语义一致）
+        $protected = preg_replace('/' . $left . '\*.*?\*' . $right . '/s', '', $protected);
+
+        $deps = array();
+        $seen = array();
+        if (!preg_match_all('/' . $left . '([A-Za-z_][A-Za-z0-9_\-]*)(?:\s+(.*?))?' . $right . '/s', $protected, $ms, PREG_SET_ORDER)) {
+            return array();
+        }
+        foreach ($ms as $m) {
+            $op = strtolower($m[1]);
+            $params = isset($m[2]) ? trim($m[2]) : '';
+            $name = '';
+            if ($op === 'embed' || $op === 'component') {
+                $name = zpte_scan_directive_name_attr($params);
+            } elseif ($op === 'extends' || $op === 'template') {
+                if ($params === '' || strpos($params, '$') !== false) {
+                    continue; // 动态表达式不产静态依赖
+                }
+                if (preg_match('/^(["\'])(.*?)\1/s', $params, $qm)) {
+                    $name = $qm[2];
+                } else {
+                    // 无引号形态：取首个空白前 token（template sub.htm with=[...]）
+                    $parts = preg_split('/\s+/', $params, 2);
+                    $name = $parts[0];
+                }
+            } else {
+                continue;
+            }
+            if ($name === '') {
+                continue;
+            }
+            $dedupKey = $op . "\0" . $name;
+            if (isset($seen[$dedupKey])) {
+                continue;
+            }
+            $seen[$dedupKey] = true;
+            $deps[] = array('type' => $op, 'name' => $name);
+        }
+        return $deps;
+    }
 }
 
 /**

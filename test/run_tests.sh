@@ -262,6 +262,9 @@ run_test CoverageCliTest.php
 echo "0ab. 运行发布 CI 验绿门禁测试..."
 run_test ReleaseCiGateTest.php
 
+echo "0ac. 运行静态模板依赖提取测试..."
+run_test TemplateDependencyTest.php
+
 # 运行 map CLI 测试（引用边/频次/孤儿/穿越拒绝/CLI 形态）
 echo "0s. 运行 map CLI 测试..."
 run_test MapCliTest.php
