@@ -199,7 +199,7 @@ if (!function_exists('zpte_defer_dequeue')) {
 }
 
 if (!function_exists('zpte_defer_inline_placeholders')) {
-    /** 将 HTML 中的子 defer 占位从当前流队列中取出并内联递归渲染（供 defer 与普通缓存组件写回前调用） */
+    /** 将 HTML 中的子 defer 占位从当前流队列（非流式回退 manualQueue）取出并内联递归渲染 */
     function zpte_defer_inline_placeholders($html, $depth = 0)
     {
         if (strpos($html, '<!--zpte-defer:') === false) {
@@ -208,15 +208,20 @@ if (!function_exists('zpte_defer_inline_placeholders')) {
         $st = &zpte_defer_state();
         $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
         return preg_replace_callback('/<!--zpte-defer:(d\d+)-->/', function ($m) use (&$st, $cur, $depth) {
+            $queue = &$st['manualQueue'];
+            if ($cur !== null) {
+                if (!isset($st['queues'][$cur])) {
+                    return $m[0];
+                }
+                $queue = &$st['queues'][$cur];
+            }
             $target = null;
-            if ($cur !== null && isset($st['queues'][$cur])) {
-                foreach ($st['queues'][$cur] as $k => $child) {
-                    if ($child['id'] === $m[1]) {
-                        $target = $child;
-                        unset($st['queues'][$cur][$k]);
-                        $st['queues'][$cur] = array_values($st['queues'][$cur]);
-                        break;
-                    }
+            foreach ($queue as $k => $child) {
+                if ($child['id'] === $m[1]) {
+                    $target = $child;
+                    unset($queue[$k]);
+                    $queue = array_values($queue);
+                    break;
                 }
             }
             if ($target === null) {
@@ -226,6 +231,7 @@ if (!function_exists('zpte_defer_inline_placeholders')) {
         }, $html);
     }
 }
+
 
 if (!function_exists('zpte_defer_render_item')) {
     /** 渲染队列项（重锚 OB 层级 → 内联子 defer 占位 → 回填完整组件缓存，64 层上限） */

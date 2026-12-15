@@ -199,6 +199,18 @@ class ComponentStreamTest extends TestKit
             '普通 cache 组件骨架含 defer 子组件二次命中内容完整（实际: ' . implode('', $pc2) . '）');
         $this->assertEquals(1, count($pc2), '普通 cache 组件二次命中无延迟块');
 
+        // ④c3 非流式（outString）：普通 cache 组件骨架含 defer 子组件，二次命中同样完整无死占位
+        self::writeTemplate($this->root, 'ns_outer.htm', 'NS(<!--{component name="cd_inner.htm" defer}--><!--{/component}-->)');
+        self::writeTemplate($this->root, 'p_ns.htm', 'H<!--{component name="ns_outer.htm" cache="60"}--><!--{/component}-->T');
+        zpte_defer_reset();
+        $ns1 = Zpte::outString('p_ns.htm', $this->root . 'tpl/', $this->root . 'cache/');
+        zpte_defer_flush();
+        zpte_defer_reset();
+        $ns2 = Zpte::outString('p_ns.htm', $this->root . 'tpl/', $this->root . 'cache/');
+        $this->assertEquals('HNS(CD-INNER)T', $ns2,
+            '非流式普通 cache 组件骨架含 defer 子组件二次命中完整无死占位（首次: ' . trim($ns1) . '；二次: ' . trim($ns2) . '）');
+        zpte_defer_reset();
+
         // ④d 同一骨架含两个子 defer：顺序与内容完整
         self::writeTemplate($this->root, 'two_outer.htm', '<!--{component name="s1.htm" defer}--><!--{/component}-->+<!--{component name="s2.htm" defer}--><!--{/component}-->');
         self::writeTemplate($this->root, 'p_two.htm', '<!--{component name="two_outer.htm" defer}--><!--{/component}-->');
