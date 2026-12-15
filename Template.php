@@ -5994,55 +5994,6 @@ private static function escapeHaltHtml($value)
         return implode('|', self::testTypeNames());
     }
 
-    /**
-     * 处理单个测试指令的统一方法
-     *
-     * 统一处理各类型单个测试格式（is empty/is not empty/is null/is not null/
-     * is array/is int/is string/is bool/is float/is numeric 及其否定），减少代码重复。
-     *
-     * @param array $matches 正则匹配结果
-     * @param string $testType 测试类型（testTypeNames 之一）
-     * @param bool $negate 是否否定（true 表示 "is not"，false 表示 "is"）
-     * @return string 生成的 PHP 代码或原样返回（如果检测到混合写法）
-     * @access private
-     * @static
-     */
-    private static function processSingleTestDirective($matches, $testType, $negate)
-    {
-        $var = trim($matches[2]);
-        $rest = trim($matches[3]);
-
-        // 守卫：rest 中若仍有 is 测试语法（连接符后紧跟 is + 测试名），返回原样——
-        // 交由组合/链式处理器处理，或作为防双重转换的安全网
-        // 注意：不要拦普通表达式（如 && $x > 1）——那会放弃整句转换，生成非法 PHP（历史缺陷）
-        if (preg_match('/(?:^|\s)(?:and|&&|or|\|\|)\s*is\s+(?:not\s+)?(?:' . self::testTypePattern() . ')\b|(?:\\$[a-zA-Z_]\w*(?:\[[^\]]*\])?)\s+is\s+(?:not\s+)?(?:' . self::testTypePattern() . ')\b/i', $rest)) {
-            return $matches[0];
-        }
-
-        // 根据测试类型和是否否定生成PHP表达式（函数映射驱动——empty 与类型
-        // 判断函数同形，null 用 === / !== 严格比较，是唯一特例）
-        static $funcMap = array(
-            'empty' => 'empty',
-            'array' => 'is_array',
-            'object' => 'is_object',
-            'int' => 'is_int',
-            'string' => 'is_string',
-            'bool' => 'is_bool',
-            'float' => 'is_float',
-            'numeric' => 'is_numeric',
-            'callable' => 'is_callable',
-            'scalar' => 'is_scalar',
-        );
-        $expr = '';
-        if ($testType === 'null') {
-            $expr = $var . ($negate ? ' !== null' : ' === null');
-        } elseif (isset($funcMap[$testType])) {
-            $expr = ($negate ? '!' : '') . $funcMap[$testType] . '(' . $var . ')';
-        }
-
-        return ZPTE_DELIMITER_LOGIC_LEFT . $matches[1] . " " . $expr . ($rest ? " " . $rest : "") . " " . ZPTE_DELIMITER_LOGIC_RIGHT;
-    }
-
     // }}}
 
     /**
@@ -6124,38 +6075,15 @@ private static function escapeHaltHtml($value)
             return true;
         }
         $pathname = Zpte::adjustDir($pathname);
-        if (PHP_VERSION >= '5.0.0') {
-            // v1.14.0：@ 抑制 + 结果复核——并发冷启动时多进程同时 mkdir
-            // 会有一个收到 "File exists" 警告（旧实现无 @ 会打进页面）
-            $m = (null != $context ? @mkdir($pathname, $mode, $recursive, $context) : ($recursive ? @mkdir($pathname, $mode, $recursive) : (null != $mode ? @mkdir($pathname, $mode) : @mkdir($pathname))));
-            if (!$m && !is_dir($pathname)) {
-                return false;
-            }
-            self::$dirExistMemo[$pathname] = true;
-            @chmod($pathname, $mode);
-        } else {
-            if ($recursive) {
-                $a = explode(DIRECTORY_SEPARATOR, $pathname);
-                $b = substr($pathname, 0, 1) == DIRECTORY_SEPARATOR ? DIRECTORY_SEPARATOR : '';
-                foreach ($a as $v) {
-                    $b .= $v . DIRECTORY_SEPARATOR;
-                    if (!@file_exists($b)) {
-                        @mkdir($b, $mode);
-                        @chmod($b, $mode);
-                    }
-                }
-                return true;
-            } elseif (null != $mode) {
-                $m = mkdir($pathname, $mode);
-                @chmod($pathname, $mode);
-            } elseif ($pathname && PHP_VERSION < '4.2.0') {
-                $m = mkdir($pathname, 0777);
-                @chmod($pathname, 0777);
-            } else {
-                $m = mkdir($pathname);
-            }
+        // v1.14.0：@ 抑制 + 结果复核——并发冷启动时多进程同时 mkdir
+        // 会有一个收到 "File exists" 警告（旧实现无 @ 会打进页面）
+        $m = (null != $context ? @mkdir($pathname, $mode, $recursive, $context) : ($recursive ? @mkdir($pathname, $mode, $recursive) : (null != $mode ? @mkdir($pathname, $mode) : @mkdir($pathname))));
+        if (!$m && !is_dir($pathname)) {
+            return false;
         }
-        return $m;
+        self::$dirExistMemo[$pathname] = true;
+        @chmod($pathname, $mode);
+        return true;
     }
 
     /**
@@ -7127,7 +7055,7 @@ private static function escapeHaltHtml($value)
      * @access private
      * @static
      */
-    private static function compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens = null)
+    private static function compileViaTokensCore($s, $tplDir, $cacheDir, $tplFileName, $EOB, $tokens)
     {
         // 循环对象栈变量（旧阶段 2 同款唯一名，支持嵌套循环互不污染）
         $loopStackVar = '__zpte_loop_stack_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
@@ -7135,10 +7063,6 @@ private static function escapeHaltHtml($value)
         $loopSavedVar = '__zpte_loop_saved_' . self::$compileSeqPrefix . '_' . (self::$compileSeq++) . '__';
         // 块栈镜像：循环 else 挂靠与闭合形态需要知道当前嵌套的循环家族
         $loopStack = array();
-        // D5：结构校验阶段已词法分析过时直接复用 token 流（避免双跑）
-        if ($tokens === null) {
-            $tokens = self::lexTokenStream($s);
-        }
         // P3：token 流可能是生成器（lexTokenStream）——预扫描
         // （foreach 块 else 归属）与主循环需各遍历一次，物化为数组复用。
         // 物化期间置 lexDeferError：词法未闭合错误改产 lex_error token

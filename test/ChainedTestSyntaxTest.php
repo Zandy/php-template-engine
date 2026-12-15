@@ -289,9 +289,10 @@ class ChainedTestSyntaxTest extends TestKit
     /**
      * 测试 is 测试与普通 PHP 表达式的混合写法（评审缺陷修复）
      *
-     * 历史缺陷：processSingleTestDirective 的守卫只放行文字 and/or，
+     * 历史缺陷：旧单式 is 转换的守卫只放行文字 and/or，
      * 符号 &&/|| 连接的普通表达式被整句放弃（原样保留 → 非法 PHP，运行时才炸）。
-     * 守卫应只拦"rest 中仍有 is 测试语法"（防双重转换），符号连接符应放行。
+     * 现行 convertTest 闭包守卫只拦「rest 中仍有 is 测试语法」（防双重转换），
+     * 符号连接符应放行。
      */
     public function testMixedWithRegularExpressions()
     {
