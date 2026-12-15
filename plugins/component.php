@@ -314,7 +314,34 @@ if (!function_exists('zpte_component_emit_render')) {
             return ''; // 键不匹配：忽略（防御）
         }
         $frame = array_pop($stack);
+        return zpte_component_emit_frame_render($frame);
+    }
+}
+
+if (!function_exists('zpte_component_frame_take')) {
+    /**
+     * 弹出栈顶 pending 帧并返回完整快照（供 defer 流式延迟渲染；不压 emit 帧）
+     */
+    function zpte_component_frame_take()
+    {
+        $stack = &zpte_component_stack();
+        $n = count($stack);
+        if ($n === 0 || $stack[$n - 1]['type'] !== 'pending') {
+            return null;
+        }
+        return array_pop($stack);
+    }
+}
+
+if (!function_exists('zpte_component_emit_frame_render')) {
+    /**
+     * 压入帧快照并以当前 OB 层重锚 obLevel 后渲染骨架返回 HTML（防跨阶段陈旧 obLevel 误关外层缓冲）
+     */
+    function zpte_component_emit_frame_render(array $frame)
+    {
+        $stack = &zpte_component_stack();
         $frame['type'] = 'emit';
+        $frame['obLevel'] = ob_get_level();
         $stack[] = $frame;
         $level = ob_get_level();
         ob_start();
@@ -595,6 +622,50 @@ if (!function_exists('zpte_component_extract_cache_spec')) {
             return $rest;
         }
         return $params;
+    }
+}
+
+if (!function_exists('zpte_component_extract_defer_spec')) {
+    /** 顶层引号感知提取 defer 属性（无值 defer 等同 defer="append"） */
+    function zpte_component_extract_defer_spec($params, &$spec = null)
+    {
+        $spec = null;
+        $rest = '';
+        $len = strlen($params);
+        $i = 0;
+        while ($i < $len) {
+            $ch = $params[$i];
+            if ($ch === '"' || $ch === "'") {
+                $q = $ch;
+                $j = $i + 1;
+                while ($j < $len) {
+                    if ($params[$j] === '\\') {
+                        $j += 2;
+                        continue;
+                    }
+                    if ($params[$j] === $q) {
+                        $j++;
+                        break;
+                    }
+                    $j++;
+                }
+                $rest .= substr($params, $i, $j - $i);
+                $i = $j;
+                continue;
+            }
+            if (preg_match('/\Gdefer(?:\s*=\s*("([^"]*)"|\'([^\']*)\'|([^\s]+)))?/i', $params, $m, 0, $i)
+                && ($i === 0 || !preg_match('/[A-Za-z0-9_\-]/', $params[$i - 1]))
+                && ($i + strlen($m[0]) >= $len || !preg_match('/[A-Za-z0-9_\-]/', $params[$i + strlen($m[0])]))
+            ) {
+                $val = isset($m[2]) && $m[2] !== '' ? $m[2] : (isset($m[3]) && $m[3] !== '' ? $m[3] : (isset($m[4]) && $m[4] !== '' ? $m[4] : 'append'));
+                $spec = array('mode' => trim($val));
+                $i += strlen($m[0]);
+                continue;
+            }
+            $rest .= $ch;
+            $i++;
+        }
+        return $spec !== null ? $rest : $params;
     }
 }
 
@@ -896,6 +967,14 @@ if (!function_exists('zpte_component_compile_handler')) {
         $tplName = zpte_component_parse_name($params);
         if ($tplName === '') {
             return '<!-- ZPTE ' . $directive . ': 缺少 name 属性 -->';
+        }
+        $deferSpec = null;
+        $paramsNoDefer = zpte_component_extract_defer_spec($params, $deferSpec);
+        if ($deferSpec !== null) {
+            if (!function_exists('zpte_defer_compile_handler')) {
+                Zpte::halt('组件 ' . $tplName . ' 使用 defer 需要加载 plugins/component-defer.php', true);
+            }
+            return zpte_defer_compile_handler($directive, $tplName, $paramsNoDefer, $content, $context, $deferSpec);
         }
         $cacheSpec = null;
         $paramsForAttrs = zpte_component_extract_cache_spec($params, $cacheSpec);

@@ -3279,6 +3279,74 @@ private static function escapeHaltHtml($value)
     }
 
     /**
+     * v1.22.0：流式渲染入口（生成器）——首屏骨架先 yield，defer 慢组件随后逐个产出
+     *
+     * 阶段 1 复用 outString（OB 自开自关）；每次 yield 前挂起流上下文防交叉污染；
+     * finally 仅丢弃本流剩余队列（绝不 yield），shutdown 不会倾倒未消费组件。
+     *
+     * @param string $tplFileName 模板名
+     * @param string $tplDir 模板目录
+     * @param string $cacheDir 缓存目录
+     * @param array|null $vars 模板变量
+     * @param array $options 可选 emitHead（默认 true）
+     * @return \Generator（仅 docblock，守 PHP 5.6 无返回类型声明）
+     */
+    public static function stream($tplFileName, $tplDir = '', $cacheDir = '', $vars = null, array $options = array())
+    {
+        $streamId = function_exists('zpte_defer_begin_stream') ? zpte_defer_begin_stream() : null;
+        try {
+            $head = self::outString($tplFileName, $tplDir, $cacheDir, false, $vars);
+            if ($streamId !== null) {
+                zpte_defer_suspend_stream($streamId);
+            }
+            if (!isset($options['emitHead']) || $options['emitHead'] !== false) {
+                yield $head;
+            }
+            if ($streamId !== null) {
+                zpte_defer_resume_stream($streamId);
+                while ($item = zpte_defer_dequeue($streamId)) {
+                    yield zpte_defer_render_item($item);
+                }
+                zpte_defer_end_stream($streamId, false);
+                $streamId = null;
+            }
+        } finally {
+            if ($streamId !== null) {
+                zpte_defer_end_stream($streamId, true);
+            }
+        }
+    }
+
+    /**
+     * v1.22.0：回调式流式输出——逐块回调 $onChunk；为 null 时直接 echo 并刷新当前顶层 OB
+     *
+     * @param string $tplFileName 模板名
+     * @param string $tplDir 模板目录
+     * @param string $cacheDir 缓存目录
+     * @param array|null $vars 模板变量
+     * @param callable|null $onChunk 块回调 function(string $chunk)
+     * @param array $options 透传 stream() 选项
+     * @return void
+     */
+    public static function outStream($tplFileName, $tplDir = '', $cacheDir = '', $vars = null, $onChunk = null, array $options = array())
+    {
+        if ($onChunk !== null && !is_callable($onChunk)) {
+            self::halt('outStream 的 onChunk 必须是可调用对象或 null', true);
+        }
+        foreach (self::stream($tplFileName, $tplDir, $cacheDir, $vars, $options) as $chunk) {
+            if ($onChunk !== null) {
+                call_user_func($onChunk, $chunk);
+            } else {
+                echo $chunk;
+                if (ob_get_level() > 0) {
+                    @ob_flush();
+                }
+                @flush();
+            }
+        }
+    }
+
+    /**
      * v1.22.0：只读暴露编译配置签名（供组件级缓存键纳入 auto_escape/默认转义/沙箱等安全维度）
      * 仅委托既有私有实现，零行为变化。
      */
