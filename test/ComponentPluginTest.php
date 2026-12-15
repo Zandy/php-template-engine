@@ -237,7 +237,7 @@ class ComponentPluginTest extends TestKit
         // Windows 适配（CI run 2316）：cmd 的 escapeshellarg/引号语义差异
         // 致子进程渲染失败——Windows 改进程内渲染（8.x Throwable 可捕获，
         // 子进程隔离的 5.6 fatal 风险不适用）；其余平台维持子进程
-        if (PHP_OS_FAMILY === 'Windows') {
+        if (TestKit::isWindows()) {
             $GLOBALS['siteConf'] = array(
                 'tplDir' => $this->root . 'tpl/',
                 'tplBaseDir' => $this->root,

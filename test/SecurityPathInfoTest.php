@@ -208,7 +208,7 @@ class SecurityPathInfoTest extends TestKit
         // Windows runner 有差异（日志文件未生成/路径形态）——页面脱敏
         // （安全核心：不含 rootTag/tplDir、含模板名）在 Windows 单独断言，
         // 日志完整性断言在 Windows 降级（error_log 语义平台差异，已知项）
-        if (PHP_OS_FAMILY === 'Windows') {
+        if (TestKit::isWindows()) {
             $missingOk = strpos($missingOut, $rootTag) === false
                 && strpos($missingOut, $tplDir) === false
                 && strpos($missingOut, 'missing.htm') !== false;

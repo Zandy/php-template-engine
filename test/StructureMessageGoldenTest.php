@@ -167,7 +167,7 @@ class StructureMessageGoldenTest extends TestKit
         // Windows 适配（CI run 2316）：PHP Windows 的 exit(255) 经 cmd/shell
         // 语义映射为 1（POSIX 为 255）——告警链路守护的实质是「非 0 退出」，
         // 断言按平台分支（Windows: >=1 且非 0；POSIX: === 255）
-        if (PHP_OS_FAMILY === 'Windows') {
+        if (TestKit::isWindows()) {
             $this->assertTrue($haltRc >= 1, 'halt 退出码非 0（Windows 语义），实际 ' . $haltRc);
         } else {
             $this->assertTrue($haltRc === 255, 'halt 退出码 255（告警链路守护），实际 ' . $haltRc);

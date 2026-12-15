@@ -51,6 +51,13 @@ class TestKit
             '期望 ' . var_export($expected, true) . '，实际 ' . var_export($actual, true));
     }
 
+    /** 是否 Windows 平台（PHP_OS_FAMILY 为 7.2+ 常量，5.6–7.1 回退 PHP_OS 前缀判定） */
+    public static function isWindows()
+    {
+        $family = defined('PHP_OS_FAMILY') ? PHP_OS_FAMILY : (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN' ? 'Windows' : '');
+        return $family === 'Windows';
+    }
+
     /** 项目根目录（引擎仓库根） */
     public static function baseDir()
     {

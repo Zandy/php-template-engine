@@ -1,5 +1,32 @@
 # 更新日志
 
+## v1.21.1（2026-12-15）
+
+**跨平台健壮性与测试深化批**——Windows 原生并发测试解封、并发冷启动目录
+创建竞态修复、子进程测试基建统一与覆盖率深化。
+
+- **并发冷启动 `mkdir` 竞态修复**：多进程同时递归创建缓存目录时，中间层被
+  抢先创建（`EEXIST`）会导致原生递归 `mkdir` 提前中止返回 `false`，叠加
+  带尾斜杠路径的 `is_dir` 负缓存使目录已存在仍误判失败；现清理路径 stat
+  缓存并做 2ms 短退避有限重试（3 次），目录存在 memo 命中的热路径零额外开销
+- **Windows 跨平台并发与测试适配**：
+  - `ConcurrencyFixTest` / `ConcurrencyP1Test` / `CompileLockTest` 从
+    `pcntl_fork` 移植至 `proc_open` 独立 worker（`TestKit::spawnWorkers` +
+    就绪/go 文件屏障），25 个并发用例在 Windows 原生真实执行、零跳过
+  - 并发用例补 worker 退出码与扰动删除计数断言，杜绝「部分 worker 崩溃」
+    或「扰动未生效」的假绿；`A-5` 清缓存扰动改 200ms 间歇窗口以兼容
+    Windows 子进程语法检查耗时
+  - 清除测试子进程中的裸 `php` 命令、`-r` 单引号传码与 `2>/dev/null`
+    （统一 `TestKit::runScriptFile` / `lintFile`，使用 `PHP_BINARY` 与
+    临时 stderr 文件）；收敛 `TestKit::isWindows()`，修复 PHP 5.6–7.1 下
+    `PHP_OS_FAMILY` 未定义常量 Notice；移除零调用方的 `platform_guard.php`
+- **不可达死代码清理**：移除旧正则流水线残留的 `processSingleTestDirective`、
+  `Zpte::mkdir` 的 PHP 4 分支及 `compileViaTokensCore` 的 `$tokens = null`
+  兜底（两处调用均显式传入 token 流）
+- **测试覆盖与正确性深化**：Template.php PCOV 行覆盖率 72.48% → 77.25%
+  （38 个套件子进程接入统一采集钩子、并发 worker 接入采集、修复
+  `MutationGapTest` V26/V53 空转测试、补 ICU 畸形分支诊断与插件指令注册防护回归锁）
+
 ## v1.21.0（2026-12-13）
 
 **反转结构批**——一切核心是 Zpte：真身搬家进 Zpte 系，`Zandy_Template` 系变

@@ -36,7 +36,7 @@ class IsTestGeneralizationTest extends TestKit
         // cmd 的 escapeshellarg/引号规则与 POSIX 差异导致子进程命令失败
         // （shell_exec 返回 NULL）——Windows 改进程内渲染（8.x Throwable
         // 可捕获，子进程隔离的 5.6 fatal 风险不适用）；其余平台维持子进程
-        if (PHP_OS_FAMILY === 'Windows') {
+        if (TestKit::isWindows()) {
             $root = sys_get_temp_dir() . '/zpte_isg_' . uniqid() . '/';
             mkdir($root . 'tpl', 0777, true);
             mkdir($root . 'cache', 0777, true);
