@@ -600,8 +600,10 @@ if (!function_exists('zpte_component_extract_cache_spec')) {
 
 if (!function_exists('zpte_component_is_static_body')) {
     /**
-     * 纯静态组件体判定（after 阶段 $content 为编译产物形态）：
-     * 先剥首尾各一个上下文边界，再循环剥离完整静态输出块，残余须为无动态标记纯文本
+     * 纯静态组件体判定（兼容原文与产物两种输入形态）：
+     * - 含 EOB 碎片或 heredoc 开标记（产物形态）：先剥首尾各一个上下文边界，再循环剥完整静态块
+     * - 纯原文形态（heredoc/nowdoc 纯文本）：拒绝指令/输出定界符与 PHP 开标签；heredoc 另拒绝未转义 $
+     * - quote / native 产物：先剥首尾边界再循环剥完整静态输出块
      */
     function zpte_component_is_static_body($content, $EOB)
     {
@@ -621,10 +623,19 @@ if (!function_exists('zpte_component_is_static_body')) {
             $stripped = preg_replace('/\s*echo\s+\'(?:[^\'\\\\]|\\\\.)*\'\s*;/s', '', $stripped);
             return trim($stripped) === '';
         }
-        // heredoc / nowdoc：不得含 PHP 开标签；先剥首闭合边界与尾重开边界，再循环剥完整静态块
+        // heredoc / nowdoc
         if (strpos($content, '<?') !== false) {
             return false;
         }
+        $isProduct = strpos($content, $EOB) !== false || strpos($content, '<<<') !== false;
+        if (!$isProduct) {
+            // 原文形态：输出定界符 {$ / {| / {echo 必属动态；heredoc 未转义 $ 会插值（nowdoc 豁免裸 $）
+            if (preg_match('/\{(?:\$|\||echo\b)/i', $content)) {
+                return false;
+            }
+            return $mode === 'nowdoc' ? true : !preg_match('/(?<!\\\\)\$(?:[A-Za-z_{(])/', $content);
+        }
+        // 产物形态：先剥首闭合边界与尾重开边界，再循环剥完整静态块
         $open = $mode === 'nowdoc' ? "<<<\\s*'" . $eobQ . "'" : "<<<\\s*" . $eobQ;
         $bodyPat = $mode === 'nowdoc'
             ? "(?:(?!\\r?\\n\\s*" . $eobQ . ";).)*"
@@ -636,7 +647,6 @@ if (!function_exists('zpte_component_is_static_body')) {
             $prev = $stripped;
             $stripped = preg_replace('/\s*echo\s+' . $open . '\r?\n' . $bodyPat . '\r?\n\s*' . $eobQ . ';/s', '', $stripped);
         }
-        // 合法裸文本不得含未转义 $变量/表达式（引擎词法器遇 $var 必产动态岛），也不得残留 EOB 碎片
         return !preg_match('/(?<!\\\\)\$(?:[A-Za-z_{(])/', $stripped) && strpos($stripped, $EOB) === false;
     }
 }
@@ -678,7 +688,7 @@ if (!function_exists('zpte_component_compile_cache_expr')) {
             if ($tail !== '') {
                 $out .= ($out === '' ? '' : ' . ') . var_export($tail, true);
             }
-            if ($out === '' || preg_match('/\{\$(?![A-Za-z_])/', $raw)) {
+            if ($out === '' || preg_match('/\{\$(?![A-Za-z_])/', $raw) || preg_match('/\{\$[A-Za-z_][^\}]*/', preg_replace('/\{\$[A-Za-z_]\w*(?:(?:\[\s*[\'"]?[A-Za-z0-9_]+[\'"]?\s*\])|(?:->[A-Za-z_]\w*))*\}/', '', $raw))) {
                 Zpte::halt($what . ' 含不支持的插值语法', true);
             }
             return $out;
