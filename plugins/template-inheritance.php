@@ -528,7 +528,8 @@ Zpte::registerDirective('block', function ($content, $params, $context) {
     }
     $left = ZPTE_DELIMITER_LOGIC_LEFT;
     $right = ZPTE_DELIMITER_LOGIC_RIGHT;
-    return $left . '__zpte_comp_block name=' . json_encode($name) . $right
+    // name 原样双引号透传（不 json_encode——避免中文名被 \uXXXX 转义后与 after 阶段提取失配）
+    return $left . '__zpte_comp_block name="' . $name . '"' . $right
         . $content
         . $left . '/__zpte_comp_block' . $right;
 }, 'before');

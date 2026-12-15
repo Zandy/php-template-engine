@@ -471,6 +471,34 @@ class ComponentPluginTest extends TestKit
         );
     }
 
+    /** 复核 P1 回归：非 ASCII（中文）block 名在 embed 覆盖时不得因编码失配静默失效 */
+    public function testNonAsciiBlockNameEmbed()
+    {
+        self::writeTemplate($this->root, 'cn_card.htm',
+            '<h1><!--{block name="标题"}-->默认标题<!--{/block}--></h1>');
+        self::writeTemplate($this->root, 'cn_page.htm',
+            '<!--{embed name="cn_card.htm"}--><!--{slot name="标题"}-->新标题<!--{/slot}--><!--{/embed}-->');
+        $out = $this->renderWithBlocks('cn_page.htm');
+        $this->assertEquals('<h1>新标题</h1>', $out, '中文 block 名 embed 覆盖正常生效（不静默丢弃）');
+    }
+
+    /** 复核 P2 回归：属性值内的 with 文本不得被 extract_with 截断篡改或误判缺等号 */
+    public function testWithKeywordInsideAttrValue()
+    {
+        self::writeTemplate($this->root, 'tip_card.htm', '<span>{$tip}</span>');
+        $t1 = 't1_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $t1,
+            '<!--{embed name="tip_card.htm" tip="先 with=[1] 再确认"}--><!--{/embed}-->');
+        $this->assertEquals('<span>先 with=[1] 再确认</span>', $this->render($t1),
+            '属性值内含 with=[1] 文本原样保留，不被提取器截断篡改');
+
+        $t2 = 't2_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $t2,
+            '<!--{embed name="tip_card.htm" tip="go with me"}--><!--{/embed}-->');
+        $this->assertEquals('<span>go with me</span>', $this->render($t2),
+            '属性值内含 "go with me" 不触发缺等号误 halt');
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -493,6 +521,8 @@ class ComponentPluginTest extends TestKit
         $this->testStaleFrameGuardOnBareSlot();
         $this->testEmbedWithBlockSkeleton();
         $this->testEmbedWithExpressionAttrs();
+        $this->testNonAsciiBlockNameEmbed();
+        $this->testWithKeywordInsideAttrValue();
 
         $ok = $this->summary('组件与槽插件');
         self::cleanupRoots();

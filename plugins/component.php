@@ -322,69 +322,97 @@ if (!function_exists('zpte_component_render')) {
     }
 }
 
-if (!function_exists('zpte_component_parse_attrs')) {
+if (!function_exists('zpte_component_extract_with')) {
     /**
-     * 编译期参数解析：name + k="v" 标量属性对 → PHP 数组字面量代码
-     * （v1 安全口径：仅字符串标量属性，无表达式求值——沙箱零绕过面）
+     * 引号感知顶层扫描提取 with=[...] / with=array(...) / with=$expr 表达式
+     * （对齐 zpte_component_parse_name 的 M4 形态：单/双引号字符串内的 with 文本
+     * 一律跳过，防 tip="go with me" 误拒或 tip="with=[1]" 被截断篡改）。
      *
-     * @param string $params 标签参数（已 trim）
-     * @param string $tplName 组件模板名
-     * @return string PHP 数组字面量代码（含 name 键）
+     * @param string $params 原始参数串
+     * @param string|null &$withExpr 提取出的 with 表达式（无则为 null）
+     * @param bool &$bareWith 是否遇到引号外缺等号的 with 词形
+     * @return string 剔除 with 段后的剩余参数串
      */
-    /**
-     * 从组件参数中提取 with=[...] / with=array(...) / with=$expr 表达式（平衡括号与引号扫描，
-     * 支持嵌套数组与字符串内 ] 字符），返回剔除 with 段后的剩余参数串。
-     */
-    function zpte_component_extract_with($params, &$withExpr)
+    function zpte_component_extract_with($params, &$withExpr, &$bareWith = false)
     {
         $withExpr = null;
-        if (!preg_match('/(?<![A-Za-z0-9_\-])with\s*=\s*/i', $params, $m, PREG_OFFSET_CAPTURE)) {
-            return $params;
-        }
-        $start = $m[0][1];
-        $exprStart = $start + strlen($m[0][0]);
+        $bareWith = false;
         $len = strlen($params);
-        $i = $exprStart;
-        $end = $i;
-        if ($i < $len && ($params[$i] === '[' || $params[$i] === '(')) {
-            $open = $params[$i];
-            $close = $open === '[' ? ']' : ')';
-            $depth = 0;
-            $quote = null;
-            for (; $i < $len; $i++) {
-                $ch = $params[$i];
-                if ($quote !== null) {
-                    if ($ch === '\\') {
-                        $i++;
-                    } elseif ($ch === $quote) {
-                        $quote = null;
-                    }
+        $quote = null;
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $params[$i];
+            if ($quote !== null) {
+                if ($ch === '\\') {
+                    $i++;
+                } elseif ($ch === $quote) {
+                    $quote = null;
+                }
+                continue;
+            }
+            if ($ch === "'" || $ch === '"') {
+                $quote = $ch;
+                continue;
+            }
+            // 引号外：词首守卫 + with 关键字（后随空白/=/[/(/{
+            if (($i === 0 || !preg_match('/[A-Za-z0-9_\-]/', $params[$i - 1]))
+                && strncasecmp(substr($params, $i, 4), 'with', 4) === 0
+                && ($i + 4 >= $len || !preg_match('/[A-Za-z0-9_]/', $params[$i + 4]))
+            ) {
+                $j = $i + 4;
+                while ($j < $len && ctype_space($params[$j])) {
+                    $j++;
+                }
+                if ($j >= $len || $params[$j] !== '=') {
+                    $bareWith = true;
+                    $i += 3;
                     continue;
                 }
-                if ($ch === "'" || $ch === '"') {
-                    $quote = $ch;
-                } elseif ($ch === $open) {
-                    $depth++;
-                } elseif ($ch === $close) {
-                    $depth--;
-                    if ($depth === 0) {
-                        $end = $i + 1;
-                        break;
+                $j++;
+                while ($j < $len && ctype_space($params[$j])) {
+                    $j++;
+                }
+                $exprStart = $j;
+                $end = $j;
+                if ($j < $len && ($params[$j] === '[' || $params[$j] === '(')) {
+                    $open = $params[$j];
+                    $close = $open === '[' ? ']' : ')';
+                    $depth = 0;
+                    $innerQuote = null;
+                    for (; $j < $len; $j++) {
+                        $c = $params[$j];
+                        if ($innerQuote !== null) {
+                            if ($c === '\\') {
+                                $j++;
+                            } elseif ($c === $innerQuote) {
+                                $innerQuote = null;
+                            }
+                            continue;
+                        }
+                        if ($c === "'" || $c === '"') {
+                            $innerQuote = $c;
+                        } elseif ($c === $open) {
+                            $depth++;
+                        } elseif ($c === $close) {
+                            $depth--;
+                            if ($depth === 0) {
+                                $end = $j + 1;
+                                break;
+                            }
+                        }
+                    }
+                    if ($depth !== 0) {
+                        $end = $len;
+                    }
+                } else {
+                    while ($end < $len && !ctype_space($params[$end])) {
+                        $end++;
                     }
                 }
-            }
-            if ($depth !== 0) {
-                $end = $len;
-            }
-        } else {
-            // 变量/常量/函数调用等无外层括号形态：读取到下一个空白分隔的属性前
-            while ($end < $len && !ctype_space($params[$end])) {
-                $end++;
+                $withExpr = trim(substr($params, $exprStart, $end - $exprStart));
+                return substr($params, 0, $i) . ' ' . substr($params, $end);
             }
         }
-        $withExpr = trim(substr($params, $exprStart, $end - $exprStart));
-        $rest = substr($params, 0, $start) . ' ' . substr($params, $end);
-        return $rest;
+        return $params;
     }
 }
 
@@ -398,9 +426,10 @@ if (!function_exists('zpte_component_parse_attrs')) {
     function zpte_component_parse_attrs($params, $tplName)
     {
         $withExpr = null;
-        $restParams = zpte_component_extract_with($params, $withExpr);
+        $bareWith = false;
+        $restParams = zpte_component_extract_with($params, $withExpr, $bareWith);
         // 缺等号形态（with [...] / with {...}）显式 halt，防静默丢参（对齐 template 指令契约）
-        if (preg_match('/(?<![A-Za-z0-9_\-])with(?=\s|[\[\{\(]|$)/i', $restParams)) {
+        if ($bareWith) {
             Zpte::halt('模板语法错误：组件 with 传参缺少 "="——正确形态 <!--{component name="c.htm" with=["k" => $v]}-->', true);
         }
         $attrs = array();
