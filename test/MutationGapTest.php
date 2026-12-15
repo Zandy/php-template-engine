@@ -113,7 +113,7 @@ Zpte::outCache(' . var_export($name, true) . ', $tplDir, $cacheDir, true);');
         $outText = TestKit::runScriptFile($runner, array(), $v26Code);
         unlink($runner);
         if (strpos($outText, 'SYMLINK_UNSUPPORTED') !== false) {
-            $this->assertTrue(true, '符号链接创建不可用（环境限制，跳过断言）');
+            $this->assertTrue(true, '符号链接创建不可用（如 Windows 无 SeCreateSymbolicLinkPrivilege 权限，跳过断言）');
         } else {
             $this->assertTrue(
                 $v26Code !== 0 && strpos($outText, '符号链接') !== false,

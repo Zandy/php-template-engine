@@ -129,12 +129,15 @@ class PluginDefectsTest extends TestKit
             $errs[] = $str;
             return true;
         });
-        Zpte::registerDirective('', function () { return ''; });
-        Zpte::registerDirective($badPos, function () { return 'OK'; }, 'sideways');
-        Zpte::registerDirective('if', function () { return 'EVIL'; }, 'after', array('deprecated' => array('since' => '9.9')));
-        Zpte::registerDirective($dup, function () { return 'FIRST'; });
-        Zpte::registerDirective($dup, function () { return 'SECOND'; }, 'after', array('deprecated' => array('since' => '9.9')));
-        restore_error_handler();
+        try {
+            Zpte::registerDirective('', function () { return ''; });
+            Zpte::registerDirective($badPos, function () { return 'OK'; }, 'sideways');
+            Zpte::registerDirective('if', function () { return 'EVIL'; }, 'after', array('deprecated' => array('since' => '9.9')));
+            Zpte::registerDirective($dup, function () { return 'FIRST'; });
+            Zpte::registerDirective($dup, function () { return 'SECOND'; }, 'after', array('deprecated' => array('since' => '9.9')));
+        } finally {
+            restore_error_handler();
+        }
 
         $joined = implode("\n", $errs);
         $this->assertTrue(count($errs) === 4, '四类非法/冲突注册各触发一次告警（实际 ' . count($errs) . ' 次）');
