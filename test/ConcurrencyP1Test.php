@@ -36,7 +36,7 @@
  *   C 组（批次 2 文档遗留）
  *   C-1 extensions.md/llms-full.txt 的 validator 执行点描述过时（P0-7 后仅前置一次）
  *
- * 编写守则：halt 会 die 的用例一律子进程验证；worker 不可用时并发用例跳过。
+ * 编写守则：halt 会 die 的用例一律子进程验证；并发用例经 proc_open worker 执行，不可用即失败。
  */
 
 require_once __DIR__ . '/../Template.php';
@@ -303,7 +303,7 @@ $deadline = microtime(true) + 5.0;
 while (!file_exists($go) && microtime(true) < $deadline) {
     usleep(5000);
 }
-Zpte::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/');
+Zpte::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/', false, ZPTE_CACHE_MOD_HTML, array('x' => 'V'));
 exit(0);
 PHP
         );
@@ -513,6 +513,9 @@ PHP
             TestKit::collectWorkers($runnerPool)
         );
         $this->assertTrue($readyOk && $doneOk, 'A-5 删除器就绪且 runner 5s 内落盘');
+        $deleted = (int)@file_get_contents($countFile);
+        $this->assertWorkersOk($res, 'A-5');
+        $this->assertTrue($deleted > 0, 'A-5 扰动非空转：实际删除产物 ' . $deleted . ' 次');
         $resStr = (string)@file_get_contents($resultFile);
         parse_str(str_replace(';', '&', $resStr), $m);
         $mRenders = isset($m['renders']) ? $m['renders'] : 0;

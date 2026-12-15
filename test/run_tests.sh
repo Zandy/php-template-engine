@@ -18,22 +18,9 @@ run_test() {
     echo ""
 }
 
-# 跨平台说明：symlink 单点由 MutationGapTest 用例内自跳过覆盖；并发竞态经
-# TestKit::runWorkers 的 proc_open worker + 就绪屏障在 Windows 原生多进程执行。
-# Windows 平台守卫：POSIX 专属语义（权限位等）套件跳过；symlink 单点与并发竞态均已跨平台化
-# （并发经 TestKit::runWorkers 的 proc_open worker + 就绪屏障，Windows 原生多进程执行）。
-# skipped ≠ failed——跨平台矩阵绿灯 = 剩余用例真实通过（Windows 适配专项收敛后
-# 逐套件迁回完整断言）。macOS / Linux 全量照跑。
-IS_WINDOWS=$(php -r 'echo (defined("PHP_OS_FAMILY") ? PHP_OS_FAMILY : (strtoupper(substr(PHP_OS,0,3)) === "WIN" ? "Windows" : "Unknown"));')
-run_test_posix() {
-    local name="$1"
-    if [ "$IS_WINDOWS" = "Windows" ]; then
-        echo "○ [SKIP] $name（Windows 平台跳过：依赖 POSIX 专属语义）"
-        echo ""
-        return 0
-    fi
-    run_test "$name"
-}
+# 跨平台说明：全部用例（含 symlink 单点与并发竞态）在各平台真实执行；
+# symlink 单点由 MutationGapTest 用例内自跳过覆盖，并发竞态经 TestKit::runWorkers
+# 的 proc_open worker + 就绪屏障在 Windows 原生多进程执行。macOS / Linux / Windows 全量照跑。
 
 echo "=========================================="
 echo "运行 Zpte 单元测试套件"

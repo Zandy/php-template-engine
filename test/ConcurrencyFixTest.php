@@ -12,7 +12,7 @@
  *        修复：isCompiledCacheStale 在 mtime 判定后追加产物头 ZPTE-TPL-MD5
  *        内容指纹比对（默认启用）。
  *
- * 编写守则：halt 会 die 的用例一律子进程验证；worker 不可用时并发用例跳过。
+ * 编写守则：halt 会 die 的用例一律子进程验证；并发用例经 proc_open worker 执行，不可用即失败。
  */
 
 require_once __DIR__ . '/../Template.php';
