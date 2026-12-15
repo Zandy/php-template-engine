@@ -50,12 +50,16 @@ class ComponentDeferModesTest extends TestKit
         $GLOBALS['siteConf']['tpl_defer_allow_script'] = true;
         $GLOBALS['siteConf']['tpl_defer_csp_nonce'] = 'abc"<>123';
         self::writeTemplate($this->root, 'xss_s.htm', '</script><script>alert(1)</script><!--' . "\xe2\x80\xa8" . "\xe2\x80\xa9" . '尾');
-        self::writeTemplate($this->root, 'p_xss.htm', '<div id="zpte-defer-x">默认</div><!--{component name="xss_s.htm" defer="script"}--><!--{/component}-->');
+        self::writeTemplate($this->root, 'p_xss.htm', '<!--{component name="xss_s.htm" defer="script"}-->默认<!--{/component}-->');
         $chunksX = array();
         foreach (Zpte::stream('p_xss.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
             $chunksX[] = $c;
         }
         $scriptBlock = isset($chunksX[1]) ? $chunksX[1] : '';
+        preg_match('/<div id="([^"]+)">/', $chunksX[0], $mDiv);
+        preg_match('/getElementById\("([^"]+)"\)/', $scriptBlock, $mJs);
+        $this->assertTrue(isset($mDiv[1], $mJs[1]) && $mDiv[1] === $mJs[1],
+            'P1：编译器真实首屏占位 id 与回填脚本 domId 严格一致（div=' . (isset($mDiv[1]) ? $mDiv[1] : '?') . '；js=' . (isset($mJs[1]) ? $mJs[1] : '?') . '）');
         $this->assertTrue(strpos($scriptBlock, '<script') === 0, 'script 开启后阶段 2 产出 script 块');
         $inner = preg_replace('/^<script[^>]*>|<\/script>$/', '', $scriptBlock);
         $this->assertTrue(strpos($inner, '</script>') === false && strpos($inner, '<!--') === false,
@@ -69,7 +73,7 @@ class ComponentDeferModesTest extends TestKit
 
         // ③ script 非法 UTF-8：json_encode===false → fail-closed 不输出脚本
         self::writeTemplate($this->root, 'bad_utf.htm', "\xff\xfe\xfd");
-        self::writeTemplate($this->root, 'p_badutf.htm', '<div id="zpte-defer-x">默认</div><!--{component name="bad_utf.htm" defer="script"}--><!--{/component}-->');
+        self::writeTemplate($this->root, 'p_badutf.htm', '<!--{component name="bad_utf.htm" defer="script"}-->默认<!--{/component}-->');
         $chunksBad = array();
         foreach (Zpte::stream('p_badutf.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
             $chunksBad[] = $c;
@@ -115,6 +119,39 @@ class ComponentDeferModesTest extends TestKit
             return false;
         }) === false, '白名单外模板验签拒绝');
         unset($GLOBALS['siteConf']['tpl_defer_secret'], $GLOBALS['siteConf']['tpl_defer_allow_script']);
+
+        // ⑥ P2：宿主 ini arg_separator.output 非 & 时 ESI 签名与 URL 仍正常
+        $prevSep = ini_get('arg_separator.output');
+        ini_set('arg_separator.output', '&amp;');
+        $sAmp = zpte_defer_sign_esi_params(array('tpl' => 'slow_s.htm', 'a' => '1'), 'sec', 60);
+        ini_set('arg_separator.output', $prevSep);
+        $this->assertTrue(isset($sAmp['sig']) && zpte_defer_verify_esi_params($sAmp, 'sec') !== false,
+            'arg_separator.output=&amp; 下 ESI 签名与验签仍一致');
+
+        // ⑦ P2/P3：emitHead=false 非空首屏 halt；非流式 event halt；未知 defer 模式 halt
+        self::writeTemplate($this->root, 'p_ev_dirty.htm', 'LEAK-HTML<!--{component name="slow_s.htm" defer="event"}--><!--{/component}-->');
+        $baseSub = 'chdir(' . var_export(self::baseDir(), true) . ');require_once ' . var_export(self::baseDir() . '/Template.php', true)
+            . ';require_once ' . var_export(self::baseDir() . '/plugins/component.php', true)
+            . ';require_once ' . var_export(self::baseDir() . '/plugins/component-defer.php', true)
+            . ';$GLOBALS["siteConf"] = ' . var_export(array('tplBaseDir' => $this->root . 'tpl/', 'tplCacheBaseDir' => $this->root . 'cache/'), true) . ';';
+        $mkRun = function ($code) {
+            $f = tempnam(sys_get_temp_dir(), 'zpte_evm_');
+            file_put_contents($f, "<?php\n" . $code);
+            $out = self::runScriptFile($f, array(), $rc);
+            @unlink($f);
+            return array($rc, $out);
+        };
+        list($rc1, $o1) = $mkRun($baseSub . 'foreach (Zpte::stream("p_ev_dirty.htm", ' . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ', null, array("emitHead" => false)) as $c) { echo $c; }');
+        $this->assertTrue($rc1 !== 0 && strpos($o1, 'emitHead') !== false, 'emitHead=false 含非空首屏 HTML 时明确 halt');
+
+        self::writeTemplate($this->root, 'p_ev_manual.htm', '<!--{component name="slow_s.htm" defer="event"}--><!--{/component}-->');
+        list($rc2, $o2) = $mkRun($baseSub . 'Zpte::outString("p_ev_manual.htm", ' . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $this->assertTrue($rc2 !== 0, '非流式上下文使用 defer="event" 明确 halt（禁止 SSE 帧倒入普通 HTML）');
+
+        self::writeTemplate($this->root, 'p_unknown.htm', '<!--{component name="slow_s.htm" defer="bogus"}--><!--{/component}-->');
+        list($rc3, $o3) = $mkRun($baseSub . 'Zpte::outString("p_unknown.htm", ' . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $this->assertTrue($rc3 !== 0 && strpos($o3, '未知') !== false, '未知 defer 模式明确 halt');
+
 
         return $this->summary('延迟交付进阶模式');
     }

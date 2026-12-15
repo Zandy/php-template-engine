@@ -65,8 +65,9 @@ if (!function_exists('zpte_defer_end_stream')) {
     {
         $st = &zpte_defer_state();
         if ($discard) {
-            unset($st['queues'][$id], $st['streamFlags'][$id]);
+            unset($st['queues'][$id]);
         }
+        unset($st['streamFlags'][$id]);
         zpte_defer_suspend_stream($id);
     }
 }
@@ -105,7 +106,7 @@ if (!function_exists('zpte_defer_sign_esi_params')) {
     {
         $params['exp'] = time() + (int)$ttl;
         ksort($params);
-        $params['sig'] = hash_hmac('sha256', http_build_query($params), (string)$secret);
+        $params['sig'] = hash_hmac('sha256', http_build_query($params, '', '&'), (string)$secret);
         return $params;
     }
 }
@@ -123,12 +124,19 @@ if (!function_exists('zpte_defer_verify_esi_params')) {
         $sig = $query['sig'];
         unset($query['sig']);
         ksort($query);
-        $expected = hash_hmac('sha256', http_build_query($query), (string)$secret);
+        $expected = hash_hmac('sha256', http_build_query($query, '', '&'), (string)$secret);
         if (!hash_equals($expected, $sig)) {
             return false;
         }
         if ($allowTpl !== null) {
-            if (!isset($query['tpl']) || !is_string($query['tpl']) || !call_user_func($allowTpl, $query['tpl'])) {
+            if (!isset($query['tpl']) || !is_string($query['tpl'])) {
+                return false;
+            }
+            try {
+                if (!call_user_func($allowTpl, $query['tpl'])) {
+                    return false;
+                }
+            } catch (Exception $e) {
                 return false;
             }
         }
@@ -182,7 +190,7 @@ if (!function_exists('zpte_defer_compile_handler')) {
                 . $vx . '_base = Zpte::siteConfValue(\'tpl_defer_esi_base\');' . "\r\n"
                 . $vx . '_ttl = (int)Zpte::siteConfValue(\'tpl_defer_esi_ttl\');' . "\r\n"
                 . 'echo \'<!--esi:include src="\' . htmlspecialchars((is_string(' . $vx . '_base) && ' . $vx . '_base !== \'\' ? ' . $vx . '_base : \'/_zpte/esi\')'
-                . ' . \'?\' . http_build_query(zpte_defer_sign_esi_params(array_merge(array(\'tpl\' => ' . var_export($tplName, true) . '), ' . $vx . '_attrs), '
+                . ' . \'?\' . http_build_query(zpte_defer_sign_esi_params(array_merge(' . $vx . '_attrs, array(\'tpl\' => ' . var_export($tplName, true) . ')), '
                 . $vx . '_secret, ' . $vx . '_ttl > 0 ? ' . $vx . '_ttl' . ' : 60)), ENT_QUOTES, \'UTF-8\') . \'"-->\';' . "\r\n"
                 . 'unset(' . $vx . '_attrs, ' . $vx . '_secret, ' . $vx . '_base, ' . $vx . '_ttl);' . "\r\n"
                 . $heredocStart;
@@ -195,8 +203,8 @@ if (!function_exists('zpte_defer_compile_handler')) {
             . '} else {' . "\r\n"
             . $vx . '_id = zpte_defer_enqueue_placeholder(' . var_export($mode, true) . ');' . "\r\n"
             . ($mode === 'script'
-                ? 'echo \'<div id="zpte-defer:\' . ' . $vx . '_id . \'">\';' . "\r\n"
-                : 'echo \'<!--zpte-defer:\' . ' . $vx . '_id . \'-->\';' . "\r\n")
+                ? 'echo \'<div id="zpte-defer-\' . ' . $vx . '_id . \'">\';' . "\r\n"
+                : ($mode === 'event' ? '' : 'echo \'<!--zpte-defer:\' . ' . $vx . '_id . \'-->\';' . "\r\n"))
             . 'zpte_component_begin(' . var_export($key, true) . ', ' . var_export($tplName, true) . ', ' . $vx . '_attrs, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\r\n"
             . 'ob_start();' . "\r\n"
             . $heredocStart
@@ -225,6 +233,9 @@ if (!function_exists('zpte_defer_enqueue_placeholder')) {
                 $st['streamFlags'][$cur]['hasEvent'] = true;
             }
         } else {
+            if ($mode === 'event') {
+                Zpte::halt('defer="event" 仅支持 stream() 独立 SSE 端点（options[\'emitHead\'] => false），不支持非流式渲染', true);
+            }
             $st['manualQueue'][] = $item;
         }
         return $id;
@@ -275,7 +286,7 @@ if (!function_exists('zpte_defer_inline_placeholders')) {
         }
         $st = &zpte_defer_state();
         $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
-        return preg_replace_callback('/<!--zpte-defer:(d\d+)-->/', function ($m) use (&$st, $cur, $depth) {
+        return preg_replace_callback('/(?:<!--zpte-defer:(d\d+)-->|<div id="zpte-defer-(d\d+)">.*?<\/div>)/s', function ($m) use (&$st, $cur, $depth) {
             $queue = &$st['manualQueue'];
             if ($cur !== null) {
                 if (!isset($st['queues'][$cur])) {

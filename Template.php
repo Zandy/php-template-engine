@@ -3300,8 +3300,14 @@ private static function escapeHaltHtml($value)
                 zpte_defer_suspend_stream($streamId);
             }
             $noHead = isset($options['emitHead']) && $options['emitHead'] === false;
-            if ($streamId !== null && function_exists('zpte_defer_stream_has_event') && zpte_defer_stream_has_event($streamId) && !$noHead) {
-                Zpte::halt('defer="event" 要求 stream() 设置 options[\'emitHead\'] => false（独立 text/event-stream 端点，禁止与 HTML 首屏混流）', true);
+            if ($streamId !== null && function_exists('zpte_defer_stream_has_event')) {
+                $hasEvent = zpte_defer_stream_has_event($streamId);
+                if ($hasEvent && !$noHead) {
+                    Zpte::halt('defer="event" 要求 stream() 设置 options[\'emitHead\'] => false（独立 text/event-stream 端点，禁止与 HTML 首屏混流）', true);
+                }
+                if ($noHead && (trim($head) !== '' || !$hasEvent)) {
+                    Zpte::halt('options[\'emitHead\'] => false 仅限纯 defer="event" 组件模板（首屏含普通 HTML 或无 event 组件，禁止 SSE 协议混流）', true);
+                }
             }
             if (!$noHead) {
                 yield $head;
