@@ -15,6 +15,7 @@
  * 语义（对齐主流组件模型）：
  *   - name = 组件模板路径（tplDir 相对，同 template/include）；
  *   - 其余 k="v" 参数 = 组件变量（字符串标量，在组件模板作用域可用）；
+ *     亦支持 with=[...] 表达式传参（对齐 template with=，k="v" 覆盖同名键）；
  *   - 消费方块体内：具名 `<!--{slot name="x"}-->` 定义具名槽内容，
  *     槽标签之外的内容 = 默认槽；
  *   - 组件模板内 `<!--{slot}-->` 输出注入的槽内容，未注入则输出
@@ -53,6 +54,20 @@ if (!function_exists('zpte_component_stack')) {
     {
         static $stack = array();
         return $stack;
+    }
+}
+
+if (!function_exists('zpte_component_is_emitting')) {
+    /**
+     * 当前是否处于组件渲染帧（栈顶为 emit）——供继承插件 block 兜底做运行时分流：
+     * 骨架被 component/embed 引入时为 true（block 升级为可覆盖槽）；直接渲染或
+     * extends 预处理后的模板为 false（保持 block 无 extends 不输出的既有契约）。
+     */
+    function zpte_component_is_emitting()
+    {
+        $stack = &zpte_component_stack();
+        $n = count($stack);
+        return $n > 0 && $stack[$n - 1]['type'] === 'emit';
     }
 }
 
@@ -316,15 +331,85 @@ if (!function_exists('zpte_component_parse_attrs')) {
      * @param string $tplName 组件模板名
      * @return string PHP 数组字面量代码（含 name 键）
      */
+    /**
+     * 从组件参数中提取 with=[...] / with=array(...) / with=$expr 表达式（平衡括号与引号扫描，
+     * 支持嵌套数组与字符串内 ] 字符），返回剔除 with 段后的剩余参数串。
+     */
+    function zpte_component_extract_with($params, &$withExpr)
+    {
+        $withExpr = null;
+        if (!preg_match('/(?<![A-Za-z0-9_\-])with\s*=\s*/i', $params, $m, PREG_OFFSET_CAPTURE)) {
+            return $params;
+        }
+        $start = $m[0][1];
+        $exprStart = $start + strlen($m[0][0]);
+        $len = strlen($params);
+        $i = $exprStart;
+        $end = $i;
+        if ($i < $len && ($params[$i] === '[' || $params[$i] === '(')) {
+            $open = $params[$i];
+            $close = $open === '[' ? ']' : ')';
+            $depth = 0;
+            $quote = null;
+            for (; $i < $len; $i++) {
+                $ch = $params[$i];
+                if ($quote !== null) {
+                    if ($ch === '\\') {
+                        $i++;
+                    } elseif ($ch === $quote) {
+                        $quote = null;
+                    }
+                    continue;
+                }
+                if ($ch === "'" || $ch === '"') {
+                    $quote = $ch;
+                } elseif ($ch === $open) {
+                    $depth++;
+                } elseif ($ch === $close) {
+                    $depth--;
+                    if ($depth === 0) {
+                        $end = $i + 1;
+                        break;
+                    }
+                }
+            }
+            if ($depth !== 0) {
+                $end = $len;
+            }
+        } else {
+            // 变量/常量/函数调用等无外层括号形态：读取到下一个空白分隔的属性前
+            while ($end < $len && !ctype_space($params[$end])) {
+                $end++;
+            }
+        }
+        $withExpr = trim(substr($params, $exprStart, $end - $exprStart));
+        $rest = substr($params, 0, $start) . ' ' . substr($params, $end);
+        return $rest;
+    }
+}
+
+if (!function_exists('zpte_component_parse_attrs')) {
+    /**
+     * 编译组件属性为 PHP 数组表达式：
+     * - k="v" 字面字符串属性（保持原语义，不隐式求值 $ 字面量）；
+     * - with=[...] 表达式（复用内核 template 同一 assertExpressionSyntax 校验，含沙箱拦截）；
+     * - 同写时 k="v" 覆盖 with 同名键；name/key/with/only 保留字不注入。
+     */
     function zpte_component_parse_attrs($params, $tplName)
     {
+        $withExpr = null;
+        $restParams = zpte_component_extract_with($params, $withExpr);
+        // 缺等号形态（with [...] / with {...}）显式 halt，防静默丢参（对齐 template 指令契约）
+        if (preg_match('/(?<![A-Za-z0-9_\-])with(?=\s|[\[\{\(]|$)/i', $restParams)) {
+            Zpte::halt('模板语法错误：组件 with 传参缺少 "="——正确形态 <!--{component name="c.htm" with=["k" => $v]}-->', true);
+        }
         $attrs = array();
         // L9 复核修复：词首负向断言——data-id/x_id 等属性名的尾段不得映射为
         // 独立属性（原正则未锚定，data-id="5" 会额外产出 $id="5"）
-        if (preg_match_all('/(?<![A-Za-z0-9_\-])([A-Za-z_][\w]*)\s*=\s*("([^"]*)"|\'([^\']*)\')/', $params, $ms, PREG_SET_ORDER)) {
+        if (preg_match_all('/(?<![A-Za-z0-9_\-])([A-Za-z_][\w]*)\s*=\s*("([^"]*)"|\'([^\']*)\')/', $restParams, $ms, PREG_SET_ORDER)) {
             foreach ($ms as $pair) {
                 $k = strtolower($pair[1]);
-                if ($k === 'name' || $k === 'key') {
+                if ($k === 'name' || $k === 'key' || $k === 'with' || $k === 'only') {
                     continue;
                 }
                 // 第 2 组（含引号整体）首字符判别引号形态——未匹配组被
@@ -332,10 +417,18 @@ if (!function_exists('zpte_component_parse_attrs')) {
                 $attrs[$k] = isset($pair[2][0]) && $pair[2][0] === '"' ? (isset($pair[3]) ? $pair[3] : '') : (isset($pair[4]) ? $pair[4] : '');
             }
         }
+        if ($withExpr !== null && $withExpr !== '') {
+            Zpte::assertExpressionSyntax('(array)(' . $withExpr . ');', 0, "'" . $tplName . "' 组件 with 传参表达式");
+            // 插件指令不在内核 $exprCarrierNames 内——显式走 public 沙箱/策略校验（与 template with= 同口径）
+            Zpte::checkExpressionAllowed($withExpr, 0);
+            if (empty($attrs)) {
+                return '(array)(' . $withExpr . ')';
+            }
+            return 'array_merge((array)(' . $withExpr . '), ' . var_export($attrs, true) . ')';
+        }
         return var_export($attrs, true);
     }
 }
-
 if (!function_exists('zpte_component_compile_handler')) {
     /**
      * component/embed 共用编译处理器（parsePlugins 栈式配对契约，v1.15.0 C1）

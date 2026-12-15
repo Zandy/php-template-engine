@@ -60,6 +60,20 @@ class ComponentPluginTest extends TestKit
         return self::runPhp($body, $stderr);
     }
 
+    /** 同时加载继承插件的渲染（block 骨架 ↔ embed 打通测试专用，不改动既有 render 环境） */
+    private function renderWithBlocks($tplName)
+    {
+        $boot = self::bootstrapCode($this->root)
+            . "require_once " . var_export(self::baseDir() . '/plugins/template-inheritance.php', true) . ";\n"
+            . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
+        $body = $boot
+            . "\$out = Zpte::outString(" . var_export($tplName, true)
+            . ", " . var_export($this->root . 'tpl/', true)
+            . ", " . var_export($this->root . 'cache/', true) . ");\n"
+            . "echo \$out;\n";
+        return self::runPhp($body, $stderr);
+    }
+
     /** 契约 1+2+3：基础渲染 + attrs 注入 + 默认槽/具名槽配对 */
     public function testBasicRenderAndSlots()
     {
@@ -360,6 +374,103 @@ class ComponentPluginTest extends TestKit
         $this->assertEquals('前置裸槽内容后置', trim($out), '捕获期异常后裸 slot 周期不被陈帧劫持（内容透传）');
     }
 
+    /** 补齐①：block 骨架可直接被 embed 覆盖（方案 C 运行时分流：extends 不变、非组件直渲仍抹空） */
+    public function testEmbedWithBlockSkeleton()
+    {
+        self::writeTemplate($this->root, 'block_card.htm',
+            '<div class="card"><h3><!--{block name="title"}-->默认标题<!--{/block}--></h3>'
+            . '<div><!--{block name="body"}-->默认内容<!--{/block}--></div></div>');
+
+        // ① 非组件上下文直接渲染骨架：保持既有契约（无 extends 时 block 不输出内容）
+        $direct = $this->renderWithBlocks('block_card.htm');
+        $this->assertEquals('<div class="card"><h3></h3><div></div></div>', $direct,
+            '零回归：无 extends 直接渲染骨架时 block 仍不输出内容');
+
+        // ② extends 继承链：预处理阶段替换 block，行为不变
+        self::writeTemplate($this->root, 'block_page.htm',
+            '<!--{extends block_card.htm}--><!--{block name="title"}-->整页标题<!--{/block}-->');
+        $inherited = $this->renderWithBlocks('block_page.htm');
+        $this->assertEquals('<div class="card"><h3>整页标题</h3><div>默认内容</div></div>', $inherited,
+            '零回归：extends 继承 block 骨架行为不变');
+
+        // ③ 新能力：embed 嵌入 block 骨架，同名 slot 覆盖，未覆盖 block 输出默认内容
+        self::writeTemplate($this->root, 'embed_block.htm',
+            '<!--{embed name="block_card.htm"}--><!--{slot name="title"}-->手机<!--{/slot}--><!--{/embed}-->');
+        $embedded = $this->renderWithBlocks('embed_block.htm');
+        $this->assertEquals('<div class="card"><h3>手机</h3><div>默认内容</div></div>', $embedded,
+            'block 骨架直接被 embed 覆盖：title 注入手机，未注入的 body 回退默认内容');
+
+        // ④ 缓存复用：同一骨架先 extends 再 embed 再直渲，产物缓存不串上下文
+        $againInherited = $this->renderWithBlocks('block_page.htm');
+        $againDirect = $this->renderWithBlocks('block_card.htm');
+        $this->assertEquals($inherited, $againInherited, '缓存复用：extends 二次渲染一致');
+        $this->assertEquals($direct, $againDirect, '缓存复用：直渲二次渲染仍不输出 block 内容');
+    }
+
+    /** 补齐②：embed/component 支持 with=[...] 表达式传参 + k="v" 优先级 + 保留字防劫持 */
+    public function testEmbedWithExpressionAttrs()
+    {
+        self::writeTemplate($this->root, 'user_card.htm',
+            "<div><!--{slot name=\"info\"}-->{\$user['name']}:{\$tags[0]}<!--{/slot}--></div>");
+        $name = 'w' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $name,
+            '<!--{embed name="user_card.htm" with=["user" => array("name" => "张三"), "tags" => array("vip", "admin")]}--><!--{/embed}-->');
+        $out = $this->render($name);
+        $this->assertEquals('<div>张三:vip</div>', $out, 'embed with=[...] 注入数组与表达式');
+
+        self::writeTemplate($this->root, 'attr_card.htm', '<span>{$type}:{$label}</span>');
+        $name2 = 'p' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $name2,
+            '<!--{embed name="attr_card.htm" with=["type" => "info", "label" => "来自with", "name" => "evil.htm"]} type="danger" label="字面优先"--><!--{/embed}-->');
+        $out2 = $this->render($name2);
+        $this->assertEquals('<span>danger:字面优先</span>', $out2,
+            'k="v" 覆盖 with 同名键，且 with 内 name 保留字不得劫持组件模板路径');
+
+        // 非法 with 表达式编译期明确 halt
+        $bad = 'b' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $bad,
+            '<!--{embed name="attr_card.htm" with=["type" => ]}-->x<!--{/embed}-->');
+        $boot = self::bootstrapCode($this->root)
+            . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
+        $out3 = self::runPhp($boot . 'Zpte::outString(' . var_export($bad, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');', $stderr3);
+        $this->assertTrue(strpos($out3 . $stderr3, 'with') !== false && strpos($out3, 'Zpte halt') === false,
+            '非法 with 表达式由引擎编译期 halt 拦截（不进入运行时）');
+
+        // 边界：`my_with="1"` 不得被误判为 with 传参；`with [...]` 缺等号须明确 halt 而非静默丢参
+        self::writeTemplate($this->root, 'dw_card.htm', '<i>{$my_with}|{$x}</i>');
+        $dw = 'dw' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $dw,
+            '<!--{embed name="dw_card.htm" my_with="1" x="ok"}--><!--{/embed}-->');
+        $dwOut = $this->render($dw);
+        $this->assertEquals('<i>1|ok</i>', $dwOut, 'my_with 属性名尾段不得误判为 with 传参');
+
+        $nw = 'nw' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $nw,
+            '<!--{embed name="dw_card.htm" with ["x" => "1"]}-->x<!--{/embed}-->');
+        $bootNw = self::bootstrapCode($this->root)
+            . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
+        $nwOut = self::runPhp($bootNw . 'Zpte::outString(' . var_export($nw, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');', $nwErr);
+        $this->assertTrue(strpos($nwOut . $nwErr, 'with') !== false && strpos($nwOut, 'Zpte halt') === false,
+            'with 缺等号形态编译期明确 halt（不静默丢参）');
+
+        // 沙箱模式：embed with 中的超全局/危险构造必须与 template with 同口径编译期拦截
+        $sb = 'sb' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $sb,
+            '<!--{embed name="attr_card.htm" with=["type" => $_GET[\'x\']]}-->x<!--{/embed}-->');
+        $bootSb = self::bootstrapCode($this->root)
+            . "\$GLOBALS['siteConf']['tpl_sandbox'] = true;\n"
+            . "\$_GET['x'] = 'LEAK';\n"
+            . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
+        $outSb = self::runPhp($bootSb . 'Zpte::outString(' . var_export($sb, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');', $stderrSb);
+        $this->assertTrue(
+            strpos($outSb . $stderrSb, '沙箱模式：禁用超全局变量访问') !== false && strpos($outSb, 'LEAK') === false,
+            '沙箱下 embed with 超全局访问被编译期拦截（实际: ' . substr(trim($outSb . $stderrSb), 0, 100) . '）'
+        );
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -380,6 +491,8 @@ class ComponentPluginTest extends TestKit
         $this->testNameHijackGuard();
         $this->testNameHijackViaQuotedValue();
         $this->testStaleFrameGuardOnBareSlot();
+        $this->testEmbedWithBlockSkeleton();
+        $this->testEmbedWithExpressionAttrs();
 
         $ok = $this->summary('组件与槽插件');
         self::cleanupRoots();

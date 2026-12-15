@@ -513,12 +513,49 @@ function zpte_preprocess_inheritance($template, $tplDir, $cacheDir)
 // 我们需要在 parsePlugins 方法中特殊处理 extends 指令
 
 // 注册 block 指令（在阶段 1 执行，before 位置）
-// block 指令在 extends 处理时已经被处理，这里主要是为了验证和清理
+// 有 extends 时 block 已在源码预处理阶段（zpte_preprocess_inheritance）合并替换；
+// 走到这里说明当前模板无 extends。改写为内部指令 __zpte_comp_block，交由 after 阶段
+// 生成「仅组件渲染帧（embed/component 引入）内按槽路由，非组件上下文输出空」的运行时代码：
+// 既让 block 骨架可直接被 component/embed 复用（对齐主流引擎内嵌继承），又保持直接渲染、
+// 漏写 extends 时 block 不输出内容的既有契约，且产物缓存全场景通用、零内核改动。
 Zpte::registerDirective('block', function ($content, $params, $context) {
-    // block 指令在 extends 处理时已经被处理
-    // 如果没有 extends，block 指令应该被移除（因为没有父模板）
-    return '';
+    if (!preg_match('/name\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m)) {
+        return '';
+    }
+    $name = isset($m[2]) && $m[2] !== '' ? $m[2] : (isset($m[3]) ? $m[3] : '');
+    if ($name === '') {
+        return '';
+    }
+    $left = ZPTE_DELIMITER_LOGIC_LEFT;
+    $right = ZPTE_DELIMITER_LOGIC_RIGHT;
+    return $left . '__zpte_comp_block name=' . json_encode($name) . $right
+        . $content
+        . $left . '/__zpte_comp_block' . $right;
 }, 'before');
+
+// 内部指令 __zpte_comp_block（after 阶段，$content 已为编译产物，与 slot 落点同构）：
+// 仅当 component.php 已加载且当前处于组件 emit 渲染帧时输出注入槽/默认内容；
+// 其余上下文（含未加载 component.php、直接渲染骨架）输出空串，保持原行为。
+Zpte::registerDirective('__zpte_comp_block', function ($content, $params, $context) {
+    if (!preg_match('/name\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m)) {
+        return '';
+    }
+    $name = isset($m[2]) && $m[2] !== '' ? $m[2] : (isset($m[3]) ? $m[3] : '');
+    if ($name === '') {
+        return '';
+    }
+    $EOB = $context['EOB'];
+    $nameExp = var_export($name, true);
+    return Zpte::staticIslandClose($EOB) . "\r\n"
+        . 'if (function_exists(\'zpte_component_is_emitting\') && zpte_component_is_emitting()) {' . "\r\n"
+        . 'if (!zpte_component_slot_gate(' . $nameExp . ')) {' . "\r\n"
+        . 'ob_start();' . "\r\n"
+        . Zpte::staticIslandOpen($EOB)
+        . $content . Zpte::staticIslandClose($EOB) . "\r\n"
+        . 'zpte_component_slot_close(' . $nameExp . ');' . "\r\n"
+        . '}' . "\r\n"
+        . '}' . Zpte::staticIslandOpen($EOB);
+}, 'after');
 
 // 注册 parent 指令（在阶段 1 执行，before 位置）
 // 注意：parent 指令在 extends 处理时已经被处理

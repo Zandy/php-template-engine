@@ -3524,7 +3524,7 @@ Zpte::loadBuiltinPlugins();
 - `debug-info` - 调试信息过滤器
 - `filters` - 内置过滤器集合（29 个，清单见 syntax.md「插件系统」）
 - `template-inheritance`（extends/block/parent）/ `macros`（macro/call）/ `fragment-cache`（cache）/
-  `component`（component/slot/embed，v1.19.0）
+  `component`（component/slot/embed，v1.19.0；v1.21.1 起支持 `with=[...]` 表达式传参，且 `embed`/`component` 可直接覆盖无 `extends` 骨架中的 `block` 标记——非组件直渲时 `block` 仍不输出内容，行为不变）
 
 按需引入（不在 builtin 链）：`debug-bar`（`require_once 'plugins/debug-bar.php'`）与
 pagination / asset / text / number / nav / seo。
@@ -5844,7 +5844,7 @@ $a is array and is not empty （链式省略主语）
 | `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP 文件包含（引号可选，v1.17；按 PHP 语义执行，非模板） |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
 | `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | 片段缓存（plugins/fragment-cache.php，随 builtin 加载） |
-| `<!--{component name="c.htm" k="v"}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义） |
+| `<!--{component name="c.htm" k="v" with=["k"=>$v]}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义，支持 with 表达式传参，骨架亦可直接使用 block 标记供 embed 覆盖） |
 
 ## 原生能力
 

@@ -22,6 +22,13 @@
     （统一 `TestKit::runScriptFile` / `lintFile`，使用 `PHP_BINARY` 与
     临时 stderr 文件）；收敛 `TestKit::isWindows()`，修复 PHP 5.6–7.1 下
     `PHP_OS_FAMILY` 未定义常量 Notice；移除零调用方的 `platform_guard.php`
+- **组件与嵌入表达力补齐**（`plugins/component.php` / `plugins/template-inheritance.php`）：
+  - `component` / `embed` 新增 `with=[...]` 表达式传参（复用内核 `template`
+    同一语法与沙箱/策略校验器，支持数组/对象/表达式；原有 `k="v"` 字面
+    属性保留并覆盖 `with` 同名键，`name`/`key`/`with`/`only` 保留字不注入）
+  - `embed` / `component` 可直接覆盖无 `extends` 骨架中的 `block` 标记
+    （运行时在组件渲染帧内按槽路由；`extends` 继承链与直接渲染/漏写
+    `extends` 时 `block` 不输出内容的既有行为完全不变）
 - **不可达死代码清理**：移除旧正则流水线残留的 `processSingleTestDirective`、
   `Zpte::mkdir` 的 PHP 4 分支及 `compileViaTokensCore` 的 `$tokens = null`
   兜底（两处调用均显式传入 token 流）
