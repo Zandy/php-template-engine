@@ -69,10 +69,9 @@ class SecurityCoreTest extends TestKit
             . $body;
         $script = sys_get_temp_dir() . '/zpte_sc_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($script);
         @unlink($script);
-        return implode("\n", $output);
+        return $out;
     }
 
     /**
@@ -126,10 +125,9 @@ class SecurityCoreTest extends TestKit
 
         $script = sys_get_temp_dir() . '/zpte_sc_tpl_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($script);
         @unlink($script);
-        return implode("\n", $output);
+        return $out;
     }
 
     /** 断言编译被沙箱拦截 */

@@ -30,10 +30,9 @@ class TransCountParamTest extends TestKit
             . 'echo "PARSE_OK";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_trc_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
-        $output = array();
-        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
+        $outStr = TestKit::runScriptFile($testFile);
         @unlink($testFile);
-        foreach ($output as $line) {
+        foreach (explode("\n", $outStr) as $line) {
             if ($line === 'PARSE_OK') {
                 return 'PARSE_OK';
             }
@@ -41,7 +40,7 @@ class TransCountParamTest extends TestKit
                 return $line;
             }
         }
-        return 'UNKNOWN: ' . implode(' | ', array_slice($output, 0, 3));
+        return 'UNKNOWN: ' . implode(' | ', array_slice(explode("\n", $outStr), 0, 3));
     }
 
     public function run()

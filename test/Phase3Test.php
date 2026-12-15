@@ -82,10 +82,8 @@ class Phase3Test extends TestKit
         $baseDir = dirname(__DIR__);
         $f = sys_get_temp_dir() . '/zpte_p3_' . uniqid() . '.php';
         file_put_contents($f, '<?php chdir(' . var_export($baseDir, true) . ');require_once ' . var_export($baseDir . '/Template.php', true) . ";ob_start();Zpte::parse('<!--{literal}-->X');");
-        $output = array();
-        exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($f);
         @unlink($f);
-        $out = implode("\n", $output);
         $this->assertTrue(strpos($out, '/literal') !== false, 'literal 闭合缺失由块栈拦截（诊断点名 /literal）');
     }
 
@@ -142,10 +140,8 @@ class Phase3Test extends TestKit
                 . '$GLOBALS["siteConf"]["tpl_sandbox"] = true;' . "\n"
                 . 'ob_start();Zpte::parse(' . var_export($c[1], true) . ");\n";
             file_put_contents($f, $code);
-            $output = array();
-            exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+            $out = TestKit::runScriptFile($f);
             @unlink($f);
-            $out = implode("\n", $output);
             if (strpos($out, '沙箱') === false) {
                 $allOk = false;
                 echo "  [沙箱缺失] {$c[0]}: " . substr($out, 0, 100) . "\n";
@@ -201,10 +197,9 @@ class Phase3Test extends TestKit
                 . "echo file_exists(" . var_export($marker, true) . ") ? 'MARKER_YES' : 'MARKER_NO';\n";
             $f = sys_get_temp_dir() . '/zpte_eval_' . uniqid() . '.php';
             file_put_contents($f, $code);
-            $output = array();
-            exec('php -d opcache.enable=0 -d disable_functions=exec,shell_exec,proc_open,popen ' . escapeshellarg($f) . ' 2>&1', $output);
+            $out = TestKit::runScriptFile($f, array('opcache.enable=0', 'disable_functions=exec,shell_exec,proc_open,popen'));
             @unlink($f);
-            return implode("\n", $output);
+            return $out;
         };
         $on = $runCase(false);
         $off = $runCase(true);

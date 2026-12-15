@@ -252,14 +252,15 @@ class ComponentPluginTest extends TestKit
             }
             return;
         }
-        $lines = array();
-        $code = 0;
-        exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($body) . ' 2>&1', $lines, $code);
-        if ($code !== 0 || implode('', $lines) !== '<b>已注入</b>') {
-            fwrite(STDERR, "[DIAG-LAZY] code={$code} lines=" . var_export($lines, true) . "\n");
+        $tmpScript = tempnam(sys_get_temp_dir(), 'zpte_lazy_');
+        file_put_contents($tmpScript, "<?php\n" . $body);
+        $out = TestKit::runScriptFile($tmpScript, array(), $code);
+        @unlink($tmpScript);
+        if ($code !== 0 || trim($out) !== '<b>已注入</b>') {
+            fwrite(STDERR, "[DIAG-LAZY] code={$code} out=" . var_export($out, true) . "\n");
         }
         $this->assertTrue($code === 0, '槽已注入时默认分支惰性跳过（不触发默认内容内的致命指令）');
-        $this->assertTrue(implode('', $lines) === '<b>已注入</b>', '惰性跳过后输出注入内容');
+        $this->assertTrue(trim($out) === '<b>已注入</b>', '惰性跳过后输出注入内容');
     }
 
     /** 复验回归锁④：异常路径陈帧守卫（Error 后新渲染周期不被 pending 陈帧劫持） */

@@ -37,10 +37,9 @@ class StructureMessageGoldenTest extends TestKit
             . 'echo "PARSE_OK";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_gold_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
-        $output = array();
-        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
+        $outStr = TestKit::runScriptFile($testFile);
         @unlink($testFile);
-        foreach ($output as $line) {
+        foreach (explode("\n", $outStr) as $line) {
             if (strpos($line, '模板语法错误：') === 0) {
                 return $line;
             }
@@ -48,7 +47,7 @@ class StructureMessageGoldenTest extends TestKit
                 return 'PARSE_OK';
             }
         }
-        return 'NO_DIAG: ' . implode(' | ', array_slice($output, 0, 3));
+        return 'NO_DIAG: ' . implode(' | ', array_slice(explode("\n", $outStr), 0, 3));
     }
 
     public function run()
@@ -163,8 +162,7 @@ class StructureMessageGoldenTest extends TestKit
         // halt($msg, true) = 告警邮件 + 503 + exit(255)——退出码回归即告警链路断裂
         $rcFile = sys_get_temp_dir() . '/zpte_gold_rc_' . uniqid() . '.php';
         file_put_contents($rcFile, '<?php chdir(' . var_export(dirname(__DIR__), true) . '); require ' . var_export(dirname(__DIR__) . '/Template.php', true) . '; Zpte::parse(' . var_export('<!--{/if}-->', true) . ');');
-        $junk = array();
-        exec('php ' . escapeshellarg($rcFile) . ' 2>/dev/null', $junk, $haltRc);
+        TestKit::runScriptFile($rcFile, array(), $haltRc);
         @unlink($rcFile);
         // Windows 适配（CI run 2316）：PHP Windows 的 exit(255) 经 cmd/shell
         // 语义映射为 1（POSIX 为 255）——告警链路守护的实质是「非 0 退出」，
@@ -207,10 +205,9 @@ class StructureMessageGoldenTest extends TestKit
             . 'echo "PARSE_OK";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_goldraw_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
-        $output = array();
-        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($testFile);
         @unlink($testFile);
-        return implode("\n", $output);
+        return $out;
     }
 }
 

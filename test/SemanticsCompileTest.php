@@ -88,10 +88,9 @@ class SemanticsCompileTest extends TestKit
         $code .= "echo 'PARSE_OK';\n";
         $script = sys_get_temp_dir() . '/zpte_semcompile_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($script);
         @unlink($script);
-        return implode("\n", $output);
+        return $out;
     }
 
     public function run()
@@ -214,10 +213,8 @@ class SemanticsCompileTest extends TestKit
         $code .= '$e->outString("m18.htm", array());' . "\n";
         $script = sys_get_temp_dir() . '/zpte_semcompile_m18_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
+        $msg = TestKit::runScriptFile($script);
         @unlink($script);
-        $msg = implode("\n", $output);
         $this->assertTrue(strpos($msg, 'tplCacheBaseDir') !== false && strpos($msg, '"/" is not a valid cache path') === false, 'M18 未配置缓存目录时给出明确配置诊断（实际: ' . substr($msg, 0, 200) . '）');
 
         // ── M19：template only 非沙箱保留 siteConf ──

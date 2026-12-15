@@ -49,7 +49,10 @@ class IsTestGeneralizationTest extends TestKit
                 return 'HALT[' . mb_substr($e->getMessage(), 0, 40) . ']';
             }
         }
-        $out = shell_exec('php -r ' . escapeshellarg($code) . ' 2>&1');
+        $tmpScript = tempnam(sys_get_temp_dir(), 'zpte_isg_run_');
+        file_put_contents($tmpScript, "<?php\n" . $code);
+        $out = TestKit::runScriptFile($tmpScript);
+        @unlink($tmpScript);
         return $out;
     }
 

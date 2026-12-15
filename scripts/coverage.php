@@ -246,6 +246,9 @@ if (strpos((string)$probe, 'pcov') === false) {
     exit(2);
 }
 
+// 全量套件 + runScriptFile/runPhp 子进程 JSON 聚合远超默认 128M memory_limit
+@ini_set('memory_limit', '512M');
+
 $root = dirname(__DIR__);
 $testDir = $root . '/test/';
 if (!is_dir($testDir)) {

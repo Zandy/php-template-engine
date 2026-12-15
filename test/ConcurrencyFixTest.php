@@ -40,11 +40,9 @@ class ConcurrencyFixTest extends TestKit
     {
         $script = sys_get_temp_dir() . '/zpte_concfix_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        $rc = 0;
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output, $rc);
+        $out = TestKit::runScriptFile($script, array(), $rc);
         @unlink($script);
-        return array($rc, implode("\n", $output));
+        return array($rc, $out);
     }
 
     /** 递归收集目录下匹配后缀的文件（产物路径为 host/index/相对目录 多级结构） */

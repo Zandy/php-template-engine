@@ -170,10 +170,8 @@ class ExtensionProtocolTest extends TestKit
             . "echo 'PARSE_OK';\n";
         $f = sys_get_temp_dir() . '/zpte_proto_' . uniqid() . '.php';
         file_put_contents($f, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($f);
         @unlink($f);
-        $out = implode("\n", $output);
         $ok = strpos($out, 'PARSE_OK') === false && strpos($out, '校验器拦截') !== false;
         $this->assertTrue($ok, '校验器契约：编译期运行，halt 拦截生效（子进程验证）');
     }

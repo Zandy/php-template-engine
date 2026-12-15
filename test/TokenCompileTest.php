@@ -245,11 +245,9 @@ class TokenCompileTest extends TestKit
         $f = sys_get_temp_dir() . '/zpte_shadow_lint_' . uniqid() . '.php';
         // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
         file_put_contents($f, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
-        $output = array();
-        $rc = 0;
-        exec('php -l ' . escapeshellarg($f) . ' 2>&1', $output, $rc);
+        $ok = TestKit::lintFile($f);
         @unlink($f);
-        return $rc === 0;
+        return $ok;
     }
 
     private function shadowCorpusA()
@@ -433,10 +431,8 @@ class TokenCompileTest extends TestKit
             }
             $f = sys_get_temp_dir() . '/zpte_uf_' . uniqid() . '.php';
             file_put_contents($f, $code);
-            $output = array();
-            exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+            $out = TestKit::runScriptFile($f);
             @unlink($f);
-            $out = implode("\n", $output);
             $this->assertTrue(strpos($out, '未注册的过滤器') !== false && strpos($out, 'nope_filter') !== false, "未注册过滤器 {$mode} 路径编译期 halt 且点名过滤器");
         }
     }
@@ -600,7 +596,7 @@ class TokenCompileTest extends TestKit
             // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落
             // HTML 模式（纯开标签前缀会把 HTML 当 PHP 解析）
             . 'file_put_contents($_lw, (Zpte::productSyntaxMode() === "native" ? "<?php ?>" : "<?php ") . $_c);' . "\n"
-            . 'exec("php -l " . escapeshellarg($_lw) . " 2>&1", $_lo, $_lr);' . "\n"
+            . 'exec(escapeshellarg(PHP_BINARY) . " -l " . escapeshellarg($_lw) . " 2>&1", $_lo, $_lr);' . "\n"
             . '@unlink($_lw);' . "\n"
             // LINT 先行输出：渲染期不可捕获致命错（PHP 5.6/7.0）杀死进程时
             // 编译结论已落盘——运行期 Fatal 属数据依赖，不等于编译失败
@@ -613,12 +609,11 @@ class TokenCompileTest extends TestKit
             . 'echo "R|" . base64_encode($_o);' . "\n";
         $f = sys_get_temp_dir() . '/zpte_sf_run_' . uniqid() . '.php';
         file_put_contents($f, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+        $outStr = TestKit::runScriptFile($f);
         @unlink($f);
         $lintLine = '';
         $renderLine = '';
-        foreach ($output as $line) {
+        foreach (explode("\n", $outStr) as $line) {
             if (strpos($line, 'LINT:') === 0) {
                 $lintLine = $line;
             } elseif (strpos($line, 'R|') === 0) {
@@ -631,7 +626,6 @@ class TokenCompileTest extends TestKit
             $rendered = $parts[1] === 'ParseError' ? 'ParseError:' . base64_decode($parts[2]) : base64_decode($parts[1]);
             return $rendered . '|LINT:' . ($lintOk ? 'ok' : 'fail');
         }
-        $outStr = implode("\n", $output);
         // PHP 5.6/7.0 不可捕获致命错（渲染期）：剥除位置信息（行号随产物
         // 形状漂移）；LINT 行已在死亡前输出，编译结论不丢
         if (preg_match('/(Fatal error|Parse error): ((?:(?! in \/\w).)*)/s', $outStr, $fm)) {

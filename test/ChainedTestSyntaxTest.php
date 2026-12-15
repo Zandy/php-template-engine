@@ -384,10 +384,8 @@ class ChainedTestSyntaxTest extends TestKit
             . 'echo "PARSE_OK\n" . base64_encode($code) . "\n";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_chain_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
-        $output = array();
-        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($testFile);
         @unlink($testFile);
-        $out = implode("\n", $output);
         if (preg_match('/PARSE_OK\n([A-Za-z0-9+\/=]+)/', $out, $m)) {
             return base64_decode($m[1]);
         }

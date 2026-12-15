@@ -527,11 +527,9 @@ $GLOBALS["__mtx_cache"] = ' . var_export(sys_get_temp_dir() . '/zpte_mtx_cache_'
     {
         $script = sys_get_temp_dir() . '/zpte_mtx_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        $rc = 0;
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output, $rc);
+        $out = TestKit::runScriptFile($script, array(), $rc);
         @unlink($script);
-        return array('out' => implode("\n", $output), 'code' => $rc);
+        return array('out' => $out, 'code' => $rc);
     }
 
     /** 产物 php -l（补 <?php 开标签后 lint） */
@@ -539,11 +537,9 @@ $GLOBALS["__mtx_cache"] = ' . var_export(sys_get_temp_dir() . '/zpte_mtx_cache_'
     {
         $f = sys_get_temp_dir() . '/zpte_mtx_lint_' . uniqid() . '.php';
         file_put_contents($f, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
-        $output = array();
-        $rc = 0;
-        exec('php -l ' . escapeshellarg($f) . ' 2>&1', $output, $rc);
+        $ok = TestKit::lintFile($f);
         @unlink($f);
-        return $rc === 0;
+        return $ok;
     }
 
     /** 输出裁剪（断言消息可读性） */

@@ -38,11 +38,9 @@ class StructureScannerTest extends TestKit
             . 'echo "PARSE_OK:" . strlen($code);' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_scan_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
-        $output = array();
-        $returnCode = 0;
-        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output, $returnCode);
+        $out = TestKit::runScriptFile($testFile, array(), $returnCode);
         @unlink($testFile);
-        return implode("\n", $output);
+        return $out;
     }
 
     /** 是否正常编译（未 halt） */
@@ -253,10 +251,8 @@ class StructureScannerTest extends TestKit
             . 'echo "PARSE_OK:" . strlen($code);' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_scan_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
-        $output = array();
-        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($testFile);
         @unlink($testFile);
-        $out = implode("\n", $output);
         $this->assertTrue(strpos($out, 'PARSE_OK:') !== false, 'setValidationEnabled(false) 完全绕过结构扫描（验证开关语义不变）');
     }
 

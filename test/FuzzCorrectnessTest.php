@@ -127,10 +127,9 @@ class FuzzCorrectnessTest extends TestKit
     {
         $script = sys_get_temp_dir() . '/zpte_fuzzfix_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($script);
         @unlink($script);
-        return implode("\n", $output);
+        return $out;
     }
 
     /** 产物 php -l（补 <?php 开标签后 lint） */
@@ -138,11 +137,9 @@ class FuzzCorrectnessTest extends TestKit
     {
         $f = sys_get_temp_dir() . '/zpte_fuzzfix_lint_' . uniqid() . '.php';
         file_put_contents($f, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
-        $output = array();
-        $rc = 0;
-        exec('php -l ' . escapeshellarg($f) . ' 2>&1', $output, $rc);
+        $ok = TestKit::lintFile($f);
         @unlink($f);
-        return $rc === 0;
+        return $ok;
     }
 
     /** 编译 + lint 联合断言（合法模板必须编译成功且产物语法合法） */

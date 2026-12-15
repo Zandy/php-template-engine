@@ -91,33 +91,104 @@ class TestKit
         // v1.21.1 A1：覆盖率采集态（ZPTE_COV_DIR 已设且本进程有 pcov）→ 子进程
         // 注入 pcov 采集钩子并落独立 JSON（聚合端本就 glob 合并目录全部 JSON）；
         // 非采集态与无 pcov 环境（PHP 5.6/7.0）完全走原路径，零行为变化。
-        $covDir = getenv('ZPTE_COV_DIR');
-        $covCmd = '';
-        if (is_string($covDir) && $covDir !== '' && function_exists('pcov\\start')) {
-            $covOut = rtrim($covDir, '/\\') . '/inner_' . getmypid() . '_' . substr(md5(uniqid('', true)), 0, 8) . '.json';
-            $prevCovOut = getenv('ZPTE_COV_OUT');
-            putenv('ZPTE_COV_OUT=' . $covOut);
-            $covCmd = ' -d pcov.enabled=1 -d pcov.directory=' . escapeshellarg(self::baseDir())
-                . ' -d auto_prepend_file=' . escapeshellarg(self::baseDir() . '/scripts/coverage.php')
-                . ' -d auto_append_file=' . escapeshellarg(self::baseDir() . '/scripts/coverage.php');
-            $covExt = getenv('ZPTE_COV_EXT');
-            if (is_string($covExt) && $covExt !== '') {
-                $covCmd .= ' -d extension=' . escapeshellarg($covExt);
-            }
-        }
+        $prevCovOut = null;
+        $covCmd = self::coverageCliArgs($prevCovOut);
         exec(
             escapeshellarg(PHP_BINARY) . $covCmd . ' ' . escapeshellarg($script)
             . ' 2> ' . escapeshellarg($errFile),
             $lines
         );
-        if ($covCmd !== '') {
-            // 恢复外层套件的输出路径（直接 exec 的普通子进程仍会走 prepend 采集，空路径会抛 ValueError）
-            putenv(is_string($prevCovOut) ? 'ZPTE_COV_OUT=' . $prevCovOut : 'ZPTE_COV_OUT');
-        }
+        self::restoreCovOut($covCmd, $prevCovOut);
         $stderr = is_file($errFile) ? file_get_contents($errFile) : '';
         @unlink($script);
         @unlink($errFile);
         return implode("\n", $lines);
+    }
+
+    /**
+     * 执行已有 PHP 脚本文件（统一 PHP_BINARY + PCOV 采集钩子，替代裸 exec('php …') / -r）
+     *
+     * Windows 兼容：不使用裸 php 命令、不使用 -r 单引号传码、不依赖 2>/dev/null；
+     * stderr 重定向到临时文件后拼接在返回值末尾（保持原 2>&1 的关键字可见性），
+     * 需要分离 stderr / 退出码时经引用参数取回。
+     *
+     * @param string $script 已存在的 PHP 文件路径（含 <?php 头）
+     * @param array $ini 额外 -d 配置项（如 array('opcache.enable=0')）
+     * @param int|null &$exitCode 子进程退出码
+     * @param string|null &$stderr 子进程 stderr 原文
+     * @return string stdout（若 stderr 非空则追加在末尾）
+     */
+    public static function runScriptFile($script, array $ini = array(), &$exitCode = null, &$stderr = null)
+    {
+        $errFile = tempnam(sys_get_temp_dir(), 'zpte_tk_err_');
+        $prevCovOut = null;
+        $covCmd = self::coverageCliArgs($prevCovOut);
+        $iniCmd = '';
+        foreach ($ini as $kv) {
+            $iniCmd .= ' -d ' . escapeshellarg($kv);
+        }
+        $lines = array();
+        $rc = 0;
+        exec(
+            escapeshellarg(PHP_BINARY) . $covCmd . $iniCmd . ' ' . escapeshellarg($script)
+            . ' 2> ' . escapeshellarg($errFile),
+            $lines,
+            $rc
+        );
+        self::restoreCovOut($covCmd, $prevCovOut);
+        $exitCode = $rc;
+        $stderr = is_file($errFile) ? (string)file_get_contents($errFile) : '';
+        @unlink($errFile);
+        $out = implode("\n", $lines);
+        if ($stderr !== '') {
+            $out .= ($out !== '' ? "\n" : '') . rtrim($stderr, "\r\n");
+        }
+        return $out;
+    }
+
+    /**
+     * 对 PHP 文件做 php -l 语法检查（不执行代码；统一 PHP_BINARY）
+     *
+     * @param string $file 待检查文件
+     * @param string|null &$output lint 输出文本
+     * @return bool 语法合法返回 true
+     */
+    public static function lintFile($file, &$output = null)
+    {
+        $lines = array();
+        $rc = 0;
+        exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file) . ' 2>&1', $lines, $rc);
+        $output = implode("\n", $lines);
+        return $rc === 0;
+    }
+
+    /** 组装子进程 PCOV 采集 -d 参数（采集态且本进程有 pcov 时注入 prepend/append 钩子） */
+    private static function coverageCliArgs(&$prevCovOut = null)
+    {
+        $prevCovOut = null;
+        $covDir = getenv('ZPTE_COV_DIR');
+        if (!is_string($covDir) || $covDir === '' || !function_exists('pcov\\start')) {
+            return '';
+        }
+        $covOut = rtrim($covDir, '/\\') . '/inner_' . getmypid() . '_' . substr(md5(uniqid('', true)), 0, 8) . '.json';
+        $prevCovOut = getenv('ZPTE_COV_OUT');
+        putenv('ZPTE_COV_OUT=' . $covOut);
+        $cmd = ' -d pcov.enabled=1 -d pcov.directory=' . escapeshellarg(self::baseDir())
+            . ' -d auto_prepend_file=' . escapeshellarg(self::baseDir() . '/scripts/coverage.php')
+            . ' -d auto_append_file=' . escapeshellarg(self::baseDir() . '/scripts/coverage.php');
+        $covExt = getenv('ZPTE_COV_EXT');
+        if (is_string($covExt) && $covExt !== '') {
+            $cmd .= ' -d extension=' . escapeshellarg($covExt);
+        }
+        return $cmd;
+    }
+
+    /** 恢复外层套件的 ZPTE_COV_OUT（防子进程退出后污染环境变量） */
+    private static function restoreCovOut($covCmd, $prevCovOut)
+    {
+        if ($covCmd !== '') {
+            putenv(is_string($prevCovOut) ? 'ZPTE_COV_OUT=' . $prevCovOut : 'ZPTE_COV_OUT');
+        }
     }
 
     /**

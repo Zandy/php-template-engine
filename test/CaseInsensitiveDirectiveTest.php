@@ -107,10 +107,9 @@ class CaseInsensitiveDirectiveTest extends TestKit
             . 'echo "PARSE_OK";' . "\n";
         $testFile = sys_get_temp_dir() . '/zpte_ci_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
-        $output = array();
-        exec('php ' . escapeshellarg($testFile) . ' 2>&1', $output, $rc);
+        $out = TestKit::runScriptFile($testFile, array(), $rc);
         @unlink($testFile);
-        return $rc === 0 && in_array('PARSE_OK', $output, true);
+        return $rc === 0 && preg_match('/^PARSE_OK$/m', $out) === 1;
     }
 }
 

@@ -280,10 +280,8 @@ class V19Test extends TestKit
             . "\$engine = new ZpteEngine(array(\"tpl_sandbox\" => true));\n"
             . "ob_start();\n\$engine->parse('<!--{php}-->echo 1;<!--{/php}-->');\n";
         file_put_contents($f, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($f);
         @unlink($f);
-        $out = implode("\n", $output);
         $this->assertTrue(strpos($out, '沙箱') !== false, 'Engine 沙箱配置叠加：php 指令编译期拦截');
     }
 }

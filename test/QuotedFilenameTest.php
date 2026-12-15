@@ -62,7 +62,7 @@ class QuotedFilenameTest extends TestKit
         // 本文件是完整 PHP 脚本（chdir+require+outString），非模板产物——
         // 恒以开标签前缀进 PHP 模式（不做产物形态模式化）
         file_put_contents($tFile, '<?php ' . $code);
-        $travOut = shell_exec('php ' . escapeshellarg($tFile) . ' 2>&1');
+        $travOut = TestKit::runScriptFile($tFile);
         @unlink($tFile);
         $this->assertTrue(strpos((string)$travOut, '越界') !== false, '引号形态 ../ 穿越：运行期边界复核拦截');
         $n++;

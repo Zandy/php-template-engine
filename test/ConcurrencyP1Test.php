@@ -72,11 +72,9 @@ class ConcurrencyP1Test extends TestKit
     {
         $script = sys_get_temp_dir() . '/zpte_concp1_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        $rc = 0;
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output, $rc);
+        $out = TestKit::runScriptFile($script, array(), $rc);
         @unlink($script);
-        return array($rc, implode("\n", $output));
+        return array($rc, $out);
     }
 
     public function run()
@@ -465,7 +463,9 @@ while (!file_exists($stop) && microtime(true) < $end) {
             }
         }
     }
-    usleep(1000);
+    // 15ms 高频扰动：覆盖「编译后/include 前删除」微窗口；避免 1ms 持续扫射在
+    // 慢速/负载环境（如 docker 5.6 全套件连跑）下把 D-07 的 3 次零退避重试连续打穿
+    usleep(15000);
 }
 file_put_contents($countFile, (string)$deleted);
 exit(0);

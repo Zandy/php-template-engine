@@ -34,10 +34,9 @@ class SandboxPolicyTest extends TestKit
             . "echo \"PARSE_OK\";\n";
         $f = sys_get_temp_dir() . '/zpte_sp_' . uniqid() . '.php';
         file_put_contents($f, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($f) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($f);
         @unlink($f);
-        return implode("\n", $output);
+        return $out;
     }
 
     /** 进程内编译（放行用例：halt 不会发生） */

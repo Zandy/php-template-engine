@@ -105,10 +105,9 @@ class SecurityHardeningTest extends TestKit
 
         $script = sys_get_temp_dir() . '/zpte_sh_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($script);
         @unlink($script);
-        return implode("\n", $output);
+        return $out;
     }
 
     /** 断言编译被拦截（未产出编译结果，且诊断含关键字） */

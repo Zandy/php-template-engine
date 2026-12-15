@@ -6041,15 +6041,15 @@ private static function escapeHaltHtml($value)
     }
 
     /**
-     * 递归创建目录（兼容 PHP 4）
+     * 创建目录（支持递归，带进程内存在性 memo）
      *
-     * 实现了 PHP 4 没有的递归创建目录功能，兼容 PHP 5+ 的 mkdir() 函数。
-     * 如果目录已存在，直接返回 true。
+     * 基于 PHP 5+ 原生 mkdir() 递归创建；已确认存在的目录命中 memo 直接返回 true。
+     * 并发冷启动下若目录已被其他进程创建（is_dir 复核通过），同样返回 true。
      *
      * @param string $pathname 要创建的目录路径
-     * @param int $mode 目录权限（默认 0777）
-     * @param bool|null $recursive 是否递归创建（默认 null，自动判断）
-     * @param resource|null $context 流上下文（可选，PHP 5+）
+     * @param int $mode 目录权限（默认 0755）
+     * @param bool|null $recursive 是否递归创建（默认 null，等同 false）
+     * @param resource|null $context 流上下文（可选）
      * @return bool 成功返回 true，失败返回 false
      *
      * @example

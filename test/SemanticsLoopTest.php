@@ -107,10 +107,9 @@ class SemanticsLoopTest extends TestKit
         $code .= "echo 'PARSE_OK';\n";
         $script = sys_get_temp_dir() . '/zpte_semloop_run_' . uniqid() . '.php';
         file_put_contents($script, $code);
-        $output = array();
-        exec('php ' . escapeshellarg($script) . ' 2>&1', $output);
+        $out = TestKit::runScriptFile($script);
         @unlink($script);
-        return implode("\n", $output);
+        return $out;
     }
 
     public function run()
