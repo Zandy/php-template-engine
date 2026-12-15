@@ -2,7 +2,7 @@
 # 发布前置验绿：校验指定 commit 的普通 CI（ci.yml）最新一次运行已 completed 且 success
 #
 # 用法：bash scripts/check-ci-green.sh <workflow_runs.json>
-#   <workflow_runs.json> 为 GET /repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=<sha>&per_page=1
+#   <workflow_runs.json> 为 GET /repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=<sha>&per_page=10
 #   的 API 响应 JSON（取列表首条即最新一次运行，重跑成功即视为通过）。
 # 退出码：0 = 普通 CI 全绿，允许发布；1 = 进行中 / 未通过 / 无记录 / 响应异常。
 set -euo pipefail
@@ -21,11 +21,19 @@ if (!is_array($data) || !isset($data["workflow_runs"]) || !is_array($data["workf
     fwrite(STDERR, "✗ 无法解析普通 CI 运行记录（API 响应异常）\n");
     exit(1);
 }
-if (count($data["workflow_runs"]) === 0) {
-    fwrite(STDERR, "✗ 该 commit 无普通 CI 运行记录，请先在 main 上跑通 CI 再发版\n");
+$valid = array();
+foreach ($data["workflow_runs"] as $r) {
+    // 跳过被并发组取消的 run（取消非代码失败），取最近一条有效终态/进行中 run
+    if (isset($r["conclusion"]) && $r["conclusion"] === "cancelled") {
+        continue;
+    }
+    $valid[] = $r;
+}
+if (count($valid) === 0) {
+    fwrite(STDERR, "✗ 该 commit 无有效普通 CI 运行记录，请先在该 commit 所属分支跑通 CI 再发版\n");
     exit(1);
 }
-$run = $data["workflow_runs"][0];
+$run = $valid[0];
 $status = isset($run["status"]) ? (string)$run["status"] : "";
 $conc = isset($run["conclusion"]) ? (string)$run["conclusion"] : "";
 $id = isset($run["id"]) ? (string)$run["id"] : "?";

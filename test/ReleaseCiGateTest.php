@@ -47,7 +47,7 @@ class ReleaseCiGateTest extends TestKit
             'failure 拒绝发版（实际: ' . trim($out3) . '）');
 
         $empty = array('workflow_runs' => array());
-        $this->assertTrue($this->runGateBash($empty, $out4) !== 0 && strpos($out4, '无普通 CI 运行记录') !== false,
+        $this->assertTrue($this->runGateBash($empty, $out4) !== 0 && strpos($out4, '无有效普通 CI 运行记录') !== false,
             '无运行记录拒绝发版（实际: ' . trim($out4) . '）');
 
         // 取最新一次 run（列表首条）：旧 run 失败但最新 run 重跑成功 → 放行
@@ -57,6 +57,14 @@ class ReleaseCiGateTest extends TestKit
         ));
         $this->assertTrue($this->runGateBash($rerun, $out5) === 0,
             '取最新一次 run（重跑成功即放行）');
+
+        // 最新 run 被取消（如并发组取消旧 run），跳过 cancelled 取最近一条有效终态 run
+        $cancelledFirst = array('workflow_runs' => array(
+            array('id' => 107, 'status' => 'completed', 'conclusion' => 'cancelled'),
+            array('id' => 106, 'status' => 'completed', 'conclusion' => 'success'),
+        ));
+        $this->assertTrue($this->runGateBash($cancelledFirst, $out6) === 0,
+            '跳过 cancelled 取最近一条有效终态 run（重跑成功即放行）');
 
         return $this->summary('发布 CI 验绿门禁');
     }

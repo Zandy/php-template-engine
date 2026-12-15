@@ -27,6 +27,9 @@ jobs:
   # （由本地打 tag 钩子完成预检）。
   verify-ci:
     name: 校验普通 CI 全绿（含穷举门）
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     container:
       image: php:8.4-cli
@@ -58,9 +61,13 @@ jobs:
                     $sha = $t["object"]["sha"];
                 }
                 echo "tag {$tag} → commit {$sha}\n";
-                $api = $apiBase . "/repos/" . $repo . "/actions/workflows/ci.yml/runs?head_sha=" . $sha . "&per_page=1";
+                $api = $apiBase . "/repos/" . $repo . "/actions/workflows/ci.yml/runs?head_sha=" . $sha . "&per_page=10";
                 $raw = @file_get_contents($api, false, $ctx);
-                if ($raw === false) { fwrite(STDERR, "✗ 查询普通 CI 运行记录失败\n"); exit(1); }
+                if ($raw === false) {
+                    $err = error_get_last();
+                    fwrite(STDERR, "✗ 查询普通 CI 运行记录失败：" . (isset($err['message']) ? $err['message'] : '未知错误') . "\n");
+                    exit(1);
+                }
                 file_put_contents("/tmp/ci-runs.json", $raw);
                 file_put_contents("/tmp/target_sha", $sha);
             } else {
@@ -68,8 +75,7 @@ jobs:
                 file_put_contents("/tmp/target_sha", $sha);
             }
           '
-          SHA=$(cat /tmp/target_sha)
-          php -r 'copy(getenv("CI_SERVER_URL")."/".getenv("CI_REPO")."/archive/".getenv("SHA").".tar.gz", "/tmp/repo.tar.gz") || exit(1);'
+          php -r 'copy(getenv("CI_SERVER_URL")."/".getenv("CI_REPO")."/archive/".$argv[1].".tar.gz", "/tmp/repo.tar.gz") || exit(1);' "$(cat /tmp/target_sha)"
           php -r '$p = new PharData("/tmp/repo.tar.gz"); $p->decompress();'
           rm -rf /tmp/ex && mkdir -p /tmp/ex
           php -r '$p = new PharData("/tmp/repo.tar"); $p->extractTo("/tmp/ex", null, true);'
