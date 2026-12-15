@@ -2634,6 +2634,8 @@ private static function escapeHaltHtml($value)
             $s = html_compress($s);
         }
         $r = Zpte::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
+        // E②：解析完成后计算静态依赖链联合指纹（插件已加载，可识别 extends/embed/component/template）
+        $depsMd5 = self::computeTemplateDepsHash($f, dirname($f) . DIRECTORY_SEPARATOR);
         // M11：产物头记录模板名（嵌套运行时错误可标注真实子模板）；
         // 同时登记本产物的 source map 供异常行号反查
         $nameTag = str_replace(array('*/', '<?', '?>'), array('* /', '< ?', '? >'), (string)$tplFileName);
@@ -2641,10 +2643,10 @@ private static function escapeHaltHtml($value)
         if (self::productSyntaxNative()) {
             // native 形态：产物头闭岛——内容为 HTML+岛自包含序列，
             // 尾部不得再挂闭合标签（HTML 模式下会成字面输出，破坏字节一致）
-            $r = '<?php /* ZPTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZPTE-TPL-NAME: ' . $nameTag
+            $r = '<?php /* ZPTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZPTE-DEPS-MD5: ' . $depsMd5 . ' */ /* ZPTE-TPL-NAME: ' . $nameTag
                 . ' */ defined(\'ZPTE_LOADED\') || die(\'<h3>Access denied !</h3>\'); ?>' . $r;
         } else {
-            $r = '<?php /* ZPTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZPTE-TPL-NAME: ' . $nameTag
+            $r = '<?php /* ZPTE-TPL-MD5: ' . $tplMd5 . ' */ /* ZPTE-DEPS-MD5: ' . $depsMd5 . ' */ /* ZPTE-TPL-NAME: ' . $nameTag
                 . ' */ defined(\'ZPTE_LOADED\') || die(\'<h3>Access denied !</h3>\');' . $r . '?>';
         }
 
@@ -3170,10 +3172,7 @@ private static function escapeHaltHtml($value)
         $md5Verified = false;
         if ($contentIntegrityCheck) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-            if (preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteMd5Match)) {
-                if ($zpteMd5Match[1] !== md5_file($f)) {
-                    return true;
-                }
+            if (self::isArtifactDepsHeadFresh($artifactHead, $f, md5_file($f))) {
                 $md5Verified = true;
             } else {
                 return true;
@@ -3207,18 +3206,16 @@ private static function escapeHaltHtml($value)
             // TTL + 元数据快路径——同元数据改写的检出延迟 ≤1s（有界），
             // 其余改写（mtime/size/ctime 任一变化）立即重算零延迟
             $tplHeadMd5 = self::tplHeadFingerprint($f);
-            $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f) . '|' . @filectime($f) . '|' . $tplHeadMd5;
+            $depsSig = self::templateDepsStatSignature($f, dirname($f) . DIRECTORY_SEPARATOR);
+            $tieKey = $cacheRealFilename . '|m16|' . $cacheMtime . '|' . $tplMtime . '|' . @filesize($f) . '|' . @filectime($f) . '|' . $tplHeadMd5 . '|' . $depsSig;
             if (!isset(self::$fingerprintVerified[$tieKey])) {
                 $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-                if (preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteTieMd5)) {
-                    $currentMd5 = @md5_file($f);
-                    if ($currentMd5 !== false && $zpteTieMd5[1] === $currentMd5) {
-                        if (count(self::$fingerprintVerified) > 256) {
-                            self::$fingerprintVerified = array();
-                        }
-                        self::$fingerprintVerified[$tieKey] = true;
-                        return false;
+                if (self::isArtifactDepsHeadFresh($artifactHead, $f, @md5_file($f))) {
+                    if (count(self::$fingerprintVerified) > 256) {
+                        self::$fingerprintVerified = array();
                     }
+                    self::$fingerprintVerified[$tieKey] = true;
+                    return false;
                 }
                 return true;
             }
@@ -3259,21 +3256,16 @@ private static function escapeHaltHtml($value)
             && !(defined('PHP_OS_FAMILY')
                 ? PHP_OS_FAMILY === 'Windows'
                 : strtoupper(substr(PHP_OS, 0, 3)) === 'WIN');
+        $depsSig = self::templateDepsStatSignature($f, dirname($f) . DIRECTORY_SEPARATOR);
         if ($freshnessFast) {
-            $fpMemoKey = $cacheRealFilename . '|d02f|' . $cacheMtime . '|' . @filectime($f) . '|' . @filesize($f);
+            $fpMemoKey = $cacheRealFilename . '|d02f|' . $cacheMtime . '|' . @filectime($f) . '|' . @filesize($f) . '|' . $depsSig;
         } else {
             $tplHeadMd5 = self::tplHeadFingerprint($f);
-            $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f) . '|' . $tplHeadMd5;
+            $fpMemoKey = $cacheRealFilename . '|' . $cacheMtime . '|' . @filectime($f) . '|' . $tplHeadMd5 . '|' . $depsSig;
         }
         if (!$md5Verified && !isset(self::$fingerprintVerified[$fpMemoKey])) {
             $artifactHead = (string)@file_get_contents($cacheRealFilename, false, null, 0, 256);
-            if (preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $zpteFinalMd5)) {
-                $currentMd5 = @md5_file($f);
-                if ($currentMd5 !== false && $zpteFinalMd5[1] !== $currentMd5) {
-                    return true;
-                }
-            } else {
-                // 无指纹头（异常产物）：无法确认一致性，保守重编译（自愈）
+            if (!self::isArtifactDepsHeadFresh($artifactHead, $f, @md5_file($f))) {
                 return true;
             }
             if (count(self::$fingerprintVerified) > 256) {
@@ -3282,6 +3274,171 @@ private static function escapeHaltHtml($value)
             self::$fingerprintVerified[$fpMemoKey] = true;
         }
         return false;
+    }
+
+    /**
+     * E②：校验产物头指纹是否与当前模板及其静态依赖链一致
+     *
+     * 含 ZPTE-DEPS-MD5 的新产物：比对依赖链联合哈希（已含主文件内容哈希）；
+     * 旧产物（无 ZPTE-DEPS-MD5 头）：保守返回 false，触发一次重编译自动补齐新头。
+     */
+    private static function isArtifactDepsHeadFresh($artifactHead, $f, $currentMainMd5)
+    {
+        // ① 主文件自身内容指纹：与既有 ZPTE-TPL-MD5 严格比对逐字节等价（不可省略——
+        //    无依赖模板的依赖哈希恒为空映射哈希，若跳过本步将丢失主文件同秒改写检出）
+        if (!preg_match('/ZPTE-TPL-MD5: ([a-f0-9]{32})/', $artifactHead, $mMain)
+            || $currentMainMd5 === false || $mMain[1] !== $currentMainMd5
+        ) {
+            return false;
+        }
+        // ② 依赖链联合指纹（增量第二道校验；旧产物无此头 → 保守重编一次补齐）
+        if (!preg_match('/ZPTE-DEPS-MD5: ([a-f0-9]{32})/', $artifactHead, $mDeps)) {
+            return false;
+        }
+        return $mDeps[1] === self::computeTemplateDepsHash($f, dirname($f) . DIRECTORY_SEPARATOR);
+    }
+
+    /**
+     * E②：计算模板依赖链联合指纹（主文件 + 全部静态 extends/embed/component/template 目标）
+     *
+     * 递归收集静态字面量依赖（限深 16 + visited 防环；literal/注释内伪依赖不计），
+     * 以「realpath => md5_file（缺失记 missing）」排序序列化取 md5——任一父模板或
+     * 骨架内容变化（含同 mtime 回拨）均改变联合指纹，触发引用页重编译。
+     *
+     * @param string $f 主模板文件路径
+     * @param string $tplDir 模板目录（空则取 dirname($f)）
+     * @return string 32 位 md5
+     */
+    public static function computeTemplateDepsHash($f, $tplDir = '')
+    {
+        $files = array();
+        self::collectTemplateDepsFiles($f, $tplDir, 0, $files);
+        $mainKey = realpath($f) !== false ? realpath($f) : (string)$f;
+        unset($files[$mainKey]); // 主文件新鲜度由既有 tplHeadFingerprint + md5_file 负责，不重复计入
+        ksort($files, SORT_STRING);
+        $map = array();
+        foreach ($files as $path => $unused) {
+            // 冷编译/校验实时读盘：不预写运行期 1s 缓存，避免冷编译同秒改写盲区
+            $map[$path] = is_file($path) ? (string)@md5_file($path) : 'missing';
+        }
+        ksort($map, SORT_STRING);
+        return md5(serialize($map));
+    }
+
+    /**
+     * E②：依赖链内容签名（驱动 M16/D-02 验证 memo 键）——复用单文件 1s 固定窗
+     * 内容指纹：无依赖模板仅主文件一次 memo 查询（近零开销）；依赖文件同元数据
+     * 1s 内复用 md5（零重复读盘），元数据变化或 TTL 到期自动重算并使验证 memo 失效。
+     */
+    private static function templateDepsStatSignature($f, $tplDir = '')
+    {
+        $files = array();
+        self::collectTemplateDepsFiles($f, $tplDir, 0, $files);
+        $mainKey = realpath($f) !== false ? realpath($f) : (string)$f;
+        unset($files[$mainKey]); // 无静态依赖模板：空签名，零额外读盘，热路径与既有行为一致
+        if (empty($files)) {
+            return '';
+        }
+        ksort($files, SORT_STRING);
+        $parts = array();
+        foreach ($files as $path => $unused) {
+            $parts[] = $path . ':' . self::dependencyFileFingerprint($path);
+        }
+        return md5(implode('|', $parts));
+    }
+
+    /**
+     * E②：单文件内容指纹（带 1s 固定窗 TTL + 元数据快路径，与 tplHeadFingerprint 同契约）
+     *
+     * 元数据（mtime|size|ctime）与缓存一致且未超 1.0s → 直接复用 md5（零读盘）；
+     * 元数据变化或 TTL 到期 → 重新 md5_file（缺失文件记 missing，出现后立即检出）。
+     */
+    private static function dependencyFileFingerprint($path)
+    {
+        $st = @stat($path);
+        $metaKey = $path . '|' . ($st === false ? 'missing' : $st['mtime'] . '-' . $st['size'] . '-' . $st['ctime']);
+        $now = microtime(true);
+        if (isset(self::$templateDepsFileMd5Memo[$metaKey])) {
+            $entry = self::$templateDepsFileMd5Memo[$metaKey];
+            if ($now - $entry['t'] < 1.0) {
+                return $entry['md5'];
+            }
+        }
+        $md5 = ($st !== false && is_file($path)) ? (string)@md5_file($path) : 'missing';
+        if (count(self::$templateDepsFileMd5Memo) > 256) {
+            self::$templateDepsFileMd5Memo = array();
+        }
+        self::$templateDepsFileMd5Memo[$metaKey] = array('t' => $now, 'md5' => $md5);
+        return $md5;
+    }
+
+    /** E②：递归收集模板及其静态依赖文件（带 1s TTL 列表 memo；realpath 为键防环） */
+    private static function collectTemplateDepsFiles($f, $tplDir, $depth, &$files)
+    {
+        $real = realpath($f);
+        $key = $real !== false ? $real : (string)$f;
+        if (isset($files[$key]) || $depth > 16) {
+            return;
+        }
+        $files[$key] = true;
+        if ($depth > 0 || !is_file($f)) {
+            // 主文件在下方统一走 memo；依赖文件直接读取
+        }
+        $st = @stat($f);
+        $memoKey = $key . '|' . ($st === false ? 'missing' : $st['mtime'] . '-' . $st['size'] . '-' . $st['ctime']);
+        $now = microtime(true);
+        if (isset(self::$templateDepsListMemo[$memoKey])) {
+            $entry = self::$templateDepsListMemo[$memoKey];
+            if ($now - $entry['t'] < 1.0) {
+                if ($depth < 16) {
+                    foreach ($entry['deps'] as $depFile) {
+                        self::collectTemplateDepsFiles($depFile, $tplDir, $depth + 1, $files);
+                    }
+                }
+                return;
+            }
+        }
+        $deps = array();
+        $src = is_file($f) ? (string)@file_get_contents($f) : '';
+        if ($src !== '') {
+            if (function_exists('zpte_extract_static_template_deps')) {
+                $rawDeps = zpte_extract_static_template_deps($src);
+            } else {
+                // 未加载继承/组件插件时的内核兜底：仅提取 template 字面量目标
+                $rawDeps = array();
+                if (preg_match_all('/<!--\{\s*template\s+("([^"]+)"|\'([^\']+)\'|([^\s\}]+))/i', $src, $tm, PREG_SET_ORDER)) {
+                    foreach ($tm as $t) {
+                        $n = $t[2] !== '' ? $t[2] : ($t[3] !== '' ? $t[3] : $t[4]);
+                        if (strpos($n, '$') === false) {
+                            $rawDeps[] = array('type' => 'template', 'name' => $n);
+                        }
+                    }
+                }
+            }
+            $baseDir = self::normalizeTplDir($tplDir !== '' ? $tplDir : dirname($f));
+            foreach ($rawDeps as $d) {
+                $name = str_replace(array('..', " "), array('', ''), (string)$d['name']);
+                if ($name === '') {
+                    continue;
+                }
+                $candidate = $baseDir . $name;
+                // 字面量依赖若越出模板根（realpath 可判定时），交由运行时边界守卫处理，不纳入指纹
+                if (is_file($candidate)) {
+                    $deps[] = $candidate;
+                } else {
+                    $deps[] = $candidate; // 缺失也登记（missing → 出现后自动失效）
+                }
+            }
+        }
+        if (count(self::$templateDepsListMemo) > 256) {
+            self::$templateDepsListMemo = array();
+        }
+        self::$templateDepsListMemo[$memoKey] = array('t' => $now, 'deps' => $deps);
+        if ($depth < 16) {
+            foreach ($deps as $depFile) {
+                self::collectTemplateDepsFiles($depFile, $tplDir, $depth + 1, $files);
+            }
+        }
     }
 
     /**
@@ -5611,6 +5768,10 @@ private static function escapeHaltHtml($value)
     /** 模板头部指纹 TTL 缓存（v1.20.0 并发批次：path => array(md5, 元数据, 到期时刻)；1s 固定窗，容量 256 超限全清） */
     private static $tplHeadFpCache = array();
     public static $fingerprintVerified = array();
+    /** E②：模板静态依赖列表 memo（键=主文件 path|mtime|size|ctime，1s 固定窗 TTL；值=依赖文件路径列表） */
+    private static $templateDepsListMemo = array();
+    /** E②：依赖文件内容指纹 memo（键=path|mtime|size|ctime，1s 固定窗 TTL，与 tplHeadFingerprint 同契约；容量 256 超限全清） */
+    private static $templateDepsFileMd5Memo = array();
     /** 片段缓存模板标识（引擎↔fragment-cache 插件内部契约，@internal——v1.16.0 全局态治理） */
     public static $fragmentTplFile = null;
     public static $fragmentTplFilePrev = null;

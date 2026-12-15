@@ -126,10 +126,15 @@ if (!function_exists('zpte_extract_static_template_deps')) {
             if ($op === 'embed' || $op === 'component') {
                 $name = zpte_scan_directive_name_attr($params);
             } elseif ($op === 'extends' || $op === 'template') {
-                if ($params === '' || strpos($params, '$') !== false) {
-                    continue; // 动态表达式不产静态依赖
+                if ($params === '' || strpos($params, '$') !== false
+                    || (strpos($params, '?') !== false && strpos($params, ':') !== false)
+                ) {
+                    continue; // 动态/条件表达式不产静态依赖（与编译期判定同口径）
                 }
-                if (preg_match('/^(["\'])(.*?)\1/s', $params, $qm)) {
+                if ($params[0] === '"' || $params[0] === "'") {
+                    if (!preg_match('/^(["\'])(.*?)\1/s', $params, $qm)) {
+                        continue; // 未闭合引号（病态模板，编译期自会报错）
+                    }
                     $name = $qm[2];
                 } else {
                     // 无引号形态：取首个空白前 token（template sub.htm with=[...]）
