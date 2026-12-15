@@ -664,6 +664,46 @@ class ComponentPluginTest extends TestKit
         $this->assertTrue($rc5 !== 0 && strpos($out5, 'props') !== false,
             'props 声明保留字 name 时明确拒绝');
 
+        // ⑤b P1：literal 块与模板注释内的 props 示例不得被运行期误解析为契约
+        self::writeTemplate($this->root, 'doc_card.htm',
+            '<!--{literal}--><!--{props ghost:required}--><!--{/literal}-->'
+            . '<!--{* <!--{props ghost2:required}--> *}--><span>文档组件</span>');
+        $p5b = 'pr5b_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p5b, '<!--{embed name="doc_card.htm"}--><!--{/embed}-->');
+        $this->assertEquals('<!--{props ghost:required}--><span>文档组件</span>', $this->render($p5b),
+            'literal 内 props 示例按字面输出且不触发必填校验，注释内 props 被剥离');
+
+        // ⑤c P2：未知类型别名（integer）编译期/解析期明确拒绝并提示合法类型
+        self::writeTemplate($this->root, 'bad_type.htm', '<!--{props n:integer="0"}-->x');
+        $p5c = 'pr5c_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p5c, '<!--{embed name="bad_type.htm" with=["n" => 5]}--><!--{/embed}-->');
+        $f5c = tempnam(sys_get_temp_dir(), 'zpte_pr5c_');
+        file_put_contents($f5c, "<?php\n" . $boot . 'Zpte::outString(' . var_export($p5c, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $out5c = self::runScriptFile($f5c, array(), $rc5c);
+        @unlink($f5c);
+        $this->assertTrue($rc5c !== 0 && strpos($out5c, '未知类型') !== false && strpos($out5c, 'int') !== false,
+            '未知 prop 类型 integer 明确报错并提示合法类型（exit=' . $rc5c . '）');
+
+        // ⑤d P3：k="v" 合法数字/布尔字面量与默认值同口径自动强转；非法字符串仍 halt
+        $p5d = 'pr5d_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p5d,
+            '<!--{embed name="form_card.htm" kind="x" count="3"}--><!--{/embed}-->');
+        $this->assertEquals('<div>未命名|x|3|0</div>', $this->render($p5d),
+            'k="v" 传 count="3" 自动强转为 int（与默认值 coerce 对称）');
+
+        // ⑤e P4：重复声明同名 prop 明确拒绝（fail-loud）
+        self::writeTemplate($this->root, 'dup_prop.htm', '<!--{props a="1" a:int="2"}-->x');
+        $p5e = 'pr5e_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p5e, '<!--{embed name="dup_prop.htm"}--><!--{/embed}-->');
+        $f5e = tempnam(sys_get_temp_dir(), 'zpte_pr5e_');
+        file_put_contents($f5e, "<?php\n" . $boot . 'Zpte::outString(' . var_export($p5e, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $out5e = self::runScriptFile($f5e, array(), $rc5e);
+        @unlink($f5e);
+        $this->assertTrue($rc5e !== 0 && strpos($out5e, '重复声明') !== false,
+            '重复声明同名 prop 明确报错（exit=' . $rc5e . '）');
+
         // ⑥ 非组件上下文 props 标签零输出无副作用
         $p6 = 'pr6_' . uniqid() . '.htm';
         self::writeTemplate($this->root, $p6, '<!--{props title="x"}-->正文');

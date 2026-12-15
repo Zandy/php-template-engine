@@ -14,7 +14,7 @@
 - **组件 props 契约**（`plugins/component.php`）：新增 `<!--{props ...}-->`
   声明（如 `title="默认" count:int="0" kind:required tags:array`）——支持
   字面量默认值、`with`/`k="v"` 覆盖、必填缺失与类型不符明确诊断（异常模式
-  抛 `ZpteError` 且无栈/OB 泄漏）、保留字编译期拒绝；非组件上下文零输出
+  抛 `ZpteError` 且无栈/OB 泄漏）、保留字/未知类型/重复声明明确拒绝、int/float/bool 字面量自动强转（array/object 须用 `with`）；非组件上下文与 literal/注释内示例零输出
 - **静态模板依赖提取契约**：新增 `zpte_extract_static_template_deps` 与公共
   `zpte_scan_directive_name_attr`，统一依赖收集与组件 `name=` 扫描实现
 - **CI 发布管线提速**：

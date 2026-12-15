@@ -652,7 +652,14 @@ if (!function_exists('zpte_component_parse_props')) {
             return $memo[$key]['contract'];
         }
         $contract = array('defaults' => array(), 'types' => array(), 'required' => array());
+        $declaredProps = array();
         $src = is_file($tplPath) ? (string)@file_get_contents($tplPath) : '';
+        if ($src !== '') {
+            // P1 修复：literal 块与模板注释内的 props 示例不视为契约（与静态依赖提取同口径）
+            $litGuards = array();
+            $src = Zpte::protectLiteralBlocks($src, $litGuards);
+            $src = preg_replace('/<!--\{\*.*?\*\}-->/s', '', $src);
+        }
         if ($src !== '' && preg_match_all('/<!--\{\s*props\s+(.*?)\s*-->/is', $src, $ms, PREG_SET_ORDER)) {
             foreach ($ms as $m) {
                 $spec = trim($m[1]);
@@ -664,12 +671,22 @@ if (!function_exists('zpte_component_parse_props')) {
                     if (in_array(strtolower($name), array('name', 'key', 'with', 'only'), true)) {
                         zpte_component_prop_fail('组件 ' . $tplName . ' 的 props 声明含保留字 ' . $name . '（name/key/with/only 不可声明）');
                     }
+                    if (isset($declaredProps[$name])) {
+                        zpte_component_prop_fail('组件 ' . $tplName . ' 的 props 重复声明 ' . $name);
+                    }
+                    $declaredProps[$name] = true;
                     $mods = isset($p[2]) ? strtolower($p[2]) : '';
                     $modList = $mods === '' ? array() : explode('|', $mods);
                     if (in_array('required', $modList, true)) {
                         $contract['required'][$name] = true;
                     }
                     $types = array_diff($modList, array('required'));
+                    $allowedTypes = array('int', 'float', 'bool', 'string', 'array', 'object', 'callable', 'scalar', 'numeric');
+                    $unknownTypes = array_diff($types, $allowedTypes);
+                    if (!empty($unknownTypes)) {
+                        zpte_component_prop_fail('组件 ' . $tplName . ' 的 props.' . $name . ' 含未知类型 '
+                            . implode('|', $unknownTypes) . '（合法类型：' . implode('|', $allowedTypes) . '）');
+                    }
                     if (!empty($types)) {
                         $contract['types'][$name] = $types;
                     }
@@ -750,6 +767,20 @@ if (!function_exists('zpte_component_apply_props')) {
                 continue;
             }
             $val = $merged[$prop];
+            // P3 修复：k="v" 字面量对单一 int/float/bool 类型按默认值同一口径自动强转；
+            // 非法字符串（如 count="abc"）不强转，落入下方类型校验明确报错；array/object 须用 with
+            if (is_string($val) && count($types) === 1) {
+                if ($types[0] === 'int' && preg_match('/^-?\d+$/', $val)) {
+                    $val = (int)$val;
+                    $merged[$prop] = $val;
+                } elseif ($types[0] === 'float' && is_numeric($val)) {
+                    $val = (float)$val;
+                    $merged[$prop] = $val;
+                } elseif ($types[0] === 'bool' && in_array(strtolower($val), array('1', '0', 'true', 'false', 'yes', 'no', 'on', 'off'), true)) {
+                    $val = in_array(strtolower($val), array('1', 'true', 'yes', 'on'), true);
+                    $merged[$prop] = $val;
+                }
+            }
             $ok = false;
             foreach ($types as $t) {
                 switch ($t) {

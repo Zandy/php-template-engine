@@ -75,7 +75,7 @@ $a is array and is not empty （链式省略主语）
 | `<!--{template page.htm}-->` / `<!--{template "t.htm" with=["k"=>v] only}-->` | 模板包含 / 带参包含 / 隔离模式 |
 | `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP 文件包含（引号可选，v1.17；按 PHP 语义执行，非模板） |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
-| `<!--{props title="默认" count:int="0" kind:required}-->` | 组件属性契约（plugins/component.php：默认值 / 类型 / 必填校验） |
+| `<!--{props title="默认" count:int="0" kind:required}-->` | 组件属性契约（plugins/component.php：默认值 / 类型 / 必填校验；int/float/bool 支持 k="v" 字面量强转，array/object 须用 with 传参） |
 | `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | 片段缓存（plugins/fragment-cache.php，随 builtin 加载） |
 | `<!--{component name="c.htm" k="v" with=["k"=>$v]}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义，支持 with 表达式传参，骨架与消费方均可直接使用 block 标记，注入内容支持 parent 引用骨架默认内容） |
 
