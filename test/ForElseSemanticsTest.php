@@ -251,11 +251,11 @@ class ForElseSemanticsTest extends TestKit
         $this->assertTrue($this->compile('<!--{for $i = 0; $i < 0; $i++}-->B<!--{for-else}-->E<!--{/for}-->') === $code,
             '产物确定性：同模板两次编译逐字节一致');
 
-        $tmp = tempnam(sys_get_temp_dir(), 'zpte_fe_prod_') . '.php';
+        $tmp = tempnam(sys_get_temp_dir(), 'zpte_fe_prod_');
         file_put_contents($tmp, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
-        exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
+        $lintOk = TestKit::lintFile($tmp, $o);
         @unlink($tmp);
-        $this->assertTrue($c === 0, 'for-else 产物 php -l 通过', implode("\n", $o));
+        $this->assertTrue($lintOk, 'for-else 产物 php -l 通过', $o);
         $this->assertTrue(strpos($code, '??') === false && strpos($code, '?->') === false
             && preg_match('/\bfn\s*\(/', $code) === 0, '产物无 5.6 后新语法');
     }

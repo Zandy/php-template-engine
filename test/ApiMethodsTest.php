@@ -278,9 +278,7 @@ file_put_contents($tplDir . "t.htm", "NORMAL");
 Zpte::outCache("t.htm", $tplDir, "", true);
 ');
 
-        $output = '';
-        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
-        $output = implode("\n", $outputLines);
+        $output = TestKit::runScriptFile($script);
         unlink($script);
 
         // 恢复 CWD 后检查：CWD 不得出现缓存目录树
@@ -327,9 +325,7 @@ $r = Zpte::outCache("t.htm", ' . var_export($root . 'tpl/', true) . ', ' . var_e
 echo "OK:" . $r;
 ');
 
-        $output = '';
-        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
-        $output = implode("\n", $outputLines);
+        $output = TestKit::runScriptFile($script);
         unlink($script);
 
         $GLOBALS['siteConf'] = $originalSiteConf;
@@ -495,9 +491,7 @@ file_put_contents(' . var_export($probe, true) . ', "PARSE-OK:" . var_export($co
         if (is_file($probe)) {
             unlink($probe);
         }
-        $output = '';
-        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
-        $output = implode("\n", $outputLines);
+        $output = TestKit::runScriptFile($script);
 
         $parseOk = is_file($probe);
         if ($parseOk) {
@@ -587,9 +581,7 @@ $mailCount = count($GLOBALS["__alarm mails"]);
 echo "MAILS:" . $mailCount . ";NOFATAL:" . "1";
 ');
 
-        $output = '';
-        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
-        $output = implode("\n", $outputLines);
+        $output = TestKit::runScriptFile($script);
         unlink($script);
 
         // notice 级：0 封；严重级：1 封；进程未 Fatal（NOTICE_EMAIL 未定义守卫生效）
@@ -803,9 +795,7 @@ $htmlFile = Zpte::outCache("t.htm", $tplDir, $cacheDir, false);
 echo (strpos(file_get_contents($htmlFile), "版本F") !== false) ? "CONST_MODE_OK" : "CONST_MODE_FAIL";
 ';
         file_put_contents($script, $code);
-        $outputLines = array();
-        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines, $exitCode);
-        $output = implode("\n", $outputLines);
+        $output = TestKit::runScriptFile($script, array(), $exitCode);
         $this->assertTrue(strpos($output, 'CONST_MODE_OK') !== false,
             '常量方式开启 contentIntegrityCheck 应同样免疫 mtime 回拨；子进程输出: ' . var_export($output, true));
 
@@ -1246,9 +1236,7 @@ $r = Zpte::outCache("../outside/secret.htm", ' . var_export($root . 'tpl/', true
 echo "ACCEPTED:" . var_export($r, true);
 ');
 
-        $output = '';
-        exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines, $exitCode);
-        $output = implode("\n", $outputLines);
+        $output = TestKit::runScriptFile($script, array(), $exitCode);
         unlink($script);
 
         $this->assertTrue(strpos($output, 'ACCEPTED:') === false, 'outCache() 穿越模板名不得被接受编译');

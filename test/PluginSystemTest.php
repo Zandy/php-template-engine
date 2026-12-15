@@ -591,12 +591,8 @@ PHP;
         $testFile = sys_get_temp_dir() . '/zandy_test_' . uniqid() . '.php';
         file_put_contents($testFile, $testCode);
 
-        $output = [];
-        $returnCode = 0;
-        exec(escapeshellarg(PHP_BINARY) . " " . escapeshellarg($testFile) . " 2>&1", $output, $returnCode);
+        $outputStr = TestKit::runScriptFile($testFile, array(), $returnCode);
         @unlink($testFile);
-
-        $outputStr = implode("\n", $output);
 
         if ($expectedError === null) {
             // 应该成功

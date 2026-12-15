@@ -79,9 +79,8 @@ $GLOBALS["siteConf"] = array("tplBaseDir" => ' . var_export(dirname($this->tplDi
 $GLOBALS["siteConf"]["tpl_sandbox"] = true;
 $GLOBALS["_GET"] = array(0 => "LEAK");
 echo Zpte::outString("v04.htm", ' . var_export($this->tplDir, true) . ', ' . var_export($this->cacheDir, true) . ');');
-        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($runner) . ' 2>&1', $outV04, $codeV04);
+        $outText = TestKit::runScriptFile($runner, array(), $codeV04);
         unlink($runner);
-        $outText = implode("\n", $outV04);
         $this->assertTrue($codeV04 !== 0 || strpos($outText, 'LEAK') === false,
             '沙箱切换后旧缓存不得复用（配置签名含 tpl_sandbox；输出: ' . substr($outText, 0, 60) . '）');
         unset($GLOBALS['_GET']);
@@ -113,9 +112,9 @@ echo Zpte::outString("v04.htm", ' . var_export($this->tplDir, true) . ', ' . var
         $lintFile = sys_get_temp_dir() . '/zpte_mgap_lint_' . uniqid() . '.php';
         // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
         file_put_contents($lintFile, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
-        exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
+        $lintOk = TestKit::lintFile($lintFile, $lintOut);
         unlink($lintFile);
-        $this->assertTrue($lintCode === 0, 'lang 键含单引号产物 lint 通过');
+        $this->assertTrue($lintOk, 'lang 键含单引号产物 lint 通过');
         unset($GLOBALS['_LANG']);
 
         // ── V38：url 上下文矩阵 ──
@@ -139,9 +138,9 @@ echo Zpte::outString("v04.htm", ' . var_export($this->tplDir, true) . ', ' . var
         $code = Zpte::parse($bad, $this->tplDir, $this->cacheDir);
         $lintFile = sys_get_temp_dir() . '/zpte_mgap_voff_' . uniqid() . '.php';
         file_put_contents($lintFile, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
-        exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($lintFile) . ' 2>&1', $lintOut, $lintCode);
+        $lintOk = TestKit::lintFile($lintFile, $lintOut);
         unlink($lintFile);
-        $this->assertTrue($lintCode !== 0, '验证关闭时畸形模板由 lint 兜底（产物仍非法）');
+        $this->assertTrue(!$lintOk, '验证关闭时畸形模板由 lint 兜底（产物仍非法）');
         Zpte::setValidationEnabled(true);
 
         // 清理

@@ -95,21 +95,11 @@ class SyntaxDimensionMatrixTest extends TestKit
         $code .= 'echo Zpte::outString(' . var_export($main, true) . ', '
             . var_export($root . 'tpl/', true) . ', ' . var_export($root . 'cache/', true)
             . ', false, ' . var_export($vars, true) . ');';
-        $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_') . '.php';
-        $errFile = tempnam(sys_get_temp_dir(), 'zpte_sdm_err_') . '.log';
+        $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_');
         file_put_contents($script, "<?php\n" . $code);
-        $lines = array();
-        $exit = 0;
-        exec(
-            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script)
-            . ' 2> ' . escapeshellarg($errFile),
-            $lines,
-            $exit
-        );
+        $out = TestKit::runScriptFile($script, array(), $exit, $stderr, false);
         @unlink($script);
-        $stderr = is_file($errFile) ? file_get_contents($errFile) : '';
-        @unlink($errFile);
-        return array('out' => implode("\n", $lines), 'err' => $stderr, 'exit' => $exit);
+        return array('out' => $out, 'err' => $stderr, 'exit' => $exit);
     }
 
     /**
@@ -173,18 +163,10 @@ class SyntaxDimensionMatrixTest extends TestKit
         // 渲染类 Throwable 已逐场景捕获进结果，重试只针对 JSON 解析失败
         $decoded = null;
         for ($attempt = 0; $attempt < 2; $attempt++) {
-            $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_') . '.php';
-            $errFile = tempnam(sys_get_temp_dir(), 'zpte_sdm_err_') . '.log';
+            $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_');
             file_put_contents($script, "<?php\n" . $code);
-            $lines = array();
-            exec(
-                escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script)
-                . ' 2> ' . escapeshellarg($errFile),
-                $lines
-            );
+            $raw = TestKit::runScriptFile($script, array(), $rc, $stderr, false);
             @unlink($script);
-            @unlink($errFile);
-            $raw = implode("\n", $lines);
             $decoded = json_decode($raw, true);
             if (is_array($decoded)) {
                 break;
@@ -249,21 +231,11 @@ class SyntaxDimensionMatrixTest extends TestKit
      */
     private static function runPhpCapture($code)
     {
-        $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_') . '.php';
-        $errFile = tempnam(sys_get_temp_dir(), 'zpte_sdm_err_') . '.log';
+        $script = tempnam(sys_get_temp_dir(), 'zpte_sdm_run_');
         file_put_contents($script, "<?php\n" . $code);
-        $lines = array();
-        $exit = 0;
-        exec(
-            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script)
-            . ' 2> ' . escapeshellarg($errFile),
-            $lines,
-            $exit
-        );
+        $out = TestKit::runScriptFile($script, array(), $exit, $stderr, false);
         @unlink($script);
-        $stderr = is_file($errFile) ? file_get_contents($errFile) : '';
-        @unlink($errFile);
-        return array('out' => implode("\n", $lines), 'err' => $stderr, 'exit' => $exit);
+        return array('out' => $out, 'err' => $stderr, 'exit' => $exit);
     }
 
     // ---------- 维度一：include/template 跨文件嵌套 ----------

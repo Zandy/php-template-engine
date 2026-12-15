@@ -141,10 +141,9 @@ class NestCombMatrixTest extends TestKit
             . "}\n";
         $script = tempnam(sys_get_temp_dir(), 'zpte_ncm_one_') . '.php';
         file_put_contents($script, "<?php\n" . $code);
-        $lines = array();
-        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' 2>&1', $lines);
+        // 纯 stdout JSON 协议：stderr 分离不混入（防告警污染 json_decode）
+        $raw = TestKit::runScriptFile($script, array(), $rc, $stderr, false);
         @unlink($script);
-        $raw = implode("\n", $lines);
         $decoded = json_decode($raw, true);
         if (!is_array($decoded) && getenv('ZPTE_DUMP_RAW')) { echo 'RAW[' . substr($raw, 0, 400) . ']'; }
         // 非 json 退出 = halt（编译期语法拦截等）——原样上报为失败形态

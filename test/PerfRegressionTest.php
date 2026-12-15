@@ -225,11 +225,9 @@ class PerfRegressionTest extends TestKit
         // native 产物为 HTML+岛——lint 包装用开闭标签对使 HTML 落 HTML 模式
         $file = sys_get_temp_dir() . '/zpte_perf3_product_' . getmypid() . '.php';
         file_put_contents($file, (Zpte::productSyntaxMode() === 'native' ? "<?php ?>\n" : "<?php\n") . $code);
-        $lines = array();
-        $status = 0;
-        exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file) . ' 2>&1', $lines, $status);
+        $lintOk = TestKit::lintFile($file, $lintOut);
         @unlink($file);
-        $this->assert($status === 0, 'D3 1000 片段块：产物通过 php -l', implode(' ', $lines));
+        $this->assert($lintOk, 'D3 1000 片段块：产物通过 php -l', $lintOut);
 
         // 两次渲染（缓存未命中 + 命中）内容一致且完整
         $expected = str_repeat('x', $bodyLen * $nb);

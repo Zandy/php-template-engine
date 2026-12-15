@@ -174,12 +174,10 @@ class ForeachElseNestingTest extends TestKit
                 . 'Zpte::outString(' . var_export(basename($f), true) . ', "", "", true, array("l" => array(1), "o" => array(1), "i" => array(1)));'
                 . 'echo "RENDER_OK";';
             file_put_contents($script, $code);
-            $out = array();
-            $rc = 0;
-            exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $out, $rc);
+            $out = TestKit::runScriptFile($script, array(), $rc);
             @unlink($script);
             @unlink($f);
-            return array($rc, implode("\n", $out));
+            return array($rc, $out);
         };
 
         // 缺陷：空态分支内精确形态 continue/break → **新诊断** halt。

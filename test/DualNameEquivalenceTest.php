@@ -169,10 +169,9 @@ class DualNameEquivalenceTest extends TestKit
     {
         $f = tempnam(sys_get_temp_dir(), 'zpte_a1_');
         file_put_contents($f, "<?php\n" . $bodyPhp . "\n");
-        $out = array(); $code = 0;
-        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($f) . ' 2>&1', $out, $code);
+        $out = TestKit::runScriptFile($f, array(), $code);
         unlink($f);
-        return array(implode("\n", $out), $code);
+        return array($out, $code);
     }
 
     /** 7. 撞名口径（子进程实证） */

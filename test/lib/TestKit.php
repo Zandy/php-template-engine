@@ -116,9 +116,10 @@ class TestKit
      * @param array $ini 额外 -d 配置项（如 array('opcache.enable=0')）
      * @param int|null &$exitCode 子进程退出码
      * @param string|null &$stderr 子进程 stderr 原文
-     * @return string stdout（若 stderr 非空则追加在末尾）
+     * @param bool $mergeStderr 是否将 stderr 追加到返回值（JSON 等纯 stdout 协议传 false）
+     * @return string stdout（$mergeStderr 为 true 且 stderr 非空时追加在末尾）
      */
-    public static function runScriptFile($script, array $ini = array(), &$exitCode = null, &$stderr = null)
+    public static function runScriptFile($script, array $ini = array(), &$exitCode = null, &$stderr = null, $mergeStderr = true)
     {
         $errFile = tempnam(sys_get_temp_dir(), 'zpte_tk_err_');
         $prevCovOut = null;
@@ -140,7 +141,7 @@ class TestKit
         $stderr = is_file($errFile) ? (string)file_get_contents($errFile) : '';
         @unlink($errFile);
         $out = implode("\n", $lines);
-        if ($stderr !== '') {
+        if ($mergeStderr && $stderr !== '') {
             $out .= ($out !== '' ? "\n" : '') . rtrim($stderr, "\r\n");
         }
         return $out;

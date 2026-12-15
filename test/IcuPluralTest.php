@@ -290,11 +290,11 @@ class IcuPluralTest extends TestKit
             $this->root . 'tpl/',
             $this->root . 'cache/'
         );
-        $tmp = tempnam(sys_get_temp_dir(), 'zpte_icu_prod_') . '.php';
+        $tmp = tempnam(sys_get_temp_dir(), 'zpte_icu_prod_');
         file_put_contents($tmp, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
-        exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
+        $lintOk = TestKit::lintFile($tmp, $o);
         @unlink($tmp);
-        $this->assertTrue($c === 0, 'ICU 产物 php -l 通过（5.6 兼容语法形态）');
+        $this->assertTrue($lintOk, 'ICU 产物 php -l 通过（5.6 兼容语法形态）');
         $this->assertTrue(strpos($code, 'transPluralCategory') !== false, '产物复用内核 CLDR 类别判定');
         $this->assertTrue(strpos($code, '=>') === false || strpos($code, 'fn(') === false, '产物无 5.6 后新语法（箭头函数）');
     }

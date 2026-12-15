@@ -623,11 +623,11 @@ EOP
             $this->tplDir,
             $this->cacheDir
         );
-        $tmp = tempnam(sys_get_temp_dir(), 'zpte_pf_prod_') . '.php';
+        $tmp = tempnam(sys_get_temp_dir(), 'zpte_pf_prod_');
         file_put_contents($tmp, (Zpte::productSyntaxMode() === 'native' ? '<?php ?>' : '<?php ') . $code);
-        exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($tmp) . ' 2>&1', $o, $c);
+        $lintOk = TestKit::lintFile($tmp, $o);
         @unlink($tmp);
-        $this->assertTrue($c === 0, '产物 php -l 通过（5.6 兼容语法形态）', implode("\n", $o));
+        $this->assertTrue($lintOk, '产物 php -l 通过（5.6 兼容语法形态）', $o);
         $this->assertTrue(strpos($code, '??') === false && strpos($code, '?->') === false
             && preg_match('/\bfn\s*\(/', $code) === 0, '产物无 5.6 后新语法（空合并/箭头函数/nullsafe）');
     }

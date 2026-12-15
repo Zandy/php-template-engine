@@ -37,11 +37,9 @@ class PluginDefectsTest extends TestKit
     {
         $script = sys_get_temp_dir() . '/zpte_pd_run_' . uniqid() . '.php';
         file_put_contents($script, "<?php\nerror_reporting(E_ALL);\n" . $code);
-        $lines = array();
-        $status = 0;
-        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' 2>&1', $lines, $status);
+        $out = TestKit::runScriptFile($script, array(), $status);
         @unlink($script);
-        return array('status' => $status, 'output' => implode("\n", $lines));
+        return array('status' => $status, 'output' => $out);
     }
 
     /** 子进程公共前置：加载引擎 + 插件 + 站点配置 */

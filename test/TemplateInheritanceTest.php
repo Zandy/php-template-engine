@@ -244,9 +244,7 @@ $GLOBALS["siteConf"] = array(
 Zpte::outString("child.htm", ' . var_export($root . '/', true) . ', ' . var_export($root . 'c/', true) . ', true);
 ');
 
-            $output = '';
-            exec(PHP_BINARY . ' ' . escapeshellarg($script) . ' 2>&1', $outputLines);
-            $output = implode("\n", $outputLines);
+            $output = TestKit::runScriptFile($script);
             unlink($script);
 
             // 恢复套件级 siteConf（本用例覆盖过）
