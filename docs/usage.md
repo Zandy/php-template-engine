@@ -74,6 +74,14 @@ $GLOBALS['siteConf'] = array(
   非探针假象。静态文本含 `$`
   时 nowdoc/quote/native 均零转义可读；含 `<?` 时 native 自动切出回退
   echo 岛。切换开关经编译配置摘要隔离缓存键——不会命中旧形态产物。
+- 组件缓存与流式延迟配置（v1.22.0）：
+  - `cache="秒数"` / `cache-key` / `cache-tags` 写在 `component`/`embed` 标签上即启用组件级输出缓存（纯静态组件体；自动纳入骨架/依赖链/引擎配置/attrs 指纹；平铺存 `cache/fragments/*.cache`，支持 `zpte_clear_cache_by_tag` 与 `setFragmentCacheStore` PSR-16 钩子）
+  - `tpl_defer_allow_script` - 是否允许 `defer="script"` 输出回填脚本（默认 false；旧产物在关闭时也拒绝输出脚本）
+  - `tpl_defer_csp_nonce` - `defer="script"` 的 CSP nonce（严格 CSP 必配，经 `ENT_QUOTES` 转义；CSP 头需带同一 nonce）
+  - `tpl_defer_secret` - `defer="esi"` 的 HMAC-SHA256 签名密钥（未配置时 `defer="esi"` 明确 halt）
+  - `tpl_defer_esi_base` / `tpl_defer_esi_ttl` - ESI 回源路径前缀（默认 `/_zpte/esi`）与签名有效期秒数（默认 60）；签名/验签用 `zpte_defer_sign_esi_params` / `zpte_defer_verify_esi_params`（不内置 Web 路由）
+  - `tpl_defer_event_format` - `defer="event"` 帧格式（默认 SSE；`'jsonl'` 输出 JSONL 供 fetch 流消费，禁 EventSource）
+  - 流式入口 `Zpte::stream()` / `Zpte::outStream()`：FPM 真流式需在任何输出前设好响应头，并避免框架全量捕获缓冲、`zlib.output_compression` 与 Nginx `fastcgi_buffering`（可在响应头加 `X-Accel-Buffering: no`）；流式期间建议 `tpl_error_mode='exception'`，慢组件异常不会混排错误页
 - `tpl_freshness_mode` - 新鲜度口径（v1.20.0）：`'strict'`（默认，指纹 TTL 1s 窗 + 元数据快路径——同 ctime 秒同 size 的 mtime 保持改写检出延迟 ≤1s，有界）/ `'fast'`（跳过非 tie 指纹，aged 部署形态单 worker −27%）——两档均不重开 CI 2317 类串扰窗口；
 - `tpl_include_max_depth` - 可选，`template` 指令嵌套包含深度上限，默认 32。
   超过上限或检测到包含环（同一模板在包含栈中重复出现）即 halt 明确诊断，

@@ -120,6 +120,23 @@ class ComponentDeferModesTest extends TestKit
         }) === false, '白名单外模板验签拒绝');
         unset($GLOBALS['siteConf']['tpl_defer_secret'], $GLOBALS['siteConf']['tpl_defer_allow_script']);
 
+        // ⑧ event + cache 同写：未命中与命中（第二次）均输出合法 SSE 帧，命中零骨架执行且不因首屏非空 halt
+        self::writeTemplate($this->root, 'evc.htm', 'EVC');
+        self::writeTemplate($this->root, 'p_evc.htm', '<!--{component name="evc.htm" cache="60" defer="event"}--><!--{/component}-->');
+        $runEvc = function () {
+            $out = '';
+            foreach (Zpte::stream('p_evc.htm', $this->root . 'tpl/', $this->root . 'cache/', null, array('emitHead' => false)) as $c) {
+                $out .= $c;
+            }
+            return $out;
+        };
+        $evc1 = $runEvc();
+        $evc2 = $runEvc();
+        $this->assertTrue(strpos($evc1, '"html":"EVC"') !== false && strpos($evc2, '"html":"EVC"') !== false
+            && strpos($evc2, 'event: zpte-done') !== false && strpos($evc2, 'EVC') !== false,
+            'event+cache 第二次命中仍输出合法 SSE 帧而非裸 HTML/ halt');
+
+
         // ⑥ P2：宿主 ini arg_separator.output 非 & 时 ESI 签名与 URL 仍正常
         $prevSep = ini_get('arg_separator.output');
         ini_set('arg_separator.output', '&amp;');
