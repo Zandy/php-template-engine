@@ -69,6 +69,7 @@ class ThreeFormConsistencyTest extends TestKit
             // 组件场景（H2 修复面回归锁）：staticIsland 契约插件——
             // 组件标签后跟换行 + 具名槽注入 + 默认槽
             'component-slots' => "<!--{component name=\"comp.htm\"}--><!--{slot name=\"title\"}-->注入标题<!--{/slot}-->主体<!--{/component}-->\n尾 {\$v}",
+            'component-cache' => "<!--{component name=\"comp.htm\" cache=\"60\"}-->静态缓存体<!--{/component}-->",
         );
     }
 

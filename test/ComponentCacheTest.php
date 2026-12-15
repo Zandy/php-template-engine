@@ -29,7 +29,7 @@ class ComponentCacheTest extends TestKit
     }
 
     /** 子进程渲染（boot 注册 cacheprobe 计数指令；可选额外 siteConf / 外部存储钩子） */
-    private function renderInSub($tplName, array $extraConf = array(), $useExternalStore = false, $times = 1)
+    private function renderInSub($tplName, array $extraConf = array(), $useExternalStore = false, $times = 1, array $vars = array())
     {
         $probeFile = $this->root . 'probe.count';
         $conf = array_merge(array(
@@ -56,8 +56,12 @@ class ComponentCacheTest extends TestKit
         }
         $call = 'Zpte::outString(' . var_export($tplName, true) . ', '
             . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ')';
-        $body = $boot . 'echo ' . $call . ';'
-            . ($times > 1 ? 'echo "|"; echo ' . $call . ';' : '');
+        $varsCode = '';
+        foreach ($vars as $vk => $vv) {
+            $varsCode .= 'extract(' . var_export(array($vk => $vv), true) . ');';
+        }
+        $body = $boot . $varsCode . 'echo ' . $call . ';'
+            . ($times > 1 ? 'echo "|"; echo ' . $varsCode . $call . ';' : '');
         $out = self::runPhp($body, $stderr);
         $probeCount = is_file($probeFile) ? count(array_filter(explode("\n", (string)file_get_contents($probeFile)))) : 0;
         return $out;
@@ -199,6 +203,39 @@ class ComponentCacheTest extends TestKit
         $this->assertEquals('NC', $this->renderInSub('p_nc.htm'), '无 cache 首次渲染');
         $this->assertEquals('NC', $this->renderInSub('p_nc.htm'), '无 cache 二次渲染');
         $this->assertEquals($beforeNc + 2, $this->probeCount(), '无 cache 组件每次渲染均执行骨架（不启用缓存）');
+
+        // ⑩ P0-3：动态 TTL / cache-key / cache-tags 在宿主作用域求值（无 Undefined 告警混入页面）
+        self::writeTemplate($this->root, 'dyn.htm', '<!--{cacheprobe}-->D:{$lang}');
+        self::writeTemplate($this->root, 'p_dyn_attr.htm',
+            '<!--{component name="dyn.htm" with=["lang" => $lang] cache="$ttl" cache-key="k_{$lang}" cache-tags="t_{$lang}"}--><!--{/component}-->');
+        $dyn1 = $this->renderInSub('p_dyn_attr.htm', array(), false, 1, array('ttl' => 60, 'lang' => 'en'));
+        $dyn2 = $this->renderInSub('p_dyn_attr.htm', array(), false, 1, array('ttl' => 60, 'lang' => 'en'));
+        $this->assertEquals('D:en', $dyn1, '动态 cache 属性首次输出正确（无告警混入）');
+        $this->assertEquals('D:en', $dyn2, '动态 cache 属性二次输出正确');
+        $beforeDynClear = $this->probeCount();
+        $this->renderInSub('p_dyn_attr.htm', array(), false, 1, array('ttl' => 60, 'lang' => 'en'));
+        $this->assertEquals($beforeDynClear, $this->probeCount(), '动态 TTL/key 二次渲染命中缓存零执行');
+        $clearDyn = 'chdir(' . var_export(self::baseDir(), true) . ');'
+            . 'require_once ' . var_export(self::baseDir() . '/Template.php', true) . ';'
+            . 'require_once ' . var_export(self::baseDir() . '/plugins/fragment-cache.php', true) . ';'
+            . 'echo zpte_clear_cache_by_tag(array("t_en"), ' . var_export($this->root . 'cache/', true) . ');';
+        $this->assertTrue((int)self::runPhp($clearDyn) >= 1, '动态 cache-tags 插值 t_en 可被标签清理命中');
+
+        // ⑪ P0-2：不同宿主页面（不同静态组件体）不得共享组件缓存
+        self::writeTemplate($this->root, 'shared_w.htm', '<b><!--{slot}--><!--{/slot}--></b>');
+        self::writeTemplate($this->root, 'host_a.htm', '<!--{component name="shared_w.htm" cache="60"}-->AAA-body<!--{/component}-->');
+        self::writeTemplate($this->root, 'host_b.htm', '<!--{component name="shared_w.htm" cache="60"}-->BBB-body<!--{/component}-->');
+        $this->assertEquals('<b>AAA-body</b>', $this->renderInSub('host_a.htm'), '宿主 A 输出');
+        $this->assertEquals('<b>BBB-body</b>', $this->renderInSub('host_b.htm'), '宿主 B 不得命中宿主 A 的组件缓存');
+
+        // ⑫ P0-1：四产物形态下动态组件体写 cache 一律 halt
+        foreach (array('quote', 'heredoc', 'nowdoc', 'native') as $form) {
+            self::writeTemplate($this->root, 'p_form_' . $form . '.htm',
+                '<!--{component name="shared_w.htm" cache="60"}-->DX{$x}<!--{/component}-->');
+            $fOut = $this->runSubHalt('p_form_' . $form . '.htm', array('tpl_product_syntax' => $form), $rcForm);
+            $this->assertTrue($rcForm !== 0 && strpos($fOut, '纯静态') !== false,
+                "形态 {$form} 动态组件体写 cache 必须 halt（exit={$rcForm}）");
+        }
 
         return $this->summary('组件级输出缓存');
     }
