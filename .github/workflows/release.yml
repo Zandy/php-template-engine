@@ -15,32 +15,81 @@ on:
 permissions:
   contents: write
 
+env:
+  CI_SERVER_URL: ${{ github.server_url }}
+  CI_API_URL: ${{ github.api_url }}
+  CI_REPO: ${{ github.repository }}
+
 jobs:
-  exhaustive:
-    name: 穷举发布门（19,607 模板）
+  # 验绿直发：穷举门已并入普通 CI（每次提交并行执行）——此处仅核验 tag 对应
+  # commit 的普通 CI 最新运行已 completed + success，全绿即直接创建 Release（秒级），
+  # 不再重复跑穷举。非 GitHub 平台无 Check Runs/Workflow Runs 契约，打印提示放行
+  # （由本地打 tag 钩子完成预检）。
+  verify-ci:
+    name: 校验普通 CI 全绿（含穷举门）
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    container:
+      image: php:8.4-cli
+    timeout-minutes: 10
     steps:
-      - name: 检出代码
-        uses: actions/checkout@v5
+      - name: 检出 tag 对应代码（PHP 原生拉取解包）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ inputs.tag || github.ref_name }}
+        run: |
+          php -r '
+            $repo = getenv("CI_REPO");
+            $base = rtrim(getenv("CI_SERVER_URL"), "/");
+            $tag = getenv("TAG_NAME");
+            $headers = array("User-Agent: zpte-release-gate");
+            if (getenv("GH_TOKEN")) { $headers[] = "Authorization: Bearer " . getenv("GH_TOKEN"); }
+            $ctx = stream_context_create(array("http" => array("header" => implode("\r\n", $headers), "timeout" => 30)));
+            $apiBase = rtrim(getenv("CI_API_URL"), "/");
+            $isGithub = getenv("CI_SERVER_URL") === "https://github.com";
+            $sha = getenv("GITHUB_SHA");
+            if ($isGithub) {
+                // 解析 tag → commit SHA（附注 tag 需二次解引用）
+                $ref = json_decode(@file_get_contents($apiBase . "/repos/" . $repo . "/git/ref/tags/" . rawurlencode($tag), false, $ctx), true);
+                if (!isset($ref["object"]["sha"])) { fwrite(STDERR, "✗ 无法解析 tag {$tag} 的引用\n"); exit(1); }
+                $sha = $ref["object"]["sha"];
+                if (isset($ref["object"]["type"]) && $ref["object"]["type"] === "tag") {
+                    $t = json_decode(@file_get_contents($apiBase . "/repos/" . $repo . "/git/tags/" . $sha, false, $ctx), true);
+                    if (!isset($t["object"]["sha"])) { fwrite(STDERR, "✗ 无法解引用附注 tag {$tag}\n"); exit(1); }
+                    $sha = $t["object"]["sha"];
+                }
+                echo "tag {$tag} → commit {$sha}\n";
+                $api = $apiBase . "/repos/" . $repo . "/actions/workflows/ci.yml/runs?head_sha=" . $sha . "&per_page=1";
+                $raw = @file_get_contents($api, false, $ctx);
+                if ($raw === false) { fwrite(STDERR, "✗ 查询普通 CI 运行记录失败\n"); exit(1); }
+                file_put_contents("/tmp/ci-runs.json", $raw);
+                file_put_contents("/tmp/target_sha", $sha);
+            } else {
+                echo "非 GitHub 平台：跳过远端 CI 状态查询（由本地打 tag 钩子预检）\n";
+                file_put_contents("/tmp/target_sha", $sha);
+            }
+          '
+          SHA=$(cat /tmp/target_sha)
+          php -r 'copy(getenv("CI_SERVER_URL")."/".getenv("CI_REPO")."/archive/".getenv("SHA").".tar.gz", "/tmp/repo.tar.gz") || exit(1);'
+          php -r '$p = new PharData("/tmp/repo.tar.gz"); $p->decompress();'
+          rm -rf /tmp/ex && mkdir -p /tmp/ex
+          php -r '$p = new PharData("/tmp/repo.tar"); $p->extractTo("/tmp/ex", null, true);'
+          cp -a /tmp/ex/*/. "$GITHUB_WORKSPACE/"
+          test -f "$GITHUB_WORKSPACE/scripts/check-ci-green.sh" || { echo "检出失败：缺验绿脚本"; exit 1; }
 
-      - name: 安装 PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          tools: none
-
-      - name: 运行穷举门（失败则阻止 Release）
-        run: php scripts/exhaustive-gate.php 8
+      - name: 核验普通 CI 最新运行全绿（GitHub）
+        if: github.server_url == 'https://github.com'
+        run: bash scripts/check-ci-green.sh /tmp/ci-runs.json
 
   release:
     name: 创建 GitHub Release
-    needs: exhaustive
+    needs: verify-ci
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: 检出代码
+      - name: 检出代码（对齐 tag 快照，手动补建旧 tag 时不误用 main）
         uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: 创建 Release（说明取自 CHANGELOG 对应版本段落）
         env:

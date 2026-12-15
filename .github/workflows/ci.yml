@@ -130,6 +130,34 @@ jobs:
             exit($bad > 0 ? 1 : 0);
           '
 
+  # 穷举发布门并入普通 CI：7 指令 × 深度 1-5 全序列（19,607 模板）每次提交守护。
+  # 独立单版本 job（编译器组合逻辑与版本数无关，跨版本语法由 tests 矩阵覆盖），
+  # 与 macOS/Windows 矩阵并行执行——不增加普通 CI 总墙钟时间；同时作为 release
+  # 验绿直发的权威依据（tag commit 普通 CI 全绿即含本门通过）。
+  exhaustive:
+    name: 穷举发布门（19,607 模板）
+    runs-on: ubuntu-latest
+    container:
+      image: php:8.4-cli
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码（PHP 原生拉取解包——与 tests job 同款）
+        run: |
+          php -r 'copy(getenv("CI_SERVER_URL")."/".getenv("CI_REPO")."/archive/".getenv("GITHUB_SHA").".tar.gz", "/tmp/repo.tar.gz") || exit(1);'
+          php -r '$p = new PharData("/tmp/repo.tar.gz"); $p->decompress();'
+          rm -rf /tmp/ex && mkdir -p /tmp/ex
+          php -r '$p = new PharData("/tmp/repo.tar"); $p->extractTo("/tmp/ex", null, true);'
+          cp -a /tmp/ex/*/. "$GITHUB_WORKSPACE/"
+          test -f "$GITHUB_WORKSPACE/scripts/exhaustive-gate.php" || { echo "检出失败：缺穷举门脚本"; exit 1; }
+
+      - name: PHP ini 配置
+        run: |
+          printf 'zend.assertions=1\nerror_reporting=E_ALL\ndisplay_errors=1\n' \
+            > /usr/local/etc/php/conf.d/zte-ci.ini
+
+      - name: 运行穷举门（19,607 模板全序列）
+        run: php scripts/exhaustive-gate.php 8
+
   # 跨平台矩阵（blocking）：路径逻辑（realpath/前缀判定/定界符/临时目录）、
   # 子进程执行（TestKit::runScriptFile）与多进程并发竞态（proc_open worker +
   # 就绪屏障）均为跨平台契约，Windows 原生真实执行全套件。

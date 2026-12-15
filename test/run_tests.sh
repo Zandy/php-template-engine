@@ -257,7 +257,8 @@ run_test DevServerTest.php
 
 # 运行 coverage CLI 测试（聚合/可执行行近似/报告区间——无需 pcov）
 echo "0r. 运行 coverage CLI 测试..."
-run_test CoverageCliTest.php
+run_test CoverageCliTest
+run_test ReleaseCiGateTest.php
 
 # 运行 map CLI 测试（引用边/频次/孤儿/穿越拒绝/CLI 形态）
 echo "0s. 运行 map CLI 测试..."
