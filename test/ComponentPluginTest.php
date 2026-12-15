@@ -499,6 +499,47 @@ class ComponentPluginTest extends TestKit
             '属性值内含 "go with me" 不触发缺等号误 halt');
     }
 
+    /** 复核回验边缘项闭环：双 with 显式 halt、with- 前缀属性不误判、无括号表达式含空格、单引号 block 名含双引号 */
+    public function testComponentEdgeCasesClosure()
+    {
+        self::writeTemplate($this->root, 'edge_card.htm', '<b>{$my_with}|{$a}|{$b}</b>');
+        // ① 双 with 不得静默丢第二个，须 fail-loud
+        $d = 'd_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $d,
+            '<!--{embed name="edge_card.htm" with=["a" => "1"] with=["b" => "2"]}--><!--{/embed}-->');
+        $boot = self::bootstrapCode($this->root)
+            . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
+        $dFile = tempnam(sys_get_temp_dir(), 'zpte_dup_');
+        file_put_contents($dFile, "<?php\n" . $boot . 'Zpte::outString(' . var_export($d, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $outD = self::runScriptFile($dFile, array(), $rcD);
+        @unlink($dFile);
+        $this->assertTrue($rcD !== 0 && strpos($outD, 'with') !== false,
+            '重复 with 传参编译期明确 halt（exit=' . $rcD . '，不静默丢弃第二个）');
+
+        // ② with- 前缀属性名（with-foo）不误判为缺等号 with
+        $h = 'h_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, 'hy_card.htm', '<b>ok</b>');
+        self::writeTemplate($this->root, $h,
+            '<!--{embed name="hy_card.htm" with-foo="1"}--><!--{/embed}-->');
+        $this->assertEquals('<b>ok</b>', $this->render($h), 'with-foo 连字符属性名不触发缺等号误 halt');
+
+        // ③ 无括号表达式 with=$map["k v"] 含空格字符串键不截断
+        $sp = 'sp_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, 'sp_card.htm', '<b>{$a}</b>');
+        self::writeTemplate($this->root, $sp,
+            '<!--{set $map = array("k v" => "SPACED")}--><!--{embed name="sp_card.htm" with=array("a" => $map["k v"])}--><!--{/embed}-->');
+        $this->assertEquals('<b>SPACED</b>', $this->render($sp), '无括号表达式含空格字符串键完整求值');
+
+        // ④ 单引号 block 名含双引号原样配对
+        self::writeTemplate($this->root, 'q_card.htm',
+            "<h2><!--{block name='a\"b'}-->D<!--{/block}--></h2>");
+        self::writeTemplate($this->root, 'q_page.htm',
+            "<!--{embed name=\"q_card.htm\"}--><!--{slot name='a\"b'}-->Q<!--{/slot}--><!--{/embed}-->");
+        $this->assertEquals('<h2>Q</h2>', $this->renderWithBlocks('q_page.htm'),
+            '单引号 block 名含双引号透传不变形');
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -523,6 +564,7 @@ class ComponentPluginTest extends TestKit
         $this->testEmbedWithExpressionAttrs();
         $this->testNonAsciiBlockNameEmbed();
         $this->testWithKeywordInsideAttrValue();
+        $this->testComponentEdgeCasesClosure();
 
         $ok = $this->summary('组件与槽插件');
         self::cleanupRoots();

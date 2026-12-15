@@ -356,7 +356,7 @@ if (!function_exists('zpte_component_extract_with')) {
             // 引号外：词首守卫 + with 关键字（后随空白/=/[/(/{
             if (($i === 0 || !preg_match('/[A-Za-z0-9_\-]/', $params[$i - 1]))
                 && strncasecmp(substr($params, $i, 4), 'with', 4) === 0
-                && ($i + 4 >= $len || !preg_match('/[A-Za-z0-9_]/', $params[$i + 4]))
+                && ($i + 4 >= $len || !preg_match('/[A-Za-z0-9_\-]/', $params[$i + 4]))
             ) {
                 $j = $i + 4;
                 while ($j < $len && ctype_space($params[$j])) {
@@ -404,12 +404,41 @@ if (!function_exists('zpte_component_extract_with')) {
                         $end = $len;
                     }
                 } else {
-                    while ($end < $len && !ctype_space($params[$end])) {
-                        $end++;
+                    // 无外层括号形态（如 with=$map["k v"]）：同样感知引号与嵌套括号，
+                    // 仅在顶层空白处截止，防字符串键内空格截断合法 PHP 表达式
+                    $uQuote = null;
+                    $uDepth = 0;
+                    for ($end = $exprStart; $end < $len; $end++) {
+                        $c = $params[$end];
+                        if ($uQuote !== null) {
+                            if ($c === '\\') {
+                                $end++;
+                            } elseif ($c === $uQuote) {
+                                $uQuote = null;
+                            }
+                            continue;
+                        }
+                        if ($c === "'" || $c === '"') {
+                            $uQuote = $c;
+                        } elseif ($c === '[' || $c === '(' || $c === '{') {
+                            $uDepth++;
+                        } elseif ($c === ']' || $c === ')' || $c === '}') {
+                            $uDepth--;
+                        } elseif ($uDepth === 0 && ctype_space($c)) {
+                            break;
+                        }
                     }
                 }
                 $withExpr = trim(substr($params, $exprStart, $end - $exprStart));
-                return substr($params, 0, $i) . ' ' . substr($params, $end);
+                $rest = substr($params, 0, $i) . ' ' . substr($params, $end);
+                // 重复 with 词形复查（引号感知）：防第二个 with 被静默忽略
+                $dupExpr = null;
+                $dupBare = false;
+                zpte_component_extract_with($rest, $dupExpr, $dupBare);
+                if ($dupExpr !== null || $dupBare) {
+                    $bareWith = true;
+                }
+                return $rest;
             }
         }
         return $params;
