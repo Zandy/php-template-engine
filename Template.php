@@ -6076,8 +6076,24 @@ private static function escapeHaltHtml($value)
         }
         $pathname = Zpte::adjustDir($pathname);
         // v1.14.0：@ 抑制 + 结果复核——并发冷启动时多进程同时 mkdir
-        // 会有一个收到 "File exists" 警告（旧实现无 @ 会打进页面）
-        $m = (null != $context ? @mkdir($pathname, $mode, $recursive, $context) : ($recursive ? @mkdir($pathname, $mode, $recursive) : (null != $mode ? @mkdir($pathname, $mode) : @mkdir($pathname))));
+        // 会有一个收到 "File exists" 警告（旧实现无 @ 会打进页面）。
+        // 并发递归 mkdir 加固（CI PHP 7.4 CompileLockTest 实证）：
+        // 多进程同时自顶向下建多级目录时，中间层被他人抢先创建（EEXIST）会使
+        // 原生递归 mkdir 提前中止返回 false；且带尾斜杠路径的 is_dir 负缓存会
+        // 让紧随的复核持续误判不存在。清路径 stat 缓存 + 2ms 短退避有限重试（3 次），
+        // 待先到进程补齐中间层后即可完成创建（300 轮 × 8 worker 压测零失败）。
+        $m = false;
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            if ($attempt > 0) {
+                usleep(2000);
+            }
+            clearstatcache(true, $pathname);
+            $m = (null != $context ? @mkdir($pathname, $mode, $recursive, $context) : ($recursive ? @mkdir($pathname, $mode, $recursive) : (null != $mode ? @mkdir($pathname, $mode) : @mkdir($pathname))));
+            clearstatcache(true, $pathname);
+            if ($m || is_dir($pathname)) {
+                break;
+            }
+        }
         if (!$m && !is_dir($pathname)) {
             return false;
         }

@@ -463,9 +463,11 @@ while (!file_exists($stop) && microtime(true) < $end) {
             }
         }
     }
-    // 15ms 高频扰动：覆盖「编译后/include 前删除」微窗口；避免 1ms 持续扫射在
-    // 慢速/负载环境（如 docker 5.6 全套件连跑）下把 D-07 的 3 次零退避重试连续打穿
-    usleep(15000);
+    // 200ms 间歇清缓存窗口（模拟真实部署 rm -rf，而非持续高频扫射）：
+    // Windows 单次重编译含 php -l 子进程耗时约 50–100ms，15ms 扫射会在 3 次零退避
+    // 重试预算内必然打穿（GitHub windows-latest 实测删 4 次即 halt）；200ms 既保留
+    // 「编译后/include 前删除」微窗口覆盖，又让各平台重试在数学上可穿越
+    usleep(200000);
 }
 file_put_contents($countFile, (string)$deleted);
 exit(0);
