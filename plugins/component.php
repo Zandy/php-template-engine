@@ -295,13 +295,23 @@ if (!function_exists('zpte_component_render')) {
      */
     function zpte_component_render($key = null)
     {
+        echo zpte_component_emit_render($key);
+    }
+}
+
+if (!function_exists('zpte_component_emit_render')) {
+    /**
+     * 渲染栈顶 pending 帧并返回 HTML 字符串（v1.22.0 抽取：供组件缓存未命中写回与 defer 流式复用）
+     */
+    function zpte_component_emit_render($key = null)
+    {
         $stack = &zpte_component_stack();
         $n = count($stack);
         if ($n === 0 || $stack[$n - 1]['type'] !== 'pending') {
-            return; // 空栈/栈顶非捕获帧：忽略（组件外误用防御）
+            return ''; // 空栈/栈顶非捕获帧：忽略（组件外误用防御）
         }
         if ($key !== null && $stack[$n - 1]['key'] !== $key) {
-            return; // 键不匹配：忽略（防御）
+            return ''; // 键不匹配：忽略（防御）
         }
         $frame = array_pop($stack);
         $frame['type'] = 'emit';
@@ -360,7 +370,7 @@ if (!function_exists('zpte_component_render')) {
         }
         $html = ob_get_clean();
         array_pop($stack);
-        echo $html;
+        return $html;
     }
 }
 
@@ -529,6 +539,252 @@ if (!function_exists('zpte_component_parse_attrs')) {
         return var_export($attrs, true);
     }
 }
+if (!function_exists('zpte_component_extract_cache_spec')) {
+    /**
+     * 顶层引号感知提取 cache / cache-key / cache-tags 属性（从组件参数中剔除，避免透传进组件作用域）
+     *
+     * @param string $params 原始参数
+     * @param array|null &$spec 命中 cache 时返回 array('cache'=>raw,'key'=>raw,'tags'=>raw)
+     * @return string 剔除三属性后的剩余参数串
+     */
+    function zpte_component_extract_cache_spec($params, &$spec = null)
+    {
+        $spec = null;
+        $found = array();
+        $rest = '';
+        $len = strlen($params);
+        $i = 0;
+        while ($i < $len) {
+            $ch = $params[$i];
+            if ($ch === '"' || $ch === "'") {
+                $q = $ch;
+                $j = $i + 1;
+                while ($j < $len) {
+                    if ($params[$j] === '\\') {
+                        $j += 2;
+                        continue;
+                    }
+                    if ($params[$j] === $q) {
+                        $j++;
+                        break;
+                    }
+                    $j++;
+                }
+                $rest .= substr($params, $i, $j - $i);
+                $i = $j;
+                continue;
+            }
+            if (preg_match('/\G(cache-key|cache-tags|cache)\s*=\s*("([^"]*)"|\'([^\']*)\'|([^\s]+))/i', $params, $m, 0, $i)
+                && ($i === 0 || !preg_match('/[A-Za-z0-9_\-]/', $params[$i - 1]))
+            ) {
+                $attr = strtolower($m[1]);
+                $val = isset($m[3]) && $m[3] !== '' ? $m[3] : (isset($m[4]) && $m[4] !== '' ? $m[4] : (isset($m[5]) ? $m[5] : ''));
+                $found[$attr] = $val;
+                $i += strlen($m[0]);
+                continue;
+            }
+            $rest .= $ch;
+            $i++;
+        }
+        if (array_key_exists('cache', $found)) {
+            $spec = array(
+                'cache' => $found['cache'],
+                'key' => isset($found['cache-key']) ? $found['cache-key'] : '',
+                'tags' => isset($found['cache-tags']) ? $found['cache-tags'] : '',
+            );
+        }
+        return $rest;
+    }
+}
+
+if (!function_exists('zpte_component_is_static_body')) {
+    /**
+     * 纯静态组件体判定（after 阶段 $content 为编译产物形态）：
+     * 含未消费指令定界符（slot 等）或静态上下文关闭岛（输出/指令/嵌套组件动态岛）即视为动态
+     */
+    function zpte_component_is_static_body($content, $EOB)
+    {
+        if (strpos($content, ZPTE_DELIMITER_LOGIC_LEFT) !== false || strpos($content, '<?') !== false && Zpte::productSyntaxMode() !== 'native') {
+            return false;
+        }
+        $mode = Zpte::productSyntaxMode();
+        if ($mode === 'native') {
+            // native：去除组件捕获段首尾的 PHP 开闭岛边界后，中间不得再含 PHP 开标签
+            $inner = preg_replace('/^\s*\?>|<\?php\s*$/', '', trim($content));
+            $inner = str_replace(array('<?php ', ' ?>'), '', $content);
+            return strpos($inner, '<?') === false;
+        }
+        if ($mode === 'quote') {
+            // quote：块配对切分使 $content 首尾带半个 echo 边界——仅允许「完整 echo '...'; / 闭合 '; / 重开 echo '」三种 token
+            return preg_match('/^(?:\s*echo\s+\'(?:[^\'\\\\]|\\\\.)*\';|\s*\';|\s*echo\s+\')*$/s', $content) === 1;
+        }
+        // heredoc / nowdoc：不得含 PHP 开标签；heredoc 体内不得含未转义 $（heredoc 会插值变量）
+        if (strpos($content, '<?') !== false) {
+            return false;
+        }
+        if ($mode !== 'nowdoc' && preg_match('/(?<!\\\\)\$(?:[A-Za-z_{])/', $content)) {
+            return false;
+        }
+        return true;
+    }
+}
+
+if (!function_exists('zpte_component_cache_eval_attr')) {
+    /**
+     * 求值缓存属性（阶段 1 宿主作用域）：支持字面量、$变量、受限 {$path} 纯路径插值（过沙箱校验）
+     */
+    function zpte_component_cache_eval_attr($raw)
+    {
+        $raw = trim((string)$raw);
+        if ($raw === '') {
+            return '';
+        }
+        if ($raw[0] === '$') {
+            Zpte::assertExpressionSyntax('(' . $raw . ');', 0, '组件缓存属性表达式');
+            Zpte::checkExpressionAllowed($raw, 0);
+            return eval('return ' . $raw . ';');
+        }
+        if (strpos($raw, '{$') !== false) {
+            return preg_replace_callback('/\{\$([A-Za-z_]\w*(?:(?:\[\s*[\'\"]?[A-Za-z0-9_]+[\'\"]?\s*\])|(?:->[A-Za-z_]\w*))*)\}/', function ($m) {
+                $expr = '$' . $m[1];
+                Zpte::checkExpressionAllowed($expr, 0);
+                $v = eval('return ' . $expr . ';');
+                return is_scalar($v) || $v === null ? (string)$v : '';
+            }, $raw);
+        }
+        return $raw;
+    }
+}
+
+if (!function_exists('zpte_component_cache_spec')) {
+    /**
+     * 构造组件缓存规格与全维安全存储键（缺任一维度即视为缺陷）：
+     * 消费方模板 | 组件名 | 骨架主文件 md5 | 依赖链签名 | 引擎配置签名 | host+世代 | 原始 attrs 摘要 | 显式 key
+     */
+    function zpte_component_cache_spec($ttlRaw, $keyRaw, $tagsRaw, $tplName, $tplDir, $cacheDir, array $attrs)
+    {
+        $ttl = (int)zpte_component_cache_eval_attr($ttlRaw);
+        if ($ttl <= 0) {
+            return false;
+        }
+        if ($cacheDir === '') {
+            $siteCache = Zpte::siteConfValue('tplCacheBaseDir');
+            $cacheDir = is_string($siteCache) ? $siteCache : '';
+        }
+        if ($cacheDir === '') {
+            return false;
+        }
+        static $depsMemo = array();
+        $skelFile = rtrim($tplDir, '/\\') . '/' . $tplName;
+        $st = @stat($skelFile);
+        $skelMeta = $st === false ? 'missing' : $st['mtime'] . '-' . $st['size'] . '-' . $st['ctime'];
+        $mainMd5 = $st === false ? 'missing' : (string)@md5_file($skelFile);
+        if (isset($depsMemo[$skelFile]) && $depsMemo[$skelFile]['meta'] === $skelMeta
+            && microtime(true) - $depsMemo[$skelFile]['t'] < 1.0
+        ) {
+            $depsSig = $depsMemo[$skelFile]['sig'];
+        } else {
+            $depsSig = Zpte::getTemplateDepsSignature($skelFile, $tplDir);
+            if (count($depsMemo) > 128) {
+                $depsMemo = array();
+            }
+            $depsMemo[$skelFile] = array('meta' => $skelMeta, 't' => microtime(true), 'sig' => $depsSig);
+        }
+        $consumer = isset(Zpte::$fragmentTplFile) ? (string)Zpte::$fragmentTplFile : '';
+        $host = isset($_SERVER['HTTP_HOST']) ? (string)$_SERVER['HTTP_HOST'] : 'cli';
+        $explicitKey = (string)zpte_component_cache_eval_attr($keyRaw);
+        $storageKey = md5(implode('|', array(
+            'zpte-comp-v1',
+            $tplDir . '|' . $consumer,
+            $tplName,
+            $mainMd5,
+            $depsSig,
+            Zpte::getCompileConfigSignature(),
+            $host . '|' . ZPTE_COMPILER_VERSION,
+            md5(serialize($attrs)),
+            $explicitKey,
+        )));
+        $tagStr = (string)zpte_component_cache_eval_attr($tagsRaw);
+        $tags = array();
+        foreach (preg_split('/,/', $tagStr) as $tg) {
+            $tg = trim($tg);
+            if ($tg !== '') {
+                $tags[] = $tg;
+            }
+        }
+        return array(
+            'ttl' => $ttl,
+            'key' => $storageKey,
+            'file' => rtrim($cacheDir, '/\\') . '/fragments/' . $storageKey . '.cache',
+            'cacheDir' => $cacheDir,
+            'tags' => $tags,
+        );
+    }
+}
+
+if (!function_exists('zpte_component_cache_fetch')) {
+    /** 读取组件缓存（命中返回原始 HTML 字符串，未命中/过期/世代不符返回 false） */
+    function zpte_component_cache_fetch(array $spec)
+    {
+        $raw = function_exists('zpte_fragment_store_read')
+            ? zpte_fragment_store_read($spec['file'])
+            : (is_file($spec['file']) ? @file_get_contents($spec['file']) : false);
+        if (!is_string($raw) || $raw === '') {
+            return false;
+        }
+        if (function_exists('zpte_fragment_unserialize')) {
+            $data = zpte_fragment_unserialize($raw);
+        } else {
+            $data = PHP_VERSION_ID >= 70000 ? @unserialize($raw, array('allowed_classes' => false)) : @unserialize($raw);
+        }
+        if (!is_array($data) || !isset($data['key'], $data['compiler_version'], $data['expire'])
+            || $data['key'] !== $spec['key'] || $data['compiler_version'] !== ZPTE_COMPILER_VERSION
+            || ((int)$data['expire'] > 0 && (int)$data['expire'] <= time())
+            || !array_key_exists('content', $data) || !is_string($data['content'])
+        ) {
+            return false;
+        }
+        return $data['content'];
+    }
+}
+
+if (!function_exists('zpte_component_cache_store')) {
+    /** 写入组件缓存（仅存未包装原始 HTML；失败静默回退不影响渲染输出） */
+    function zpte_component_cache_store(array $spec, $html)
+    {
+        $payload = serialize(array(
+            'content' => (string)$html,
+            'expire' => time() + (int)$spec['ttl'],
+            'key' => $spec['key'],
+            'compiler_version' => ZPTE_COMPILER_VERSION,
+            'tags' => $spec['tags'],
+        ));
+        if (Zpte::fragmentStoreHooks() === null) {
+            Zpte::mkdir($spec['cacheDir'] . '/fragments/', 0755, true);
+            if (!Zpte::isCachePathSafe($spec['file'], $spec['cacheDir'])) {
+                return false;
+            }
+        }
+        if (function_exists('zpte_fragment_store_write')) {
+            return zpte_fragment_store_write($spec['file'], $payload);
+        }
+        if (is_link($spec['file'])) {
+            return false;
+        }
+        $tmp = @tempnam(dirname($spec['file']), '.ztec');
+        if ($tmp !== false && @file_put_contents($tmp, $payload) !== false) {
+            @chmod($tmp, 0644);
+            @rename($tmp, $spec['file']);
+            @chmod($spec['file'], 0644);
+            return true;
+        }
+        if ($tmp !== false) {
+            @unlink($tmp);
+        }
+        return false;
+    }
+}
+
 if (!function_exists('zpte_component_compile_handler')) {
     /**
      * component/embed 共用编译处理器（parsePlugins 栈式配对契约，v1.15.0 C1）
@@ -601,8 +857,13 @@ if (!function_exists('zpte_component_compile_handler')) {
         if ($tplName === '') {
             return '<!-- ZPTE ' . $directive . ': 缺少 name 属性 -->';
         }
+        $cacheSpec = null;
+        $paramsForAttrs = zpte_component_extract_cache_spec($params, $cacheSpec);
+        if ($cacheSpec !== null && !zpte_component_is_static_body($content, $context['EOB'])) {
+            Zpte::halt('组件 ' . $tplName . ' 使用 cache 时要求纯静态组件体（动态数据请通过 with/props 传入）', true);
+        }
         $key = md5($directive . '|' . $tplName . '|' . $params);
-        $attrsCode = zpte_component_parse_attrs($params, $tplName);
+        $attrsCode = zpte_component_parse_attrs($paramsForAttrs, $tplName);
 
         $heredocEnd = Zpte::staticIslandClose($EOB) . "\r\n";
         $heredocStart = Zpte::staticIslandOpen($EOB);
@@ -616,6 +877,31 @@ if (!function_exists('zpte_component_compile_handler')) {
         // 禁止引用产物作用域变量（$cacheDir 可被模板/全局污染，重定向
         // 组件缓存目录会突破引擎 H1 路径守护不变量）；空串的回退链在
         // zpte_component_render 运行时处理
+        if ($cacheSpec !== null) {
+            // v1.22.0 组件级缓存：站点唯一变量防嵌套覆写；命中零 begin/capture/render；未命中渲染后写回原始 HTML
+            $vx = '$__zpte_c_' . substr(md5($key), 0, 10);
+            $EOB = $context['EOB'];
+            return $heredocEnd . "\r\n"
+                . $vx . '_attrs = ' . $attrsCode . ';' . "\r\n"
+                . $vx . '_spec = function_exists(\'zpte_component_cache_spec\') ? zpte_component_cache_spec('
+                . var_export($cacheSpec['cache'], true) . ', ' . var_export($cacheSpec['key'], true) . ', ' . var_export($cacheSpec['tags'], true) . ', '
+                . var_export($tplName, true) . ', ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ', ' . $vx . '_attrs) : false;' . "\r\n"
+                . 'if (' . $vx . '_spec !== false && (' . $vx . '_hit = zpte_component_cache_fetch(' . $vx . '_spec)) !== false) {' . "\r\n"
+                . 'echo ' . $vx . '_hit;' . "\r\n"
+                . '} else {' . "\r\n"
+                . 'zpte_component_begin(' . var_export($key, true) . ', ' . var_export($tplName, true) . ', ' . $vx . '_attrs, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\r\n"
+                . 'ob_start();' . "\r\n"
+                . $heredocStart
+                . $content . Zpte::staticIslandClose($EOB) . "\r\n"
+                . $vx . '_body = ob_get_clean();' . "\r\n"
+                . 'if (trim(' . $vx . '_body) !== \'\') { zpte_component_slot(\'_\', ' . $vx . '_body); }' . "\r\n"
+                . $vx . '_html = zpte_component_emit_render();' . "\r\n"
+                . 'echo ' . $vx . '_html;' . "\r\n"
+                . 'if (' . $vx . '_spec !== false && function_exists(\'zpte_component_cache_store\')) { zpte_component_cache_store(' . $vx . '_spec, ' . $vx . '_html); }' . "\r\n"
+                . 'unset(' . $vx . '_attrs, ' . $vx . '_spec, ' . $vx . '_body, ' . $vx . '_html);' . "\r\n"
+                . '}' . "\r\n"
+                . $heredocStart;
+        }
         return $heredocEnd . "\r\n" .
             'zpte_component_begin(' . var_export($key, true) . ', ' . var_export($tplName, true) . ', ' . $attrsCode . ', ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\r\n" .
             'ob_start();' . "\r\n" .

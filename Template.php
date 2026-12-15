@@ -3279,6 +3279,24 @@ private static function escapeHaltHtml($value)
     }
 
     /**
+     * v1.22.0：只读暴露编译配置签名（供组件级缓存键纳入 auto_escape/默认转义/沙箱等安全维度）
+     * 仅委托既有私有实现，零行为变化。
+     */
+    public static function getCompileConfigSignature()
+    {
+        return self::compileConfigSignature();
+    }
+
+    /**
+     * v1.22.0：只读暴露模板静态依赖链签名（供组件缓存命中路径经 1s 固定窗快路径判定失效）
+     * 仅委托既有私有实现，零行为变化。
+     */
+    public static function getTemplateDepsSignature($f, $tplDir = '')
+    {
+        return self::templateDepsStatSignature($f, $tplDir);
+    }
+
+    /**
      * E②：校验产物头指纹是否与当前模板及其静态依赖链一致
      *
      * 含 ZPTE-DEPS-MD5 的新产物：比对依赖链联合哈希（已含主文件内容哈希）；
