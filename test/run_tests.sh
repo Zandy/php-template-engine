@@ -18,7 +18,8 @@ run_test() {
     echo ""
 }
 
-# Windows 平台守卫：POSIX 专属语义套件（fork 系并发与权限模型）跳过；symlink 单点已由用例内自跳过覆盖。
+# Windows 平台守卫：POSIX 专属语义（权限位等）套件跳过；symlink 单点与并发竞态均已跨平台化
+# （并发经 TestKit::runWorkers 的 proc_open worker + 就绪屏障，Windows 原生多进程执行）。
 # skipped ≠ failed——跨平台矩阵绿灯 = 剩余用例真实通过（Windows 适配专项收敛后
 # 逐套件迁回完整断言）。macOS / Linux 全量照跑。
 IS_WINDOWS=$(php -r 'echo (defined("PHP_OS_FAMILY") ? PHP_OS_FAMILY : (strtoupper(substr(PHP_OS,0,3)) === "WIN" ? "Windows" : "Unknown"));')
@@ -151,7 +152,7 @@ run_test FuzzCorrectnessTest.php
 
 # 运行并发高危修复测试（批次 1：D-01 check_syntax 窗口 / D-02 编译中改写）
 echo "0j6. 运行并发高危修复测试..."
-run_test_posix ConcurrencyFixTest.php
+run_test ConcurrencyFixTest.php  # 并发用例已改 proc_open worker（Windows 可用）
 
 # 运行架构 P0 修复测试（批次 2：边界/沙箱/literal/Host/配置/ob/validator/全局状态/嵌套编译）
 echo "0j7. 运行架构 P0 修复测试..."
@@ -160,7 +161,7 @@ run_test ArchitectureP0Test.php
 # 运行并发中危 + 架构 P1 修复测试（批次 3：锁超时/outHTML 锁/forceRefresh 合并/
 # include 重试/包含环/Engine API/debug-info/tplDir 诊断/目录/文档/注册告警）
 echo "0j8. 运行并发中危 + 架构 P1 修复测试..."
-run_test_posix ConcurrencyP1Test.php
+run_test ConcurrencyP1Test.php  # 并发用例已改 proc_open worker（Windows 可用）
 
 # 运行 v1.9 测试（实例化 API/autoescape 上下文/trans 复数化）
 echo "0e. 运行 v1.9 测试..."
@@ -168,7 +169,7 @@ run_test V19Test.php
 
 # 运行并发编译锁测试（v1.10：#29）
 echo "0f. 运行并发编译锁测试..."
-run_test_posix CompileLockTest.php
+run_test CompileLockTest.php  # 并发用例已改 proc_open worker（Windows 可用）
 
 # 运行沙箱策略对象测试（v1.11：P5-4/T1）
 echo "0g. 运行沙箱策略对象测试..."

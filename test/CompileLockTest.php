@@ -74,13 +74,9 @@ class CompileLockTest extends TestKit
         $this->assertTrue(count($lines) === 1, '顺序二次调用为缓存命中（编译计数 = 1）');
     }
 
-    /** 真实并发（pcntl）：4 子进程同时编译同一过期模板，编译计数必须恰为 1 */
+    /** 真实并发（proc_open worker）：4 子进程同时编译同一过期模板，编译计数必须恰为 1 */
     private function testConcurrentSingleCompile()
     {
-        if (!function_exists('pcntl_fork')) {
-            echo "  [跳过] pcntl 不可用，并发用例跳过（本地验证背书）\n";
-            return;
-        }
         $tplDir = $this->makeEnv();
         $counter = $tplDir . 'compile.count';
         file_put_contents($counter, '');
@@ -91,33 +87,43 @@ class CompileLockTest extends TestKit
             usleep(200000);
             return '';
         });
-        // 大模板拉宽编译窗口
         file_put_contents($tplDir . 'c.htm', str_repeat("<!--{loop \$rows AS \$r}--><i>{\$r}</i><!--{/loop}-->", 50) . '<!--{slowcompile}-->');
         // 回拨模板 mtime：同秒写入会使 tplMtime >= cacheMtime 判过期（主流框架模板 保守语义），
         // 双重检查将误判失效导致重复编译——测试须确定性
         touch($tplDir . 'c.htm', time() - 10);
-        $children = array();
+
+        // 4 个独立 worker：重新注册同名指令（闭包不跨进程继承）→ 写就绪标记 → 等 go 屏障同时编译
+        $worker = TestKit::workerBody($tplDir, <<<'PHP'
+$counter = $argv[1];
+$ready = $argv[2];
+$go = $argv[3];
+Zpte::registerDirective('slowcompile', function ($content, $params, $ctx) use ($counter) {
+    file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
+    usleep(200000);
+    return '';
+});
+file_put_contents($ready, '1');
+$deadline = microtime(true) + 5.0;
+while (!file_exists($go) && microtime(true) < $deadline) {
+    usleep(5000);
+}
+Zpte::outCache('c.htm', $tplDir, $tplDir . 'cache/');
+exit(0);
+PHP
+        );
+        $bodies = array();
+        $args = array();
+        $readyFiles = array();
         for ($i = 0; $i < 4; $i++) {
-            $pid = pcntl_fork();
-            if ($pid === 0) {
-                // 子进程：等 go 信号后同时编译
-                while (!file_exists($goFile)) {
-                    usleep(10000);
-                }
-                try {
-                    Zpte::outCache('c.htm', $tplDir, $tplDir . 'cache/');
-                } catch (Throwable $e) {
-                    // 子进程异常不中断父进程
-                }
-                exit(0);
-            }
-            $children[] = $pid;
+            $bodies[] = $worker;
+            $readyFiles[] = $tplDir . 'ready_' . $i;
+            $args[] = array($counter, $readyFiles[$i], $goFile);
         }
-        usleep(100000); // 确保全部子进程已 fork 并在等 go
+        $pool = TestKit::spawnWorkers($bodies, $args, 15);
+        $readyOk = TestKit::waitFiles($readyFiles, 5);
         file_put_contents($goFile, 'go');
-        foreach ($children as $pid) {
-            pcntl_waitpid($pid, $status);
-        }
+        TestKit::collectWorkers($pool);
+        $this->assertTrue($readyOk, '4 worker 5s 内全部就绪（go 屏障前确定性同步）');
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(count($lines) === 1, '并发编译锁：4 子进程同时编译同一过期模板，编译计数恰为 1（实际 ' . count($lines) . '）');
     }

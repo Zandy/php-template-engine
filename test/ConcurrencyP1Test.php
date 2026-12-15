@@ -123,10 +123,6 @@ class ConcurrencyP1Test extends TestKit
      */
     private function testA1LockTimeoutDegrades()
     {
-        if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
-            echo "  [跳过] pcntl/posix 不可用，A-1 并发用例跳过\n";
-            return;
-        }
         $tplDir = $this->makeEnv();
         $logFile = $tplDir . 'error.log';
         file_put_contents($logFile, '');
@@ -137,60 +133,71 @@ class ConcurrencyP1Test extends TestKit
         touch($artifact, time() - 99999);
         $lockFile = $artifact . '.lock';
         $elapsedFile = $tplDir . 'wait.elapsed';
-        $baseDir = dirname(__DIR__);
 
-        // 持有者：拿锁后写就绪标记，再冻结自己（父进程 SIGCONT 前一直冻结）
-        // 就绪轮询替代固定睡眠（负载下固定 300ms 无法保证持锁完成——时序
-        // flaky 根源）：父进程轮询标记最多 5s，保证编排确定性
+        // 持有者（独立 worker）：拿锁后写就绪标记并持锁停滞（替代 POSIX SIGSTOP——
+        // Windows 无信号模型，「持锁 + 轮询停滞」对等待方同为持有者卡死，语义等价）
+        $holderBody = TestKit::workerBody($tplDir, <<<'PHP'
+$fp = fopen($argv[1], 'c');
+flock($fp, LOCK_EX);
+file_put_contents($argv[2], '1');
+$end = microtime(true) + 4.0;
+while (!file_exists($argv[3]) && microtime(true) < $end) {
+    usleep(20000);
+}
+flock($fp, LOCK_UN);
+fclose($fp);
+exit(0);
+PHP
+        );
+        // 等待方（独立 worker）：tpl_lock_timeout=1s——应在约 1s 后降级无锁编译，而非阻塞到持有者恢复
+        $waiterBody = TestKit::workerBody($tplDir, <<<'PHP'
+ini_set('error_log', $argv[1]);
+$GLOBALS['siteConf']['tpl_lock_timeout'] = 1;
+$start = microtime(true);
+try {
+    Zpte::outCache($argv[2], $tplDir, $tplDir . 'cache/');
+    file_put_contents($argv[3], (string)(microtime(true) - $start));
+} catch (\Exception $e) {
+    file_put_contents($argv[3], 'THROW:' . $e->getMessage());
+}
+exit(0);
+PHP
+        );
         $readyFile = $tplDir . 'holder.ready';
+        $stopHolder = $tplDir . 'holder.stop';
         @unlink($readyFile);
-        $holder = pcntl_fork();
-        if ($holder === 0) {
-            $fp = fopen($lockFile, 'c');
-            flock($fp, LOCK_EX);
-            file_put_contents($readyFile, '1');
-            posix_kill(posix_getpid(), SIGSTOP);
-            exit(0);
-        }
-        $readyDeadline = microtime(true) + 5;
-        while (!file_exists($readyFile) && microtime(true) < $readyDeadline) {
-            usleep(20000);
-        }
-        $this->assertTrue(file_exists($readyFile), 'A-1 持有者 5s 内就绪（负载下轮询兜底）');
-
-        // 等待方：tpl_lock_timeout=1s——应在约 1s 后降级无锁编译，而非阻塞到持有者恢复
-        $waiter = pcntl_fork();
-        if ($waiter === 0) {
-            ini_set('error_log', $logFile);
-            $GLOBALS['siteConf']['tpl_lock_timeout'] = 1;
-            $start = microtime(true);
-            try {
-                Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/');
-                file_put_contents($elapsedFile, (string)(microtime(true) - $start));
-            } catch (Throwable $e) {
-                file_put_contents($elapsedFile, 'THROW:' . $e->getMessage());
-            }
-            exit(0);
-        }
-
-        // 等待完成轮询（最多 6s）——替代固定 2.5s 睡眠（负载下渲染可能超 2.5s）
-        $doneDeadline = microtime(true) + 6;
-        while (!file_exists($elapsedFile) && microtime(true) < $doneDeadline) {
-            usleep(20000);
-        }
-        posix_kill($holder, SIGCONT);
-        pcntl_waitpid($holder, $st1);
-        pcntl_waitpid($waiter, $st2);
+        // 关键时序（对齐原实现）：必须先派 holder 并等其拿锁就绪，再派 waiter——
+        // 若两者同时派生，waiter 可能在 holder 启动持锁前的窗口抢先拿锁（42ms 直接编译完，
+        // 永远测不到锁超时降级）
+        $holderPool = TestKit::spawnWorkers(
+            array($holderBody),
+            array(array($lockFile, $readyFile, $stopHolder)),
+            10
+        );
+        $readyOk = TestKit::waitFiles(array($readyFile), 5);
+        $this->assertTrue($readyOk, 'A-1 持有者 5s 内持锁就绪（就绪文件屏障兜底）');
+        $waiterPool = TestKit::spawnWorkers(
+            array($waiterBody),
+            array(array($logFile, 'a.htm', $elapsedFile)),
+            10
+        );
+        // 等待完成屏障（最多 6s）——替代固定 2.5s 睡眠（负载下渲染可能超 2.5s）
+        $doneOk = TestKit::waitFiles(array($elapsedFile), 6);
+        file_put_contents($stopHolder, 'stop');
+        $holderRes = TestKit::collectWorkers($holderPool);
+        $waiterRes = TestKit::collectWorkers($waiterPool);
+        $res = array($holderRes[0], $waiterRes[0]);
+        $this->assertTrue($doneOk, 'A-1 等待方 6s 内完成落盘');
 
         $elapsed = file_exists($elapsedFile) ? (float)file_get_contents($elapsedFile) : -1;
         $this->assertTrue(
             $elapsed >= 0 && $elapsed < 4.0,
-            'A-1 持有者卡死时等待方在 tpl_lock_timeout(1s) 内降级完成（实际 ' . round($elapsed, 3) . 's）'
+            'A-1 持有者卡死时等待方在 tpl_lock_timeout(1s) 内降级完成（实际 ' . round($elapsed, 3) . 's；holder exit=' . $res[0]['code'] . ' waiter exit=' . $res[1]['code'] . '）'
         );
         $log = (string)@file_get_contents($logFile);
         $this->assertTrue(
             strpos($log, '编译锁') !== false && strpos($log, '超时') !== false,
-            'A-1 锁超时后 error_log 留告警（含原因）'
+            'A-1 锁超时后 error_log 留告警（含原因；elapsed=' . round($elapsed, 3) . 's；waiter exit=' . $res[1]['code'] . '；log=' . trim($log) . '）'
         );
     }
 
@@ -207,7 +214,7 @@ class ConcurrencyP1Test extends TestKit
         file_put_contents($tplDir . 'f.htm', '<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->');
         $compiled = Zpte::parse('<!--{cache key="a2k" time="60"}-->FRAG{$x}<!--{/cache}-->', $tplDir, $tplDir . 'cache/');
         // v1.17.0 存储委托：读路径走 zpte_fragment_store_read（默认实现保留
-        // @ 抑制与 miss 语义——下方 pcntl 竞态用例守护行为本身）
+        // @ 抑制与 miss 语义——下方 worker 竞态用例守护行为本身）
         $this->assertTrue(
             strpos($compiled, 'zpte_fragment_store_read($fragmentCacheFile)') !== false,
             'A-2 片段缓存读路径生成代码走存储委托（默认 @ 抑制——删除竞态告警不入页面）'
@@ -217,24 +224,24 @@ class ConcurrencyP1Test extends TestKit
             'A-2 片段缓存读失败按缓存 miss 处理（生成代码含 false 分支）'
         );
 
-        // 并发删除竞态（pcntl）：子进程紧凑 unlink 片段缓存，父进程持续渲染——
+        // 并发删除竞态（独立 worker）：紧凑 unlink 片段缓存，父进程持续渲染——
         // 修复后任何时刻输出都不得含 file_get_contents 告警文本
-        if (!function_exists('pcntl_fork')) {
-            echo "  [跳过] pcntl 不可用，A-2 竞态用例跳过\n";
-            return;
-        }
         $fragDir = $tplDir . 'cache/fragments/';
         $stop = $tplDir . 'stop';
-        $child = pcntl_fork();
-        if ($child === 0) {
-            while (!file_exists($stop)) {
-                foreach (glob($fragDir . '*.cache') ?: array() as $f) {
-                    @unlink($f);
-                }
-                usleep(1000);
-            }
-            exit(0);
-        }
+        $deleter = TestKit::workerBody($tplDir, <<<'PHP'
+$fragDir = $argv[1];
+$stop = $argv[2];
+$end = microtime(true) + 3.0;
+while (!file_exists($stop) && microtime(true) < $end) {
+    foreach (glob($fragDir . '*.cache') ?: array() as $f) {
+        @unlink($f);
+    }
+    usleep(1000);
+}
+exit(0);
+PHP
+        );
+        $pool = TestKit::spawnWorkers(array($deleter), array(array($fragDir, $stop)), 10);
         $bad = 0;
         $renders = 0;
         $end = microtime(true) + 1.5;
@@ -246,7 +253,7 @@ class ConcurrencyP1Test extends TestKit
             }
         }
         file_put_contents($stop, 'stop');
-        pcntl_waitpid($child, $st);
+        TestKit::collectWorkers($pool);
         $this->assertTrue(
             $bad === 0 && $renders > 0,
             'A-2 片段缓存删除竞态下 ' . $renders . ' 次渲染零告警入页面（实际异常 ' . $bad . ' 次）'
@@ -258,10 +265,6 @@ class ConcurrencyP1Test extends TestKit
     /** 6 进程 outHTML 冷启动同一模板——与 outCache 一样只解析 1 次 */
     private function testA3OutHTMLConcurrentSingleParse()
     {
-        if (!function_exists('pcntl_fork')) {
-            echo "  [跳过] pcntl 不可用，A-3 并发用例跳过\n";
-            return;
-        }
         $tplDir = $this->makeEnv();
         mkdir($tplDir . 'cache/html/', 0777, true);
         $counter = $tplDir . 'parse.count';
@@ -275,23 +278,39 @@ class ConcurrencyP1Test extends TestKit
         file_put_contents($tplDir . 'a.htm', 'A<!--{a3cnt}-->={$x}');
         touch($tplDir . 'a.htm', time() - 10);
         $go = $tplDir . 'go';
-        $pids = array();
+
+        // 6 个独立 worker：重注册 a3cnt 指令 → 就绪标记 → go 屏障同步冷启动 outHTML
+        $worker = TestKit::workerBody($tplDir, <<<'PHP'
+$counter = $argv[1];
+$ready = $argv[2];
+$go = $argv[3];
+Zpte::registerDirective('a3cnt', function ($content, $params, $ctx) use ($counter) {
+    file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
+    usleep(150000);
+    return '';
+}, 'before');
+file_put_contents($ready, '1');
+$deadline = microtime(true) + 5.0;
+while (!file_exists($go) && microtime(true) < $deadline) {
+    usleep(5000);
+}
+Zpte::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/');
+exit(0);
+PHP
+        );
+        $bodies = array();
+        $args = array();
+        $readyFiles = array();
         for ($i = 0; $i < 6; $i++) {
-            $pid = pcntl_fork();
-            if ($pid === 0) {
-                while (!file_exists($go)) {
-                    usleep(5000);
-                }
-                Zpte::outHTML('a.htm', $tplDir, $tplDir . 'cache/html/');
-                exit(0);
-            }
-            $pids[] = $pid;
+            $bodies[] = $worker;
+            $readyFiles[] = $tplDir . 'ready_' . $i;
+            $args[] = array($counter, $readyFiles[$i], $go);
         }
-        usleep(150000);
+        $pool = TestKit::spawnWorkers($bodies, $args, 15);
+        $readyOk = TestKit::waitFiles($readyFiles, 5);
         file_put_contents($go, 'go');
-        foreach ($pids as $p) {
-            pcntl_waitpid($p, $st);
-        }
+        TestKit::collectWorkers($pool);
+        $this->assertTrue($readyOk, 'A-3 6 worker 5s 内全部就绪');
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(
             count($lines) === 1,
@@ -310,10 +329,6 @@ class ConcurrencyP1Test extends TestKit
     /** 5 进程 forceRefresh 同一模板——锁内合并后编译计数为 1（不再串行放大） */
     private function testA4ForceRefreshConcurrentMerged()
     {
-        if (!function_exists('pcntl_fork')) {
-            echo "  [跳过] pcntl 不可用，A-4 并发用例跳过\n";
-            return;
-        }
         $tplDir = $this->makeEnv();
         $counter = $tplDir . 'compile.count';
         file_put_contents($counter, '');
@@ -325,23 +340,39 @@ class ConcurrencyP1Test extends TestKit
         file_put_contents($tplDir . 'a.htm', 'A<!--{a4slow}-->={$x}');
         touch($tplDir . 'a.htm', time() - 10);
         $go = $tplDir . 'go';
-        $pids = array();
+
+        // 5 个独立 worker：重注册 a4slow 指令 → 就绪标记 → go 屏障同步 forceRefresh
+        $worker = TestKit::workerBody($tplDir, <<<'PHP'
+$counter = $argv[1];
+$ready = $argv[2];
+$go = $argv[3];
+Zpte::registerDirective('a4slow', function ($content, $params, $ctx) use ($counter) {
+    file_put_contents($counter, "1\n", FILE_APPEND | LOCK_EX);
+    usleep(150000);
+    return '';
+}, 'before');
+file_put_contents($ready, '1');
+$deadline = microtime(true) + 5.0;
+while (!file_exists($go) && microtime(true) < $deadline) {
+    usleep(5000);
+}
+Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/', true);
+exit(0);
+PHP
+        );
+        $bodies = array();
+        $args = array();
+        $readyFiles = array();
         for ($i = 0; $i < 5; $i++) {
-            $pid = pcntl_fork();
-            if ($pid === 0) {
-                while (!file_exists($go)) {
-                    usleep(5000);
-                }
-                Zpte::outCache('a.htm', $tplDir, $tplDir . 'cache/', true);
-                exit(0);
-            }
-            $pids[] = $pid;
+            $bodies[] = $worker;
+            $readyFiles[] = $tplDir . 'ready_' . $i;
+            $args[] = array($counter, $readyFiles[$i], $go);
         }
-        usleep(150000);
+        $pool = TestKit::spawnWorkers($bodies, $args, 15);
+        $readyOk = TestKit::waitFiles($readyFiles, 5);
         file_put_contents($go, 'go');
-        foreach ($pids as $p) {
-            pcntl_waitpid($p, $st);
-        }
+        TestKit::collectWorkers($pool);
+        $this->assertTrue($readyOk, 'A-4 5 worker 5s 内全部就绪');
         $lines = file($counter, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
         $this->assertTrue(
             count($lines) === 1,
@@ -397,81 +428,72 @@ class ConcurrencyP1Test extends TestKit
             'A-5 template 指令生成代码含 is_file 复检（产物缺失重编译）'
         );
 
-        // outString 端到端竞态（pcntl）：子进程紧凑删除产物，父进程持续渲染——
-        // 修复后每次渲染要么完整输出要么明确异常，不得把 include 告警写进页面
-        if (!function_exists('pcntl_fork')) {
-            echo "  [跳过] pcntl 不可用，A-5 竞态用例跳过\n";
-            return;
-        }
+        // outString 端到端竞态（双独立 worker 并行：删除扰动 + 竞态渲染）——
+        // 渲染在独立 worker 中执行，引擎重试预算耗尽时 halt=exit(255) 不波及其他进程；
+        // 主进程等全部 worker 收割后再读结果（修复原实现提前写 stop 的编排竞态）
         file_put_contents($tplDir . 'b.htm', 'B-CONTENT-{$x}');
         touch($tplDir . 'b.htm', time() - 10);
         Zpte::outCache('b.htm', $tplDir, $tplDir . 'cache/');
         $stop = $tplDir . 'stop5';
         $cacheDir = $tplDir . 'cache/';
-        $child = pcntl_fork();
-        if ($child === 0) {
-            while (!file_exists($stop)) {
-                foreach (self::findFilesStatic($cacheDir, '.php') as $f) {
-                    @unlink($f);
-                }
-                usleep(1000);
+        $deleterBody = TestKit::workerBody($tplDir, <<<'PHP'
+$cacheDir = $argv[1];
+$stop = $argv[2];
+$end = microtime(true) + 3.0;
+while (!file_exists($stop) && microtime(true) < $end) {
+    // 产物在 cache/zptec/<host>/... 多级子目录下——须递归扫描（单层 glob 会空转）
+    if (is_dir($cacheDir)) {
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($cacheDir, FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $f) {
+            if ($f->isFile() && substr($f->getFilename(), -4) === '.php') {
+                @unlink($f->getPathname());
             }
-            exit(0);
         }
-        // 竞态渲染循环挪进 fork 子进程：引擎在重试预算耗尽时 halt=exit(255)
-        // 不可捕获——子进程隔离后父进程只读结果文件断言（明确 halt 亦属
-        // 可接受结局：不得是告警入页面/静默截断）
+    }
+    usleep(1000);
+}
+exit(0);
+PHP
+        );
+        $runnerBody = TestKit::workerBody($tplDir, <<<'PHP'
+$resultFile = $argv[1];
+$cacheDir = $tplDir . 'cache/';
+$bad = 0;
+$renders = 0;
+$end = microtime(true) + 1.5;
+while (microtime(true) < $end) {
+    try {
+        $out = Zpte::outString('b.htm', $tplDir, $cacheDir, false, array('x' => 'V'));
+        $renders++;
+        if (strpos($out, 'Failed to open stream') !== false || strpos($out, 'B-CONTENT-V') === false) {
+            $bad++;
+        }
+    } catch (\Exception $e) {
+        // 明确异常可接受（不得是告警入页面）
+        $renders++;
+    }
+}
+file_put_contents($resultFile, 'renders=' . $renders . ';bad=' . $bad);
+exit(0);
+PHP
+        );
         $resultFile = $tplDir . 'a5.result';
         @unlink($resultFile);
-        $runner = pcntl_fork();
-        if ($runner === 0) {
-            $bad = 0;
-            $renders = 0;
-            $end = microtime(true) + 1.5;
-            while (microtime(true) < $end) {
-                try {
-                    $out = Zpte::outString('b.htm', $tplDir, $cacheDir, false, array('x' => 'V'));
-                    $renders++;
-                    if (strpos($out, 'Failed to open stream') !== false || strpos($out, 'B-CONTENT-V') === false) {
-                        $bad++;
-                    }
-                } catch (Throwable $e) {
-                    // 明确异常可接受（不得是告警入页面）
-                    $renders++;
-                }
-            }
-            file_put_contents($resultFile, 'renders=' . $renders . ';bad=' . $bad);
-            exit(0);
-        }
+        $pool = TestKit::spawnWorkers(
+            array($deleterBody, $runnerBody),
+            array(array($cacheDir, $stop), array($resultFile)),
+            10
+        );
+        $res = TestKit::collectWorkers($pool);
         file_put_contents($stop, 'stop');
-        pcntl_waitpid($child, $st);
-        pcntl_waitpid($runner, $st);
-        $res = (string)file_get_contents($resultFile);
-        parse_str(str_replace(';', '&', $res), $m);
-            $mRenders = isset($m['renders']) ? $m['renders'] : 0;
-            $mBad = isset($m['bad']) ? $m['bad'] : 1;
+        $resStr = (string)@file_get_contents($resultFile);
+        parse_str(str_replace(';', '&', $resStr), $m);
+        $mRenders = isset($m['renders']) ? $m['renders'] : 0;
+        $mBad = isset($m['bad']) ? $m['bad'] : 1;
         $this->assertTrue(
             (int)$mRenders > 0 && (int)$mBad === 0,
-            'A-5 清缓存竞态下 ' . $mRenders . ' 次渲染零告警入页面/零静默截断（实际异常 ' . (isset($m['bad']) ? $m['bad'] : '?') . ' 次；结果 ' . $res . '）'
+            'A-5 清缓存竞态下 ' . $mRenders . ' 次渲染零告警入页面/零静默截断（实际异常 ' . (isset($m['bad']) ? $m['bad'] : '?') . ' 次；结果 ' . $resStr . '；runner exit=' . $res[1]['code'] . '）'
         );
-    }
-
-    /** findFiles 的静态版（pcntl 子进程内 $this 不可用场景兜底——实际子进程继承父进程上下文，保留静态仅为防御） */
-    private static function findFilesStatic($dir, $suffix)
-    {
-        $out = array();
-        if (!is_dir($dir)) {
-            return $out;
-        }
-        $it = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
-        );
-        foreach ($it as $f) {
-            if (substr($f->getFilename(), -strlen($suffix)) === $suffix) {
-                $out[] = $f->getPathname();
-            }
-        }
-        return $out;
     }
 
     // ==================== A-6 模板包含环检测 ====================

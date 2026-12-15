@@ -120,6 +120,172 @@ class TestKit
         return implode("\n", $lines);
     }
 
+    /**
+     * 派生并行 worker 池（proc_open 独立 PHP 进程，替代 pcntl_fork——Windows 可用）
+     *
+     * 注意：独立进程不继承父进程内存态（siteConf / 注册指令闭包须在 body 内显式重建），
+     * 隔离语义等同真实 FPM 多 worker。与 collectWorkers 配套支持「后台扰动 + 主进程竞态」
+     * 与「就绪屏障同步并发」两种编排。
+     *
+     * @param array $bodies 各 worker 的 PHP 代码体（不含 <?php 头）
+     * @param array $args 可选：各 worker 的命令行参数数组（与 $bodies 同索引）
+     * @param float $timeout 收割超时秒数（超时 proc_terminate 并标记 -1）
+     * @return array 池结构（交 collectWorkers 收割）
+     */
+    public static function spawnWorkers(array $bodies, array $args = array(), $timeout = 30)
+    {
+        $procs = array();
+        $pipes = array();
+        $files = array();
+        foreach ($bodies as $i => $body) {
+            $f = tempnam(sys_get_temp_dir(), 'zpte_wrk_') . '.php';
+            file_put_contents($f, "<?php\n" . $body);
+            $files[$i] = $f;
+            $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($f);
+            if (isset($args[$i]) && is_array($args[$i])) {
+                foreach ($args[$i] as $a) {
+                    $cmd .= ' ' . escapeshellarg((string)$a);
+                }
+            }
+            $cmd .= ' 2>&1';
+            $procs[$i] = proc_open($cmd, array(1 => array('pipe', 'w')), $pipes[$i]);
+            if (is_resource($procs[$i])) {
+                // 非阻塞读取：worker 输出较多时不因管道缓冲写满而死锁
+                stream_set_blocking($pipes[$i][1], false);
+            }
+        }
+        return array(
+            'procs' => $procs,
+            'pipes' => $pipes,
+            'files' => $files,
+            'deadline' => microtime(true) + $timeout,
+            'timeout' => $timeout,
+        );
+    }
+
+    /**
+     * 收割 worker 池（轮询非阻塞读取 + 超时强制终止 + 退出码与临时文件清理）
+     *
+     * @param array $pool spawnWorkers 返回的池结构
+     * @return array array(array('out' => string, 'code' => int), ...)（与派生索引一致）
+     */
+    public static function collectWorkers(array $pool)
+    {
+        $results = array();
+        foreach ($pool['procs'] as $i => $proc) {
+            if (!is_resource($proc)) {
+                $results[$i] = array('out' => '', 'code' => -1);
+                if (isset($pool['files'][$i])) {
+                    @unlink($pool['files'][$i]);
+                }
+                continue;
+            }
+            $out = '';
+            $timedOut = false;
+            $exitCode = null;
+            while (true) {
+                $chunk = stream_get_contents($pool['pipes'][$i][1]);
+                if (is_string($chunk) && $chunk !== '') {
+                    $out .= $chunk;
+                }
+                $st = proc_get_status($proc);
+                if (!$st['running']) {
+                    // 退出码只认首次终态读取：PHP 5.6/7.x 进程被收割后二次查询返回 -1
+                    $exitCode = (int)$st['exitcode'];
+                    break;
+                }
+                if (microtime(true) > $pool['deadline']) {
+                    $timedOut = true;
+                    proc_terminate($proc);
+                    // 终止后再给一次尾读，避免残留输出丢失
+                    $chunk = stream_get_contents($pool['pipes'][$i][1]);
+                    if (is_string($chunk) && $chunk !== '') {
+                        $out .= $chunk;
+                    }
+                    break;
+                }
+                usleep(10000);
+            }
+            $chunk = stream_get_contents($pool['pipes'][$i][1]);
+            if (is_string($chunk) && $chunk !== '') {
+                $out .= $chunk;
+            }
+            fclose($pool['pipes'][$i][1]);
+            $closeCode = (int)proc_close($proc);
+            // 若首次终态缺失（或超时终止），回退取 proc_close 的退出码；双 -1 则保持 -1
+            $code = ($exitCode !== null && $exitCode >= 0) ? $exitCode : $closeCode;
+            if ($timedOut) {
+                $out .= "\n[WORKER TIMEOUT after {$pool['timeout']}s]";
+                $code = -1;
+            }
+            $results[$i] = array('out' => $out, 'code' => $code);
+            if (isset($pool['files'][$i])) {
+                @unlink($pool['files'][$i]);
+            }
+        }
+        return $results;
+    }
+
+    /**
+     * 同步收割的并行 worker 池快捷入口（spawn + collect）
+     *
+     * @param array $bodies 各 worker PHP 代码体
+     * @param array $args 可选命令行参数数组
+     * @param float $timeout 收割超时秒数
+     * @return array 各 worker array('out', 'code')
+     */
+    public static function runWorkers(array $bodies, array $args = array(), $timeout = 30)
+    {
+        return self::collectWorkers(self::spawnWorkers($bodies, $args, $timeout));
+    }
+
+    /**
+     * 就绪屏障：轮询等待全部标记文件出现（替代固定 usleep——Windows 进程派生
+     * 较慢或高负载 CI 下仍保证确定性同步点）
+     *
+     * @param array $files 标记文件路径列表
+     * @param float $timeout 最长等待秒数
+     * @return bool 全部出现为 true，超时未齐为 false
+     */
+    public static function waitFiles(array $files, $timeout = 5)
+    {
+        $deadline = microtime(true) + $timeout;
+        while (true) {
+            $all = true;
+            foreach ($files as $f) {
+                if (!file_exists($f)) {
+                    $all = false;
+                    break;
+                }
+            }
+            if ($all) {
+                return true;
+            }
+            if (microtime(true) > $deadline) {
+                return false;
+            }
+            usleep(10000);
+        }
+    }
+
+    /**
+     * worker 进程引导包装：注入 tplDir 变量 + siteConf 重建 + Template.php require
+     * （独立进程不继承父进程内存态，须显式重建；供 nowdoc worker 代码体复用）
+     *
+     * @param string $tplDir 模板目录（须含尾部分隔符）
+     * @param string $bodyCode worker 代码体（可读取 $tplDir / $argv）
+     * @return string 完整 worker 代码体
+     */
+    public static function workerBody($tplDir, $bodyCode)
+    {
+        return "\$tplDir = " . var_export($tplDir, true) . ";\n"
+            . "\$GLOBALS['siteConf'] = array('tplBaseDir' => " . var_export(dirname($tplDir), true)
+            . ", 'tplCacheBaseDir' => " . var_export($tplDir . 'cache/', true)
+            . ", 'tplDir' => " . var_export($tplDir, true) . ");\n"
+            . "require_once " . var_export(self::baseDir() . '/Template.php', true) . ";\n"
+            . $bodyCode;
+    }
+
     /** 子进程 siteConf + 引擎引导代码（配合 runPhp） */
     public static function bootstrapCode($root)
     {

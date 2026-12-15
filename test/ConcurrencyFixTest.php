@@ -122,36 +122,35 @@ class ConcurrencyFixTest extends TestKit
     }
 
     /**
-     * 清缓存竞态（pcntl）：子进程紧凑删除正式产物（模拟 rm -rf cache/部署），
+     * 清缓存竞态（proc_open worker）：子进程紧凑删除正式产物（模拟 rm -rf cache/部署），
      * 父进程持续强制重编译——修复前 php -l 命中"产物已删除"窗口必 halt(255)，
      * 修复后 lint 作用于临时文件，删除正式产物不影响编译。
      */
     private function testD01LintWindowRace()
     {
-        if (!function_exists('pcntl_fork')) {
-            echo "  [跳过] pcntl 不可用，清缓存竞态用例跳过（本地验证背书）\n";
-            return;
-        }
         $tplDir = $this->makeEnv();
         file_put_contents($tplDir . 'race.htm', str_repeat('R{$x}', 200));
         touch($tplDir . 'race.htm', time() - 10);
         $cacheDir = $tplDir . 'cache/';
-        // 先编译一次确定产物路径
         $artifact = Zpte::outCache('race.htm', $tplDir, $cacheDir, true);
         $this->assertTrue(is_string($artifact) && is_file($artifact), 'D-01 竞态前置：产物已生成');
 
-        $pid = pcntl_fork();
-        if ($pid === 0) {
-            // 子进程：紧凑循环删除正式产物（模拟 rm -rf cache/ 部署窗口；
-            // 只删 .php 产物，不碰 .ztew 临时文件与 .lock）
-            $end = microtime(true) + 4.0;
-            while (microtime(true) < $end) {
-                @unlink($artifact);
-                usleep(200);
-            }
-            exit(0);
-        }
-        // 父进程：持续强制重编译（每次都会写临时文件 + lint + rename）
+        // 独立 worker：紧凑循环删除正式产物（模拟 rm -rf cache/ 部署窗口；
+        // 只删 .php 产物，不碰 .ztew 临时文件与 .lock；3s 上限自终止兜底）
+        $worker = TestKit::workerBody($tplDir, <<<'PHP'
+$artifact = $argv[1];
+$stop = $argv[2];
+$end = microtime(true) + 3.0;
+while (!file_exists($stop) && microtime(true) < $end) {
+    @unlink($artifact);
+    usleep(200);
+}
+exit(0);
+PHP
+        );
+        $pool = TestKit::spawnWorkers(array($worker), array(array($artifact, $tplDir . 'stop_d01')), 10);
+
+        // 主进程：持续强制重编译（每次都会写临时文件 + lint + rename）
         $survived = true;
         for ($i = 0; $i < 30; $i++) {
             $r = Zpte::outCache('race.htm', $tplDir, $cacheDir, true);
@@ -160,9 +159,9 @@ class ConcurrencyFixTest extends TestKit
                 break;
             }
         }
-        // 等子进程结束
-        pcntl_waitpid($pid, $status);
+        $res = TestKit::collectWorkers($pool);
         $this->assertTrue($survived, 'D-01 清缓存竞态下 30 次强制重编译全部存活（lint 作用于临时文件）');
+        $this->assertTrue($res[0]['code'] === 0, 'D-01 扰动 worker 正常退出（实际 ' . $res[0]['code'] . '；输出 ' . trim($res[0]['out']) . '）');
     }
 
     // ==================== D-02 编译中模板被改写 ====================
