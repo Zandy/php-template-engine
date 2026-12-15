@@ -67,7 +67,7 @@ $GLOBALS['siteConf'] = array(
   Exceeding the limit or detecting an include cycle (the same template reappearing in the include stack)
   halts with a clear diagnostic instead of recursing until memory is exhausted
 - `contentIntegrityCheck` - Optional, compiled cache content integrity check (off by default).
-  Once enabled, the md5 of the template content is embedded in the header of the compiled artifact (ZPTE-TPL-MD5), and on a hit a content
+  Once enabled, the md5 of the template content (ZPTE-TPL-MD5) and the static dependency-chain fingerprint (ZPTE-DEPS-MD5, written by default since v1.21.2 covering literal extends/embed/component/template targets) are embedded in the artifact header, and on a hit a content
   comparison replaces the mtime comparison: scenarios such as a rolled-back/lost template mtime or same-second precision boundaries are all immune,
   any content change always triggers recompilation and unchanged content is never falsely invalidated.
   Overhead is about 34µs per request (measured with a 15KB template); once enabled, old-format cache entries (without a check header) are

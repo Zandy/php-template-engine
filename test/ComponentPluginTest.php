@@ -606,6 +606,85 @@ class ComponentPluginTest extends TestKit
             '零回归：组件外孤立 parent 仍输出空');
     }
 
+    /** E③a：组件 props 契约（默认值 / 覆盖优先级 / 必填与类型校验 / 保留字 / 非组件 no-op / 异常自愈） */
+    public function testComponentPropsContract()
+    {
+        self::writeTemplate($this->root, 'form_card.htm',
+            '<!--{props title="未命名" kind:required count:int="0" tags:array}-->'
+            . '<div>{$title}|{$kind}|{$count}|{echo count($tags)}</div>');
+
+        // ① 默认值兜底
+        $p1 = 'pr1_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p1,
+            '<!--{embed name="form_card.htm" kind="primary"}--><!--{/embed}-->');
+        $this->assertEquals('<div>未命名|primary|0|0</div>', $this->render($p1),
+            'props 默认值兜底（title/count/tags 默认值生效）');
+
+        // ② k="v" 与 with 覆盖默认值
+        $p2 = 'pr2_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p2,
+            '<!--{embed name="form_card.htm" with=["title" => "W", "tags" => array(1, 2)] kind="info"}--><!--{/embed}-->');
+        $this->assertEquals('<div>W|info|0|2</div>', $this->render($p2),
+            'with 传参覆盖 props 默认值');
+
+        // ③ 必填缺失 halt（子进程 exit != 0，点名组件与缺失键）
+        $p3 = 'pr3_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p3, '<!--{embed name="form_card.htm"}--><!--{/embed}-->');
+        $boot = self::bootstrapCode($this->root)
+            . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
+        $f3 = tempnam(sys_get_temp_dir(), 'zpte_pr3_');
+        file_put_contents($f3, "<?php\n" . $boot . 'Zpte::outString(' . var_export($p3, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $out3 = self::runScriptFile($f3, array(), $rc3);
+        @unlink($f3);
+        $this->assertTrue($rc3 !== 0 && strpos($out3, 'form_card.htm') !== false && strpos($out3, 'kind') !== false,
+            '缺少必填 prop kind 时明确 halt 并点名组件与键（exit=' . $rc3 . '）');
+
+        // ④ 类型错误 halt（count="abc" 期望 int）
+        $p4 = 'pr4_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p4,
+            '<!--{embed name="form_card.htm" kind="x" count="abc"}--><!--{/embed}-->');
+        $f4 = tempnam(sys_get_temp_dir(), 'zpte_pr4_');
+        file_put_contents($f4, "<?php\n" . $boot . 'Zpte::outString(' . var_export($p4, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $out4 = self::runScriptFile($f4, array(), $rc4);
+        @unlink($f4);
+        $this->assertTrue($rc4 !== 0 && strpos($out4, 'count') !== false && strpos($out4, 'int') !== false,
+            'prop count 类型不符时明确 halt 并点名期望 int（exit=' . $rc4 . '）');
+
+        // ⑤ 保留字拒绝声明（name/key/with/only）
+        self::writeTemplate($this->root, 'bad_props.htm', '<!--{props name="x"}-->x');
+        $p5 = 'pr5_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p5, '<!--{embed name="bad_props.htm"}--><!--{/embed}-->');
+        $f5 = tempnam(sys_get_temp_dir(), 'zpte_pr5_');
+        file_put_contents($f5, "<?php\n" . $boot . 'Zpte::outString(' . var_export($p5, true) . ', '
+            . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $out5 = self::runScriptFile($f5, array(), $rc5);
+        @unlink($f5);
+        $this->assertTrue($rc5 !== 0 && strpos($out5, 'props') !== false,
+            'props 声明保留字 name 时明确拒绝');
+
+        // ⑥ 非组件上下文 props 标签零输出无副作用
+        $p6 = 'pr6_' . uniqid() . '.htm';
+        self::writeTemplate($this->root, $p6, '<!--{props title="x"}-->正文');
+        $this->assertEquals('正文', $this->render($p6), '非组件上下文 props 为 no-op');
+
+        // ⑦ 异常模式（tpl_error_mode=exception）：props 校验抛异常后栈/OB 无泄漏，后续正常渲染不受影响
+        $bootEx = self::bootstrapCode($this->root)
+            . "\$GLOBALS['siteConf']['tpl_error_mode'] = 'exception';\n"
+            . "require_once " . var_export(self::baseDir() . '/plugins/component.php', true) . ";\n";
+        $f7 = tempnam(sys_get_temp_dir(), 'zpte_pr7_');
+        file_put_contents($f7,
+            "<?php\n" . $bootEx
+            . 'try { Zpte::outString(' . var_export($p3, true) . ', ' . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . '); }'
+            . 'catch (Exception $e) { echo "CAUGHT;"; }'
+            . 'echo Zpte::outString(' . var_export($p1, true) . ', ' . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $out7 = self::runScriptFile($f7, array(), $rc7);
+        @unlink($f7);
+        $this->assertTrue($rc7 === 0 && $out7 === 'CAUGHT;<div>未命名|primary|0|0</div>',
+            '异常模式 props 失败被捕获后无陈帧/OB 泄漏，后续组件渲染正常（实际: ' . trim($out7) . '）');
+    }
+
     public function runAll()
     {
         echo "========================================\n";
@@ -632,6 +711,7 @@ class ComponentPluginTest extends TestKit
         $this->testWithKeywordInsideAttrValue();
         $this->testComponentEdgeCasesClosure();
         $this->testEmbedBlockAndParentSupport();
+        $this->testComponentPropsContract();
 
         $ok = $this->summary('组件与槽插件');
         self::cleanupRoots();

@@ -332,7 +332,12 @@ if (!function_exists('zpte_component_render')) {
                 $engineConf['tpl_skip_exec_lint'] = $skipExecLint;
             }
             $engine = Zpte::engine($engineConf);
-            $engine->includeTemplate($frame['tpl'], $frame['attrs']);
+            $mergedAttrs = zpte_component_apply_props(
+                rtrim($frame['tplDir'], '/\\') . '/' . $frame['tpl'],
+                $frame['tpl'],
+                $frame['attrs']
+            );
+            $engine->includeTemplate($frame['tpl'], $mergedAttrs);
             // 组件模板发射遗留的未配平 ob 层：丢弃（end_clean 不 flush——
             // flush 会窜层把内容送出本组件边界；$level+1 为本函数捕获层，
             // 必须保留给下方 ob_get_clean）
@@ -622,6 +627,184 @@ if (!function_exists('zpte_component_compile_handler')) {
             $heredocStart;
     }
 }
+
+if (!function_exists('zpte_component_parse_props')) {
+    /**
+     * 解析组件模板中的 <!--{props ...}--> 契约声明（带 1s 固定窗 memo）
+     *
+     * 语法（空白分隔多项）：
+     *   title="未命名"           字符串默认值
+     *   count:int="0"            类型 + 字面量默认值（int/float/bool/string 自动转换）
+     *   tags:array               无值类型声明（array 默认 array()，其余默认 null）
+     *   kind:required            必填（可组合如 id:int|required）
+     *
+     * @param string $tplPath 组件模板文件路径
+     * @param string $tplName 组件模板名（诊断用）
+     * @return array array('defaults' => array, 'types' => array, 'required' => array)
+     */
+    function zpte_component_parse_props($tplPath, $tplName)
+    {
+        static $memo = array();
+        $st = @stat($tplPath);
+        $key = $tplPath . '|' . ($st === false ? 'missing' : $st['mtime'] . '-' . $st['size'] . '-' . $st['ctime']);
+        $now = microtime(true);
+        if (isset($memo[$key]) && $now - $memo[$key]['t'] < 1.0) {
+            return $memo[$key]['contract'];
+        }
+        $contract = array('defaults' => array(), 'types' => array(), 'required' => array());
+        $src = is_file($tplPath) ? (string)@file_get_contents($tplPath) : '';
+        if ($src !== '' && preg_match_all('/<!--\{\s*props\s+(.*?)\s*-->/is', $src, $ms, PREG_SET_ORDER)) {
+            foreach ($ms as $m) {
+                $spec = trim($m[1]);
+                if (!preg_match_all('/([A-Za-z_]\w*)(?::([a-zA-Z_|]+))?(?:\s*=\s*("([^"]*)"|\'([^\']*)\'))?/', $spec, $pairs, PREG_SET_ORDER)) {
+                    continue;
+                }
+                foreach ($pairs as $p) {
+                    $name = $p[1];
+                    if (in_array(strtolower($name), array('name', 'key', 'with', 'only'), true)) {
+                        zpte_component_prop_fail('组件 ' . $tplName . ' 的 props 声明含保留字 ' . $name . '（name/key/with/only 不可声明）');
+                    }
+                    $mods = isset($p[2]) ? strtolower($p[2]) : '';
+                    $modList = $mods === '' ? array() : explode('|', $mods);
+                    if (in_array('required', $modList, true)) {
+                        $contract['required'][$name] = true;
+                    }
+                    $types = array_diff($modList, array('required'));
+                    if (!empty($types)) {
+                        $contract['types'][$name] = $types;
+                    }
+                    $hasVal = isset($p[3]) && $p[3] !== '';
+                    $rawVal = $hasVal ? ($p[4] !== '' ? $p[4] : (isset($p[5]) ? $p[5] : '')) : null;
+                    if (!$hasVal && in_array('required', $modList, true)) {
+                        continue; // 必填无默认值
+                    }
+                    $contract['defaults'][$name] = zpte_component_coerce_prop_default($rawVal, $types, $tplName, $name);
+                }
+            }
+        }
+        if (count($memo) > 128) {
+            $memo = array();
+        }
+        $memo[$key] = array('t' => $now, 'contract' => $contract);
+        return $contract;
+    }
+}
+
+if (!function_exists('zpte_component_coerce_prop_default')) {
+    /** props 字面量默认值按声明类型转换 */
+    function zpte_component_coerce_prop_default($rawVal, array $types, $tplName, $name)
+    {
+        if ($rawVal === null) {
+            return in_array('array', $types, true) ? array() : null;
+        }
+        $primary = !empty($types) ? $types[0] : 'string';
+        switch ($primary) {
+            case 'int':
+                return (int)$rawVal;
+            case 'float':
+                return (float)$rawVal;
+            case 'bool':
+                return in_array(strtolower($rawVal), array('1', 'true', 'yes', 'on'), true);
+            case 'array':
+                if ($rawVal === '') {
+                    return array();
+                }
+                zpte_component_prop_fail('组件 ' . $tplName . ' 的 props.' . $name . ' 数组默认值仅支持留空（array()）');
+                return array();
+            default:
+                return (string)$rawVal;
+        }
+    }
+}
+
+if (!function_exists('zpte_component_prop_fail')) {
+    /** props 契约失败统一出口：异常模式抛 ZpteError（由 render catch 清理帧/OB），否则 halt */
+    function zpte_component_prop_fail($msg)
+    {
+        $mode = Zpte::siteConfValue('tpl_error_mode');
+        if ($mode === null && defined('ZPTE_ERROR_MODE')) {
+            $mode = ZPTE_ERROR_MODE;
+        }
+        if ($mode === 'exception' && class_exists('ZpteError')) {
+            throw new ZpteError($msg, 'ZPTE400', 'ZTE400', 0, '检查组件 props 声明与调用方传参');
+        }
+        Zpte::halt($msg, true);
+    }
+}
+
+if (!function_exists('zpte_component_apply_props')) {
+    /**
+     * 渲染前应用 props 契约：默认值兜底（attrs 优先）→ 必填校验 → 类型校验
+     */
+    function zpte_component_apply_props($tplPath, $tplName, array $attrs)
+    {
+        $contract = zpte_component_parse_props($tplPath, $tplName);
+        $merged = array_merge($contract['defaults'], $attrs);
+        foreach ($contract['required'] as $req => $flag) {
+            if (!array_key_exists($req, $merged) || $merged[$req] === null || $merged[$req] === '') {
+                zpte_component_prop_fail('组件 ' . $tplName . ' 缺少必填属性 props.' . $req);
+            }
+        }
+        foreach ($contract['types'] as $prop => $types) {
+            if (!array_key_exists($prop, $merged) || $merged[$prop] === null) {
+                continue;
+            }
+            $val = $merged[$prop];
+            $ok = false;
+            foreach ($types as $t) {
+                switch ($t) {
+                    case 'int': if (is_int($val)) {
+                        $ok = true;
+                    } break;
+                    case 'float': if (is_float($val) || is_int($val)) {
+                        $ok = true;
+                    } break;
+                    case 'bool': if (is_bool($val)) {
+                        $ok = true;
+                    } break;
+                    case 'string': if (is_string($val)) {
+                        $ok = true;
+                    } break;
+                    case 'array': if (is_array($val)) {
+                        $ok = true;
+                    } break;
+                    case 'object': if (is_object($val)) {
+                        $ok = true;
+                    } break;
+                    case 'callable': if (is_callable($val)) {
+                        $ok = true;
+                    } break;
+                    case 'scalar': if (is_scalar($val)) {
+                        $ok = true;
+                    } break;
+                    case 'numeric': if (is_numeric($val)) {
+                        $ok = true;
+                    } break;
+                }
+                if ($ok) {
+                    break;
+                }
+            }
+            if (!$ok) {
+                zpte_component_prop_fail('组件 ' . $tplName . ' 的属性 props.' . $prop
+                    . ' 类型不符（期望 ' . implode('|', $types) . '，实际 ' . gettype($val) . '）');
+            }
+        }
+        return $merged;
+    }
+}
+
+// props 契约声明指令：编译期校验保留字后零输出（组件模板与非组件上下文均为 no-op 输出）
+Zpte::registerDirective('props', function ($content, $params, $context) {
+    if (preg_match_all('/([A-Za-z_]\w*)(?::[a-zA-Z_|]+)?(?:\s*=\s*("[^"]*"|\'[^\']*\'))?/', $params, $pm)) {
+        foreach ($pm[1] as $propName) {
+            if (in_array(strtolower($propName), array('name', 'key', 'with', 'only'), true)) {
+                zpte_component_prop_fail('props 声明含保留字 ' . $propName . '（name/key/with/only 不可声明）');
+            }
+        }
+    }
+    return '';
+}, 'after');
 
 Zpte::registerDirective('component', function ($content, $params, $context) {
     return zpte_component_compile_handler($content, $params, $context, 'component');

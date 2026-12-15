@@ -75,6 +75,7 @@ $a is array and is not empty (chained with omitted subject)
 | `<!--{template page.htm}-->` / `<!--{template "t.htm" with=["k"=>v] only}-->` | Template include / parameterized include / isolated mode |
 | `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP file inclusion (quotes optional, v1.17; executed as PHP, not a template) |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | Macro (plugins/macros.php) |
+| `<!--{props title="Default" count:int="0" kind:required}-->` | Component props contract (plugins/component.php: defaults / types / required) |
 | `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | Fragment cache (plugins/fragment-cache.php, loaded with builtin) |
 | `<!--{component name="c.htm" k="v" with=["k"=>$v]}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | Components and slots (plugins/component.php; embed synonym; supports `with=[...]` expression attrs reusing `block` skeletons/blocks, with `parent` referencing skeleton defaults) |
 

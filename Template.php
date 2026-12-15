@@ -1982,7 +1982,7 @@ private static function escapeHaltHtml($value)
     /**
      * 读取编译产物头记录的模板名（M11）
      *
-     * 产物首行形如 `<?php /* ZPTE-TPL-MD5: ... * / /* ZPTE-TPL-NAME: child.htm * /`。
+     * 产物首行形如 `<?php /* ZPTE-TPL-MD5: ... * / /* ZPTE-DEPS-MD5: ... * / /* ZPTE-TPL-NAME: child.htm * /`。
      * 不是引擎产物（用户文件/损坏文件）时返回 null。
      *
      * @param string $file 文件路径
@@ -2628,14 +2628,16 @@ private static function escapeHaltHtml($value)
      */
     private static function compileAndPersistArtifact($cacheRealFilename, $f, $tplFileName, $cacheDir)
     {
+        // E②（复核 #1 TOCTOU）：先确保静态依赖提取器就绪，并在读盘/parse 之前采样依赖指纹——
+        // 若 parse 窗口内依赖被改写，产物头记录较旧指纹 → 下次校验必判 stale 重编译（保守自愈，
+        // 与主文件读盘时采样对称；杜绝「头比正文新」导致陈旧正文被持续服务）
+        $depsMd5 = self::computeTemplateDepsHash($f, dirname($f) . DIRECTORY_SEPARATOR);
         $s = file_get_contents($f);
         $tplMd5 = md5($s); // 原始模板内容指纹（compress 之前），嵌入产物头供命中校验
         if (function_exists('html_compress')) {
             $s = html_compress($s);
         }
         $r = Zpte::parse($s, dirname($f) . DIRECTORY_SEPARATOR, $cacheDir, $tplFileName);
-        // E②：解析完成后计算静态依赖链联合指纹（插件已加载，可识别 extends/embed/component/template）
-        $depsMd5 = self::computeTemplateDepsHash($f, dirname($f) . DIRECTORY_SEPARATOR);
         // M11：产物头记录模板名（嵌套运行时错误可标注真实子模板）；
         // 同时登记本产物的 source map 供异常行号反查
         $nameTag = str_replace(array('*/', '<?', '?>'), array('* /', '< ?', '? >'), (string)$tplFileName);
@@ -3321,7 +3323,6 @@ private static function escapeHaltHtml($value)
             // 冷编译/校验实时读盘：不预写运行期 1s 缓存，避免冷编译同秒改写盲区
             $map[$path] = is_file($path) ? (string)@md5_file($path) : 'missing';
         }
-        ksort($map, SORT_STRING);
         return md5(serialize($map));
     }
 
@@ -3372,6 +3373,96 @@ private static function escapeHaltHtml($value)
         return $md5;
     }
 
+    /**
+     * E②：内核内置静态依赖提取（单文件交付零插件依赖；不加载任何插件文件）
+     *
+     * 与插件层 zpte_extract_static_template_deps 同契约：屏蔽 literal 块与模板注释，
+     * 提取 extends/embed/component/template 字面量目标，跳过动态表达式，保序去重。
+     */
+    private static function extractStaticDepsInternal($source)
+    {
+        $guards = array();
+        $protected = self::protectLiteralBlocks($source, $guards);
+        $left = preg_quote(ZPTE_DELIMITER_LOGIC_LEFT, '/');
+        $right = preg_quote(ZPTE_DELIMITER_LOGIC_RIGHT, '/');
+        $protected = preg_replace('/' . $left . '\*.*?\*' . $right . '/s', '', $protected);
+        $deps = array();
+        $seen = array();
+        if (!preg_match_all('/' . $left . '([A-Za-z_][A-Za-z0-9_\-]*)(?:\s+(.*?))?' . $right . '/s', $protected, $ms, PREG_SET_ORDER)) {
+            return array();
+        }
+        foreach ($ms as $m) {
+            $op = strtolower($m[1]);
+            $params = isset($m[2]) ? trim($m[2]) : '';
+            $name = '';
+            if ($op === 'embed' || $op === 'component') {
+                $name = function_exists('zpte_scan_directive_name_attr')
+                    ? zpte_scan_directive_name_attr($params)
+                    : self::scanDirectiveNameAttrInternal($params);
+            } elseif ($op === 'extends' || $op === 'template') {
+                if ($params === '' || strpos($params, '$') !== false
+                    || (strpos($params, '?') !== false && strpos($params, ':') !== false)
+                ) {
+                    continue;
+                }
+                if ($params[0] === '"' || $params[0] === "'") {
+                    if (!preg_match('/^(["\'])(.*?)\1/s', $params, $qm)) {
+                        continue;
+                    }
+                    $name = $qm[2];
+                } else {
+                    $parts = preg_split('/\s+/', $params, 2);
+                    $name = $parts[0];
+                }
+            } else {
+                continue;
+            }
+            if ($name === '') {
+                continue;
+            }
+            $dk = $op . "\0" . $name;
+            if (!isset($seen[$dk])) {
+                $seen[$dk] = true;
+                $deps[] = array('type' => $op, 'name' => $name);
+            }
+        }
+        return $deps;
+    }
+
+    /** E②：内核内置顶层引号感知 name= 扫描（未加载继承插件时使用） */
+    private static function scanDirectiveNameAttrInternal($params)
+    {
+        $len = strlen($params);
+        $quote = null;
+        $i = 0;
+        while ($i < $len) {
+            $ch = $params[$i];
+            if ($quote !== null) {
+                if ($ch === '\\' && $i + 1 < $len) {
+                    $i += 2;
+                    continue;
+                }
+                if ($ch === $quote) {
+                    $quote = null;
+                }
+                $i++;
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $quote = $ch;
+                $i++;
+                continue;
+            }
+            if (($ch === 'n' || $ch === 'N') && ($i === 0 || !preg_match('/[A-Za-z0-9_\-]/', $params[$i - 1]))) {
+                if (preg_match('/\Gname\s*=\s*("([^"]*)"|\'([^\']*)\')/i', $params, $m, 0, $i)) {
+                    return isset($m[2]) && $m[2] !== '' ? $m[2] : (isset($m[3]) ? $m[3] : '');
+                }
+            }
+            $i++;
+        }
+        return '';
+    }
+
     /** E②：递归收集模板及其静态依赖文件（带 1s TTL 列表 memo；realpath 为键防环） */
     private static function collectTemplateDepsFiles($f, $tplDir, $depth, &$files)
     {
@@ -3381,9 +3472,6 @@ private static function escapeHaltHtml($value)
             return;
         }
         $files[$key] = true;
-        if ($depth > 0 || !is_file($f)) {
-            // 主文件在下方统一走 memo；依赖文件直接读取
-        }
         $st = @stat($f);
         $memoKey = $key . '|' . ($st === false ? 'missing' : $st['mtime'] . '-' . $st['size'] . '-' . $st['ctime']);
         $now = microtime(true);
@@ -3401,20 +3489,9 @@ private static function escapeHaltHtml($value)
         $deps = array();
         $src = is_file($f) ? (string)@file_get_contents($f) : '';
         if ($src !== '') {
-            if (function_exists('zpte_extract_static_template_deps')) {
-                $rawDeps = zpte_extract_static_template_deps($src);
-            } else {
-                // 未加载继承/组件插件时的内核兜底：仅提取 template 字面量目标
-                $rawDeps = array();
-                if (preg_match_all('/<!--\{\s*template\s+("([^"]+)"|\'([^\']+)\'|([^\s\}]+))/i', $src, $tm, PREG_SET_ORDER)) {
-                    foreach ($tm as $t) {
-                        $n = $t[2] !== '' ? $t[2] : ($t[3] !== '' ? $t[3] : $t[4]);
-                        if (strpos($n, '$') === false) {
-                            $rawDeps[] = array('type' => 'template', 'name' => $n);
-                        }
-                    }
-                }
-            }
+            $rawDeps = function_exists('zpte_extract_static_template_deps')
+                ? zpte_extract_static_template_deps($src)
+                : self::extractStaticDepsInternal($src);
             $baseDir = self::normalizeTplDir($tplDir !== '' ? $tplDir : dirname($f));
             foreach ($rawDeps as $d) {
                 $name = str_replace(array('..', " "), array('', ''), (string)$d['name']);
