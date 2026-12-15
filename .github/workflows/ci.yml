@@ -153,7 +153,7 @@ jobs:
         php: ['8.6']
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 安装 PHP
         uses: shivammathur/setup-php@v2
@@ -167,9 +167,9 @@ jobs:
 
       - name: 上传测试日志（诊断用）
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: windows-test-log
+          name: test-log-${{ matrix.os }}
           path: |
             /tmp/zte_*/**/*.log
             /tmp/*.log
@@ -184,7 +184,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 运行 Docker 多版本测试
         run: bash test/docker-test.sh

@@ -16,6 +16,8 @@
   - 并发用例补 worker 退出码与扰动删除计数断言，杜绝「部分 worker 崩溃」
     或「扰动未生效」的假绿；`A-5` 清缓存扰动改 200ms 间歇窗口以兼容
     Windows 子进程语法检查耗时
+  - CI 升级 `actions/checkout@v5` 与 `actions/upload-artifact@v6`（原生 Node 24
+    运行时，消除 GitHub Actions Node 20 弃用警告）
   - 清除测试子进程中的裸 `php` 命令、`-r` 单引号传码与 `2>/dev/null`
     （统一 `TestKit::runScriptFile` / `lintFile`，使用 `PHP_BINARY` 与
     临时 stderr 文件）；收敛 `TestKit::isWindows()`，修复 PHP 5.6–7.1 下
