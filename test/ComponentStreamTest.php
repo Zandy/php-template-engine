@@ -183,6 +183,22 @@ class ComponentStreamTest extends TestKit
         $this->assertEquals('HOUTER(CD-INNER)T', $this->stripPlaceholders(implode('', $cdn2)), 'cache+defer 二次命中缓存含完整子组件内容');
         $this->assertEquals(1, count($cdn2), 'cache+defer 二次命中无延迟块');
 
+        // ④c2 普通 cache 组件（无 defer）骨架含 defer 子组件：写回前先内联，二次命中不残留死占位/丢子内容
+        self::writeTemplate($this->root, 'plain_outer.htm', 'PLAIN-OUTER(<!--{component name="cd_inner.htm" defer}--><!--{/component}-->)');
+        self::writeTemplate($this->root, 'p_plain_c.htm', 'H<!--{component name="plain_outer.htm" cache="60"}--><!--{/component}-->T');
+        $beforePc = $this->probeCount('s2');
+        $pc1 = array();
+        foreach (Zpte::stream('p_plain_c.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
+            $pc1[] = $c;
+        }
+        $pc2 = array();
+        foreach (Zpte::stream('p_plain_c.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
+            $pc2[] = $c;
+        }
+        $this->assertEquals('HPLAIN-OUTER(CD-INNER)T', $this->stripPlaceholders(implode('', $pc2)),
+            '普通 cache 组件骨架含 defer 子组件二次命中内容完整（实际: ' . implode('', $pc2) . '）');
+        $this->assertEquals(1, count($pc2), '普通 cache 组件二次命中无延迟块');
+
         // ④d 同一骨架含两个子 defer：顺序与内容完整
         self::writeTemplate($this->root, 'two_outer.htm', '<!--{component name="s1.htm" defer}--><!--{/component}-->+<!--{component name="s2.htm" defer}--><!--{/component}-->');
         self::writeTemplate($this->root, 'p_two.htm', '<!--{component name="two_outer.htm" defer}--><!--{/component}-->');

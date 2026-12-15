@@ -1019,6 +1019,7 @@ if (!function_exists('zpte_component_compile_handler')) {
                 . $vx . '_body = ob_get_clean();' . "\r\n"
                 . 'if (trim(' . $vx . '_body) !== \'\') { zpte_component_slot(\'_\', ' . $vx . '_body); }' . "\r\n"
                 . $vx . '_html = zpte_component_emit_render();' . "\r\n"
+                . 'if (function_exists(\'zpte_defer_inline_placeholders\')) { ' . $vx . '_html = zpte_defer_inline_placeholders(' . $vx . '_html, 0); }' . "\r\n"
                 . 'echo ' . $vx . '_html;' . "\r\n"
                 . 'if (' . $vx . '_spec !== false && function_exists(\'zpte_component_cache_store\')) { zpte_component_cache_store(' . $vx . '_spec, ' . $vx . '_html); }' . "\r\n"
                 . 'unset(' . $vx . '_attrs, ' . $vx . '_spec, ' . $vx . '_hit, ' . $vx . '_body, ' . $vx . '_html);' . "\r\n"
