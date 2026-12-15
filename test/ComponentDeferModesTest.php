@@ -127,6 +127,16 @@ class ComponentDeferModesTest extends TestKit
         ini_set('arg_separator.output', $prevSep);
         $this->assertTrue(isset($sAmp['sig']) && zpte_defer_verify_esi_params($sAmp, 'sec') !== false,
             'arg_separator.output=&amp; 下 ESI 签名与验签仍一致');
+        ini_set('arg_separator.output', '&amp;');
+        $GLOBALS['siteConf']['tpl_defer_secret'] = 'sec';
+        $ampUrlOut = '';
+        foreach (Zpte::stream('p_esi.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
+            $ampUrlOut .= $c;
+        }
+        ini_set('arg_separator.output', $prevSep);
+        unset($GLOBALS['siteConf']['tpl_defer_secret']);
+                $this->assertTrue(strpos($ampUrlOut, '&amp;amp;') === false && strpos($ampUrlOut, '?exp=') !== false && strpos($ampUrlOut, '&amp;tpl=') !== false,
+            'arg_separator.output=&amp; 下 ESI 发射 URL 分隔符正常无双重转义');
 
         // ⑦ P2/P3：emitHead=false 非空首屏 halt；非流式 event halt；未知 defer 模式 halt
         self::writeTemplate($this->root, 'p_ev_dirty.htm', 'LEAK-HTML<!--{component name="slow_s.htm" defer="event"}--><!--{/component}-->');

@@ -191,7 +191,7 @@ if (!function_exists('zpte_defer_compile_handler')) {
                 . $vx . '_ttl = (int)Zpte::siteConfValue(\'tpl_defer_esi_ttl\');' . "\r\n"
                 . 'echo \'<!--esi:include src="\' . htmlspecialchars((is_string(' . $vx . '_base) && ' . $vx . '_base !== \'\' ? ' . $vx . '_base : \'/_zpte/esi\')'
                 . ' . \'?\' . http_build_query(zpte_defer_sign_esi_params(array_merge(' . $vx . '_attrs, array(\'tpl\' => ' . var_export($tplName, true) . ')), '
-                . $vx . '_secret, ' . $vx . '_ttl > 0 ? ' . $vx . '_ttl' . ' : 60)), ENT_QUOTES, \'UTF-8\') . \'"-->\';' . "\r\n"
+                . $vx . '_secret, ' . $vx . '_ttl > 0 ? ' . $vx . '_ttl' . ' : 60), \'\', \'&\'), ENT_QUOTES, \'UTF-8\') . \'"-->\';' . "\r\n"
                 . 'unset(' . $vx . '_attrs, ' . $vx . '_secret, ' . $vx . '_base, ' . $vx . '_ttl);' . "\r\n"
                 . $heredocStart;
         }
@@ -281,7 +281,7 @@ if (!function_exists('zpte_defer_inline_placeholders')) {
     /** 将 HTML 中的子 defer 占位从当前流队列（非流式回退 manualQueue）取出并内联递归渲染 */
     function zpte_defer_inline_placeholders($html, $depth = 0)
     {
-        if (strpos($html, '<!--zpte-defer:') === false) {
+        if (strpos($html, '<!--zpte-defer:') === false && strpos($html, '<div id="zpte-defer-') === false) {
             return $html;
         }
         $st = &zpte_defer_state();
