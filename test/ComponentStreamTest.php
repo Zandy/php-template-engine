@@ -154,6 +154,44 @@ class ComponentStreamTest extends TestKit
         $this->assertEquals($obBefore, ob_get_level(), '嵌套 defer 消费后外层 OB 层数不变');
         $this->assertEquals('OUTER(INNER)', $this->stripPlaceholders(implode('', $nestChunks)), '嵌套 defer 内容完整产出（实际: ' . implode('', $nestChunks) . '）');
 
+        // ④b P1：consumer 槽内嵌套 defer（子 enqueue 先于父 seal，父 seal 不得覆写子帧）
+        self::writeTemplate($this->root, 'slot_box.htm', '<div><!--{slot}--><!--{/slot}--></div>');
+        self::writeTemplate($this->root, 'p_slotnest.htm',
+            'H<!--{component name="slot_box.htm" defer}-->'
+            . '<!--{component name="s1.htm" defer}--><!--{/component}-->'
+            . '<!--{/component}-->T');
+        $snChunks = array();
+        foreach (Zpte::stream('p_slotnest.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
+            $snChunks[] = $c;
+        }
+        $this->assertEquals('<div>S1</div>', $this->stripPlaceholders(implode('', array_slice($snChunks, 1))),
+            'consumer 槽内嵌套 defer 正常渲染不崩溃（实际: ' . implode('', $snChunks) . '）');
+
+        // ④c P2：cache+defer 骨架含子 defer——先内联子占位再写缓存，二次命中不得残留死占位/丢子内容
+        self::writeTemplate($this->root, 'cd_inner.htm', 'CD-INNER');
+        self::writeTemplate($this->root, 'cd_outer.htm', 'OUTER(<!--{component name="cd_inner.htm" defer}--><!--{/component}-->)');
+        self::writeTemplate($this->root, 'p_cd_nest.htm', 'H<!--{component name="cd_outer.htm" cache="60" defer}--><!--{/component}-->T');
+        $cdn1 = array();
+        foreach (Zpte::stream('p_cd_nest.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
+            $cdn1[] = $c;
+        }
+        $this->assertEquals('HTOUTER(CD-INNER)', $this->stripPlaceholders(implode('', $cdn1)), 'cache+defer 含子 defer 首次输出完整');
+        $cdn2 = array();
+        foreach (Zpte::stream('p_cd_nest.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
+            $cdn2[] = $c;
+        }
+        $this->assertEquals('HOUTER(CD-INNER)T', $this->stripPlaceholders(implode('', $cdn2)), 'cache+defer 二次命中缓存含完整子组件内容');
+        $this->assertEquals(1, count($cdn2), 'cache+defer 二次命中无延迟块');
+
+        // ④d 同一骨架含两个子 defer：顺序与内容完整
+        self::writeTemplate($this->root, 'two_outer.htm', '<!--{component name="s1.htm" defer}--><!--{/component}-->+<!--{component name="s2.htm" defer}--><!--{/component}-->');
+        self::writeTemplate($this->root, 'p_two.htm', '<!--{component name="two_outer.htm" defer}--><!--{/component}-->');
+        $twoChunks = array();
+        foreach (Zpte::stream('p_two.htm', $this->root . 'tpl/', $this->root . 'cache/') as $c) {
+            $twoChunks[] = $c;
+        }
+        $this->assertEquals('S1+S2', $this->stripPlaceholders(implode('', $twoChunks)), '同一骨架双子 defer 内联顺序正确');
+
         // ⑤ cache + defer 协同：未命中延迟并写缓存；命中直接内联首屏
         self::writeTemplate($this->root, 'cd.htm', '<!--{slowprobe}-->CD');
         self::writeTemplate($this->root, 'p_cd.htm', 'H<!--{component name="cd.htm" cache="60" defer}--><!--{/component}-->T');

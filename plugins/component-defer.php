@@ -164,23 +164,27 @@ if (!function_exists('zpte_defer_enqueue_placeholder')) {
 }
 
 if (!function_exists('zpte_defer_seal_placeholder')) {
-    /** 槽捕获完成后取走 pending 帧快照并回填到对应队列项 */
+    /** 槽捕获完成后按 id 精确取走 pending 帧快照并回填到对应队列项（槽内嵌套 defer 时子项在后，严禁用队尾索引） */
     function zpte_defer_seal_placeholder($id, $cacheSpec = false)
     {
         $frame = zpte_component_frame_take();
         $st = &zpte_defer_state();
         $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
+        $queue = &$st['manualQueue'];
         if ($cur !== null) {
-            $idx = count($st['queues'][$cur]) - 1;
-            $st['queues'][$cur][$idx]['frame'] = $frame;
-            $st['queues'][$cur][$idx]['cacheSpec'] = $cacheSpec;
-        } else {
-            $idx = count($st['manualQueue']) - 1;
-            $st['manualQueue'][$idx]['frame'] = $frame;
-            $st['manualQueue'][$idx]['cacheSpec'] = $cacheSpec;
+            $queue = &$st['queues'][$cur];
         }
+        foreach ($queue as $k => $item) {
+            if ($item['id'] === $id) {
+                $queue[$k]['frame'] = $frame;
+                $queue[$k]['cacheSpec'] = $cacheSpec;
+                return;
+            }
+        }
+        Zpte::halt('延迟组件占位登记缺失：' . $id, true);
     }
 }
+
 
 if (!function_exists('zpte_defer_dequeue')) {
     /** 从指定流队列取出一项（FIFO） */
@@ -194,8 +198,37 @@ if (!function_exists('zpte_defer_dequeue')) {
     }
 }
 
+if (!function_exists('zpte_defer_inline_placeholders')) {
+    /** 将 HTML 中的子 defer 占位从当前流队列中取出并内联递归渲染（供 defer 与普通缓存组件写回前调用） */
+    function zpte_defer_inline_placeholders($html, $depth = 0)
+    {
+        if (strpos($html, '<!--zpte-defer:') === false) {
+            return $html;
+        }
+        $st = &zpte_defer_state();
+        $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
+        return preg_replace_callback('/<!--zpte-defer:(d\d+)-->/', function ($m) use (&$st, $cur, $depth) {
+            $target = null;
+            if ($cur !== null && isset($st['queues'][$cur])) {
+                foreach ($st['queues'][$cur] as $k => $child) {
+                    if ($child['id'] === $m[1]) {
+                        $target = $child;
+                        unset($st['queues'][$cur][$k]);
+                        $st['queues'][$cur] = array_values($st['queues'][$cur]);
+                        break;
+                    }
+                }
+            }
+            if ($target === null) {
+                return $m[0];
+            }
+            return zpte_defer_render_item($target, $depth + 1);
+        }, $html);
+    }
+}
+
 if (!function_exists('zpte_defer_render_item')) {
-    /** 渲染队列项（重锚 OB 层级 + 回填组件缓存 + 内联解析子 defer 占位，64 层上限） */
+    /** 渲染队列项（重锚 OB 层级 → 内联子 defer 占位 → 回填完整组件缓存，64 层上限） */
     function zpte_defer_render_item(array $item, $depth = 0)
     {
         if ($depth > 64) {
@@ -205,34 +238,15 @@ if (!function_exists('zpte_defer_render_item')) {
             Zpte::halt('延迟组件帧快照缺失', true);
         }
         $html = zpte_component_emit_frame_render($item['frame']);
+        // P2 修复：先内联子 defer 占位，再写入组件缓存（防缓存残缺死占位导致命中丢内容）
+        $html = zpte_defer_inline_placeholders($html, $depth);
         if ($item['cacheSpec'] !== false) {
             zpte_component_cache_store($item['cacheSpec'], $html);
-        }
-        // append 模式：内联解析骨架内新产生的子 defer 占位（深度优先拓扑）
-        if (strpos($html, '<!--zpte-defer:') !== false) {
-            $st = &zpte_defer_state();
-            $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
-            $html = preg_replace_callback('/<!--zpte-defer:(d\d+)-->/', function ($m) use (&$st, $cur, $depth) {
-                $target = null;
-                if ($cur !== null && isset($st['queues'][$cur])) {
-                    foreach ($st['queues'][$cur] as $k => $child) {
-                        if ($child['id'] === $m[1]) {
-                            $target = $child;
-                            unset($st['queues'][$cur][$k]);
-                            $st['queues'][$cur] = array_values($st['queues'][$cur]);
-                            break;
-                        }
-                    }
-                }
-                if ($target === null) {
-                    return $m[0];
-                }
-                return zpte_defer_render_item($target, $depth + 1);
-            }, $html);
         }
         return $html;
     }
 }
+
 
 if (!function_exists('zpte_defer_flush')) {
     /** 非流式手动队列冲刷（流存活期间拒绝输出，防交叉倾倒） */
