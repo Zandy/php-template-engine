@@ -60,11 +60,11 @@ v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-dat
 > LSP 软件版本 0.6.1 与语言数据 0.6.1 均已发布（含 ICU `offset:N` 补全与
 > 循环元数据变量名对齐）。
 
-**未发布 main（3106f2c）** 已在 0.6.1 之上对齐引擎 v1.21 / v1.22 语法面：
+**未发布 main** 已在 0.6.1 之上对齐引擎 v1.21 / v1.22 语法面：
 
 | 能力 | main 对齐状态 |
 |---|---|
-| 语言数据与块结构 | ✅ 新增 `props` 契约（v1.21.2）；`component` / `embed` 补齐 `with=[…]` 表达式传参与骨架 block / parent 说明（v1.21.1）、`cache` / `cache-key` / `cache-tags` 和 `defer` 四模式（v1.22）；补齐 `/component` / `/slot` / `/embed` 闭合条目，修复合法组件块的闭合诊断、折叠、大纲与着色 |
+| 语言数据与块结构 | ✅ 新增 `props` 契约（v1.21.2）；`component` / `embed` 补齐 `with=[…]` 表达式传参与骨架 block / parent 说明（v1.21.1）、`cache` / `cache-key` / `cache-tags` 和 `defer` 四模式（v1.22）；补齐 `/component` / `/slot` / `/embed` 闭合条目，修复合法组件块的闭合诊断、折叠、大纲与着色；新增 `aliasOf` 与自带 `attributes` 同时声明的冲突校验 |
 | 补全 / 悬停 | ✅ `component` / `embed` 属性名（name / with / cache / cache-key / cache-tags / defer）、`defer` 的 append / script / event / esi 取值，以及 `props` 九类型与 `required` 修饰补全；结构化属性数据带中英说明 |
 | 跳转 / 链接 / 引用 / 行内提示 | ✅ `component` 与 `embed` 的 `name="…"` 路径同权处理；属性提取采用引号感知顶层扫描 |
 | semanticTokens / quickfix / formatting | ✅ 组件参数内的 `with` 关键字着色与缺 `=` quickfix 同权覆盖 component / embed；component 闭合标签参与块格式化深度 |
