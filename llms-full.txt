@@ -37,6 +37,8 @@
 Zpte::parse($tplSource);                    // compile template source
 Zpte::outCache($file, $tplDir, $cacheDir);  // compile file → cache path
 Zpte::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
+Zpte::stream($file, $tplDir, $cacheDir, $vars, $options); // 生成器：首屏骨架 → defer 分块（v1.22.0）
+Zpte::outStream($file, $tplDir, $cacheDir, $vars, $onChunk, $options); // 回调式流式直出
 Zpte::clearCache($cacheDir);                              // purge compiled artifacts (v1.20.2)
 new ZpteEngine($config);                   // instantiated API (config object)
 Zpte::validate($tplSource);                 // structural diagnostics array (non-fatal)
@@ -56,7 +58,9 @@ display context (line-leading ``` / ~~~ code fences: directives inside are outpu
 is-tests (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar),
 `template (with= passing / only isolation)/include/include_once`,
 `extends/block/parent` (inheritance, plugin), `cache` (fragment cache, plugin),
-`component/slot/embed` (components & slots, built-in v1.19),
+`component/slot/embed` (components & slots, built-in v1.19; `props` contracts v1.21.2;
+`cache/cache-key/cache-tags` static component output caching and `defer` streaming delivery, v1.22;
+bare `defer` = `append`, with `script/event/esi` modes),
 ICU `{$n, plural|select, …}` blocks (v1.19), `{|func:args|filter}` function output (v1.19),
 whitespace control `<!--{- -}-->`
 
@@ -78,6 +82,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 - number — `filesize` / `money:"¥"` / `percent:1`
 - nav — `nav_active` path matching / `query_merge` query merging
 - seo — `<!--{seo_meta ...}-->` / `seo_og` / `seo_jsonld $data` directives
+- component-defer — deferred component delivery for `Zpte::stream()` / `outStream()`; bare `defer` / `defer="append"` is the zero-JS default, with opt-in `script`, standalone-endpoint `event`, and signed `esi` modes
 
 ## Compile Switches (siteConf)
 
@@ -6455,21 +6460,34 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 
 定界符等配置经 `initializationOptions.zpte.delimiters` 贯通（对齐引擎常量守卫语义）。
 
-### v1.19.0 新语法的支持状态
+### v1.19–v1.22 语法面的支持状态
 
-引擎 v1.19.0 新增的语法面——`{|函数输出}`、`component` / `slot` / `embed`、ICU 复数块 /
-选择块、新过滤器（map / filter / reduce / sort / column / plural / constant）与 `debug-bar`
-指令——**已收录进 zpte-language-server 的语言数据**（`data/zpte.json` 0.6.1；数据版本自 0.6.1 起与服务器版本同号，0.4.0 首次收录 v1.19 语法面；指令 55 /
-过滤器 39 / is 测试 11，与引擎 `check-data.mjs` 漂移检测一致）：
+**已发布 LSP 0.6.1** 的语言数据已收录引擎 v1.19.0 语法面——`{|函数输出}`、
+`component` / `slot` / `embed`、ICU 复数块 / 选择块、新过滤器
+（map / filter / reduce / sort / column / plural / constant）与 `debug-bar` 指令
+（`data/zpte.json` 0.6.1；数据版本自 0.6.1 起与服务器版本同号，0.4.0 首次收录
+v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-data.mjs` 漂移检测一致）：
 
-| 能力 | 状态 |
+| 能力 | 已发布 0.6.1 状态 |
 |---|---|
 | 诊断（push / pull） | ✅ 随引擎——`EngineBridge` 调用引擎 `validateDetailed()` 直传，`initializationOptions.zpte.enginePath` 指向 v1.19.0 引擎即覆盖新语法的结构诊断（含 ZPTE100 / ZPTE110 族） |
 | 补全 / 悬停 / 签名帮助 | ✅ 语言数据 0.4.0 起收录——新指令、新过滤器有补全条目与双语悬停文案；**v1.19.0 新语法补全（LSP 0.4.1）**：`{|` 触发函数名补全（高频子集）、`{$expr, ` 触发 plural/select 操作补全、操作段后触发分支类别补全（=0/one/…/other）；ICU 块与 `{\|…}` 的输出着色由 TextMate/semanticTokens 覆盖 |
 | semanticTokens / 折叠 / 大纲 / 引用 | ✅ LSP 0.6.0——新块指令配对识别与着色已落地（semanticTokens ICU/{\|} 细分、component 模板跳转）；各平台语法层保留高亮兜底 |
 
 > LSP 软件版本 0.6.1 与语言数据 0.6.1 均已发布（含 ICU `offset:N` 补全与
-> 循环元数据变量名对齐）；后续能力随 LSP 仓库流程发布。
+> 循环元数据变量名对齐）。
+
+**未发布 main（3106f2c）** 已在 0.6.1 之上对齐引擎 v1.21 / v1.22 语法面：
+
+| 能力 | main 对齐状态 |
+|---|---|
+| 语言数据与块结构 | ✅ 新增 `props` 契约（v1.21.2）；`component` / `embed` 补齐 `with=[…]` 表达式传参与骨架 block / parent 说明（v1.21.1）、`cache` / `cache-key` / `cache-tags` 和 `defer` 四模式（v1.22）；补齐 `/component` / `/slot` / `/embed` 闭合条目，修复合法组件块的闭合诊断、折叠、大纲与着色 |
+| 补全 / 悬停 | ✅ `component` / `embed` 属性名（name / with / cache / cache-key / cache-tags / defer）、`defer` 的 append / script / event / esi 取值，以及 `props` 九类型与 `required` 修饰补全；结构化属性数据带中英说明 |
+| 跳转 / 链接 / 引用 / 行内提示 | ✅ `component` 与 `embed` 的 `name="…"` 路径同权处理；属性提取采用引号感知顶层扫描 |
+| semanticTokens / quickfix / formatting | ✅ 组件参数内的 `with` 关键字着色与缺 `=` quickfix 同权覆盖 component / embed；component 闭合标签参与块格式化深度 |
+| 诊断入口 | ✅ 优先调用引擎 v1.21+ 真身 `Zpte::validateDetailed()`，旧引擎回退 `Zandy_Template::validateDetailed()` |
+
+> 上述 main 对齐尚未随新周边版本发布；服务器与语言数据的版本号均仍保持 0.6.1。
 
 ## 高亮职责契约
 
@@ -6497,7 +6515,7 @@ TextMate 高亮。配置键：`zpte.phpPath` / `zpte.enginePath` / `zpte.tplDir`
 vim.lsp.start({
   name = "zpte",
   cmd = { "/path/to/zpte-language-server/bin/zpte-lsp" },
-  filetypes = { "zpte", "html" },
+  filetypes = { "zpte" },
 })
 ```
 

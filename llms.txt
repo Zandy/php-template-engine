@@ -32,6 +32,8 @@
 Zpte::parse($tplSource);                    // compile template source
 Zpte::outCache($file, $tplDir, $cacheDir);  // compile file → cache path
 Zpte::outString($file, $tplDir, $cacheDir, false, $vars); // render to string
+Zpte::stream($file, $tplDir, $cacheDir, $vars, $options); // 生成器：首屏骨架 → defer 分块（v1.22.0）
+Zpte::outStream($file, $tplDir, $cacheDir, $vars, $onChunk, $options); // 回调式流式直出
 Zpte::clearCache($cacheDir);                              // purge compiled artifacts (v1.20.2)
 new ZpteEngine($config);                   // instantiated API (config object)
 Zpte::validate($tplSource);                 // structural diagnostics array (non-fatal)
@@ -51,7 +53,9 @@ display context (line-leading ``` / ~~~ code fences: directives inside are outpu
 is-tests (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar),
 `template (with= passing / only isolation)/include/include_once`,
 `extends/block/parent` (inheritance, plugin), `cache` (fragment cache, plugin),
-`component/slot/embed` (components & slots, built-in v1.19),
+`component/slot/embed` (components & slots, built-in v1.19; `props` contracts v1.21.2;
+`cache/cache-key/cache-tags` static component output caching and `defer` streaming delivery, v1.22;
+bare `defer` = `append`, with `script/event/esi` modes),
 ICU `{$n, plural|select, …}` blocks (v1.19), `{|func:args|filter}` function output (v1.19),
 whitespace control `<!--{- -}-->`
 
@@ -73,6 +77,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 - number — `filesize` / `money:"¥"` / `percent:1`
 - nav — `nav_active` path matching / `query_merge` query merging
 - seo — `<!--{seo_meta ...}-->` / `seo_og` / `seo_jsonld $data` directives
+- component-defer — deferred component delivery for `Zpte::stream()` / `outStream()`; bare `defer` / `defer="append"` is the zero-JS default, with opt-in `script`, standalone-endpoint `event`, and signed `esi` modes
 
 ## Compile Switches (siteConf)
 

@@ -53,8 +53,18 @@ ZPTE（Zandy PHP Template Engine，静态门面 `Zpte` / 实例 `ZpteEngine`）�
 <!--{cache key="k" time="60"}-->...<!--{/cache}-->       片段缓存（插件）
 <!--{component name="alert.htm" type="danger"}-->...<!--{slot name="footer"}-->...<!--{/component}-->
           组件与槽（插件）：attrs 注入组件模板作用域；slot 在消费方=捕获、组件模板=落点（未注入输出默认值）；embed 同义
+<!--{component name="notice.htm" with=["title" => $title] cache="3600" cache-key="notice" cache-tags="notice,home"}-->静态内容<!--{/component}-->
+          组件级输出缓存（v1.22）：消费方体内只能写静态内容；动态值经 with/props 传给骨架，embed 同权
+<!--{component name="slow.htm" with=["id" => $id] defer}-->加载中…<!--{/component}-->
+          流式延迟（v1.22）：裸 defer 等同 defer="append"；也可 defer="script"、defer="event"、defer="esi"
 <!--{* 模板注释，编译时移除 *}-->
 ```
+
+组件缓存键会自动纳入骨架、依赖链、引擎配置与 attrs 摘要，显式 `cache-key` 只是额外片段。
+延迟组件需 `require_once 'plugins/component-defer.php'`，再以 `foreach (Zpte::stream(...) as $chunk)`
+或 `Zpte::outStream(...)` 消费；`outString()` 不是网络流式。`script` 须显式开启
+`tpl_defer_allow_script=true`，`event` 仅用于独立 SSE/JSONL 端点，`esi` 须配置
+`tpl_defer_secret` 且不能与 `cache` 同写。
 
 ## 内置过滤器（29）
 upper lower escape truncate default nl2br date raw capitalize title trim
@@ -65,7 +75,7 @@ map filter reduce sort column plural constant
 - 链式：`{$v|trim|capitalize|escape}`；数组链 json：`{$arr|reverse|json}`
 - constant：`{'PHP_VERSION'|constant}`——字面量已定义则编译期内联，否则运行时 constant() 解析
 - 按需插件（显式 require plugins/<名>.php）：pagination 分页 / asset 资源版本 /
-  text（slug/excerpt/mask）/ number（filesize/money/percent）/ nav / seo
+  text（slug/excerpt/mask）/ number（filesize/money/percent）/ nav / seo / component-defer（流式延迟）
 - 插件参数约定：`$` 开头表达式直通，其余按字符串字面量；多参数逗号分隔
 - ICU 消息格式（v1.20）：`{$n, plural, offset:N =0 {…} one {…} other {…}}`——offset:N 用于
   「算上说话者」场景（类别与 =N 档按减 N 后的值判定，`#` 显示原始 count）；仅 plural 支持

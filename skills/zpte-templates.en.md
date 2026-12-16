@@ -53,8 +53,19 @@ Inside loops, the `$_zpte_loop` object: `index/iteration/first/last/length/even/
 <!--{cache key="k" time="60"}-->...<!--{/cache}-->       fragment cache (plugin)
 <!--{component name="alert.htm" type="danger"}-->...<!--{slot name="footer"}-->...<!--{/component}-->
           components and slots (plugin): attrs injected into component template scope; slot = capture on caller side, outlet inside component template (outputs default when not injected); embed synonym
+<!--{component name="notice.htm" with=["title" => $title] cache="3600" cache-key="notice" cache-tags="notice,home"}-->Static body<!--{/component}-->
+          component output cache (v1.22): the consumer body must be static; pass dynamic values to the skeleton via with/props; embed has identical semantics
+<!--{component name="slow.htm" with=["id" => $id] defer}-->Loading…<!--{/component}-->
+          streaming defer (v1.22): bare defer equals defer="append"; defer="script", defer="event" and defer="esi" are also available
 <!--{* template comment, removed at compile time *}-->
 ```
+
+Component cache keys automatically cover the skeleton, dependency chain, engine configuration and
+attrs digest; an explicit `cache-key` is only an additional fragment. Deferred components require
+`require_once 'plugins/component-defer.php'` and consumption through
+`foreach (Zpte::stream(...) as $chunk)` or `Zpte::outStream(...)`; `outString()` is not network
+streaming. `script` requires explicit `tpl_defer_allow_script=true`, `event` is only for standalone
+SSE/JSONL endpoints, and `esi` requires `tpl_defer_secret` and cannot be combined with `cache`.
 
 ## Built-in Filters (29)
 upper lower escape truncate default nl2br date raw capitalize title trim
@@ -65,7 +76,7 @@ map filter reduce sort column plural constant
 - Chaining: `{$v|trim|capitalize|escape}`; arrays chain into json: `{$arr|reverse|json}`
 - constant: `{'PHP_VERSION'|constant}` — defined literals are inlined at compile time, otherwise resolved by constant() at runtime
 - On-demand plugins (explicitly require plugins/<name>.php): pagination / asset versioning /
-  text (slug/excerpt/mask) / number (filesize/money/percent) / nav / seo
+  text (slug/excerpt/mask) / number (filesize/money/percent) / nav / seo / component-defer (streaming defer)
 - Plugin argument convention: `$`-prefixed values pass through as expressions, everything
   else is a string literal; multiple arguments are comma-separated
 - ICU MessageFormat (v1.20): `{$n, plural, offset:N =0 {…} one {…} other {…}}` — offset:N is for
