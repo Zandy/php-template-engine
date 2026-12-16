@@ -137,6 +137,20 @@ class ComponentDeferModesTest extends TestKit
             'event+cache 第二次命中仍输出合法 SSE 帧而非裸 HTML/ halt');
 
 
+        // ⑤b tpl_defer_event_format=jsonl：输出合法 JSONL 单行与 {"done":true} 结束行
+        $GLOBALS['siteConf']['tpl_defer_event_format'] = 'jsonl';
+        $jsonlOut = '';
+        foreach (Zpte::stream('p_ev.htm', $this->root . 'tpl/', $this->root . 'cache/', null, array('emitHead' => false)) as $c) {
+            $jsonlOut .= $c;
+        }
+        unset($GLOBALS['siteConf']['tpl_defer_event_format']);
+        $jsonlLines = array_values(array_filter(explode("\n", trim($jsonlOut))));
+        $decodedLines = array_map(function ($l) { return json_decode($l, true); }, $jsonlLines);
+        $this->assertTrue(count($jsonlLines) === 2 && strpos($jsonlOut, 'data:') === false
+            && is_array($decodedLines[0]) && $decodedLines[0]['html'] === '<b>SAFE</b>'
+            && isset($decodedLines[1]['done']) && $decodedLines[1]['done'] === true,
+            'jsonl 格式输出合法 JSONL 数据行与 {"done":true} 结束行（实际: ' . trim($jsonlOut) . '）');
+
         // ⑥ P2：宿主 ini arg_separator.output 非 & 时 ESI 签名与 URL 仍正常
         $prevSep = ini_get('arg_separator.output');
         ini_set('arg_separator.output', '&amp;');

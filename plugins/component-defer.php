@@ -379,17 +379,13 @@ if (!function_exists('zpte_defer_render_item')) {
         }
         if ($mode === 'event') {
             $payload = json_encode(array('id' => $item['id'], 'html' => $html), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
-            if ($payload === false) {
-                return 'id: ' . $item['id'] . "
-event: zpte-error
-data: {}
-
-";
+            if (Zpte::siteConfValue('tpl_defer_event_format') === 'jsonl') {
+                return ($payload === false ? '{"error":true}' : $payload) . "\n";
             }
-            return 'id: ' . $item['id'] . "
-data: " . $payload . "
-
-";
+            if ($payload === false) {
+                return 'id: ' . $item['id'] . "\nevent: zpte-error\ndata: {}\n\n";
+            }
+            return 'id: ' . $item['id'] . "\ndata: " . $payload . "\n\n";
         }
         return $html;
     }

@@ -3318,7 +3318,9 @@ private static function escapeHaltHtml($value)
                     yield zpte_defer_render_item($item);
                 }
                 if ($noHead) {
-                    yield "event: zpte-done\ndata: {}\n\n";
+                    yield self::siteConfValue('tpl_defer_event_format') === 'jsonl'
+                        ? "{\"done\":true}\n"
+                        : "event: zpte-done\ndata: {}\n\n";
                 }
                 zpte_defer_end_stream($streamId, false);
                 $streamId = null;
