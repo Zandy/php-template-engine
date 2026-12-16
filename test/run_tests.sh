@@ -277,6 +277,15 @@ run_test ComponentStreamTest.php
 echo "0ag. 运行延迟交付进阶模式测试..."
 run_test ComponentDeferModesTest.php
 
+echo "0ah. 运行组件缓存与流式加固测试..."
+run_test ComponentHardeningTest.php
+
+# 补挂历史已存在但未纳入总 runner 的套件（2026-12-16 发布复核发现）
+echo "0ai. 补跑集合过滤器 / 覆盖率盲区 / 点语法诊断历史套件..."
+run_test CollectionFiltersTest.php
+run_test CoverageBlindSpotTest.php
+run_test DotSyntaxDiagTest.php
+
 # 运行 map CLI 测试（引用边/频次/孤儿/穿越拒绝/CLI 形态）
 echo "0s. 运行 map CLI 测试..."
 run_test MapCliTest.php

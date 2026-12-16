@@ -7,7 +7,7 @@
  *   非法 UTF-8（json_encode===false）fail-closed 不输出脚本；
  * - event：强制 emitHead=false（独立 SSE 端点）；SSE 帧格式 + zpte-done 结束帧；
  * - esi：HMAC 含 exp 签名 URL 发射（ENT_QUOTES 转义），源站零入队；验签通过/篡改/过期/白名单拒绝；
- * - 未知 defer 模式明确 halt。
+ * - 非白名单 defer 值保持旧自定义属性语义，不进入延迟编译。
  */
 require_once __DIR__ . '/../Template.php';
 require_once __DIR__ . '/lib/TestKit.php';
@@ -169,7 +169,7 @@ class ComponentDeferModesTest extends TestKit
                 $this->assertTrue(strpos($ampUrlOut, '&amp;amp;') === false && strpos($ampUrlOut, '?exp=') !== false && strpos($ampUrlOut, '&amp;tpl=') !== false,
             'arg_separator.output=&amp; 下 ESI 发射 URL 分隔符正常无双重转义');
 
-        // ⑦ P2/P3：emitHead=false 非空首屏 halt；非流式 event halt；未知 defer 模式 halt
+        // ⑦ P2/P3：emitHead=false 非空首屏 halt；非流式 event halt；非白名单 defer 值按旧属性透传
         self::writeTemplate($this->root, 'p_ev_dirty.htm', 'LEAK-HTML<!--{component name="slow_s.htm" defer="event"}--><!--{/component}-->');
         $baseSub = 'chdir(' . var_export(self::baseDir(), true) . ');require_once ' . var_export(self::baseDir() . '/Template.php', true)
             . ';require_once ' . var_export(self::baseDir() . '/plugins/component.php', true)
@@ -190,8 +190,8 @@ class ComponentDeferModesTest extends TestKit
         $this->assertTrue($rc2 !== 0, '非流式上下文使用 defer="event" 明确 halt（禁止 SSE 帧倒入普通 HTML）');
 
         self::writeTemplate($this->root, 'p_unknown.htm', '<!--{component name="slow_s.htm" defer="bogus"}--><!--{/component}-->');
-        list($rc3, $o3) = $mkRun($baseSub . 'Zpte::outString("p_unknown.htm", ' . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
-        $this->assertTrue($rc3 !== 0 && strpos($o3, '未知') !== false, '未知 defer 模式明确 halt');
+        list($rc3, $o3) = $mkRun($baseSub . 'echo Zpte::outString("p_unknown.htm", ' . var_export($this->root . 'tpl/', true) . ', ' . var_export($this->root . 'cache/', true) . ');');
+        $this->assertTrue($rc3 === 0 && $o3 === '<b>SAFE</b>', '非白名单 defer 值保持旧自定义属性语义，不进入延迟编译');
 
 
         return $this->summary('延迟交付进阶模式');

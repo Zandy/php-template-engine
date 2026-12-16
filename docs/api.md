@@ -18,6 +18,9 @@
 ## 目录
 
 - [outString()](#outstring)
+- [stream()](#stream)
+- [outStream()](#outstream)
+- [getCompileConfigSignature() / getTemplateDepsSignature()](#getcompileconfigsignature--gettemplatedepssignature)
 - [outCache()](#outcache)
 - [includeTemplate()](#includetemplate)
 - [includeCompiledWithVars()](#includecompiledwithvars)
@@ -1436,6 +1439,61 @@ Zpte::loadBuiltinPlugins();
 
 按需引入（不在 builtin 链）：`debug-bar`（`require_once 'plugins/debug-bar.php'`）与
 pagination / asset / text / number / nav / seo。
+
+## stream()
+
+返回惰性 `\Generator`，先产出首屏骨架，再按入队顺序产出 `defer` 组件分块（v1.22.0）。
+
+### 语法
+
+```php
+public static function stream(
+    string $tplFileName,
+    string $tplDir = '',
+    string $cacheDir = '',
+    array|null $vars = null,
+    array $options = []
+): \Generator
+```
+
+### 参数与帧协议
+
+- 前三个参数与 `outString()` 一致；`$vars` 对应 `outString()` 的第 5 个参数（第 4 参 `$forceRefreshCache` 在流式入口不暴露）；生成器未迭代时不渲染。
+- 默认 `emitHead => true`：首块为完整首屏 HTML（`append` 子组件保留注释占位，随后逐块输出原始 HTML；`script` 子组件输出回填脚本）。
+- `options['emitHead'] => false`：仅限**纯 `defer="event"` 组件模板**，首屏必须为空且至少存在一个 event 组件；否则明确 halt。未加载 `component-defer.php` 时也明确 halt，不静默丢弃首屏。
+- 纯 event 流默认输出 SSE `id`/`data` 数据帧，最后输出 `event: zpte-done`；配置 `tpl_defer_event_format='jsonl'` 时输出逐行 JSON 与 `{"done":true}` 结束行。event 不得混入普通 HTML 流，包括阶段 2 才渲染出的嵌套 event。
+- 每次 `yield` 前挂起本流上下文；迭代之间或 `outStream` 回调内渲染其他模板不会串入当前队列。提前 `break` 或异常只丢弃本流未消费项，不在 shutdown 倾倒尾部。
+- `outString()` 仍返回完整 HTML 字符串，不提供网络流式；流式建议 `tpl_error_mode='exception'`。FPM 部署还需避免框架全量捕获缓冲、`zlib.output_compression` 与 Nginx `fastcgi_buffering`（可发送 `X-Accel-Buffering: no`）。
+
+## outStream()
+
+回调式消费 `stream()`；`$onChunk` 为 `function (string $chunk)`，为 `null` 时逐块 `echo` 并刷新当前顶层 OB 后 `flush()`。
+
+```php
+public static function outStream(
+    string $tplFileName,
+    string $tplDir = '',
+    string $cacheDir = '',
+    array|null $vars = null,
+    callable|null $onChunk = null,
+    array $options = []
+): void
+```
+
+`$onChunk` 非 null 且不可调用时明确 halt；`$options` 与 `stream()` 相同。
+
+## getCompileConfigSignature() / getTemplateDepsSignature()
+
+供缓存/插件构造失效键的只读签名（v1.22.0）。
+
+```php
+public static function getCompileConfigSignature(): string
+public static function getTemplateDepsSignature(string $f, string $tplDir = ''): string
+```
+
+- 前者返回当前引擎编译配置签名（含转义/沙箱等影响产物的配置）。
+- 后者返回指定模板静态依赖链的统计签名；`$tplDir` 为模板根目录。
+- 返回值均为**不透明字符串**：调用方只应比较相等/不等或纳入哈希，不应解析格式；不修改渲染状态。
 
 ## 静态 API 退役时间线（v1.9 起）
 

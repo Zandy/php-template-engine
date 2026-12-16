@@ -19,6 +19,9 @@ This document provides the complete API reference for ZPTE, the Zandy PHP Templa
 ## Table of Contents
 
 - [outString()](#outstring)
+- [stream()](#stream)
+- [outStream()](#outstream)
+- [getCompileConfigSignature() / getTemplateDepsSignature()](#getcompileconfigsignature--gettemplatedepssignature)
 - [outCache()](#outcache)
 - [includeTemplate()](#includetemplate)
 - [includeCompiledWithVars()](#includecompiledwithvars)
@@ -1415,6 +1418,61 @@ Zpte::loadBuiltinPlugins();
 
 On demand (not in the builtin chain): `debug-bar` (`require_once 'plugins/debug-bar.php'`) and the
 pagination / asset / text / number / nav / seo plugins.
+
+## stream()
+
+Returns a lazy `\Generator` that yields the head skeleton first, then deferred components in queue order (v1.22.0).
+
+### Syntax
+
+```php
+public static function stream(
+    string $tplFileName,
+    string $tplDir = '',
+    string $cacheDir = '',
+    array|null $vars = null,
+    array $options = []
+): \Generator
+```
+
+### Parameters and frame protocol
+
+- The first three parameters match `outString()`; `$vars` corresponds to `outString()`'s fifth parameter (`$forceRefreshCache`, its fourth, is not exposed by the streaming entry point). Nothing renders until iteration starts.
+- Default `emitHead => true`: the first chunk is the full head HTML (`append` components keep comment placeholders and yield raw HTML later; `script` components yield replacement scripts).
+- `options['emitHead'] => false` is only valid for a **pure `defer="event"` template**: the head must be empty and at least one event component must exist, otherwise the call halts explicitly. Without `component-defer.php` it also halts instead of silently dropping the head.
+- Pure event streams emit SSE `id`/`data` frames followed by `event: zpte-done`. With `tpl_defer_event_format='jsonl'`, they emit JSON lines and a final `{"done":true}` line. Event frames never mix into an HTML stream, including nested events discovered in stage 2.
+- The stream context is suspended before every `yield`, so host rendering between iterations or inside an `outStream` callback cannot leak into the active queue. Early `break` or exceptions only discard this stream's unconsumed items; shutdown never flushes the tail.
+- `outString()` still returns a complete HTML string and does not provide network streaming. Prefer `tpl_error_mode='exception'` for streams. On FPM, avoid framework-wide output capture, `zlib.output_compression`, and Nginx `fastcgi_buffering` (send `X-Accel-Buffering: no`).
+
+## outStream()
+
+Consumes `stream()` via `$onChunk` (`function (string $chunk)`). When `$onChunk` is `null`, each chunk is echoed, followed by `ob_flush()` on the current top-level buffer and `flush()`.
+
+```php
+public static function outStream(
+    string $tplFileName,
+    string $tplDir = '',
+    string $cacheDir = '',
+    array|null $vars = null,
+    callable|null $onChunk = null,
+    array $options = []
+): void
+```
+
+A non-null, non-callable `$onChunk` halts explicitly; `$options` are identical to `stream()`.
+
+## getCompileConfigSignature() / getTemplateDepsSignature()
+
+Read-only signatures for plugin/cache invalidation keys (v1.22.0).
+
+```php
+public static function getCompileConfigSignature(): string
+public static function getTemplateDepsSignature(string $f, string $tplDir = ''): string
+```
+
+- The first returns the current engine compile-configuration signature (including escape/sandbox settings that affect artifacts).
+- The second returns the static dependency-chain statistical signature for `$f`; `$tplDir` is the template root.
+- Both return **opaque strings**: callers must only compare equality or feed them into hashes, never parse their format. Neither mutates render state.
 
 ## Static API Retirement Timeline (from v1.9)
 

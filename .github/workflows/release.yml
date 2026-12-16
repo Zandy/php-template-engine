@@ -128,8 +128,13 @@ jobs:
           cat create_release_headers.txt
           echo "=== 响应体 ==="
           cat create_release_response.json
-          # 201/200=创建成功；409/422=Release 已存在（幂等重跑视为成功：部分平台返回 409，GitHub 返回 422 already_exists）
-          if [ "$HTTP_CODE" != "201" ] && [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "409" ] && [ "$HTTP_CODE" != "422" ]; then
+          # 201/200=创建成功；409=部分平台已存在；GitHub 422 仅 code=already_exists 才按幂等成功
+          if [ "$HTTP_CODE" = "422" ]; then
+            if ! node -e 'const r=JSON.parse(require("fs").readFileSync("create_release_response.json","utf8")); const list=Array.isArray(r)?r:(Array.isArray(r.errors)?r.errors:[]); if(r.code!=="already_exists" && !list.some(e=>e && e.code==="already_exists")) process.exit(1);'; then
+              echo "::error::Release 创建失败（HTTP 422 非 already_exists）"
+              exit 1
+            fi
+          elif [ "$HTTP_CODE" != "201" ] && [ "$HTTP_CODE" != "200" ] && [ "$HTTP_CODE" != "409" ]; then
             echo "::error::Release 创建失败（HTTP $HTTP_CODE）"
             exit 1
           fi

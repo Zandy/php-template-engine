@@ -98,7 +98,8 @@ defined('ZPTE_DELIMITER_VAR_RIGHT') || define('ZPTE_DELIMITER_VAR_RIGHT', '}'); 
 // （is 测试组合语义/混合写法守卫/链式编译/eval 兜底语法检查）。
 // v1.19.0 bump：{| 函数输出} 新语法（原按字面输出的 {|…} 改编译为 echo 调用）
 // + for-else 语义修正（循环结束标记 → 空态分支，for 产物引入迭代标志）。
-define('ZPTE_COMPILER_VERSION', '1797167716'); // v1.21.0 世代 bump：发射物实现类名/守卫常量名翻 Zpte*（Zandy_Template::halt→Zpte::halt 等），
+define('ZPTE_COMPILER_VERSION', '1797382140'); // v1.22.0 世代 bump：组件 cache/defer 编译产物新增运行时守卫与缓存保护，旧产物全量隔离自愈；
+// 上一世代（v1.21.0）：发射物实现类名/守卫常量名翻 Zpte*（Zandy_Template::halt→Zpte::halt 等），
 // 旧产物缓存键全量隔离自愈；上一次 bump：默认产物形态 heredoc → quote
 
 
@@ -130,6 +131,30 @@ class ZpteError extends Exception
         $this->templateLine = (int)$templateLine;
         $this->suggestion = (string)$suggestion;
         $this->snippet = (string)$snippet;
+    }
+}
+
+/**
+ * 内部流守卫：替代生成器 try/finally——PHP 5.6/7.0 在生成器体内 exit 时，
+ * finally 会触发额外的 Cannot resume an already running generator；析构清理无此问题。
+ */
+class ZpteStreamGuard
+{
+    /** @var string|null 当前拥有的流 ID；正常完成时置 null */
+    public $id;
+
+    public function __construct($id)
+    {
+        $this->id = $id;
+    }
+
+    public function __destruct()
+    {
+        if ($this->id !== null && function_exists('zpte_defer_end_stream')) {
+            $id = $this->id;
+            $this->id = null;
+            zpte_defer_end_stream($id, true);
+        }
     }
 }
 
@@ -3282,7 +3307,7 @@ private static function escapeHaltHtml($value)
      * v1.22.0：流式渲染入口（生成器）——首屏骨架先 yield，defer 慢组件随后逐个产出
      *
      * 阶段 1 复用 outString（OB 自开自关）；每次 yield 前挂起流上下文防交叉污染；
-     * finally 仅丢弃本流剩余队列（绝不 yield），shutdown 不会倾倒未消费组件。
+     * 守卫析构仅丢弃本流剩余队列（绝不 yield），shutdown 不会倾倒未消费组件。
      *
      * @param string $tplFileName 模板名
      * @param string $tplDir 模板目录
@@ -3294,41 +3319,49 @@ private static function escapeHaltHtml($value)
     public static function stream($tplFileName, $tplDir = '', $cacheDir = '', $vars = null, array $options = array())
     {
         $streamId = function_exists('zpte_defer_begin_stream') ? zpte_defer_begin_stream() : null;
-        try {
-            $head = self::outString($tplFileName, $tplDir, $cacheDir, false, $vars);
-            if ($streamId !== null) {
-                zpte_defer_suspend_stream($streamId);
+        $guard = new ZpteStreamGuard($streamId);
+        $head = self::outString($tplFileName, $tplDir, $cacheDir, false, $vars);
+        if ($streamId !== null) {
+            zpte_defer_suspend_stream($streamId);
+        }
+        $noHead = isset($options['emitHead']) && $options['emitHead'] === false;
+        if ($noHead && $streamId === null) {
+            Zpte::halt('options[\'emitHead\'] => false 需要加载 plugins/component-defer.php 且模板仅含 defer="event" 组件', true);
+        }
+        if ($streamId !== null && function_exists('zpte_defer_stream_has_event')) {
+            $hasEvent = zpte_defer_stream_has_event($streamId);
+            if ($hasEvent && !$noHead) {
+                Zpte::halt('defer="event" 要求 stream() 设置 options[\'emitHead\'] => false（独立 text/event-stream 端点，禁止与 HTML 首屏混流）', true);
             }
-            $noHead = isset($options['emitHead']) && $options['emitHead'] === false;
-            if ($streamId !== null && function_exists('zpte_defer_stream_has_event')) {
-                $hasEvent = zpte_defer_stream_has_event($streamId);
-                if ($hasEvent && !$noHead) {
-                    Zpte::halt('defer="event" 要求 stream() 设置 options[\'emitHead\'] => false（独立 text/event-stream 端点，禁止与 HTML 首屏混流）', true);
-                }
-                if ($noHead && (trim($head) !== '' || !$hasEvent)) {
-                    Zpte::halt('options[\'emitHead\'] => false 仅限纯 defer="event" 组件模板（首屏含普通 HTML 或无 event 组件，禁止 SSE 协议混流）', true);
-                }
+            if ($noHead && (trim($head) !== '' || !$hasEvent)) {
+                Zpte::halt('options[\'emitHead\'] => false 仅限纯 defer="event" 组件模板（首屏含普通 HTML 或无 event 组件，禁止 SSE 协议混流）', true);
             }
-            if (!$noHead) {
-                yield $head;
-            }
-            if ($streamId !== null) {
+            zpte_defer_set_stream_allow_event($streamId, $noHead && $hasEvent);
+        }
+        if (!$noHead) {
+            yield $head;
+        }
+        if ($streamId !== null) {
+            while (true) {
                 zpte_defer_resume_stream($streamId);
-                while ($item = zpte_defer_dequeue($streamId)) {
-                    yield zpte_defer_render_item($item);
+                $item = zpte_defer_dequeue($streamId);
+                if ($item === null) {
+                    zpte_defer_suspend_stream($streamId);
+                    break;
                 }
-                if ($noHead) {
-                    yield self::siteConfValue('tpl_defer_event_format') === 'jsonl'
-                        ? "{\"done\":true}\n"
-                        : "event: zpte-done\ndata: {}\n\n";
-                }
-                zpte_defer_end_stream($streamId, false);
-                $streamId = null;
+                $chunk = zpte_defer_render_item($item);
+                // 每次 yield 前挂起，调用方两次迭代间或 outStream 回调内的宿主渲染不得串流
+                zpte_defer_suspend_stream($streamId);
+                yield $chunk;
             }
-        } finally {
-            if ($streamId !== null) {
-                zpte_defer_end_stream($streamId, true);
+            if ($noHead) {
+                yield self::siteConfValue('tpl_defer_event_format') === 'jsonl'
+                    ? "{\"done\":true}\n"
+                    : "event: zpte-done\ndata: {}\n\n";
             }
+            zpte_defer_end_stream($streamId, false);
+            $streamId = null;
+            $guard->id = null;
         }
     }
 

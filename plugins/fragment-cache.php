@@ -127,7 +127,10 @@ if (!function_exists('zpte_fragment_store_write')) {
         $tmp = @tempnam(dirname($file), '.ztef');
         if ($tmp !== false && @file_put_contents($tmp, $raw) !== false) {
             @chmod($tmp, 0644);
-            @rename($tmp, $file);
+            if (!@rename($tmp, $file)) {
+                @unlink($tmp);
+                return false;
+            }
             @chmod($file, 0644);
             return true;
         }
@@ -1195,12 +1198,15 @@ if (!function_exists('zpte_generate_fragment_cache_code')) {
             // P0-6：ob_start 配 try/finally——块内容抛异常时 finally 清理
             // 输出缓冲（历史实现无清理，异常后缓冲层级 +1 泄漏）
             $generateCacheCode = "        // 生成缓存内容\n" .
+                "        \$fragmentDeferGuard = function_exists('zpte_defer_queue_ids') ? zpte_defer_queue_ids() : null;\n" .
                 "        ob_start();\n" .
                 "        try {\n" .
                 $contentCode .
                 "        } finally {\n" .
                 "            \$fragmentCacheContent = ob_get_clean();\n" .
                 "        }\n" .
+                "        if (function_exists('zpte_defer_inline_placeholders')) { \$fragmentCacheContent = zpte_defer_inline_placeholders(\$fragmentCacheContent, 0); }\n" .
+                "        if (\$fragmentDeferGuard !== null && function_exists('zpte_defer_cache_guard_check')) { zpte_defer_cache_guard_check(\$fragmentDeferGuard, array(), \$fragmentCacheContent); }\n" .
                 $compressCode .
                 "        // 确保缓存目录存在\n" .
                 "        if (!is_dir(\$fragmentCacheDir)) {\n" .
@@ -1743,8 +1749,15 @@ if (!function_exists('zpte_fragment_cache')) {
             }
         }
 
-        // 缓存无效或不存在，生成内容
+        // 缓存无效或不存在，生成内容（defer 子项先内联并校验，防片段缓存固化请求级占位）
+        $fragmentDeferGuard = function_exists('zpte_defer_queue_ids') ? zpte_defer_queue_ids() : null;
         $fragmentCacheContent = call_user_func($callback);
+        if (function_exists('zpte_defer_inline_placeholders')) {
+            $fragmentCacheContent = zpte_defer_inline_placeholders($fragmentCacheContent, 0);
+        }
+        if ($fragmentDeferGuard !== null && function_exists('zpte_defer_cache_guard_check')) {
+            zpte_defer_cache_guard_check($fragmentDeferGuard, array(), $fragmentCacheContent);
+        }
 
         // 检查是否需要压缩
         $compressed = false;

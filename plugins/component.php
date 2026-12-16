@@ -614,6 +614,14 @@ if (!function_exists('zpte_component_extract_cache_spec')) {
             $i++;
         }
         if (array_key_exists('cache', $found)) {
+            $cacheRaw = trim($found['cache']);
+            // 兼容旧组件自定义属性：仅数值 TTL 或宿主表达式启用组件缓存；
+            // cache="off"/"foo" 等非功能取值保持原有属性透传语义
+            $enabled = $cacheRaw !== '' && ($cacheRaw[0] === '$'
+                || strpos($cacheRaw, '{$') !== false || (is_numeric($cacheRaw) && (float)$cacheRaw > 0));
+            if (!$enabled) {
+                return $params;
+            }
             $spec = array(
                 'cache' => $found['cache'],
                 'key' => isset($found['cache-key']) ? $found['cache-key'] : '',
@@ -658,7 +666,14 @@ if (!function_exists('zpte_component_extract_defer_spec')) {
                 && ($i + strlen($m[0]) >= $len || !preg_match('/[A-Za-z0-9_\-]/', $params[$i + strlen($m[0])]))
             ) {
                 $val = isset($m[2]) && $m[2] !== '' ? $m[2] : (isset($m[3]) && $m[3] !== '' ? $m[3] : (isset($m[4]) && $m[4] !== '' ? $m[4] : 'append'));
-                $spec = array('mode' => trim($val));
+                $mode = strtolower(trim($val));
+                // 未知值不抢占旧组件 defer 自定义属性；仅白名单模式进入延迟编译
+                if (!in_array($mode, array('append', 'script', 'event', 'esi'), true)) {
+                    $rest .= $m[0];
+                    $i += strlen($m[0]);
+                    continue;
+                }
+                $spec = array('mode' => $mode);
                 $i += strlen($m[0]);
                 continue;
             }
@@ -686,6 +701,8 @@ if (!function_exists('zpte_component_is_static_body')) {
         if ($mode === 'native') {
             $inner = preg_replace('/^\s*\?>/', '', $content, 1);
             $inner = preg_replace('/<\?php\s*$/', '', $inner, 1);
+            // 仅剥离编译器为静态「<?」生成的保护岛；任何真实 PHP 岛仍须拒绝
+            $inner = str_replace("<?php echo '<'.'?'; ?>", '', $inner);
             return strpos($inner, '<?') === false;
         }
         if ($mode === 'quote') {
@@ -694,17 +711,12 @@ if (!function_exists('zpte_component_is_static_body')) {
             $stripped = preg_replace('/\s*echo\s+\'(?:[^\'\\\\]|\\\\.)*\'\s*;/s', '', $stripped);
             return trim($stripped) === '';
         }
-        // heredoc / nowdoc
-        if (strpos($content, '<?') !== false) {
-            return false;
-        }
-        $isProduct = strpos($content, $EOB) !== false || strpos($content, '<<<') !== false;
+        // heredoc / nowdoc：静态文本可合法含 <?、$foo 等字符，须由完整静态块剥离结果判定
+        $isProduct = strpos($content, $EOB) !== false;
         if (!$isProduct) {
-            // 原文形态：输出定界符 {$ / {| / {echo 必属动态；heredoc 未转义 $ 会插值（nowdoc 豁免裸 $）
-            if (preg_match('/\{(?:\$|\||echo\b)/i', $content)) {
-                return false;
-            }
-            return $mode === 'nowdoc' ? true : !preg_match('/(?<!\\\\)\$(?:[A-Za-z_{(])/', $content);
+            // 原文形态：仅 {$ / {| / {echo 属动态输出；裸 $foo / ${bar} 是静态文本，
+            // 后续 heredoc 编译会负责转义，不能提前按产物插值规则误拒
+            return !preg_match('/\{(?:\$|\||echo\b)/i', $content);
         }
         // 产物形态：先剥首闭合边界与尾重开边界，再循环剥完整静态块
         $open = $mode === 'nowdoc' ? "<<<\\s*'" . $eobQ . "'" : "<<<\\s*" . $eobQ;
@@ -718,7 +730,8 @@ if (!function_exists('zpte_component_is_static_body')) {
             $prev = $stripped;
             $stripped = preg_replace('/\s*echo\s+' . $open . '\r?\n' . $bodyPat . '\r?\n\s*' . $eobQ . ';/s', '', $stripped);
         }
-        return !preg_match('/(?<!\\\\)\$(?:[A-Za-z_{(])/', $stripped) && strpos($stripped, $EOB) === false;
+        // 与 quote 同口径：完整静态块之外不得残留任何 PHP 代码/输出指令（包括无 $ 的 echo 调用）
+        return trim($stripped) === '';
     }
 }
 
@@ -751,6 +764,9 @@ if (!function_exists('zpte_component_compile_cache_expr')) {
                     $out .= ($out === '' ? '' : ' . ') . var_export($lit, true);
                 }
                 $expr = '$' . $ms[1][$idx][0];
+                if (preg_match('/\[\s*[A-Za-z_][A-Za-z0-9_]*\s*\]/', $ms[1][$idx][0])) {
+                    Zpte::halt($what . ' 含不支持的插值（数组键须加引号或使用数字键）', true);
+                }
                 Zpte::checkExpressionAllowed($expr, 0);
                 $out .= ($out === '' ? '' : ' . ') . '(' . $expr . ')';
                 $pos = $hit[1] + strlen($hit[0]);
@@ -768,6 +784,58 @@ if (!function_exists('zpte_component_compile_cache_expr')) {
     }
 }
 
+if (!function_exists('zpte_component_attrs_cacheable')) {
+    /**
+     * 属性可稳定跨进程摘要判定：对象（含 Closure）、资源与超深数组无法形成
+     * 跨进程稳定键，直接禁用该组件缓存，防进程内 object id 碰撞跨用户串数据。
+     */
+    function zpte_component_attrs_cacheable($value, $depth = 0)
+    {
+        if ($depth > 32 || is_object($value) || is_resource($value)) {
+            return false;
+        }
+        if (is_array($value)) {
+            foreach ($value as $v) {
+                if (!zpte_component_attrs_cacheable($v, $depth + 1)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+}
+
+if (!function_exists('zpte_component_digest_value')) {
+    /**
+     * 无副作用缓存摘要规范化：标量/数组递归展开（调用前须经 attrs_cacheable
+     * 排除对象/资源/超深结构）；防御性保留对象/资源分支，不调用 serialize/__sleep。
+     */
+    function zpte_component_digest_value($value, $depth = 0)
+    {
+        if ($depth > 32) {
+            return array('type' => 'max-depth');
+        }
+        if ($value === null || is_scalar($value)) {
+            return array('type' => gettype($value), 'value' => $value);
+        }
+        if (is_array($value)) {
+            $items = array();
+            foreach ($value as $k => $v) {
+                $items[] = array($k, zpte_component_digest_value($v, $depth + 1));
+            }
+            return array('type' => 'array', 'value' => $items);
+        }
+        if (is_object($value)) {
+            $objectId = function_exists('spl_object_id') ? (string)spl_object_id($value) : spl_object_hash($value);
+            return array('type' => 'object', 'class' => get_class($value), 'id' => $objectId);
+        }
+        if (is_resource($value)) {
+            return array('type' => 'resource', 'resource' => get_resource_type($value), 'id' => (int)$value);
+        }
+        return array('type' => gettype($value));
+    }
+}
+
 if (!function_exists('zpte_component_cache_spec')) {
     /**
      * 构造组件缓存规格与全维安全存储键（缺任一维度即视为缺陷）：
@@ -776,7 +844,7 @@ if (!function_exists('zpte_component_cache_spec')) {
     function zpte_component_cache_spec($ttl, $explicitKey, $tagStr, $tplName, $tplDir, $cacheDir, array $attrs, $consumerTpl, $bodyHash)
     {
         $ttl = (int)$ttl;
-        if ($ttl <= 0) {
+        if ($ttl <= 0 || !zpte_component_attrs_cacheable($attrs)) {
             return false;
         }
         if ($cacheDir === '') {
@@ -804,6 +872,13 @@ if (!function_exists('zpte_component_cache_spec')) {
             $depsMemo[$skelFile] = array('meta' => $skelMeta, 't' => microtime(true), 'main' => $mainMd5, 'sig' => $depsSig);
         }
         $host = isset($_SERVER['HTTP_HOST']) ? (string)$_SERVER['HTTP_HOST'] : 'cli';
+        $tags = array();
+        foreach (preg_split('/,/', (string)$tagStr) as $tg) {
+            $tg = trim($tg);
+            if ($tg !== '') {
+                $tags[] = $tg;
+            }
+        }
         $storageKey = md5(implode('|', array(
             'zpte-comp-v1',
             $tplDir . '|' . $consumerTpl . '|' . $bodyHash,
@@ -812,16 +887,10 @@ if (!function_exists('zpte_component_cache_spec')) {
             $depsSig,
             Zpte::getCompileConfigSignature(),
             $host . '|' . ZPTE_COMPILER_VERSION,
-            md5(serialize($attrs)),
+            md5(serialize(zpte_component_digest_value($attrs))),
             (string)$explicitKey,
+            md5(serialize(array('ttl' => $ttl, 'tags' => $tags))),
         )));
-        $tags = array();
-        foreach (preg_split('/,/', (string)$tagStr) as $tg) {
-            $tg = trim($tg);
-            if ($tg !== '') {
-                $tags[] = $tg;
-            }
-        }
         return array(
             'ttl' => $ttl,
             'key' => $storageKey,
@@ -837,9 +906,14 @@ if (!function_exists('zpte_component_cache_fetch')) {
     /** 读取组件缓存（命中返回原始 HTML 字符串，未命中/过期/世代不符返回 false） */
     function zpte_component_cache_fetch(array $spec)
     {
-        $raw = function_exists('zpte_fragment_store_read')
-            ? zpte_fragment_store_read($spec['file'])
-            : (is_file($spec['file']) ? @file_get_contents($spec['file']) : false);
+        $hooks = Zpte::fragmentStoreHooks();
+        if (function_exists('zpte_fragment_store_read')) {
+            $raw = zpte_fragment_store_read($spec['file']);
+        } elseif ($hooks !== null) {
+            $raw = call_user_func($hooks['read'], $spec['file']);
+        } else {
+            $raw = is_file($spec['file']) ? @file_get_contents($spec['file']) : false;
+        }
         if (!is_string($raw) || $raw === '') {
             return false;
         }
@@ -870,7 +944,8 @@ if (!function_exists('zpte_component_cache_store')) {
             'compiler_version' => ZPTE_COMPILER_VERSION,
             'tags' => $spec['tags'],
         ));
-        if (Zpte::fragmentStoreHooks() === null) {
+        $hooks = Zpte::fragmentStoreHooks();
+        if ($hooks === null) {
             Zpte::mkdir($spec['cacheDir'] . '/fragments/', 0755, true);
             if (!Zpte::isCachePathSafe($spec['file'], $spec['cacheDir'])) {
                 return false;
@@ -879,13 +954,19 @@ if (!function_exists('zpte_component_cache_store')) {
         if (function_exists('zpte_fragment_store_write')) {
             return zpte_fragment_store_write($spec['file'], $payload);
         }
+        if ($hooks !== null) {
+            return (bool)call_user_func($hooks['write'], $spec['file'], $payload);
+        }
         if (is_link($spec['file'])) {
             return false;
         }
         $tmp = @tempnam(dirname($spec['file']), '.ztec');
         if ($tmp !== false && @file_put_contents($tmp, $payload) !== false) {
             @chmod($tmp, 0644);
-            @rename($tmp, $spec['file']);
+            if (!@rename($tmp, $spec['file'])) {
+                @unlink($tmp);
+                return false;
+            }
             @chmod($spec['file'], 0644);
             return true;
         }
@@ -1012,6 +1093,7 @@ if (!function_exists('zpte_component_compile_handler')) {
                 . 'if (' . $vx . '_spec !== false && (' . $vx . '_hit = zpte_component_cache_fetch(' . $vx . '_spec)) !== false) {' . "\r\n"
                 . 'echo ' . $vx . '_hit;' . "\r\n"
                 . '} else {' . "\r\n"
+                . $vx . '_guard = (' . $vx . '_spec !== false && function_exists(\'zpte_defer_queue_ids\')) ? zpte_defer_queue_ids() : null;' . "\r\n"
                 . 'zpte_component_begin(' . var_export($key, true) . ', ' . var_export($tplName, true) . ', ' . $vx . '_attrs, ' . var_export($tplDir, true) . ', ' . var_export($cacheDir, true) . ');' . "\r\n"
                 . 'ob_start();' . "\r\n"
                 . $heredocStart
@@ -1020,9 +1102,10 @@ if (!function_exists('zpte_component_compile_handler')) {
                 . 'if (trim(' . $vx . '_body) !== \'\') { zpte_component_slot(\'_\', ' . $vx . '_body); }' . "\r\n"
                 . $vx . '_html = zpte_component_emit_render();' . "\r\n"
                 . 'if (function_exists(\'zpte_defer_inline_placeholders\')) { ' . $vx . '_html = zpte_defer_inline_placeholders(' . $vx . '_html, 0); }' . "\r\n"
+                . 'if (' . $vx . '_guard !== null && function_exists(\'zpte_defer_cache_guard_check\')) { zpte_defer_cache_guard_check(' . $vx . '_guard, array(), ' . $vx . '_html); }' . "\r\n"
                 . 'echo ' . $vx . '_html;' . "\r\n"
                 . 'if (' . $vx . '_spec !== false && function_exists(\'zpte_component_cache_store\')) { zpte_component_cache_store(' . $vx . '_spec, ' . $vx . '_html); }' . "\r\n"
-                . 'unset(' . $vx . '_attrs, ' . $vx . '_spec, ' . $vx . '_hit, ' . $vx . '_body, ' . $vx . '_html);' . "\r\n"
+                . 'unset(' . $vx . '_attrs, ' . $vx . '_spec, ' . $vx . '_hit, ' . $vx . '_body, ' . $vx . '_html, ' . $vx . '_guard);' . "\r\n"
                 . '}' . "\r\n"
                 . $heredocStart;
         }

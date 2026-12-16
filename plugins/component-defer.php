@@ -21,6 +21,7 @@ if (!function_exists('zpte_defer_state')) {
             'queues' => array(),
             'streamFlags' => array(),
             'manualQueue' => array(),
+            'depthStack' => array(),
             'seq' => 0,
             'autoFlush' => true,
         );
@@ -34,7 +35,7 @@ if (!function_exists('zpte_defer_begin_stream')) {
         $st = &zpte_defer_state();
         $id = 's' . (++$st['seq']) . '_' . substr(md5(uniqid('', true)), 0, 8);
         $st['queues'][$id] = array();
-        $st['streamFlags'][$id] = array('hasEvent' => false);
+        $st['streamFlags'][$id] = array('hasEvent' => false, 'allowEvent' => null);
         $st['streamStack'][] = $id;
         return $id;
     }
@@ -64,9 +65,8 @@ if (!function_exists('zpte_defer_end_stream')) {
     function zpte_defer_end_stream($id, $discard = true)
     {
         $st = &zpte_defer_state();
-        if ($discard) {
-            unset($st['queues'][$id]);
-        }
+        // 正常路径循环结束队列已空，同样必须释放，防长驻进程逐流累积空数组
+        unset($st['queues'][$id]);
         unset($st['streamFlags'][$id]);
         zpte_defer_suspend_stream($id);
     }
@@ -81,6 +81,7 @@ if (!function_exists('zpte_defer_reset')) {
         $st['queues'] = array();
         $st['streamFlags'] = array();
         $st['manualQueue'] = array();
+        $st['depthStack'] = array();
     }
 }
 
@@ -101,6 +102,109 @@ if (!function_exists('zpte_defer_in_stream')) {
     }
 }
 
+if (!function_exists('zpte_defer_set_stream_allow_event')) {
+    /** 首屏校验完成后锁定本流是否允许 event 帧（null=首屏捕获期尚未判定） */
+    function zpte_defer_set_stream_allow_event($id, $allow)
+    {
+        $st = &zpte_defer_state();
+        if (isset($st['streamFlags'][$id])) {
+            $st['streamFlags'][$id]['allowEvent'] = (bool)$allow;
+        }
+    }
+}
+
+if (!function_exists('zpte_defer_event_allowed')) {
+    /** 阶段 2 嵌套 event 只允许进入已验证的纯 event 流 */
+    function zpte_defer_event_allowed($id)
+    {
+        $st = &zpte_defer_state();
+        return !isset($st['streamFlags'][$id]) || $st['streamFlags'][$id]['allowEvent'] !== false;
+    }
+}
+
+if (!function_exists('zpte_defer_queue_ids')) {
+    /** 当前流（非流式回退 manualQueue）的 defer ID 集合 */
+    function zpte_defer_queue_ids()
+    {
+        $st = &zpte_defer_state();
+        $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
+        $queue = $cur !== null && isset($st['queues'][$cur]) ? $st['queues'][$cur] : $st['manualQueue'];
+        $ids = array();
+        foreach ($queue as $item) {
+            if (isset($item['id'])) {
+                $ids[$item['id']] = true;
+            }
+        }
+        return $ids;
+    }
+}
+
+if (!function_exists('zpte_defer_cache_guard_check')) {
+    /**
+     * 缓存写入前校验本次组件新产生的子 defer：
+     * append 已内联的可缓存；script/event 等未闭合项、带 sig 的 ESI 签名 include
+     * 无法形成请求无关缓存（签名会过期），明确拒绝；无签名静态注释不误伤。
+     */
+    function zpte_defer_cache_guard_check(array $beforeIds, array $nestedIds, $html)
+    {
+        if (preg_match('/<!--esi:include\s+src="[^"]*sig=[0-9a-f]{64}/', $html)) {
+            Zpte::halt('缓存组件含 defer="esi" 子项，签名会过期，无法生成请求无关缓存', true);
+        }
+        if (strpos($html, '<!--zpte-defer:') !== false || strpos($html, '<div id="zpte-defer-') !== false) {
+            Zpte::halt('缓存组件含未闭合 defer 占位，无法生成请求无关缓存', true);
+        }
+        $st = &zpte_defer_state();
+        $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
+        $queue = $cur !== null && isset($st['queues'][$cur]) ? $st['queues'][$cur] : $st['manualQueue'];
+        foreach ($queue as $child) {
+            if (!isset($child['id'])) {
+                continue;
+            }
+            $isNew = !isset($beforeIds[$child['id']]) || in_array($child['id'], $nestedIds, true);
+            if ($isNew && (isset($child['mode']) ? $child['mode'] : 'append') !== 'append') {
+                Zpte::halt('缓存组件骨架含非 append 子 defer，无法生成请求无关缓存', true);
+            }
+        }
+    }
+}
+
+if (!function_exists('zpte_defer_event_child_guard')) {
+    /** event 父项只允许 append（已内联）/event 子项；script 子项禁止作为裸块混入 SSE/JSONL */
+    function zpte_defer_event_child_guard(array $beforeIds, array $nestedIds)
+    {
+        $st = &zpte_defer_state();
+        $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
+        $queue = $cur !== null && isset($st['queues'][$cur]) ? $st['queues'][$cur] : $st['manualQueue'];
+        foreach ($queue as $child) {
+            if (!isset($child['id'])) {
+                continue;
+            }
+            $isNew = !isset($beforeIds[$child['id']]) || in_array($child['id'], $nestedIds, true);
+            if ($isNew && (isset($child['mode']) ? $child['mode'] : 'append') === 'script') {
+                Zpte::halt('event 组件骨架含 script 子 defer，禁止非事件帧混入 SSE/JSONL', true);
+            }
+        }
+    }
+}
+
+if (!function_exists('zpte_defer_cached_hit')) {
+    /** 缓存命中按交付模式保持与未命中一致的协议边界 */
+    function zpte_defer_cached_hit($mode, $html)
+    {
+        if ($mode === 'event') {
+            if (!zpte_defer_in_stream()) {
+                Zpte::halt('defer="event" 仅支持 stream() 独立 SSE 端点（options[\'emitHead\'] => false），不支持非流式渲染', true);
+            }
+            zpte_defer_enqueue_cached('event', $html);
+            return '';
+        }
+        if ($mode === 'script' && Zpte::siteConfValue('tpl_defer_allow_script') !== true) {
+            return '<!--zpte-defer-disabled:cache-->';
+        }
+        return (string)$html;
+    }
+}
+
 if (!function_exists('zpte_defer_enqueue_cached')) {
     /** 缓存命中的延迟组件按协议包装入队（event 模式命中时保持首屏为空、阶段 2 输出合法 SSE 帧） */
     function zpte_defer_enqueue_cached($mode, $html)
@@ -110,6 +214,9 @@ if (!function_exists('zpte_defer_enqueue_cached')) {
         $item = array('id' => $id, 'mode' => $mode, 'frame' => null, 'cacheSpec' => false, 'cachedHtml' => (string)$html);
         if (count($st['streamStack']) > 0) {
             $cur = $st['streamStack'][count($st['streamStack']) - 1];
+            if ($mode === 'event' && !zpte_defer_event_allowed($cur)) {
+                Zpte::halt('defer="event" 禁止混入普通 HTML 流（仅支持独立 event 端点）', true);
+            }
             $st['queues'][$cur][] = $item;
             if ($mode === 'event') {
                 $st['streamFlags'][$cur]['hasEvent'] = true;
@@ -189,6 +296,9 @@ if (!function_exists('zpte_defer_compile_handler')) {
         $key = md5($directive . '|defer|' . $tplName . '|' . $params);
         $cacheSpec = null;
         $paramsForAttrs = zpte_component_extract_cache_spec($params, $cacheSpec);
+        if ($mode === 'esi' && $cacheSpec !== null) {
+            Zpte::halt('组件 ' . $tplName . ' 的 defer="esi" 不支持 cache（边缘缓存由 CDN 承担）', true);
+        }
         if ($cacheSpec !== null && !zpte_component_is_static_body($content, $EOB)) {
             Zpte::halt('组件 ' . $tplName . ' 使用 cache 时要求纯静态组件体（动态数据请通过 with/props 传入）', true);
         }
@@ -212,6 +322,8 @@ if (!function_exists('zpte_defer_compile_handler')) {
         if ($mode === 'esi') {
             // ESI 边缘并发：阶段 1 直接输出签名 include 注释，源站零入队零骨架渲染
             return $heredocEnd . "\r\n"
+                . 'if (!function_exists(\'zpte_defer_sign_esi_params\')) { Zpte::halt('
+                . var_export('组件 ' . $tplName . ' 的 ESI 编译产物需要加载 plugins/component-defer.php', true) . ', true); }' . "\r\n"
                 . $vx . '_attrs = ' . $attrsCode . ";\r\n"
                 . $vx . '_secret = Zpte::siteConfValue(\'tpl_defer_secret\');' . "\r\n"
                 . 'if (!is_string(' . $vx . '_secret) || ' . $vx . '_secret === \'\') { Zpte::halt('
@@ -225,10 +337,12 @@ if (!function_exists('zpte_defer_compile_handler')) {
                 . $heredocStart;
         }
         return $heredocEnd . "\r\n"
+            . 'if (!function_exists(\'zpte_defer_enqueue_placeholder\')) { Zpte::halt('
+            . var_export('组件 ' . $tplName . ' 的延迟编译产物需要加载 plugins/component-defer.php', true) . ', true); }' . "\r\n"
             . $vx . '_attrs = ' . $attrsCode . ";\r\n"
             . $vx . '_spec = ' . $specCode . ";\r\n"
             . 'if (' . $vx . '_spec !== false && (' . $vx . '_hit = zpte_component_cache_fetch(' . $vx . '_spec)) !== false) {' . "\r\n"
-            . 'if (' . var_export($mode, true) . ' === \'event\' && zpte_defer_in_stream()) { zpte_defer_enqueue_cached(\'event\', ' . $vx . '_hit); } else { echo ' . $vx . '_hit; }' . "\r\n"
+            . 'echo zpte_defer_cached_hit(' . var_export($mode, true) . ', ' . $vx . '_hit);' . "\r\n"
             . '} else {' . "\r\n"
             . $vx . '_id = zpte_defer_enqueue_placeholder(' . var_export($mode, true) . ');' . "\r\n"
             . ($mode === 'script'
@@ -255,8 +369,12 @@ if (!function_exists('zpte_defer_enqueue_placeholder')) {
         $st = &zpte_defer_state();
         $id = 'd' . (++$st['seq']);
         $cur = count($st['streamStack']) > 0 ? $st['streamStack'][count($st['streamStack']) - 1] : null;
-        $item = array('id' => $id, 'mode' => $mode, 'frame' => null, 'cacheSpec' => false);
+        $depth = count($st['depthStack']) > 0 ? $st['depthStack'][count($st['depthStack']) - 1] + 1 : 0;
+        $item = array('id' => $id, 'mode' => $mode, 'frame' => null, 'cacheSpec' => false, 'cacheChildren' => array(), 'depth' => $depth);
         if ($cur !== null) {
+            if ($mode === 'event' && !zpte_defer_event_allowed($cur)) {
+                Zpte::halt('defer="event" 禁止混入普通 HTML 流（仅支持独立 event 端点）', true);
+            }
             $st['queues'][$cur][] = $item;
             if ($mode === 'event') {
                 $st['streamFlags'][$cur]['hasEvent'] = true;
@@ -286,6 +404,14 @@ if (!function_exists('zpte_defer_seal_placeholder')) {
             if ($item['id'] === $id) {
                 $queue[$k]['frame'] = $frame;
                 $queue[$k]['cacheSpec'] = $cacheSpec;
+                // seal 时位于父项之后的队列项均在其 consumer 槽捕获期产生
+                $children = array();
+                for ($j = $k + 1; $j < count($queue); $j++) {
+                    if (isset($queue[$j]['id'])) {
+                        $children[] = $queue[$j]['id'];
+                    }
+                }
+                $queue[$k]['cacheChildren'] = $children;
                 return;
             }
         }
@@ -346,22 +472,41 @@ if (!function_exists('zpte_defer_render_item')) {
     /** 渲染队列项（重锚 OB 层级 → 内联子 defer 占位 → 回填完整组件缓存，64 层上限） */
     function zpte_defer_render_item(array $item, $depth = 0)
     {
+        if ($depth === 0 && isset($item['depth'])) {
+            $depth = (int)$item['depth'];
+        }
         if ($depth > 64) {
             Zpte::halt('延迟组件嵌套深度超限（64 层）——疑似自引用死循环', true);
         }
+        $beforeIds = array();
+        $nestedIds = isset($item['cacheChildren']) && is_array($item['cacheChildren'])
+            ? $item['cacheChildren'] : array();
         if (isset($item['cachedHtml'])) {
             $html = (string)$item['cachedHtml'];
         } elseif (!is_array($item['frame'])) {
             Zpte::halt('延迟组件帧快照缺失', true);
         } else {
-            $html = zpte_component_emit_frame_render($item['frame']);
-        // P2 修复：先内联子 defer 占位，再写入组件缓存（防缓存残缺死占位导致命中丢内容）
-        $html = zpte_defer_inline_placeholders($html, $depth);
+            $beforeIds = function_exists('zpte_defer_queue_ids') ? zpte_defer_queue_ids() : array();
+            $st = &zpte_defer_state();
+            $st['depthStack'][] = $depth;
+            try {
+                $html = zpte_component_emit_frame_render($item['frame']);
+            } finally {
+                array_pop($st['depthStack']);
+            }
+            // 先内联子 defer 占位，再写入组件缓存（防缓存残缺死占位导致命中丢内容）
+            $html = zpte_defer_inline_placeholders($html, $depth);
             if ($item['cacheSpec'] !== false) {
+                if (function_exists('zpte_defer_cache_guard_check')) {
+                    zpte_defer_cache_guard_check($beforeIds, $nestedIds, $html);
+                }
                 zpte_component_cache_store($item['cacheSpec'], $html);
             }
         }
         $mode = isset($item['mode']) ? $item['mode'] : 'append';
+        if ($mode === 'event' && function_exists('zpte_defer_event_child_guard')) {
+            zpte_defer_event_child_guard($beforeIds, $nestedIds);
+        }
         if ($mode === 'script') {
             // 运行时显式开关：旧产物在关闭配置后不得输出脚本
             if (Zpte::siteConfValue('tpl_defer_allow_script') !== true) {

@@ -15,10 +15,10 @@
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
 - Compiles to PHP artifacts (default product syntax: quote — single-quoted echo merging; heredoc/nowdoc/native selectable), cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
-- Current release: **v1.20.4** — published on Packagist as `zandy/php-template-engine`
-  ({\|func} function output, ICU plural/select blocks, collection pipeline filters,
-  components & slots, four product-syntax forms, on-demand loop codegen,
-  loop-else continue/break diagnostics, `--audit`)
+- Current release: **v1.22.0** — published on Packagist as `zandy/php-template-engine`
+  (component output caching, `Zpte::stream()`/`outStream()` deferred rendering,
+  append/script/event/esi delivery modes, dependency fingerprints, components &
+  slots, four product-syntax forms, zero runtime dependencies)
 
 ## Documentation
 
@@ -2111,6 +2111,9 @@ Zpte::checkExpressionAllowed($arg, $line);
 ## 目录
 
 - [outString()](#outstring)
+- [stream()](#stream)
+- [outStream()](#outstream)
+- [getCompileConfigSignature() / getTemplateDepsSignature()](#getcompileconfigsignature--gettemplatedepssignature)
 - [outCache()](#outcache)
 - [includeTemplate()](#includetemplate)
 - [includeCompiledWithVars()](#includecompiledwithvars)
@@ -3530,6 +3533,61 @@ Zpte::loadBuiltinPlugins();
 按需引入（不在 builtin 链）：`debug-bar`（`require_once 'plugins/debug-bar.php'`）与
 pagination / asset / text / number / nav / seo。
 
+## stream()
+
+返回惰性 `\Generator`，先产出首屏骨架，再按入队顺序产出 `defer` 组件分块（v1.22.0）。
+
+### 语法
+
+```php
+public static function stream(
+    string $tplFileName,
+    string $tplDir = '',
+    string $cacheDir = '',
+    array|null $vars = null,
+    array $options = []
+): \Generator
+```
+
+### 参数与帧协议
+
+- 前三个参数与 `outString()` 一致；`$vars` 对应 `outString()` 的第 5 个参数（第 4 参 `$forceRefreshCache` 在流式入口不暴露）；生成器未迭代时不渲染。
+- 默认 `emitHead => true`：首块为完整首屏 HTML（`append` 子组件保留注释占位，随后逐块输出原始 HTML；`script` 子组件输出回填脚本）。
+- `options['emitHead'] => false`：仅限**纯 `defer="event"` 组件模板**，首屏必须为空且至少存在一个 event 组件；否则明确 halt。未加载 `component-defer.php` 时也明确 halt，不静默丢弃首屏。
+- 纯 event 流默认输出 SSE `id`/`data` 数据帧，最后输出 `event: zpte-done`；配置 `tpl_defer_event_format='jsonl'` 时输出逐行 JSON 与 `{"done":true}` 结束行。event 不得混入普通 HTML 流，包括阶段 2 才渲染出的嵌套 event。
+- 每次 `yield` 前挂起本流上下文；迭代之间或 `outStream` 回调内渲染其他模板不会串入当前队列。提前 `break` 或异常只丢弃本流未消费项，不在 shutdown 倾倒尾部。
+- `outString()` 仍返回完整 HTML 字符串，不提供网络流式；流式建议 `tpl_error_mode='exception'`。FPM 部署还需避免框架全量捕获缓冲、`zlib.output_compression` 与 Nginx `fastcgi_buffering`（可发送 `X-Accel-Buffering: no`）。
+
+## outStream()
+
+回调式消费 `stream()`；`$onChunk` 为 `function (string $chunk)`，为 `null` 时逐块 `echo` 并刷新当前顶层 OB 后 `flush()`。
+
+```php
+public static function outStream(
+    string $tplFileName,
+    string $tplDir = '',
+    string $cacheDir = '',
+    array|null $vars = null,
+    callable|null $onChunk = null,
+    array $options = []
+): void
+```
+
+`$onChunk` 非 null 且不可调用时明确 halt；`$options` 与 `stream()` 相同。
+
+## getCompileConfigSignature() / getTemplateDepsSignature()
+
+供缓存/插件构造失效键的只读签名（v1.22.0）。
+
+```php
+public static function getCompileConfigSignature(): string
+public static function getTemplateDepsSignature(string $f, string $tplDir = ''): string
+```
+
+- 前者返回当前引擎编译配置签名（含转义/沙箱等影响产物的配置）。
+- 后者返回指定模板静态依赖链的统计签名；`$tplDir` 为模板根目录。
+- 返回值均为**不透明字符串**：调用方只应比较相等/不等或纳入哈希，不应解析格式；不修改渲染状态。
+
 ## 静态 API 退役时间线（v1.9 起）
 
 | 阶段 | 版本 | 状态 |
@@ -3644,11 +3702,12 @@ $GLOBALS['siteConf'] = array(
   时 nowdoc/quote/native 均零转义可读；含 `<?` 时 native 自动切出回退
   echo 岛。切换开关经编译配置摘要隔离缓存键——不会命中旧形态产物。
 - 组件缓存与流式延迟配置（v1.22.0）：
-  - `cache="秒数"` / `cache-key` / `cache-tags` 写在 `component`/`embed` 标签上即启用组件级输出缓存（纯静态组件体；自动纳入骨架/依赖链/引擎配置/attrs 指纹；平铺存 `cache/fragments/*.cache`，支持 `zpte_clear_cache_by_tag` 与 `setFragmentCacheStore` PSR-16 钩子）
-  - `tpl_defer_allow_script` - 是否允许 `defer="script"` 输出回填脚本（默认 false；旧产物在关闭时也拒绝输出脚本）
+  - `cache="秒数"` / `cache-key` / `cache-tags` 写在 `component`/`embed` 标签上即启用组件级输出缓存（纯静态组件体；自动纳入骨架/依赖链/引擎配置/attrs 安全摘要、TTL 与规范化标签；平铺存 `cache/fragments/*.cache`，支持 `zpte_clear_cache_by_tag` 与 `setFragmentCacheStore` PSR-16 钩子）。非正数值/非表达式 `cache` 与不在 `append/script/event/esi` 白名单内的 `defer` 值保留为旧组件自定义属性，不抢占；attrs 含对象（含 Closure）、资源或超深数组时禁用该组件缓存，防进程内对象 ID 碰撞跨用户串数据
+  - 组件缓存与 `<!--{cache}-->` 片段内的 `append` 子 defer 会先内联再写缓存；`script`/`event` 等非 append 子 defer 无法形成请求无关缓存，会明确 halt，禁止写入请求级占位或残缺 HTML；含 `defer="esi"` 的签名 include 同样拒绝固化（防 `exp` 过期），且 `defer="esi"` 不支持与 `cache` 同写；长驻进程（Swoole/RoadRunner 等）在请求边界调用 `zpte_defer_reset()` 清空手动队列与渲染状态
+  - `tpl_defer_allow_script` - 是否允许 `defer="script"` 输出回填脚本（**严格 `true`** 才开启，默认 false；未开启时未命中与缓存命中均抑制脚本内容，旧产物同样在运行时拒绝）
   - `tpl_defer_csp_nonce` - `defer="script"` 的 CSP nonce（严格 CSP 必配，经 `ENT_QUOTES` 转义；CSP 头需带同一 nonce）
   - `tpl_defer_secret` - `defer="esi"` 的 HMAC-SHA256 签名密钥（未配置时 `defer="esi"` 明确 halt）
-  - `tpl_defer_esi_base` / `tpl_defer_esi_ttl` - ESI 回源路径前缀（默认 `/_zpte/esi`）与签名有效期秒数（默认 60）；签名/验签用 `zpte_defer_sign_esi_params` / `zpte_defer_verify_esi_params`（不内置 Web 路由）
+  - `tpl_defer_esi_base` / `tpl_defer_esi_ttl` - ESI 回源路径前缀（默认 `/_zpte/esi`）与签名有效期秒数（默认 60）；输出签名 include 注释，签名/验签用 `zpte_defer_sign_esi_params` / `zpte_defer_verify_esi_params`（边缘侧自行解析路由，不内置 Web 路由）
   - `tpl_defer_event_format` - `defer="event"` 帧格式（默认 SSE；`'jsonl'` 输出 JSONL 供 fetch 流消费，禁 EventSource）
   - 流式入口 `Zpte::stream()` / `Zpte::outStream()`：FPM 真流式需在任何输出前设好响应头，并避免框架全量捕获缓冲、`zlib.output_compression` 与 Nginx `fastcgi_buffering`（可在响应头加 `X-Accel-Buffering: no`）；流式期间建议 `tpl_error_mode='exception'`，慢组件异常不会混排错误页
 - `tpl_freshness_mode` - 新鲜度口径（v1.20.0）：`'strict'`（默认，指纹 TTL 1s 窗 + 元数据快路径——同 ctime 秒同 size 的 mtime 保持改写检出延迟 ≤1s，有界）/ `'fast'`（跳过非 tie 指纹，aged 部署形态单 worker −27%）——两档均不重开 CI 2317 类串扰窗口；

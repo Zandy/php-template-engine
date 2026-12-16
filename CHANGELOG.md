@@ -10,9 +10,11 @@
   `{$path}` 纯路径插值，编译期生成宿主作用域求值表达式并过沙箱校验）；
   纯静态组件体约束（含动态节点即使显式 key 也编译期 halt，杜绝跨用户
   串数据）；全维缓存键覆盖消费方模板与组件体摘要、骨架主文件与依赖链、
-  引擎配置签名、host 与世代、原始 attrs 与显式 key；命中零骨架执行、
-  空串正常缓存、1s 固定窗+stat 快路径；平铺写入 `cache/fragments/*.cache`
-  复用 `zpte_clear_cache_by_tag` 与 PSR-16 外部存储钩子
+  引擎配置签名、host 与世代、attrs 安全摘要、TTL/规范化 tags 与显式 key；
+  四形态统一拦截无 `$` 动态输出，命中零骨架执行、空串正常缓存、1s 固定窗
+  +stat 快路径；平铺写入 `cache/fragments/*.cache`，复用
+  `zpte_clear_cache_by_tag` 与 PSR-16 外部存储钩子；非正数/非白名单
+  cache/defer 值保持旧自定义属性语义，对象/资源/超深 attrs 禁用缓存防串数据
 - **流式渲染入口**（`Template.php` 仅新增 API，`outString` 契约不变）：
   `Zpte::stream()` 返回 `\Generator`（首屏骨架先产出，`defer` 慢组件随后
   分块产出）；`Zpte::outStream()` 回调式流式直出；每次 `yield` 前挂起流
@@ -25,9 +27,20 @@
     非法 UTF-8 fail-closed 不输出脚本）
   - `defer="event"`（独立 SSE 端点专用，强制 `emitHead => false` 防混流，
     输出 `id`/`data` 帧与 `zpte-done` 结束帧防 EventSource 重连风暴）
-  - `defer="esi"`（CDN/Varnish/Nginx SSI 边缘并发包含，HMAC-SHA256 含过期
-    时间签名与验签纯函数，源站零入队）
-  - `cache` + `defer` 协同（命中内联，未命中延迟渲染并回填完整缓存）
+  - `defer="esi"`（输出 HMAC-SHA256 含过期时间签名的 include 注释，验签
+    纯函数，源站零入队；边缘侧自行解析路由，不支持与组件 cache 同写）
+  - `cache` + `defer` 协同（命中保持 event/script 协议门控，未命中延迟
+    渲染；append 子项内联后回填完整缓存，非 append 子项明确拒绝残缺缓存）
+  - 运行时守卫：defer 编译产物缺少插件时明确诊断；正常流结束零队列残留；
+    `<!--{cache}-->` 片段先内联 defer 再写盘，ESI 签名 include 拒绝固化；
+    script/event 队列递归同样受 64 层上限约束；event 拒绝 script 子帧混流；流守卫替代生成器 finally，
+    消除 PHP 5.6/7.0 二次 `Cannot resume` Fatal；组件/片段缓存原子 rename
+    失败返回 false 并清理临时文件，未加载 fragment-cache 时 PSR-16 钩子仍生效；
+    `ZPTE_COMPILER_VERSION` 已 bump
+- **只读缓存签名 API**：新增 `Zpte::getCompileConfigSignature()` 与
+  `Zpte::getTemplateDepsSignature()`，供插件/宿主构造缓存失效键
+- **test**：新增 `ComponentHardeningTest`（四形态静态判据、阶段 2 串流、
+  缓存嵌套/摘要/存储/标签、协议与运行时守卫），并补挂三个历史未挂载套件
 
 ## v1.21.2（2026-12-15）
 

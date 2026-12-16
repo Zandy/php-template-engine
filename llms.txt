@@ -10,10 +10,10 @@
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
 - Compiles to PHP artifacts (default product syntax: quote — single-quoted echo merging; heredoc/nowdoc/native selectable), cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
-- Current release: **v1.20.4** — published on Packagist as `zandy/php-template-engine`
-  ({\|func} function output, ICU plural/select blocks, collection pipeline filters,
-  components & slots, four product-syntax forms, on-demand loop codegen,
-  loop-else continue/break diagnostics, `--audit`)
+- Current release: **v1.22.0** — published on Packagist as `zandy/php-template-engine`
+  (component output caching, `Zpte::stream()`/`outStream()` deferred rendering,
+  append/script/event/esi delivery modes, dependency fingerprints, components &
+  slots, four product-syntax forms, zero runtime dependencies)
 
 ## Documentation
 

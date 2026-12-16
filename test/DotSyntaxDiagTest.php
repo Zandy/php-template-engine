@@ -73,7 +73,7 @@ class DotSyntaxDiagTest extends TestKit
                 . '$GLOBALS["siteConf"]["tplBaseDir"] = ' . var_export($root, true) . ';'
                 . '$GLOBALS["siteConf"]["tplCacheBaseDir"] = ' . var_export($root . 'cache/', true) . ';'
                 . '$GLOBALS["a"] = "A"; $GLOBALS["b"] = "B"; $GLOBALS["x"] = 1;'
-                . '$GLOBALS["obj"] = new class { public $name = "对象值"; };'
+                . 'class DotSyntaxValue { public $name = "对象值"; } $GLOBALS["obj"] = new DotSyntaxValue();'
                 . '$GLOBALS["item"] = array("name" => "数组值");'
                 . 'file_put_contents($GLOBALS["siteConf"]["tplDir"] . "b' . $idx . '.htm", ' . var_export($case[1], true) . ');'
                 . 'echo Zpte::outString("b' . $idx . '.htm", $GLOBALS["siteConf"]["tplDir"], $GLOBALS["siteConf"]["tplCacheBaseDir"]);';
@@ -129,4 +129,4 @@ class DotSyntaxDiagTest extends TestKit
 $test = new DotSyntaxDiagTest();
 $test->run();
 TestKit::cleanupRoots();
-exit(0);
+exit($test->fail === 0 ? 0 : 1);

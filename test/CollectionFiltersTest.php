@@ -128,6 +128,10 @@ class CollectionFiltersTest extends TestKit
     /** 契约 6：产物结构契约——codegen 过滤器把 array_map/usort/array_column 拼进产物，零 eval */
     public function testProductCodegen()
     {
+        if (PHP_VERSION_ID < 70400) {
+            $this->assertTrue(true, 'fn() 产物结构断言需 7.4+（当前 ' . PHP_VERSION . ' 跳过）');
+            return;
+        }
         $tpl = '{$rows|map:fn($r) => $r["name"]|filter:fn($n) => $n !== ""|sort|column:\'x\'}';
         $code = Zpte::parse($tpl, $this->tplDir, $this->cacheDir);
         $this->assertTrue(strpos($code, 'array_map(') !== false, 'map 产物为 array_map 表达式');

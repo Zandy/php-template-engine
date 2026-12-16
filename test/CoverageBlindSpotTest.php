@@ -172,4 +172,4 @@ class CoverageBlindSpotTest extends TestKit
 $test = new CoverageBlindSpotTest();
 $test->run();
 TestKit::cleanupRoots();
-exit(0);
+exit($test->fail === 0 ? 0 : 1);
