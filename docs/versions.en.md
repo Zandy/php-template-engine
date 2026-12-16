@@ -13,7 +13,7 @@
 | OpenIDEA plugin | **0.1.0** | zpte-openidea; data-only language plugin (HTML base + LSP); main (6019be8) aligns the v1.22 engine baseline and LSP capability/process-permission docs, unreleased |
 | PSR-16 cache adapter | latest on Packagist (tag v1.0.0) | `FragmentStorePsr16` + render decorator; main (434ed76) aligns v1.22 render cache keys/config signatures and defer safety boundaries, unreleased |
 | Framework bridges (PHP framework integration) | see GitHub organization | versioned independently; released lines require `^1.20.5`; both framework-bridge main branches (bd29b5a / f2debb4) align v1.22 and expose stream/outStream, unreleased |
-| Website | 1.0.0 (content synced from the engine docs, last sync: 2026-12-16 (v1.22.0)) | docs / llms / playground synced from the engine repository; main (06d6a4f) hardens documentation sync and consistency checks, unreleased |
+| Website | 1.0.0 (content synced from the engine docs, last sync: 2026-12-16 (v1.22.0)) | docs / llms / playground synced from the engine repository; main (06d6a4f and subsequent doc sync) hardens documentation sync and consistency checks, unreleased |
 
 > Other unreleased main branches: CLI (d941e07) aligns component cache/defer lint and
 > per-command exit-code contracts; Bench (4ee7041) aligns the canonical `Zpte` name and

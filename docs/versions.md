@@ -13,7 +13,7 @@
 | OpenIDEA 插件 | **0.1.0** | zpte-openidea；数据型语言插件（HTML 基础 + LSP）；main（6019be8）已对齐 v1.22 引擎基线与 LSP 能力/进程权限文档，未发布 |
 | PSR-16 缓存适配 | Packagist 最新（tag v1.0.0） | `FragmentStorePsr16` + 渲染装饰器；main（434ed76）已对齐 v1.22 渲染缓存键/配置签名与 defer 安全边界，未发布 |
 | 框架桥（PHP 框架接入） | 见 GitHub 组织仓库 | 版本独立于引擎，已发布线要求 `^1.20.5`；两个框架桥 main（bd29b5a / f2debb4）已对齐 v1.22 并接入 stream/outStream，未发布 |
-| 官网 | 1.0.0（内容随引擎 docs 同步，最近同步：2026-12-16（v1.22.0）） | docs / llms / playground / 全文检索由引擎文档同步；main（06d6a4f）已加固文档同步与一致性校验，未发布 |
+| 官网 | 1.0.0（内容随引擎 docs 同步，最近同步：2026-12-16（v1.22.0）） | docs / llms / playground / 全文检索由引擎文档同步；main（06d6a4f 及后续文档同步）已加固文档同步与一致性校验，未发布 |
 
 > 其他未发布 main：CLI（d941e07）已对齐组件 cache/defer lint 与逐命令退出码契约；
 > Bench（4ee7041）已对齐 `Zpte` 真身名及基准覆盖/门禁口径。二者均未 bump 版本、未打 tag。
