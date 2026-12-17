@@ -81,7 +81,7 @@ by `check-data.mjs`):
 - **New examples and templates: `.zpte.htm` recommended** — previews directly in the browser as HTML while giving editors a dedicated file type, without polluting ordinary `.htm` files.
 - **`.zpte` for IDE-only projects** — pure template projects that do not preview in a browser work zero-config across all editors.
 - **Legacy `.htm` remains fully compatible** — the engine and framework bridges keep supporting existing `.htm` templates; editor plugins do not take over ordinary `.htm` automatically (map it manually via `files.associations` if needed).
-- **Current support** — the engine, PhpStorm (JetBrains plugin), OpenIDEA, Vim, VSCode, and the view-framework bridge (see the [GitHub organization](https://github.com/Zandy)) all support both `.zpte.htm` and `.zpte`.
+- **Current support** — on current main / development builds, every editor and integration (the engine, PhpStorm (JetBrains plugin), OpenIDEA, Vim, VSCode, and the view-framework bridge; see the [GitHub organization](https://github.com/Zandy)) supports both `.zpte.htm` and `.zpte`.
 - **Engine suffix resolution** — on the current unreleased main, `outCache` / `outString` / `includeTemplate` and `template` / `extends` / `component` natively recognize `.zpte` and `.zpte.htm` (case-insensitive; `.zpte` no longer gets `.htm` appended), and the `validate` / `precompile` CLIs scan `.zpte` as well; extensionless template names still auto-append `.htm`. Released engine versions render `.zpte.htm` directly (it ends in `.htm`); native pure-`.zpte` resolution ships with the next release.
 
 ## Editor integration

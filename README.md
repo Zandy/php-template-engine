@@ -74,7 +74,7 @@ echo $engine->outString('goods.zpte.htm', array('name' => 'ZPTE'));
 $engine->setConfig('tpl_error_lang', 'en');
 ```
 
-> **Template suffix**: New templates and examples recommend `.zpte.htm` (direct browser HTML preview + dedicated editor file type); `.zpte` suits IDE-only projects. Legacy `.htm` remains fully compatible. See [Editor Support](docs/editor.md).
+> **Template suffix**: New templates and examples recommend `.zpte.htm` (direct browser HTML preview + dedicated editor file type); `.zpte` suits IDE-only projects. Legacy `.htm` remains fully compatible. Native pure-`.zpte` rendering and CLI scanning ship in the next release — on current released versions use `.zpte.htm` or `.htm`. See [Editor Support](docs/editor.md).
 
 ### Configuration
 
@@ -391,7 +391,7 @@ $engine->setConfig('tpl_default_escape', 'html');
 php scripts/validate.php ./templates --audit
 ```
 
-> **模板后缀**：新增模板与示例推荐 `.zpte.htm`（浏览器可直接以 HTML 预览 + 专属文件类型）；`.zpte` 适合纯 IDE 项目；旧 `.htm` 后缀仍完全兼容。详见[编辑器支持](docs/editor.md)。
+> **模板后缀**：新增模板与示例推荐 `.zpte.htm`（浏览器可直接以 HTML 预览 + 专属文件类型）；`.zpte` 适合纯 IDE 项目；旧 `.htm` 后缀仍完全兼容。纯 `.zpte` 原生渲染与 CLI 扫描随下一版本发布，当前已发布版本请使用 `.zpte.htm` 或 `.htm`。详见[编辑器支持](docs/editor.md)。
 
 ### 配置要求
 

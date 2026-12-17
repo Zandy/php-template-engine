@@ -7,7 +7,7 @@ description: 编写 ZPTE（Zandy PHP Template Engine，门面 Zpte / 实例 Zpte
 
 ZPTE（Zandy PHP Template Engine，静态门面 `Zpte` / 实例 `ZpteEngine`）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
 逻辑用 HTML 注释包裹（`<!--{...}-->`），输出用花括号（`{...}`）——浏览器可直接预览未编译模板。
-模板文件推荐 `.zpte.htm` 后缀（浏览器预览 + 专属文件类型），纯 IDE 项目可用 `.zpte`；旧 `.htm` 后缀仍完全兼容。
+模板文件推荐 `.zpte.htm` 后缀（浏览器预览 + 专属文件类型），纯 IDE 项目可用 `.zpte`；旧 `.htm` 后缀仍完全兼容。纯 `.zpte` 原生渲染与 CLI 扫描随下一版本发布，当前已发布版本请用 `.zpte.htm` 或 `.htm`。
 
 ## 语法规则
 
