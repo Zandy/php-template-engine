@@ -6463,20 +6463,20 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 
 ### v1.19–v1.22 语法面的支持状态
 
-**已发布 LSP 0.6.1** 的语言数据已收录引擎 v1.19.0 语法面——`{|函数输出}`、
+**当前已发布 LSP 0.7.0** 的语言数据自 0.6.1 起收录引擎 v1.19.0 语法面——`{|函数输出}`、
 `component` / `slot` / `embed`、ICU 复数块 / 选择块、新过滤器
 （map / filter / reduce / sort / column / plural / constant）与 `debug-bar` 指令
-（`data/zpte.json` 0.6.1；数据版本自 0.6.1 起与服务器版本同号，0.4.0 首次收录
+（`data/zpte.json` 0.7.0；数据版本自 0.6.1 起与服务器版本同号，0.4.0 首次收录
 v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-data.mjs` 漂移检测一致）：
 
-| 能力 | 已发布 0.6.1 状态 |
+| 能力 | 已发布 0.7.0 状态 |
 |---|---|
 | 诊断（push / pull） | ✅ 随引擎——`EngineBridge` 调用引擎 `validateDetailed()` 直传，`initializationOptions.zpte.enginePath` 指向 v1.19.0 引擎即覆盖新语法的结构诊断（含 ZPTE100 / ZPTE110 族） |
 | 补全 / 悬停 / 签名帮助 | ✅ 语言数据 0.4.0 起收录——新指令、新过滤器有补全条目与双语悬停文案；**v1.19.0 新语法补全（LSP 0.4.1）**：`{|` 触发函数名补全（高频子集）、`{$expr, ` 触发 plural/select 操作补全、操作段后触发分支类别补全（=0/one/…/other）；ICU 块与 `{\|…}` 的输出着色由 TextMate/semanticTokens 覆盖 |
 | semanticTokens / 折叠 / 大纲 / 引用 | ✅ LSP 0.6.0——新块指令配对识别与着色已落地（semanticTokens ICU/{\|} 细分、component 模板跳转）；各平台语法层保留高亮兜底 |
 
-> LSP 软件版本 0.6.1 与语言数据 0.6.1 均已发布（含 ICU `offset:N` 补全与
-> 循环元数据变量名对齐）。
+> 当前已发布 LSP 软件版本与语言数据版本均为 0.7.0（0.6.1 起含 ICU `offset:N`
+> 补全与循环元数据变量名对齐）。
 
 **0.7.0（2026-12-16 已发布）** 已在 0.6.1 之上对齐引擎 v1.21 / v1.22 语法面：
 
@@ -6544,7 +6544,8 @@ php/server 路径与定界符。
 ### Zed（zpte-zed 扩展）
 
 tree-sitter 语法树高亮兜底（Zed 平台要求：无 grammar 即无着色）+
-`[language_servers.zpte-lsp]` 配置消费语义后端。
+在 `settings.json` 中通过 `"languages"`（`ZPTE.language_servers`）与 `"lsp"`
+（`zpte-lsp.binary.path` 配置二进制路径）接入语义后端。
 
 ## 仓库清单
 

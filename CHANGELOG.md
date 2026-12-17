@@ -11,10 +11,11 @@
   无后缀模板名仍自动补 `.htm`，旧 `.htm` 后缀保持完全兼容
 - **CLI 扫描同步**（`scripts/validate.php` / `scripts/precompile.php` /
   `scripts/watch.php`）：目录扫描与监视快照同步纳入 `.zpte` 模板；
-  `watch` 补齐重编译异常捕获与非阻塞管道排空
+  `watch` 补齐 `.zpte` 监视与重编译异常捕获
 - **示例模板统一 `.zpte.htm`**：51 个示例模板统一为 `.zpte.htm` 后缀，
   同步更新模板内部引用、测试与文档后缀推荐口径
-- **test**：新增 `WatchCliTest`；基本与链式测试缓存改用系统临时目录，
+- **test**：新增 `WatchCliTest`（`stream_select` 带超时上限就绪等待 +
+  非阻塞管道排空）；基本与链式测试缓存改用系统临时目录，
   原生子进程测试临时目录清理，避免只读挂载失败与源码目录污染
 
 ## v1.22.0（2026-12-16）

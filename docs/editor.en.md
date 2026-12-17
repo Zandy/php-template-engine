@@ -50,7 +50,7 @@ the engine's constant-guard semantics).
 The syntax surface added by engine v1.19.0 — `{|function output}`, `component` / `slot` / `embed`,
 ICU plural / select blocks, the new filters (map / filter / reduce / sort / column / plural / constant)
 and the `debug-bar` directive — **is now part of the zpte-language-server language data**
-(`data/zpte.json` 0.6.1 — data version shares the server version number since 0.6.1; 0.4.0 first covered the v1.19 syntax surface: 55 directives / 39 filters / 11 is-tests, verified consistent with the engine
+(`data/zpte.json` 0.7.0 — included since 0.6.1, with the data version sharing the server version number since 0.6.1; 0.4.0 first covered the v1.19 syntax surface: 55 directives / 39 filters / 11 is-tests, verified consistent with the engine
 by `check-data.mjs`):
 
 | Capability | Status |
@@ -59,8 +59,8 @@ by `check-data.mjs`):
 | Completion / hover / signature help | ✅ Since language data 0.4.0 — the new directives and filters have completion entries and bilingual hover texts; **v1.19.0 syntax completion (LSP 0.4.1)**: `{\|` triggers function-name completion (high-frequency subset), `{\$expr, ` triggers plural/select operation completion, and after the operation segment the branch-selector completion (=0/one/…/other); ICU blocks and `{\|…}` output coloring are covered by TextMate/semanticTokens |
 | semanticTokens / folding / outline / references | ✅ LSP 0.6.0 — new block directive pairing/coloring landed (semanticTokens ICU/{\|} refinement, component template jump); per-platform syntax layers remain as highlight fallback |
 
-> LSP 0.6.1 and language data 0.6.1 are both released (including ICU `offset:N` completion and
-> loop-metadata variable-name alignment). LSP 0.7.0 (released 2026-12-16) aligns the server and
+> The currently released LSP server and language data are both at 0.7.0 (0.6.1 added ICU `offset:N`
+> completion and loop-metadata variable-name alignment). LSP 0.7.0 (released 2026-12-16) aligns the server and
 > language data with engine v1.21/v1.22 (props, component/embed parity, component cache/defer,
 > closing blocks/completion/navigation, `aliasOf` conflict validation, and `Zpte::validateDetailed()`
 > diagnostics with legacy fallback); VSCode 0.7.1 bundles this server.
@@ -123,7 +123,8 @@ install and put `bin/zpte-lsp` on PATH (or adjust the language-server settings).
 ### Zed (zpte-zed)
 
 tree-sitter syntax-tree highlighting fallback (Zed platform requirement: no
-grammar, no highlighting) + `[language_servers.zpte-lsp]` consuming the backend.
+grammar, no highlighting) + semantic backend wired in `settings.json` via
+`"languages"` (`ZPTE.language_servers`) and `"lsp"` (`zpte-lsp.binary.path` for the binary path).
 
 ## Repositories
 
