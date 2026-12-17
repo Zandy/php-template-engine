@@ -111,6 +111,8 @@ vim.lsp.start({
 IntelliJ IDEA / PhpStorm 2024.1+ (plugin sinceBuild 241; the LSP API is available
 since 2023.2) — the plugin registers zpte-lsp with a TextMate bundle for
 out-of-the-box highlighting; a settings page configures php/server paths and delimiters.
+Directive highlighting inside `.zpte.htm` requires plugin **0.2.3+** (earlier versions let
+the built-in HTML file type claim the trailing `.htm`, rendering `<!--{...}-->` as plain comments).
 
 ### OpenIDEA (zpte-openidea language plugin)
 
