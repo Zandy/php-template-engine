@@ -94,25 +94,30 @@ class WatchCliTest extends TestKit
             $except = null;
             $n = @stream_select($read, $write, $except, $sec, $usec);
             if ($n === false) {
-                // select 被信号中断或平台不支持管道 select 时让出片刻再重试（非就绪等待赌时序）
+                // Windows 不支持对 proc_open 管道 select：非阻塞排空后再让出片刻重试
+                $stdout .= $this->drainPipe($stdoutPipe);
+                $stderr .= $this->drainPipe($stderrPipe);
                 usleep(10000);
                 continue;
             }
             if ($n > 0) {
                 if (in_array($stdoutPipe, $read, true)) {
-                    $chunk = fread($stdoutPipe, 8192);
-                    if (is_string($chunk) && $chunk !== '') {
-                        $stdout .= $chunk;
-                    }
+                    $stdout .= $this->drainPipe($stdoutPipe);
                 }
                 if (in_array($stderrPipe, $read, true)) {
-                    $chunk = fread($stderrPipe, 8192);
-                    if (is_string($chunk) && $chunk !== '') {
-                        $stderr .= $chunk;
-                    }
+                    $stderr .= $this->drainPipe($stderrPipe);
                 }
             }
         }
+    }
+
+    /**
+     * 非阻塞读取管道当前可用字节
+     */
+    private function drainPipe($pipe)
+    {
+        $chunk = fread($pipe, 8192);
+        return (is_string($chunk) && $chunk !== '') ? $chunk : '';
     }
 
     /**
