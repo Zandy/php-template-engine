@@ -90,6 +90,7 @@ v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-dat
 - **`.zpte` 适合纯 IDE 项目**：不面向浏览器直接预览、仅在编辑器内开发的纯模板项目可全端零配置使用。
 - **旧 `.htm` 后缀仍完全兼容**：引擎与框架桥继续支持既有 `.htm` 模板；编辑器插件不主动接管普通 `.htm`（需要时可在编辑器 `files.associations` 中手动关联）。
 - **各端支持现状**：引擎 / PhpStorm（JetBrains 插件）/ OpenIDEA / Vim / VSCode / 视图框架桥（见 [GitHub 组织仓库](https://github.com/Zandy)）均已支持 `.zpte.htm` 与 `.zpte`。
+- **引擎后缀解析口径**：当前未发布 main 的 `outCache` / `outString` / `includeTemplate` 及 `template` / `extends` / `component` 原生识别 `.zpte` 与 `.zpte.htm`（大小写不敏感，不再为 `.zpte` 追加 `.htm`），`validate` / `precompile` CLI 同步扫描 `.zpte`；无后缀模板名仍自动补 `.htm`。已发布引擎版本可直接渲染以 `.htm` 结尾的 `.zpte.htm`，纯 `.zpte` 原生解析随下一版本发布。
 
 ## 编辑器接入
 

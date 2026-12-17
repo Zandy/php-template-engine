@@ -339,8 +339,105 @@ class BasicFeaturesTest extends TestKit
         } finally {
             if ($originalSiteConf !== null) {
                 $GLOBALS['siteConf'] = $originalSiteConf;
+            } else {
+                unset($GLOBALS['siteConf']);
             }
             $this->rmdir($root);
+        }
+    }
+
+    /**
+     * 纯 .zpte 后缀原生解析：outString / outCache / template / includeTemplate / extends
+     * 均直接识别 .zpte（含大小写不敏感），无后缀名仍按原逻辑补 .htm。
+     * 子进程隔离执行：后缀解析回归触发 halt 时不会中断整个套件。
+     */
+    public function testZpteSuffixNativeResolution()
+    {
+        $root = self::makeRoot('zpte_native_ext_');
+        $tplDir = $root . 'tpl/';
+        $cacheDir = $root . 'cache/';
+        file_put_contents($tplDir . 'child.zpte', '<b>{$v}</b>');
+        file_put_contents($tplDir . 'inc.php', '<?php echo "[OK]";');
+        file_put_contents($tplDir . 'page.zpte', '<!--{template child.zpte}--><!--{include inc.php}-->');
+        file_put_contents($tplDir . 'base.zpte', '<section><!--{block name="body"}-->BASE<!--{/block}--></section>');
+        file_put_contents($tplDir . 'inherit.zpte', '<!--{extends base.zpte}--><!--{block name="body"}-->EXT-{$v}<!--{/block}-->');
+        file_put_contents($tplDir . 'upper.ZPTE', 'UPPER-{$v}');
+        file_put_contents($tplDir . 'plain.htm', 'PLAIN-{$v}');
+        file_put_contents($tplDir . 'plain.zpte.htm', 'DECOY-{$v}');
+
+        $engineFile = var_export(dirname(__DIR__) . '/Template.php', true);
+        $inheritPlugin = var_export(dirname(__DIR__) . '/plugins/template-inheritance.php', true);
+        $tplDirExp = var_export($tplDir, true);
+        $cacheDirExp = var_export($cacheDir, true);
+        $rootExp = var_export($root, true);
+
+        $stderr = '';
+        $raw = self::runPhp(
+            "require_once {$engineFile};\n"
+            . "require_once {$inheritPlugin};\n"
+            . "\$root = {$rootExp};\n"
+            . "\$tplDir = {$tplDirExp};\n"
+            . "\$cacheDir = {$cacheDirExp};\n"
+            . "\$GLOBALS['siteConf'] = array('tplBaseDir' => \$root, 'tplCacheBaseDir' => \$cacheDir, 'tplDir' => \$tplDir);\n"
+            . "\$r = array();\n"
+            . "\$r['outString'] = Zpte::outString('page.zpte', \$tplDir, \$cacheDir, true, array('v' => 'P'));\n"
+            . "\$cacheFile = Zpte::outCache('page.zpte', \$tplDir, \$cacheDir, true);\n"
+            . "\$r['outCacheBase'] = is_string(\$cacheFile) ? basename(\$cacheFile) : '';\n"
+            . "\$r['outCacheExists'] = is_string(\$cacheFile) && is_file(\$cacheFile);\n"
+            . "\$r['outCacheHeader'] = is_string(\$cacheFile) && is_file(\$cacheFile) ? (strpos(file_get_contents(\$cacheFile), 'ZPTE-TPL-NAME: page.zpte ') !== false) : false;\n"
+            . "ob_start();\n"
+            . "Zpte::includeTemplate('child.zpte', \$tplDir, \$cacheDir, true, array('v' => 'I'));\n"
+            . "\$r['includeTemplate'] = ob_get_clean();\n"
+            . "\$r['extends'] = Zpte::outString('inherit.zpte', \$tplDir, \$cacheDir, true, array('v' => 'X'));\n"
+            . "\$r['upper'] = Zpte::outString('upper.ZPTE', \$tplDir, \$cacheDir, true, array('v' => 'U'));\n"
+            . "\$r['noExt'] = Zpte::outString('plain', \$tplDir, \$cacheDir, true, array('v' => 'N'));\n"
+            . "\$plainCache = Zpte::outCache('plain', \$tplDir, \$cacheDir, true);\n"
+            . "\$r['noExtCacheBase'] = is_string(\$plainCache) ? basename(\$plainCache) : '';\n"
+            . "echo json_encode(\$r);\n",
+            $stderr
+        );
+        $data = json_decode(trim($raw), true);
+        $this->assertTrue(is_array($data), '纯 .zpte 子进程全流程未中断（halt 即无 JSON 输出）', 'stdout=' . var_export($raw, true) . ' stderr=' . var_export($stderr, true));
+        if (!is_array($data)) {
+            return;
+        }
+        $this->assertTrue($data['outString'] === '<b>P</b>[OK]', 'outString(.zpte) + template child.zpte + include .php 正常', '实际: ' . var_export($data['outString'], true));
+        $this->assertTrue(
+            $data['outCacheExists'] === true && preg_match('/^page\.zpte\.[0-9a-f]{12}\.[0-9a-f]{32}\.php$/', $data['outCacheBase']) === 1 && $data['outCacheHeader'] === true,
+            'outCache(.zpte) 产物对应 .zpte 而非 .zpte.htm',
+            '实际: ' . var_export($data['outCacheBase'], true)
+        );
+        $this->assertTrue($data['includeTemplate'] === '<b>I</b>', 'includeTemplate(.zpte) 正常', '实际: ' . var_export($data['includeTemplate'], true));
+        $this->assertTrue($data['extends'] === '<section>EXT-X</section>', 'extends base.zpte 正常', '实际: ' . var_export($data['extends'], true));
+        $this->assertTrue($data['upper'] === 'UPPER-U', '大写 .ZPTE 后缀大小写不敏感识别', '实际: ' . var_export($data['upper'], true));
+        $this->assertTrue($data['noExt'] === 'PLAIN-N', '无后缀名仍补 .htm（不误取 .zpte.htm）', '实际: ' . var_export($data['noExt'], true));
+        $this->assertTrue(
+            preg_match('/^plain\.htm\.[0-9a-f]{12}\.[0-9a-f]{32}\.php$/', $data['noExtCacheBase']) === 1,
+            '无后缀名 outCache 产物仍对应 .htm',
+            '实际: ' . var_export($data['noExtCacheBase'], true)
+        );
+    }
+
+    /**
+     * 临时目录用例在入口无 siteConf 时，finally 不得残留指向已删目录的配置
+     */
+    public function testTempTplTestsLeaveNoSiteConfWhenInitiallyUnset()
+    {
+        $hadSiteConf = isset($GLOBALS['siteConf']);
+        $savedSiteConf = $hadSiteConf ? $GLOBALS['siteConf'] : null;
+        unset($GLOBALS['siteConf']);
+        try {
+            $this->testClearCache();
+            $afterClear = isset($GLOBALS['siteConf']);
+            $this->testLegacyHtmSuffixCompatibility();
+            $afterLegacy = isset($GLOBALS['siteConf']);
+            $this->assertTrue(!$afterClear && !$afterLegacy, '入口无 siteConf 时 finally 恢复为未设置状态', 'clearCache 后残留=' . var_export($afterClear, true) . '，legacy 后残留=' . var_export($afterLegacy, true));
+        } finally {
+            if ($hadSiteConf) {
+                $GLOBALS['siteConf'] = $savedSiteConf;
+            } else {
+                unset($GLOBALS['siteConf']);
+            }
         }
     }
 
@@ -1101,6 +1198,8 @@ class BasicFeaturesTest extends TestKit
         } finally {
             if ($originalSiteConf !== null) {
                 $GLOBALS['siteConf'] = $originalSiteConf;
+            } else {
+                unset($GLOBALS['siteConf']);
             }
             $this->rmdir($ccRoot);
         }
@@ -1585,6 +1684,8 @@ class BasicFeaturesTest extends TestKit
         $this->testClearCache();
         $this->testTemplateInclude();
         $this->testLegacyHtmSuffixCompatibility();
+        $this->testZpteSuffixNativeResolution();
+        $this->testTempTplTestsLeaveNoSiteConfWhenInitiallyUnset();
         $this->testTemplateComment();
         $this->testPhpBlock();
         $this->testSetVariable();

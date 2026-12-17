@@ -15,8 +15,10 @@
 | Framework bridges (PHP framework integration) | see GitHub organization | versioned independently; prior release lines required `^1.20.5`. **Both framework bridges at v1.1.0 and first CLI release v0.1.0 (tagged and released 2026-12-16)**: both bridges tighten the engine constraint to `^1.22.0` and expose stream/outStream and SSE (the view-framework bridge fixes real view attachment and upfront path/sandbox validation and adds a real subprocess runtime test for pure `defer="event"` SSE; the other bridge switches to pure PHP container registration); first CLI release ships `validate` / `precompile` / `gate` / `lint` with component cache/defer lint support and per-command exit-code contracts. Unreleased main: the view-framework bridge appends `.zpte.htm` to its default view extensions (existing priority preserved, additive only) |
 | Website | 1.0.0 (content synced from the engine docs, last sync: 2026-12-16 (v1.22.0 + released ecosystem matrix)) | docs / llms / playground synced from the engine repository (released ecosystem matrix synced on 2026-12-16); documentation sync and consistency checks hardened, failing closed when a custom engine root/docs source is incomplete or inconsistent |
 
-> Other unreleased main branches: Bench aligns the canonical `Zpte` name and
-> benchmark coverage/gate methodology, with non-zero ZPTE subprocess exits counted as FAIL and non-zero reference-engine subprocess exits as WARN; it has no version bump or new tag.
+> Other unreleased main branches: the engine unifies example templates on `.zpte.htm`,
+> `outCache` natively recognizes `.zpte` (case-insensitive, no `.htm` appended; extensionless names still get `.htm`), and `validate` / `precompile` scan `.zpte`;
+> Bench aligns the canonical `Zpte` name and benchmark coverage/gate methodology,
+> with non-zero ZPTE subprocess exits counted as FAIL and non-zero reference-engine subprocess exits as WARN; none has a version bump or new tag.
 
 ## Update Discipline
 

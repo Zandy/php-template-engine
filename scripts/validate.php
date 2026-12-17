@@ -147,7 +147,7 @@ function zpte_validate_audit_points($src)
 $files = array();
 $rii = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tplDir, FilesystemIterator::SKIP_DOTS));
 foreach ($rii as $file) {
-    if ($file->isFile() && preg_match('/\.html?$/i', $file->getFilename())) {
+    if ($file->isFile() && preg_match('/\.(?:html?|zpte)$/i', $file->getFilename())) {
         $files[] = str_replace(DIRECTORY_SEPARATOR, '/', substr($file->getPathname(), strlen($tplDir)));
     }
 }

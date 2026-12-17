@@ -14,16 +14,18 @@ require_once __DIR__ . '/lib/TestKit.php';
 class ValidateCliTest extends TestKit
 {
     private $script;
+    private $precompileScript;
 
     public function __construct()
     {
         $this->script = dirname(__DIR__) . '/scripts/validate.php';
+        $this->precompileScript = dirname(__DIR__) . '/scripts/precompile.php';
     }
 
     /** 运行 CLI，返回 array(退出码, stdout) */
-    private function execCli($args)
+    private function execCli($args, $script = null)
     {
-        $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($this->script) . ' ' . $args . ' 2>&1';
+        $cmd = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script === null ? $this->script : $script) . ' ' . $args . ' 2>&1';
         $out = array();
         $code = 0;
         exec($cmd, $out, $code);
@@ -122,8 +124,41 @@ class ValidateCliTest extends TestKit
         );
         $this->assertTrue(isset($decoded['files'][0]['audit']) && count($decoded['files'][0]['audit']) === 4, '--audit --json 逐点审计数组');
 
+        // 9. 后缀扫描面：.zpte / .zpte.htm / .htm 均被 validate 与 precompile 发现处理
+        $mixedDir = $this->makeTplDir('mixed_ext', array(
+            'a.zpte' => '<p>{$x}</p>',
+            'b.zpte.htm' => '<p>{$x}</p>',
+            'c.htm' => '<p>{$x}</p>',
+            'sub/d.ZPTE' => '<p>{$x}</p>',
+        ));
+        list($code, $out) = $this->execCli(escapeshellarg($mixedDir));
+        $this->assertTrue($code === 0 && strpos($out, '4 个模板') !== false, 'validate 发现 .zpte / .zpte.htm / .htm / 大写 .ZPTE（共 4 个模板）', '实际: ' . $out);
+
+        $badZpteDir = $this->makeTplDir('bad_zpte', array('bad.zpte' => "<!--{if \$x}-->no close"));
+        list($code, $out) = $this->execCli(escapeshellarg($badZpteDir));
+        $this->assertTrue($code === 1 && strpos($out, '✗ bad.zpte') !== false && strpos($out, 'ZPTE101') !== false, 'validate 诊断纯 .zpte 结构错误', '实际: ' . $out);
+
+        $preCacheDir = $mixedDir . '_cache';
+        list($code, $out) = $this->execCli(escapeshellarg($mixedDir) . ' ' . escapeshellarg($preCacheDir), $this->precompileScript);
+        $this->assertTrue(
+            $code === 0 && strpos($out, '4 成功 / 0 失败（共 4 个模板）') !== false
+            && strpos($out, '✓ a.zpte') !== false && strpos($out, '✓ sub/d.ZPTE') !== false,
+            'precompile 预编译 .zpte / .zpte.htm / .htm / 大写 .ZPTE（4 成功）',
+            '实际: ' . $out
+        );
+        $preArtifacts = array();
+        if (is_dir($preCacheDir)) {
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($preCacheDir, FilesystemIterator::SKIP_DOTS));
+            foreach ($it as $f) {
+                if ($f->isFile() && substr($f->getFilename(), -4) === '.php') {
+                    $preArtifacts[] = $f->getFilename();
+                }
+            }
+        }
+        $this->assertTrue(count($preArtifacts) === 4, 'precompile 为 4 个模板各生成编译产物', '实际产物数: ' . count($preArtifacts));
+
         // 清理
-        foreach (array($okDir, $badDir, $nestedDir, $auditDir) as $d) {
+        foreach (array($okDir, $badDir, $nestedDir, $auditDir, $mixedDir, $badZpteDir, $preCacheDir) as $d) {
             $this->rmdir($d);
         }
 

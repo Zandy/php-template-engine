@@ -2277,7 +2277,9 @@ private static function escapeHaltHtml($value)
         // 被引擎覆盖后不再恢复。halt() 退出进程时 finally 不执行，无副作用。
         try {
 
-        if (strtolower(substr($tplFileName, -4)) != '.htm' && strtolower(substr($tplFileName, -5)) != '.html') {
+        // .htm / .html / .zpte 均视为完整模板后缀；其他名称（含无后缀）保持原逻辑补 .htm
+        $tplNameTail = strtolower(substr($tplFileName, -5));
+        if (substr($tplNameTail, -4) !== '.htm' && $tplNameTail !== '.html' && $tplNameTail !== '.zpte') {
             $tplFileName .= '.htm';
         }
         // ① 校验域：解析并校验模板目录/缓存目录（A1 拆分，halt 文案与顺序保持原样）
@@ -4538,6 +4540,7 @@ private static function escapeHaltHtml($value)
         // 历史缺陷：缓存文件名计算访问 pathinfo 的 extension 键，
         // 无扩展名模板产生 Undefined array key 警告 + strlen(null) 弃用，且文件名被截断 noext → noex.htm
         if (is_string($tplFileName) && strtolower(substr($tplFileName, -4)) != '.htm' && strtolower(substr($tplFileName, -5)) != '.html'
+            && strtolower(substr($tplFileName, -5)) != '.zpte'
             && !is_file($tplDir . $tplFileName) && is_file($tplDir . $tplFileName . '.htm')) {
             $tplFileName .= '.htm';
         }

@@ -8,7 +8,7 @@
  *   php scripts/precompile.php <模板目录> <缓存目录>
  *
  * 行为：
- *   - 递归扫描模板目录下全部 .htm/.html 文件（含子目录，相对路径作模板名）
+ *   - 递归扫描模板目录下全部 .htm/.html/.zpte 文件（含子目录，相对路径作模板名）
  *   - 逐个调用 outCache 编译（已新鲜者缓存命中跳过）
  *   - 继承/宏/片段缓存等插件语法需插件已加载（自动尝试 plugins/builtin.php）
  *   - 输出逐文件结果 + 汇总；任一失败退出码 1
@@ -55,7 +55,7 @@ if (!is_dir($cacheDir)) {
 $files = array();
 $rii = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tplDir, FilesystemIterator::SKIP_DOTS));
 foreach ($rii as $file) {
-    if ($file->isFile() && preg_match('/\.html?$/i', $file->getFilename())) {
+    if ($file->isFile() && preg_match('/\.(?:html?|zpte)$/i', $file->getFilename())) {
         $rel = substr($file->getPathname(), strlen($tplDir));
         $files[] = str_replace(DIRECTORY_SEPARATOR, '/', $rel);
     }
