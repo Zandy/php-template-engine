@@ -15,7 +15,7 @@
 | Framework bridges (PHP framework integration) | see GitHub organization | versioned independently; prior release lines required `^1.20.5`. **Both framework bridges at v1.1.1 / v1.1.0 and CLI at v0.1.1 (tagged 2026-12-17; prior v1.1.0 / v0.1.0 released on 2026-12-16)**: both bridges tighten the engine constraint to `^1.22.0` and expose stream/outStream and SSE (the view-framework bridge fixes real view attachment and upfront path/sandbox validation and adds a real subprocess runtime test for pure `defer="event"` SSE; the other bridge switches to pure PHP container registration); CLI ships `validate` / `precompile` / `gate` / `lint` with component cache/defer lint support and per-command exit-code contracts; v1.1.1 / v0.1.1 append `.zpte.htm` to the view-framework bridge's default view extensions (existing priority preserved, additive only) and unify CLI fixtures and docs on `.zpte.htm` |
 | Website | 1.0.0 (content synced from the engine docs, last sync: 2026-12-17 (v1.22.1 + released ecosystem matrix)) | docs / llms / playground synced from the engine repository (released ecosystem matrix synced on 2026-12-17); documentation sync and consistency checks hardened, failing closed when a custom engine root/docs source is incomplete or inconsistent |
 
-> Other unreleased main branches: Bench aligns the canonical `Zpte` name and
+> Other unreleased main branches: [Bench](https://github.com/Zandy/php-template-engine-bench) aligns the canonical `Zpte` name and
 > benchmark coverage/gate methodology, with non-zero ZPTE subprocess exits counted as FAIL and non-zero reference-engine subprocess exits as WARN; it has no version bump or new tag.
 
 ## Update Discipline

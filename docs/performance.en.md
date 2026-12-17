@@ -25,7 +25,7 @@ Zpte is a **compiled template engine** with the following performance characteri
   byte-identical output. **In steady state (opcache on) the four forms are on par** (v1.20.3
   release-grade re-test: 200KB text-page 0.06–0.08ms), **while opcache-off or the 2s post-deploy
   window still shows per-form gaps**: quote 0.46 / heredoc 0.84–0.92 / nowdoc 0.65–0.67 /
-  native 0.35–0.39ms (CLI rows: native -54% opcache-off / -62% prot2 vs heredoc; FPM-prot2 native 0.72 is an outlier; the v1.19.0 snapshot agrees) — see section 0.0c
+  native 0.35–0.39ms (CLI rows: native -54% opcache-off / -62% prot2 vs heredoc; FPM-prot2 native 0.72 is an outlier; the v1.19.0 snapshot agrees) — see section 0.0c and the [benchmark repository](https://github.com/Zandy/php-template-engine-bench)
 
 **Performance comparison**:
 - Compiled template engines (Zpte): performance close to native PHP
@@ -184,8 +184,10 @@ scenes are on par in steady state. Note: the 12-09 v1.20.0
 environment matrix (0.14–0.19 with no separation between environments) contradicts
 its own headline and is an invalid measurement — do not cite it. The switch value
 is part of the cache-key signature, so toggling invalidates old artifacts
-automatically. (Data: bench repository `results/2026-12-11-macos-php8.6-v1.20.3.md`
-environment matrix and the `results/2026-12-06-macos-php8.6.md` historical
+automatically. (Data: [bench repository](https://github.com/Zandy/php-template-engine-bench)
+[`results/2026-12-11-macos-php8.6-v1.20.3.md`](https://github.com/Zandy/php-template-engine-bench/blob/main/results/2026-12-11-macos-php8.6-v1.20.3.md)
+environment matrix and the
+[`results/2026-12-06-macos-php8.6.md`](https://github.com/Zandy/php-template-engine-bench/blob/main/results/2026-12-06-macos-php8.6.md) historical
 snapshot.)
 
 ### 0.1 Concurrent Compile Lock (built in)
@@ -381,3 +383,4 @@ echo "Runtime: {$runtime_time}ms per run\n";
 For more details, please refer to:
 - [Usage Guide](usage.md)
 - [API Reference](api.md)
+- [Benchmark repository (php-template-engine-bench)](https://github.com/Zandy/php-template-engine-bench) — cross-engine scenarios, environment matrix and release-grade results

@@ -268,6 +268,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 - [Extension Protocol](docs/extensions.md) — plugin development contract
 - [Security Guide](docs/security.md) — secure usage
 - [Performance Guide](docs/performance.md) — caching, precompile and compile lock
+- [Performance Benchmarks](https://github.com/Zandy/php-template-engine-bench) — reproducible cross-engine harness and release-grade results
 - [Editor Support](docs/editor.md) — LSP-hub IDE ecosystem (VSCode/JetBrains/Neovim/Zed)
 - [Version Matrix](docs/versions.en.md) — engine / LSP / editor / cache adapter versions
 - [AI assistant skill](skills/zpte-templates.en.md) — install into your AI coding assistant
@@ -701,6 +702,7 @@ v1.19 新增 `{|函数[:参数]|过滤器}` 函数输出语法——`{` 后紧�
 - [扩展协议](docs/extensions.md) - 插件开发契约 v1.0
 - [安全指南](docs/security.md) - 安全使用指南
 - [性能优化](docs/performance.md) - 缓存、预编译与编译锁
+- [性能基准仓](https://github.com/Zandy/php-template-engine-bench) - 可复现的跨引擎基准与发布级实测结果
 - [编辑器支持](docs/editor.md) - LSP 中心架构的 IDE 生态（VSCode/JetBrains/Neovim/Zed）
 - [版本矩阵](docs/versions.md) - 引擎 / LSP / 各编辑器 / 缓存适配版本对照
 - [AI 助手 skill](skills/zpte-templates.md) - 安装到 AI 编码助手（[English](skills/zpte-templates.en.md)）
