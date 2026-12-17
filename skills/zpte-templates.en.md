@@ -7,7 +7,7 @@ description: Write ZPTE (Zandy PHP Template Engine, static facade `Zpte` / insta
 
 ZPTE (Zandy PHP Template Engine, static facade `Zpte` / instance `ZpteEngine`) is a single-file template engine for PHP 5.6-8.6. Templates are a **pure HTML superset**:
 logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`) — uncompiled templates preview directly in the browser.
-Prefer the `.zpte.htm` suffix for template files (browser preview + dedicated file type); `.zpte` suits IDE-only projects. Legacy `.htm` remains fully compatible. Native pure-`.zpte` rendering and CLI scanning ship in the next release; on current released versions use `.zpte.htm` or `.htm`.
+Prefer the `.zpte.htm` suffix for template files (browser preview + dedicated file type); `.zpte` suits IDE-only projects. Legacy `.htm` remains fully compatible. Native pure-`.zpte` rendering and CLI scanning are supported since v1.22.1; on earlier versions use `.zpte.htm` or `.htm`.
 
 ## Syntax Rules
 

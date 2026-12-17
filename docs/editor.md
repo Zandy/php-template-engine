@@ -60,9 +60,9 @@ v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-dat
 > LSP 软件版本 0.6.1 与语言数据 0.6.1 均已发布（含 ICU `offset:N` 补全与
 > 循环元数据变量名对齐）。
 
-**未发布 main** 已在 0.6.1 之上对齐引擎 v1.21 / v1.22 语法面：
+**0.7.0（2026-12-16 已发布）** 已在 0.6.1 之上对齐引擎 v1.21 / v1.22 语法面：
 
-| 能力 | main 对齐状态 |
+| 能力 | 0.7.0 对齐状态 |
 |---|---|
 | 语言数据与块结构 | ✅ 新增 `props` 契约（v1.21.2）；`component` / `embed` 补齐 `with=[…]` 表达式传参与骨架 block / parent 说明（v1.21.1）、`cache` / `cache-key` / `cache-tags` 和 `defer` 四模式（v1.22）；补齐 `/component` / `/slot` / `/embed` 闭合条目，修复合法组件块的闭合诊断、折叠、大纲与着色；新增 `aliasOf` 与自带 `attributes` 同时声明的冲突校验 |
 | 补全 / 悬停 | ✅ `component` / `embed` 属性名（name / with / cache / cache-key / cache-tags / defer）、`defer` 的 append / script / event / esi 取值，以及 `props` 九类型与 `required` 修饰补全；结构化属性数据带中英说明 |
@@ -70,7 +70,7 @@ v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-dat
 | semanticTokens / quickfix / formatting | ✅ 组件参数内的 `with` 关键字着色与缺 `=` quickfix 同权覆盖 component / embed；component 闭合标签参与块格式化深度 |
 | 诊断入口 | ✅ 优先调用引擎 v1.21+ 真身 `Zpte::validateDetailed()`，旧引擎回退 `Zandy_Template::validateDetailed()` |
 
-> 上述 main 对齐尚未随新周边版本发布；服务器与语言数据的版本号均仍保持 0.6.1。
+> 上述对齐已随 LSP 0.7.0 发布（服务器与语言数据版本号均为 0.7.0），VSCode 扩展 0.7.1 内置该 server。
 
 ## 高亮职责契约
 
@@ -89,8 +89,8 @@ v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-dat
 - **新增示例与模板推荐 `.zpte.htm`**：浏览器可直接以 HTML 预览未编译模板，同时作为专属文件类型被各端插件识别，不污染普通 `.htm`。
 - **`.zpte` 适合纯 IDE 项目**：不面向浏览器直接预览、仅在编辑器内开发的纯模板项目可全端零配置使用。
 - **旧 `.htm` 后缀仍完全兼容**：引擎与框架桥继续支持既有 `.htm` 模板；编辑器插件不主动接管普通 `.htm`（需要时可在编辑器 `files.associations` 中手动关联）。
-- **各端支持现状**：当前 main / 开发版各端（引擎 / PhpStorm（JetBrains 插件）/ OpenIDEA / Vim / VSCode / 视图框架桥，见 [GitHub 组织仓库](https://github.com/Zandy)）均已支持 `.zpte.htm` 与 `.zpte`。
-- **引擎后缀解析口径**：当前未发布 main 的 `outCache` / `outString` / `includeTemplate` 及 `template` / `extends` / `component` 原生识别 `.zpte` 与 `.zpte.htm`（大小写不敏感，不再为 `.zpte` 追加 `.htm`），`validate` / `precompile` CLI 同步扫描 `.zpte`；无后缀模板名仍自动补 `.htm`。已发布引擎版本可直接渲染以 `.htm` 结尾的 `.zpte.htm`，纯 `.zpte` 原生解析随下一版本发布。
+- **各端支持现状**：当前各端已发布版本（引擎 / PhpStorm（JetBrains 插件）/ OpenIDEA / Vim / VSCode / 视图框架桥，见 [GitHub 组织仓库](https://github.com/Zandy)）均已支持 `.zpte.htm` 与 `.zpte`。
+- **引擎后缀解析口径**：自 v1.22.1 起，`outCache` / `outString` / `includeTemplate` 及 `template` / `extends` / `component` 原生识别 `.zpte` 与 `.zpte.htm`（大小写不敏感，不再为 `.zpte` 追加 `.htm`），`validate` / `precompile` / `watch` CLI 同步扫描 `.zpte`；无后缀模板名仍自动补 `.htm`。更早版本可直接渲染以 `.htm` 结尾的 `.zpte.htm`，纯 `.zpte` 原生解析自 v1.22.1 起支持。
 
 ## 编辑器接入
 

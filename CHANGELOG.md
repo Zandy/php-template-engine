@@ -1,5 +1,22 @@
 # 更新日志
 
+## v1.22.1（2026-12-17）
+
+**原生 `.zpte` 模板后缀与 CLI 扫描闭环**——引擎原生识别纯 `.zpte` 模板，
+示例模板统一 `.zpte.htm`，测试缓存目录卫生修复。
+
+- **原生 `.zpte` 后缀解析**（`Template.php`）：`outCache` / `outHTML` 将
+  `.zpte`（大小写不敏感）视为完整模板后缀，不再追加 `.htm`，`outString` /
+  `includeTemplate` / `template` / `extends` 随之原生支持纯 `.zpte` 渲染；
+  无后缀模板名仍自动补 `.htm`，旧 `.htm` 后缀保持完全兼容
+- **CLI 扫描同步**（`scripts/validate.php` / `scripts/precompile.php` /
+  `scripts/watch.php`）：目录扫描与监视快照同步纳入 `.zpte` 模板；
+  `watch` 补齐重编译异常捕获与非阻塞管道排空
+- **示例模板统一 `.zpte.htm`**：51 个示例模板统一为 `.zpte.htm` 后缀，
+  同步更新模板内部引用、测试与文档后缀推荐口径
+- **test**：新增 `WatchCliTest`；基本与链式测试缓存改用系统临时目录，
+  原生子进程测试临时目录清理，避免只读挂载失败与源码目录污染
+
 ## v1.22.0（2026-12-16）
 
 **组件级输出缓存与流式延迟渲染**——慢组件性能与首屏交付范式升级，
