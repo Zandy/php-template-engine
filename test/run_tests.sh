@@ -107,6 +107,10 @@ run_test DeterminismTest.php
 echo "0g. 运行 validate CLI 测试..."
 run_test ValidateCliTest.php
 
+# 运行 watch CLI 测试（模板后缀快照识别与变更重编译）
+echo "0g2. 运行 watch CLI 测试..."
+run_test WatchCliTest.php
+
 # 运行格式合规测试（v1.14.0：PhpStorm 默认风格 CI 守卫）
 echo "0h. 运行格式合规测试..."
 run_test CodeStyleTest.php

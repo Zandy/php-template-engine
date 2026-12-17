@@ -52,7 +52,7 @@ function watchSnapshot($dir, $base)
         new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)
     );
     foreach ($it as $f) {
-        if (!$f->isFile() || !preg_match('/\.(htm|html)$/i', $f->getFilename())) {
+        if (!$f->isFile() || !preg_match('/\.(?:html?|zpte)$/i', $f->getFilename())) {
             continue;
         }
         $rel = ltrim(substr($f->getPathname(), strlen($base)), '/\\');
@@ -77,6 +77,9 @@ while (true) {
             try {
                 Zpte::outCache($rel, $tplDir, $cacheDir, true);
                 printf("[watch] 重编译 %s（%.1fms）\n", $rel, (microtime(true) - $t0) * 1000);
+            } catch (Exception $e) {
+                // PHP 5.6 无 Throwable，ZpteError 继承 Exception，须先捕获
+                printf("[watch] 编译失败 %s: %s\n", $rel, mb_substr($e->getMessage(), 0, 80));
             } catch (Throwable $e) {
                 printf("[watch] 编译失败 %s: %s\n", $rel, mb_substr($e->getMessage(), 0, 80));
             }
