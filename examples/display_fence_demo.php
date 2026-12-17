@@ -24,7 +24,7 @@ $engine = Zpte::engine(array(
 if (!is_dir($tplDir)) {
     mkdir($tplDir, 0777, true);
 }
-file_put_contents($tplDir . 'display_fence_demo.htm',
+file_put_contents($tplDir . 'display_fence_demo.zpte.htm',
     "## 语法速览\n" .
     "\n" .
     "```\n" .
@@ -37,7 +37,7 @@ file_put_contents($tplDir . 'display_fence_demo.htm',
 
 /* 栅栏内 if 指令逐字输出（即使 $user 未定义也不报错不执行）；
  * 栅栏外同一指令正常执行 */
-$html = $engine->outString('display_fence_demo.htm', array('user' => '张三'), true);
+$html = $engine->outString('display_fence_demo.zpte.htm', array('user' => '张三'), true);
 echo $html, "\n";
 
 /* 断言形态（教学自检） */

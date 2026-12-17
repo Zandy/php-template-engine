@@ -13,6 +13,7 @@
 
 - Single-file core `Template.php` + `plugins/` directory, no composer dependencies
 - Syntax: `<!--{directive}-->` for logic + `{$var}` for output — templates are a pure HTML superset; delimiters fully configurable (4 constants, any reasonable combination with lexical disambiguation)
+- Template file suffix: `.zpte.htm` recommended for new templates/examples (browser HTML preview + dedicated editor file type); `.zpte` for IDE-only projects; legacy `.htm` remains fully compatible
 - Compiles to PHP artifacts (default product syntax: quote — single-quoted echo merging; heredoc/nowdoc/native selectable), cached in `tplCacheBaseDir`, with a concurrent compile lock
 - One codebase for PHP 5.6-8.6; instantiated API (v1.9+) alongside the static API
 - Current release: **v1.22.0** — published on Packagist as `zandy/php-template-engine`
@@ -151,7 +152,7 @@ Chaining: `{$v|truncate:50|upper|escape}`; arrays chain into json: `{$arr|revers
 ```html
 <!--{if $condition}-->
 <!--{loop $items as $item}-->
-<!--{template header.htm}-->
+<!--{template header.zpte.htm}-->
 ```
 
 ### 变量输出
@@ -468,7 +469,7 @@ $engine = Zpte::engine(array(
     'auto_escape' => true,
     'tpl_sandbox' => true,
 ));
-echo $engine->outString('hello.htm', array('name' => 'W'));  // 渲染（vars 显式传递）
+echo $engine->outString('hello.zpte.htm', array('name' => 'W'));  // 渲染（vars 显式传递）
 $code = $engine->parse('{$x}');                              // 编译
 $diags = $engine->validate($tpl);                            // 结构诊断
 ```
@@ -940,14 +941,14 @@ require_once 'plugins/template-inheritance.php';
 声明模板继承关系，必须在模板的第一行（忽略空白和注释）：
 
 ```html
-<!--{extends base.htm}-->
+<!--{extends base.zpte.htm}-->
 ```
 
 **说明**：
 - `extends` 指令必须在模板的第一行（UTF-8 BOM 会被自动剥离，不破坏该判定）
 - `extends` 前存在文本内容时编译期明确报错（历史实现静默失效并丢弃 block 内容）
 - 支持相对路径和绝对路径
-- 支持字符串字面量：`<!--{extends 'base.htm'}-->` 或 `<!--{extends "base.htm"}-->`
+- 支持字符串字面量：`<!--{extends 'base.zpte.htm'}-->` 或 `<!--{extends "base.zpte.htm"}-->`
 
 ### block 指令
 
@@ -995,7 +996,7 @@ require_once 'plugins/template-inheritance.php';
 
 ### 完整示例
 
-**父模板 base.htm**：
+**父模板 base.zpte.htm**：
 ```html
 <!DOCTYPE html>
 <html>
@@ -1010,9 +1011,9 @@ require_once 'plugins/template-inheritance.php';
 </html>
 ```
 
-**子模板 page.htm**：
+**子模板 page.zpte.htm**：
 ```html
-<!--{extends base.htm}-->
+<!--{extends base.zpte.htm}-->
 
 <!--{block name="title"}-->页面标题<!--{/block}-->
 
@@ -1027,21 +1028,21 @@ require_once 'plugins/template-inheritance.php';
 支持多层继承（A extends B, B extends C）：
 
 ```html
-<!-- layout.htm -->
+<!-- layout.zpte.htm -->
 <!DOCTYPE html>
 <html>
 <head><!--{block name="head"}--><!--{/block}--></head>
 <body><!--{block name="body"}--><!--{/block}--></body>
 </html>
 
-<!-- base.htm -->
-<!--{extends layout.htm}-->
+<!-- base.zpte.htm -->
+<!--{extends layout.zpte.htm}-->
 <!--{block name="head"}-->
     <title><!--{block name="title"}-->默认标题<!--{/block}--></title>
 <!--{/block}-->
 
-<!-- page.htm -->
-<!--{extends base.htm}-->
+<!-- page.zpte.htm -->
+<!--{extends base.zpte.htm}-->
 <!--{block name="title"}-->页面标题<!--{/block}-->
 ```
 
@@ -1191,8 +1192,8 @@ zpte_reset_fragment_cache_stats();
 ### 基本语法
 
 ```html
-<!--{template header.htm}-->
-<!--{template ../common/footer.htm}-->
+<!--{template header.zpte.htm}-->
+<!--{template ../common/footer.zpte.htm}-->
 ```
 
 ### 路径规则
@@ -1202,18 +1203,18 @@ zpte_reset_fragment_cache_stats();
 例如目录结构：
 ```
 common/
-  ├── header.htm
-  └── footer.htm
+  ├── header.zpte.htm
+  └── footer.zpte.htm
 index/
-  ├── index.htm
-  └── menu.htm
+  ├── index.zpte.htm
+  └── menu.zpte.htm
 ```
 
-在 `index/index.htm` 中：
+在 `index/index.zpte.htm` 中：
 ```html
-<!--{template ../common/header.htm}-->
-<!--{template menu.htm}-->
-<!--{template ../common/footer.htm}-->
+<!--{template ../common/header.zpte.htm}-->
+<!--{template menu.zpte.htm}-->
+<!--{template ../common/footer.zpte.htm}-->
 ```
 
 ## 组件与槽（component / slot / embed）
@@ -1225,7 +1226,7 @@ index/
 ### 消费方语法
 
 ```html
-<!--{component name="alert.htm" type="danger"}-->
+<!--{component name="alert.zpte.htm" type="danger"}-->
     磁盘空间不足！
     <!--{slot name="footer"}-->请清理临时目录<!--{/slot}-->
 <!--{/component}-->
@@ -1239,7 +1240,7 @@ index/
 
 ### 组件模板语法
 
-文件 `alert.htm`（组件模板）：
+文件 `alert.zpte.htm`（组件模板）：
 
 ```html
 <div class="alert-{$type}">
@@ -1272,7 +1273,7 @@ index/
 内层组件的落点读内层注入，外层槽互不串扰。
 
 ```html
-<!--{component name="outer.htm"}-->页面主内容
+<!--{component name="outer.zpte.htm"}-->页面主内容
     <!--{slot name="footer"}-->页面页脚<!--{/slot}-->
 <!--{/component}-->
 ```
@@ -1620,9 +1621,9 @@ v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `cus
 ## template 传参（with=）
 
 ```html
-<!--{template child.htm}-->                            <!-- 传统包含：子模板继承当前作用域全部变量 -->
-<!--{template child.htm with=["k"=>"v"]}-->            <!-- with 传参：数组表达式，键值注入子模板 -->
-<!--{template child.htm with=$data}-->                 <!-- 表达式：变量/函数返回的数组均可 -->
+<!--{template child.zpte.htm}-->                            <!-- 传统包含：子模板继承当前作用域全部变量 -->
+<!--{template child.zpte.htm with=["k"=>"v"]}-->            <!-- with 传参：数组表达式，键值注入子模板 -->
+<!--{template child.zpte.htm with=$data}-->                 <!-- 表达式：变量/函数返回的数组均可 -->
 ```
 
 - **上下文继承**：with 之外，子模板仍继承调用方作用域全部变量（与无 with 一致）
@@ -1789,10 +1790,10 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "空白控制·闭合标签双侧", "tpl": "A <!--{if $a}-->X<!--{-/if-}--> B", "vars": {"a": true}, "expect": "A XB"},
   {"name": "空白控制·无空白无副作用", "tpl": "A<!--{-if $a-}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
   {"name": "空白控制·跨行修剪", "tpl": "A\n\n<!--{-if $a}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
-  {"name": "template with 基本传参", "tpl": "<!--{template child.htm with=[\"k\"=>\"v\"]}-->", "files": {"child.htm": "K={$k}"}, "expect": "K=v"},
-  {"name": "template with 覆盖上下文", "tpl": "<!--{template child.htm with=[\"a\"=>\"new\"]}-->", "vars": {"a": "old"}, "files": {"child.htm": "{$a}"}, "expect": "new"},
-  {"name": "template with 继承上下文", "tpl": "<!--{template child.htm with=[\"b\"=>\"B\"]}-->", "vars": {"a": "A"}, "files": {"child.htm": "{$a}-{$b}"}, "expect": "A-B"},
-  {"name": "template with 作用域隔离", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"inner\"]}-->[{$tmp}]", "vars": {"tmp": "outer"}, "files": {"child.htm": "{$tmp}"}, "expect": "inner[outer]"},
+  {"name": "template with 基本传参", "tpl": "<!--{template child.zpte.htm with=[\"k\"=>\"v\"]}-->", "files": {"child.zpte.htm": "K={$k}"}, "expect": "K=v"},
+  {"name": "template with 覆盖上下文", "tpl": "<!--{template child.zpte.htm with=[\"a\"=>\"new\"]}-->", "vars": {"a": "old"}, "files": {"child.zpte.htm": "{$a}"}, "expect": "new"},
+  {"name": "template with 继承上下文", "tpl": "<!--{template child.zpte.htm with=[\"b\"=>\"B\"]}-->", "vars": {"a": "A"}, "files": {"child.zpte.htm": "{$a}-{$b}"}, "expect": "A-B"},
+  {"name": "template with 作用域隔离", "tpl": "<!--{template child.zpte.htm with=[\"tmp\"=>\"inner\"]}-->[{$tmp}]", "vars": {"tmp": "outer"}, "files": {"child.zpte.htm": "{$tmp}"}, "expect": "inner[outer]"},
   {"name": "is int 测试", "tpl": "<!--{if $n is int}-->I<!--{/if}-->", "vars": {"n": 5}, "expect": "I"},
   {"name": "is not int 测试", "tpl": "<!--{if $s is not int}-->NI<!--{/if}-->", "vars": {"s": "x"}, "expect": "NI"},
   {"name": "is string 测试", "tpl": "<!--{if $s is string}-->S<!--{/if}-->", "vars": {"s": "x"}, "expect": "S"},
@@ -1805,14 +1806,14 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "is not numeric 测试", "tpl": "<!--{if $s is not numeric}-->NN<!--{/if}-->", "vars": {"s": "abc"}, "expect": "NN"},
   {"name": "is 链式含新类型", "tpl": "<!--{if $a is int and $b is string}-->OK<!--{/if}-->", "vars": {"a": 1, "b": "x"}, "expect": "OK"},
   {"name": "is 省略主语组合含新类型", "tpl": "<!--{if $a is int and is not string}-->OK<!--{/if}-->", "vars": {"a": 1}, "expect": "OK"},
-  {"name": "template with only 隔离", "tpl": "<!--{template child.htm with=[\"a\"=>\"A\"] only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$a}/{$ctx|default:\"无\"}"}, "expect": "A/无"},
-  {"name": "template 裸 only 空上下文", "tpl": "<!--{template child.htm only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$ctx|default:\"无\"}"}, "expect": "无"},
-  {"name": "组件与槽·基础（attrs+默认槽）", "tpl": "<!--{component name=\"card.htm\" tone=\"red\"}-->警告内容<!--{/component}-->", "files": {"card.htm": "<div class=\"c-{$tone}\"><!--{slot}-->（空）<!--{/slot}--></div>"}, "plugins": ["component"], "expect": "<div class=\"c-red\">警告内容</div>"},
-  {"name": "组件与槽·具名槽注入+默认降级", "tpl": "<!--{component name=\"card2.htm\"}-->主文<!--{slot name=\"foot\"}-->脚注<!--{/slot}--><!--{/component}-->", "files": {"card2.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>脚注</f></main>"},
-  {"name": "组件与槽·未注入落点输出默认", "tpl": "<!--{component name=\"card3.htm\"}-->主文<!--{/component}-->", "files": {"card3.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>（无）</f></main>"},
-  {"name": "组件与槽·embed 同义", "tpl": "<!--{embed name=\"card4.htm\"}-->嵌入<!--{/embed}-->", "files": {"card4.htm": "<e><!--{slot}-->（空）<!--{/slot}--></e>"}, "plugins": ["component"], "expect": "<e>嵌入</e>"},
+  {"name": "template with only 隔离", "tpl": "<!--{template child.zpte.htm with=[\"a\"=>\"A\"] only}-->", "vars": {"ctx": "C"}, "files": {"child.zpte.htm": "{$a}/{$ctx|default:\"无\"}"}, "expect": "A/无"},
+  {"name": "template 裸 only 空上下文", "tpl": "<!--{template child.zpte.htm only}-->", "vars": {"ctx": "C"}, "files": {"child.zpte.htm": "{$ctx|default:\"无\"}"}, "expect": "无"},
+  {"name": "组件与槽·基础（attrs+默认槽）", "tpl": "<!--{component name=\"card.zpte.htm\" tone=\"red\"}-->警告内容<!--{/component}-->", "files": {"card.zpte.htm": "<div class=\"c-{$tone}\"><!--{slot}-->（空）<!--{/slot}--></div>"}, "plugins": ["component"], "expect": "<div class=\"c-red\">警告内容</div>"},
+  {"name": "组件与槽·具名槽注入+默认降级", "tpl": "<!--{component name=\"card2.zpte.htm\"}-->主文<!--{slot name=\"foot\"}-->脚注<!--{/slot}--><!--{/component}-->", "files": {"card2.zpte.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>脚注</f></main>"},
+  {"name": "组件与槽·未注入落点输出默认", "tpl": "<!--{component name=\"card3.zpte.htm\"}-->主文<!--{/component}-->", "files": {"card3.zpte.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>（无）</f></main>"},
+  {"name": "组件与槽·embed 同义", "tpl": "<!--{embed name=\"card4.zpte.htm\"}-->嵌入<!--{/embed}-->", "files": {"card4.zpte.htm": "<e><!--{slot}-->（空）<!--{/slot}--></e>"}, "plugins": ["component"], "expect": "<e>嵌入</e>"},
   {"name": "组件与槽·组件外 slot 透传", "tpl": "<!--{slot}-->孤槽<!--{/slot}-->", "plugins": ["component"], "expect": "孤槽"},
-  {"name": "template with only 不影响调用方", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"in\"] only}-->[{$tmp|default:\"外\"}]", "files": {"child.htm": "{$tmp}"}, "expect": "in[外]"},
+  {"name": "template with only 不影响调用方", "tpl": "<!--{template child.zpte.htm with=[\"tmp\"=>\"in\"] only}-->[{$tmp|default:\"外\"}]", "files": {"child.zpte.htm": "{$tmp}"}, "expect": "in[外]"},
   {"name": "插件 page_links 基础", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d}", "vars": {"p": 2, "tp": 3}, "expect": "<a href=\"?page=1\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-current\">2</span><a href=\"?page=3\">3</a><a href=\"?page=3\" class=\"page-next\">&raquo;</a>"},
   {"name": "插件 page_links 省略号", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d,1}", "vars": {"p": 5, "tp": 10}, "expect": "<a href=\"?page=4\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=4\">4</a><span class=\"page-current\">5</span><a href=\"?page=6\">6</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=10\">10</a><a href=\"?page=6\" class=\"page-next\">&raquo;</a>"},
   {"name": "插件 asset 外部 URL 原样", "plugins": ["asset"], "tpl": "{\"http://cdn.example.com/a.css\"|asset}", "expect": "http://cdn.example.com/a.css"},
@@ -2202,11 +2203,11 @@ public static function outString(
 ```php
 // 方式1：使用全局变量（向后兼容）
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 echo $html;
 
 // 方式2：显式传递变量（推荐，更安全）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -2216,7 +2217,7 @@ echo $html;
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## outCache()
@@ -2249,16 +2250,16 @@ public static function outCache(
 
 ```php
 // 方式1：使用 includeTemplate()（推荐，支持安全模式）
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 
 // 方式2：手动 include（需要手动处理变量）
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars(['user' => $user]));
 include $cacheFile;
 
 // 方式3：使用全局变量（向后兼容，但不推荐）
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract($GLOBALS);  // ⚠️ 安全问题
 include $cacheFile;
 ```
@@ -2296,16 +2297,16 @@ public static function includeTemplate(
 ```php
 // 方式1：使用全局变量（向后兼容）
 $GLOBALS['user'] = $user;
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 
 // 方式2：显式传递变量（推荐，更安全）
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 
 // 方式3：配置白名单模式
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## includeCompiledWithVars()
@@ -2510,7 +2511,7 @@ public static function clearDeprecations(): void
 
 ```php
 Zpte::clearDeprecations();
-$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 foreach (Zpte::getDeprecations() as $d) {
     error_log('[弃用] ' . $d['key'] . '：' . $d['message']);   // CI 中非空即告警
 }
@@ -2525,7 +2526,7 @@ foreach (Zpte::getDeprecations() as $d) {
 ```php
 Zpte::setSiteConfValue('tpl_error_mode', 'exception');   // 或 define('ZPTE_ERROR_MODE', 'exception')
 try {
-    Zpte::outString('page.htm', $tplDir, $cacheDir);
+    Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 } catch (ZpteError $e) {
     // $e->zpteCode      规范诊断码（ZPTE1xx）
     // $e->legacyCode    历史码（ZTE1xx；仅异常载荷保留，validateDetailed 输出已移除）
@@ -2713,7 +2714,7 @@ int|null - 模板行号；无映射返回 null（精确未命中时向前找最�
 
 ```php
 try {
-    Zpte::outString('page.htm', $tplDir, $cacheDir);
+    Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 } catch (Throwable $e) {
     $tplLine = Zpte::mapCompiledLine($e->getLine());
     echo "模板第 ", var_export($tplLine, true), " 行出错: ", $e->getMessage();
@@ -2747,7 +2748,7 @@ public static function getTemplateVars(array|null $explicitVars = null): array
 
 ```php
 // 方式1：显式传递变量（推荐）
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars(['user' => $user]));
 include $cacheFile;
 
@@ -2755,7 +2756,7 @@ include $cacheFile;
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars());  // 使用配置的白名单
 include $cacheFile;
 ```
@@ -2792,13 +2793,13 @@ public static function out(
 
 ```php
 // 返回 HTML 内容
-$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 
 // 返回缓存文件路径
-$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 
 // 返回可 eval 的字符串
-$code = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+$code = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
 eval($code);
 ```
 
@@ -2836,10 +2837,10 @@ public static function outHTML(
 
 ```php
 // 返回 HTML 文件路径
-$htmlFile = Zpte::outHTML('template.htm', $tplDir, $cacheDir);
+$htmlFile = Zpte::outHTML('template.zpte.htm', $tplDir, $cacheDir);
 
 // 返回 HTML 内容
-$htmlContent = Zpte::outHTML('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$htmlContent = Zpte::outHTML('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 ```
 
 ## outEval()
@@ -2864,7 +2865,7 @@ public static function outEval(string $tplFileName, string $tplDir = ''): string
 ### 使用示例
 
 ```php
-$code = Zpte::outEval('template.htm', $tplDir);
+$code = Zpte::outEval('template.zpte.htm', $tplDir);
 if ($code !== false) {
     ob_start();
     eval($code);
@@ -2899,8 +2900,8 @@ public static function check_syntax(string $filename, string $tplName = '', bool
 ### 使用示例
 
 ```php
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
-$result = Zpte::check_syntax($cacheFile, 'template.htm');
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
+$result = Zpte::check_syntax($cacheFile, 'template.zpte.htm');
 // 能执行到这里即语法正确（$result === true）；语法错误已在内部 halt
 ```
 
@@ -2994,7 +2995,7 @@ public static function clearCache(string $cacheDir = '', string $tplFileName = '
 ```php
 Zpte::clearCache();                  // 全清（回退 siteConf.tplCacheBaseDir）
 Zpte::clearCache('/path/cache/');    // 全清指定目录
-Zpte::clearCache('', 'index.htm');   // 只清 index.htm 的产物
+Zpte::clearCache('', 'index.zpte.htm');   // 只清 index.zpte.htm 的产物
 ```
 
 > 只清编译产物（zptec 子树），不触碰片段缓存——片段缓存清理用
@@ -3268,7 +3269,7 @@ public static function fragmentRuntimeUnset(string $key): void
 返回编译后的 PHP 文件路径
 
 ```php
-$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 include $cacheFile;
 ```
 
@@ -3277,7 +3278,7 @@ include $cacheFile;
 返回 HTML 文件路径
 
 ```php
-$htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+$htmlFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
 ```
 
 ### ZANDY_TEMPLATE_CACHE_MOD_EVAL (4)
@@ -3285,7 +3286,7 @@ $htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_
 返回可 eval 的字符串
 
 ```php
-$code = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+$code = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
 eval($code);
 ```
 
@@ -3294,7 +3295,7 @@ eval($code);
 返回 HTML 内容
 
 ```php
-$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 echo $html;
 ```
 
@@ -3790,11 +3791,11 @@ $GLOBALS['siteConf'] = array(
 );
 
 // 方式1：返回 HTML 字符串（推荐）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 echo $html;
 
 // 方式2：直接 include（直接显示结果）
-include Zpte::outCache('template.htm', $tplDir, $cacheDir);
+include Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## 变量传递方式
@@ -3807,7 +3808,7 @@ include Zpte::outCache('template.htm', $tplDir, $cacheDir);
 // 使用全局变量（最简单，向后兼容）
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **特点**：
@@ -3825,7 +3826,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // 使用方式不变
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **特点**：
@@ -3836,9 +3837,9 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ### 方式3：显式传递模式（最安全）
 
 > **模板间传参（v1.12.0）**：template 指令支持 with= 传参与 only 隔离——
-> `<!--{template child.htm with=["k"=>$v]}-->`（继承上下文 + with 覆盖）、
-> `<!--{template child.htm with=[...] only}-->`（只传 with 不继承）、
-> `<!--{template child.htm only}-->`（空上下文隔离包含）。
+> `<!--{template child.zpte.htm with=["k"=>$v]}-->`（继承上下文 + with 覆盖）、
+> `<!--{template child.zpte.htm with=[...] only}-->`（只传 with 不继承）、
+> `<!--{template child.zpte.htm only}-->`（空上下文隔离包含）。
 > 详见 syntax.md「template 传参」。
 
 ### 方式3.1：按需插件（v1.12.0）
@@ -3858,7 +3859,7 @@ require_once 'plugins/seo.php';         // seo_meta/seo_og/seo_jsonld
 
 ```php
 // 显式传递变量，完全控制变量访问
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'items' => $items
@@ -3896,10 +3897,10 @@ $cacheDir = '/path/to/cache/';
 
 // 方式1：使用全局变量（向后兼容）
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // 方式2：显式传递（推荐，更安全）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### 场景2：函数内部使用
@@ -3917,7 +3918,7 @@ function renderUserProfile($userId) {
     $stats = getUserStats($userId);
     
     // 推荐：显式传递（避免污染全局变量）
-    return Zpte::outString('user_profile.htm', $tplDir, $cacheDir, false, [
+    return Zpte::outString('user_profile.zpte.htm', $tplDir, $cacheDir, false, [
         'user' => $user,
         'posts' => $posts,
         'stats' => $stats
@@ -3940,7 +3941,7 @@ class UserController {
         $posts = $this->getUserPosts($userId);
         
         // 推荐：显式传递
-        return Zpte::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        return Zpte::outString('user_profile.zpte.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -3951,7 +3952,7 @@ class UserController {
         $user = $this->getUserById($userId);
         $posts = $this->getUserPosts($userId);
         
-        Zpte::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        Zpte::includeTemplate('user_profile.zpte.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -3965,7 +3966,7 @@ class UserController {
 <?php
 // 面向过程使用
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars());  // 使用配置模式
 include $cacheFile;
 
@@ -3974,12 +3975,12 @@ function renderPage() {
     $user = getUser();
     
     // 方式1：使用 includeTemplate()（最推荐）
-    Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
+    Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, [
         'user' => $user
     ]);
     
     // 方式2：使用 getTemplateVars() 辅助函数
-    $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+    $cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
     extract(Zpte::getTemplateVars(['user' => $user]));
     include $cacheFile;
 }
@@ -3988,7 +3989,7 @@ function renderPage() {
 ### 场景5：使用模板测试（Tests）语法
 
 ```html
-<!-- user_list.htm -->
+<!-- user_list.zpte.htm -->
 <!--{if $users is array and is not empty}-->
     <ul>
         <!--{loop $users as $user}-->
@@ -4087,13 +4088,13 @@ require_once 'plugins/macros.php';
 
 ```html
 <!-- 页面（消费方）-->
-<!--{component name="alert.htm" type="danger"}-->
+<!--{component name="alert.zpte.htm" type="danger"}-->
     磁盘空间不足！
     <!--{slot name="footer"}-->请清理临时目录<!--{/slot}-->
 <!--{/component}-->
 ```
 
-组件模板 `alert.htm`：
+组件模板 `alert.zpte.htm`：
 
 ```html
 <div class="alert-{$type}">
@@ -4260,7 +4261,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 **高安全要求**：
 ```php
 // 使用显式传递模式
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -4320,7 +4321,7 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
 零 IDE 依赖的模板开发入口——静态直出 + 模板渲染 + 热刷新：
 
 ```bash
-php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry index.htm
+php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry index.zpte.htm
 ```
 
 - 模板页自动注入热刷新探针：保存模板后浏览器自动 reload（模板树指纹轮询）；
@@ -4426,7 +4427,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // 使用方式不变
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **优点**：
@@ -4438,7 +4439,7 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 ```php
 // 显式传递变量，完全控制变量访问
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -4864,7 +4865,7 @@ htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
 ```php
 // 可以使用完全开放模式（默认），方便调试
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ### 生产环境
@@ -4874,14 +4875,14 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ### 高安全要求
 
 ```php
 // 推荐：显式传递模式
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -4893,7 +4894,7 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
 
 1. **使用显式传递模式**：
    ```php
-   $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+   $html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
        'user' => $user
    ]);
    ```
@@ -5012,13 +5013,13 @@ Zpte 是一个**编译型模板引擎**，具有以下性能特性：
 ```php
 // ✅ 推荐：充分利用缓存
 // 首次编译（较慢，约 30-50ms）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // 后续使用（很快，约 0.5-2ms，性能提升 90%+）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // 模板修改后，强制刷新（开发环境）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, true);
 ```
 
 ### 缓存目录优化
@@ -5144,17 +5145,17 @@ headline 矛盾，属失效测量，不应引用。开关值纳入缓存键签�
 ```php
 // ✅ 推荐：将大模板拆分为多个小模板
 // 大模板（不推荐）
-// template.htm (5000+ 行)
+// template.zpte.htm (5000+ 行)
 
 // 小模板（推荐）
-// header.htm
-// content.htm
-// footer.htm
+// header.zpte.htm
+// content.zpte.htm
+// footer.zpte.htm
 
 // 使用模板包含
-<!--{template header.htm}-->
-<!--{template content.htm}-->
-<!--{template footer.htm}-->
+<!--{template header.zpte.htm}-->
+<!--{template content.zpte.htm}-->
+<!--{template footer.zpte.htm}-->
 ```
 
 **原因**：
@@ -5191,13 +5192,13 @@ headline 矛盾，属失效测量，不应引用。开关值纳入缓存键签�
 
 ```php
 // ✅ 推荐：只传递需要的变量
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,      // 只传递模板需要的变量
     'data' => $data
 ]);
 
 // ❌ 不推荐：传递大量不需要的变量
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'unused1' => $large_array,  // 模板不需要，浪费内存
@@ -5257,14 +5258,14 @@ $large_array = [/* 10000+ 项 */];
 $chunk_size = 100;
 for ($i = 0; $i < count($large_array); $i += $chunk_size) {
     $chunk = array_slice($large_array, $i, $chunk_size);
-    $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
+    $html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, [
         'items' => $chunk
     ]);
     echo $html;
 }
 
 // ❌ 不推荐：一次性处理大数组
-$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, [
     'items' => $large_array  // 可能导致内存溢出
 ]);
 ```
@@ -5274,7 +5275,7 @@ $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
 ```php
 // ✅ 推荐：使用输出缓冲控制内存
 ob_start();
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 $html = ob_get_clean();
 
 // 对于大模板，可以设置输出缓冲大小
@@ -5290,14 +5291,14 @@ ini_set('output_buffering', '4096');
 ```php
 // 测试编译性能
 $start = microtime(true);
-Zpte::outCache('template.htm', $tplDir, $cacheDir, true);
+Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir, true);
 $compile_time = (microtime(true) - $start) * 1000;  // 毫秒
 
 // 测试运行时性能
 $iterations = 100;
 $start = microtime(true);
 for ($i = 0; $i < $iterations; $i++) {
-    Zpte::outString('template.htm', $tplDir, $cacheDir);
+    Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 }
 $runtime_time = ((microtime(true) - $start) / $iterations) * 1000;  // 毫秒/次
 
@@ -5913,14 +5914,14 @@ $a is array and is not empty （链式省略主语）
 | 语法 | 说明 |
 |---|---|
 | `<!--{extends expr}-->` + `<!--{block name}-->` | 模板继承（parent/append/prepend，多层） |
-| `<!--{template page.htm}-->` / `<!--{template "t.htm" with=["k"=>v] only}-->` | 模板包含 / 带参包含 / 隔离模式 |
+| `<!--{template page.zpte.htm}-->` / `<!--{template "t.zpte.htm" with=["k"=>v] only}-->` | 模板包含 / 带参包含 / 隔离模式 |
 | `<!--{include helper.php}-->` / `<!--{include_once …}-->` | PHP 文件包含（引号可选，v1.17；按 PHP 语义执行，非模板） |
 | `<!--{macro name="f" a=""}-->…<!--{/macro}-->` | 宏（plugins/macros.php） |
 | `<!--{props title="默认" count:int="0" kind:required}-->` | 组件属性契约（plugins/component.php：默认值 / 类型 / 必填校验；int/float/bool 支持 k="v" 字面量强转，array/object 须用 with 传参） |
-| `<!--{component name="c.htm" cache="3600" cache-key="k" cache-tags="t"}-->` | 组件级输出缓存（纯静态组件体；改骨架/attrs/配置自动失效；支持标签清理与 PSR-16） |
-| `<!--{component name="slow.htm" defer}-->` | 流式延迟组件（plugins/component-defer.php；defer="append/script/event/esi"，配合 `Zpte::stream()` / `Zpte::outStream()`） |
+| `<!--{component name="c.zpte.htm" cache="3600" cache-key="k" cache-tags="t"}-->` | 组件级输出缓存（纯静态组件体；改骨架/attrs/配置自动失效；支持标签清理与 PSR-16） |
+| `<!--{component name="slow.zpte.htm" defer}-->` | 流式延迟组件（plugins/component-defer.php；defer="append/script/event/esi"，配合 `Zpte::stream()` / `Zpte::outStream()`） |
 | `<!--{cache key="k" time="3600" …}-->…<!--{/cache}-->` | 片段缓存（plugins/fragment-cache.php，随 builtin 加载） |
-| `<!--{component name="c.htm" k="v" with=["k"=>$v]}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义，支持 with 表达式传参，骨架与消费方均可直接使用 block 标记，注入内容支持 parent 引用骨架默认内容） |
+| `<!--{component name="c.zpte.htm" k="v" with=["k"=>$v]}-->…<!--{slot name="x"}-->…<!--{/slot}--><!--{/component}-->` | 组件与槽（plugins/component.php；embed 同义，支持 with 表达式传参，骨架与消费方均可直接使用 block 标记，注入内容支持 parent 引用骨架默认内容） |
 
 ## 原生能力
 
@@ -5975,7 +5976,7 @@ php scripts/benchmark.php [sizeKB]               # 性能基准
 
 **场景**：商品列表、搜索结果等长列表的分页条。`page_links` 过滤器（`plugins/pagination.php` 提供，按需引入）生成「上一页 / 页码序列（当前页高亮）/ 省略号 / 下一页」的完整 HTML，页码围绕当前页开窗，首尾页恒在。
 
-**模板** `list.htm`：
+**模板** `list.zpte.htm`：
 
 ```html
 <ul>
@@ -6002,7 +6003,7 @@ $vars = array(
     'kwEnc' => 'zpte',  // 已编码的搜索词
     'single' => 1,      // 单页场景
 );
-$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**（page=5，totalPages=20，窗口半径 1）：
@@ -6022,7 +6023,7 @@ $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
 
 **场景**：层级页面的面包屑（首级是链接、末级是当前位置）+ 顶部导航当前路径高亮。`loop` 的 `$_zpte_loop` 对象负责首末判断；`plugins/nav.php` 的 `nav_active` / `query_merge` 负责路径命中与查询参数保留。
 
-**模板** `layout.htm`：
+**模板** `layout.zpte.htm`：
 
 ```html
 <ul class="nav">
@@ -6064,7 +6065,7 @@ $vars = array(
         array('url' => '/docs/cookbook', 'label' => 'Cookbook'),
     ),
 );
-$html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('layout.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -6079,7 +6080,7 @@ $html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
 
 **场景**：验证失败后回填表单——文本框/文本域转义回显，select/radio/checkbox 按旧值标记状态，错误字段挂错误样式。
 
-**模板** `form.htm`：
+**模板** `form.zpte.htm`：
 
 ```html
 <form method="post" action="/profile">
@@ -6116,7 +6117,7 @@ $vars = array(
     'countries' => array('us' => 'United States', 'cn' => 'China', 'jp' => 'Japan'),
     'plans' => array('free', 'pro', 'team'),
 );
-$html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('form.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -6130,7 +6131,7 @@ $html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
 
 **场景**：一个页面同时用到三类 i18n 能力——语言包键（`{LANG}`）、复数文案（`trans` 变体属性 / ICU `plural` 块）与称谓选择（`select` 块）。俄语等复杂复数语言由 CLDR 规则自动选档。
 
-**模板** `page.htm`：
+**模板** `page.zpte.htm`：
 
 ```html
 <h1>{LANG site_title}</h1>
@@ -6157,7 +6158,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
             'greet_user' => '你好，{name}！',
         ),
     );
-    $html = Zpte::outString('page.htm', $tplDir, $cacheDir, true, $vars);
+    $html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir, true, $vars);
 }
 ```
 
@@ -6183,7 +6184,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 
 **场景**：整站页面结构统一时的组合策略——**页面骨架用继承**（`extends`/`block`）、**可复用 UI 单元用组件**（`component`/`slot`）、**参数化小片段用宏**（`macro`/`call`）。三者职责不同，不互相替代。
 
-**布局骨架** `layout.htm`：
+**布局骨架** `layout.zpte.htm`：
 
 ```html
 <!DOCTYPE html>
@@ -6197,7 +6198,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 </html>
 ```
 
-**组件模板** `card.htm`（attrs 注入 + 槽落点）：
+**组件模板** `card.zpte.htm`（attrs 注入 + 槽落点）：
 
 ```html
 <section class="card card-{$tone}">
@@ -6206,10 +6207,10 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 </section>
 ```
 
-**页面** `dashboard.htm`（消费三者）：
+**页面** `dashboard.zpte.htm`（消费三者）：
 
 ```html
-<!--{extends layout.htm}-->
+<!--{extends layout.zpte.htm}-->
 
 <!--{block name="title"}-->Dashboard · {$siteName}<!--{/block}-->
 
@@ -6218,7 +6219,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 <span class="badge badge-{$tone}">{$role}</span>
 <!--{/macro}-->
 <h1><!--{trans key="dash_title" count="$total" zero="Overview" one="1 project" other="%d projects"}--></h1>
-<!--{component name="card.htm" tone="warn"}-->
+<!--{component name="card.zpte.htm" tone="warn"}-->
 Disk usage above 90%.
 <!--{slot name="meta"}-->Reviewed by {$reviewer}<!--{/slot}-->
 <!--{/component}-->
@@ -6246,7 +6247,7 @@ $vars = array(
         array('name' => 'Bohr', 'role' => 'Editor'),
     ),
 );
-$html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('dashboard.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -6265,7 +6266,7 @@ $html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
 
 **场景**：侧栏热搜、商品列表等渲染成本高的页面区块。`plugins/fragment-cache.php` 的 `cache` 指令在首次渲染（MISS）执行块并落盘，后续渲染（HIT）直接回放冻结输出。失效手段三件套：`depends`（版本号变化自动失效）、`tags`（事件驱动批量清除）、`time`（TTL 兜底）。
 
-**模板** `dash.htm`：
+**模板** `dash.zpte.htm`：
 
 ```html
 <!--{cache key="hot:sidebar" time="300" tags="sidebar"}-->
@@ -6285,7 +6286,7 @@ define('ZPTE_FRAGMENT_CACHE_DEBUG', true); // 片段缓存统计门禁（旧名 
 require_once 'plugins/fragment-cache.php';
 
 function renderDash($tplDir, $cacheDir, $rev, $items) {
-    return Zpte::outString('dash.htm', $tplDir, $cacheDir, true, array(
+    return Zpte::outString('dash.zpte.htm', $tplDir, $cacheDir, true, array(
         'dataRev' => $rev,
         'listKey' => 'products:list', // 变量缓存键（$ 开头按表达式直通）
         'items' => $items,
@@ -6319,7 +6320,7 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 
 **场景**：列表页的三种数据形态（有数据 / 加载失败 / 空集合）各自给出合适的呈现；循环空态用 `loop-else` 一行兜底；可选字段用 `default` 过滤器降级。
 
-**模板** `list.htm`：
+**模板** `list.zpte.htm`：
 
 ```html
 <!--{if $items is array and is not empty}-->
@@ -6347,16 +6348,16 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 **数据与渲染**（三种形态各渲染一次）：
 
 ```php
-$hData = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hData = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => array(array('title' => 'First post'), array('title' => 'Second post')),
     'comments' => array('nice!', '+1'),
     'tagline' => 'Ship fast',
     'n' => 2,
 ));
-$hNull = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hNull = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => null, 'comments' => array(), 'tagline' => '', 'n' => 0,
 ));
-$hEmpty = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hEmpty = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => array(), 'comments' => array(), 'tagline' => 'Ship fast', 'n' => 0,
 ));
 ```
@@ -6392,7 +6393,7 @@ $GLOBALS['name'] = 'Zandy';
 $GLOBALS['password'] = 'hunter2';  // 敏感键（黑名单子串匹配）
 $GLOBALS['api_key'] = 'sk-123';
 
-$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **输出要点**（实测）：
@@ -6441,7 +6442,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 诊断（push） | 引擎 `validateDetailed()` 直传——错误码/行号/建议结构化输出 |
 | 补全 | 指令（含闭合）/过滤器/is 测试三上下文，触发字符 `{ \| 空格 / -`；**v1.19 新语法（0.6.0）**：`{\|` 触发函数名补全（高频子集，链段衔接过滤器补全）、ICU 两级补全（`{$expr, ` → plural/select 操作关键字；操作段后 → 分支类别 =0/one/…/other，other 兜底置顶）；ICU `offset:N` 子句补全与正则适配（0.6.1） |
 | 悬停 | 指令/过滤器/is 类型 Markdown 文档（中英） |
-| 定义跳转 | include/extends/template → tplDir 相对路径解析（自动补 .htm）；`component name="x.htm"` 属性值跳转到组件模板（0.6.0） |
+| 定义跳转 | include/extends/template → tplDir 相对路径解析（自动补 .htm）；`component name="x.zpte.htm"` 属性值跳转到组件模板（0.6.0） |
 | 文档大纲 | 块指令层级符号 |
 | 代码折叠 | 块区间 + literal 保护区 |
 | semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现）；declaration 修饰符（块/宏定义指令名，0.5.0）；ICU 块细分（表达式 output / 操作与分支类别 keyword / 分支体 output 且字符串 string）与 `{\|` 函数名 filter（0.6.0）；ICU `offset` 词元着色（0.6.1） |
@@ -6500,6 +6501,13 @@ v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-dat
   不单独着色，开启 `"semantic_tokens": "combined"` 后由 LSP `keyword` token 补齐。
 - 新增关键字：先补语法层（保证离线开箱），再补 semanticTokens（保证跨端一致）；
   语法层允许存在不影响语义的细节差异，但不得与语义层冲突。
+
+## 模板文件后缀约定
+
+- **新增示例与模板推荐 `.zpte.htm`**：浏览器可直接以 HTML 预览未编译模板，同时作为专属文件类型被各端插件识别，不污染普通 `.htm`。
+- **`.zpte` 适合纯 IDE 项目**：不面向浏览器直接预览、仅在编辑器内开发的纯模板项目可全端零配置使用。
+- **旧 `.htm` 后缀仍完全兼容**：引擎与框架桥继续支持既有 `.htm` 模板；编辑器插件不主动接管普通 `.htm`（需要时可在编辑器 `files.associations` 中手动关联）。
+- **各端支持现状**：引擎 / PhpStorm（JetBrains 插件）/ OpenIDEA / Vim / VSCode / 视图框架桥（见 [GitHub 组织仓库](https://github.com/Zandy)）均已支持 `.zpte.htm` 与 `.zpte`。
 
 ## 编辑器接入
 

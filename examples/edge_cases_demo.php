@@ -49,7 +49,7 @@ $template1 = <<<'TPL'
 <!--{/loop}-->
 TPL;
 
-$html1 = $engine->outString('edge_cases_demo.htm', ['empty_array' => $GLOBALS['empty_array']]);
+$html1 = $engine->outString('edge_cases_demo.zpte.htm', ['empty_array' => $GLOBALS['empty_array']]);
 echo $html1;
 echo "\n\n";
 
@@ -70,7 +70,7 @@ $template2 = <<<'TPL'
 <!--{/if}-->
 TPL;
 
-$html2 = $engine->outString('edge_cases_demo.htm', ['null_var' => $GLOBALS['null_var']]);
+$html2 = $engine->outString('edge_cases_demo.zpte.htm', ['null_var' => $GLOBALS['null_var']]);
 echo $html2;
 echo "\n\n";
 
@@ -91,7 +91,7 @@ $template3 = <<<'TPL'
 <!--{/if}-->
 TPL;
 
-$html3 = $engine->outString('edge_cases_demo.htm', ['empty_string' => $GLOBALS['empty_string']]);
+$html3 = $engine->outString('edge_cases_demo.zpte.htm', ['empty_string' => $GLOBALS['empty_string']]);
 echo $html3;
 echo "\n\n";
 
@@ -109,7 +109,7 @@ $template4 = <<<'TPL'
 转义输出: {$special|escape}
 TPL;
 
-$html4 = $engine->outString('edge_cases_demo.htm', ['special' => $GLOBALS['special']]);
+$html4 = $engine->outString('edge_cases_demo.zpte.htm', ['special' => $GLOBALS['special']]);
 echo $html4;
 echo "\n\n";
 
@@ -136,7 +136,7 @@ $template5 = <<<'TPL'
 <!--{/loop}-->
 TPL;
 
-$html5 = $engine->outString('edge_cases_demo.htm', ['categories' => $GLOBALS['categories']]);
+$html5 = $engine->outString('edge_cases_demo.zpte.htm', ['categories' => $GLOBALS['categories']]);
 echo $html5;
 echo "\n\n";
 
@@ -163,7 +163,7 @@ $template6 = <<<'TPL'
 <!--{/loop}-->
 TPL;
 
-$html6 = $engine->outString('edge_cases_demo.htm', ['data' => $GLOBALS['data']]);
+$html6 = $engine->outString('edge_cases_demo.zpte.htm', ['data' => $GLOBALS['data']]);
 echo $html6;
 echo "\n\n";
 
@@ -191,7 +191,7 @@ $template7 = <<<'TPL'
 <!--{/loop}-->
 TPL;
 
-$html7 = $engine->outString('edge_cases_demo.htm', ['large_array' => $GLOBALS['large_array']]);
+$html7 = $engine->outString('edge_cases_demo.zpte.htm', ['large_array' => $GLOBALS['large_array']]);
 echo $html7;
 echo "\n\n";
 
@@ -210,7 +210,7 @@ $template8 = <<<'TPL'
 <!--{/if}-->
 TPL;
 
-$html8 = $engine->outString('edge_cases_demo.htm');
+$html8 = $engine->outString('edge_cases_demo.zpte.htm');
 echo $html8;
 echo "\n\n";
 
@@ -234,7 +234,7 @@ $template9 = <<<'TPL'
 <!--{/if}-->
 TPL;
 
-$html9 = $engine->outString('edge_cases_demo.htm', ['array' => $GLOBALS['array']]);
+$html9 = $engine->outString('edge_cases_demo.zpte.htm', ['array' => $GLOBALS['array']]);
 echo $html9;
 echo "\n\n";
 

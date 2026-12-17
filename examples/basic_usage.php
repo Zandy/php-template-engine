@@ -36,11 +36,11 @@ foreach ($data as $key => $value) {
 }
 
 echo "=== 方式1: outString() ===\n";
-$html = $engine->outString('basic.htm');
+$html = $engine->outString('basic.zpte.htm');
 echo $html;
 echo "\n\n";
 
 echo "=== 方式2: outCache() + include ===\n";
-$cacheFile = $engine->outCache('basic.htm');
+$cacheFile = $engine->outCache('basic.zpte.htm');
 include $cacheFile;
 echo "\n";

@@ -68,11 +68,13 @@ $engine = Zpte::engine(array(
 ));
 
 // Return rendered HTML as a string
-echo $engine->outString('goods.htm', array('name' => 'ZPTE'));
+echo $engine->outString('goods.zpte.htm', array('name' => 'ZPTE'));
 
 // Runtime adjustments (e.g. error language, exception mode)
 $engine->setConfig('tpl_error_lang', 'en');
 ```
+
+> **Template suffix**: New templates and examples recommend `.zpte.htm` (direct browser HTML preview + dedicated editor file type); `.zpte` suits IDE-only projects. Legacy `.htm` remains fully compatible. See [Editor Support](docs/editor.md).
 
 ### Configuration
 
@@ -152,8 +154,8 @@ $GLOBALS['siteConf'] = array(
 ### Template Inclusion
 
 ```html
-<!--{template header.htm}-->
-<!--{template ../common/footer.htm}-->
+<!--{template header.zpte.htm}-->
+<!--{template ../common/footer.zpte.htm}-->
 ```
 
 **Full syntax**: see the [Syntax Reference](docs/syntax.md)
@@ -166,11 +168,11 @@ Return the rendered HTML string (recommended)
 
 ```php
 // Basic
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 echo $html;
 
 // Explicit variables (safer)
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -182,7 +184,7 @@ Safely include a template file (recommended with outCache)
 
 ```php
 // Explicit variables (recommended)
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### outCache()
@@ -190,7 +192,7 @@ Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $use
 Return the compiled cache file path
 
 ```php
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 include $cacheFile;
 ```
 
@@ -374,7 +376,7 @@ $engine = Zpte::engine(array(
 ));
 
 // 返回填充数据后的纯 HTML 字符串
-echo $engine->outString('goods.htm', array('name' => 'ZPTE'));
+echo $engine->outString('goods.zpte.htm', array('name' => 'ZPTE'));
 
 // 运行中调整（如错误文案语言、异常模式）
 $engine->setConfig('tpl_error_lang', 'en');
@@ -388,6 +390,8 @@ $engine->setConfig('tpl_default_escape', 'html');
 # 转义审计：盘点模板中无转义声明的输出点（信息性报告，CI 可集成）
 php scripts/validate.php ./templates --audit
 ```
+
+> **模板后缀**：新增模板与示例推荐 `.zpte.htm`（浏览器可直接以 HTML 预览 + 专属文件类型）；`.zpte` 适合纯 IDE 项目；旧 `.htm` 后缀仍完全兼容。详见[编辑器支持](docs/editor.md)。
 
 ### 配置要求
 
@@ -459,8 +463,8 @@ php scripts/validate.php ./templates --audit
 ### 模板包含
 
 ```html
-<!--{template header.htm}-->
-<!--{template ../common/footer.htm}-->
+<!--{template header.zpte.htm}-->
+<!--{template ../common/footer.zpte.htm}-->
 ```
 
 **更多语法**：查看 [完整语法参考](docs/syntax.md)
@@ -473,11 +477,11 @@ php scripts/validate.php ./templates --audit
 
 ```php
 // 基本用法
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 echo $html;
 
 // 显式传递变量（更安全）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -489,7 +493,7 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
 
 ```php
 // 显式传递变量（推荐）
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### outCache()
@@ -497,7 +501,7 @@ Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $use
 返回编译后的缓存文件路径
 
 ```php
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 include $cacheFile;
 ```
 

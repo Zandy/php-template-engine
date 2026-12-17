@@ -158,11 +158,11 @@ $GLOBALS['siteConf'] = array(
 );
 
 // 方式1：返回 HTML 字符串（推荐）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 echo $html;
 
 // 方式2：直接 include（直接显示结果）
-include Zpte::outCache('template.htm', $tplDir, $cacheDir);
+include Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## 变量传递方式
@@ -175,7 +175,7 @@ include Zpte::outCache('template.htm', $tplDir, $cacheDir);
 // 使用全局变量（最简单，向后兼容）
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **特点**：
@@ -193,7 +193,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // 使用方式不变
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **特点**：
@@ -204,9 +204,9 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ### 方式3：显式传递模式（最安全）
 
 > **模板间传参（v1.12.0）**：template 指令支持 with= 传参与 only 隔离——
-> `<!--{template child.htm with=["k"=>$v]}-->`（继承上下文 + with 覆盖）、
-> `<!--{template child.htm with=[...] only}-->`（只传 with 不继承）、
-> `<!--{template child.htm only}-->`（空上下文隔离包含）。
+> `<!--{template child.zpte.htm with=["k"=>$v]}-->`（继承上下文 + with 覆盖）、
+> `<!--{template child.zpte.htm with=[...] only}-->`（只传 with 不继承）、
+> `<!--{template child.zpte.htm only}-->`（空上下文隔离包含）。
 > 详见 syntax.md「template 传参」。
 
 ### 方式3.1：按需插件（v1.12.0）
@@ -226,7 +226,7 @@ require_once 'plugins/seo.php';         // seo_meta/seo_og/seo_jsonld
 
 ```php
 // 显式传递变量，完全控制变量访问
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'items' => $items
@@ -264,10 +264,10 @@ $cacheDir = '/path/to/cache/';
 
 // 方式1：使用全局变量（向后兼容）
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // 方式2：显式传递（推荐，更安全）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### 场景2：函数内部使用
@@ -285,7 +285,7 @@ function renderUserProfile($userId) {
     $stats = getUserStats($userId);
     
     // 推荐：显式传递（避免污染全局变量）
-    return Zpte::outString('user_profile.htm', $tplDir, $cacheDir, false, [
+    return Zpte::outString('user_profile.zpte.htm', $tplDir, $cacheDir, false, [
         'user' => $user,
         'posts' => $posts,
         'stats' => $stats
@@ -308,7 +308,7 @@ class UserController {
         $posts = $this->getUserPosts($userId);
         
         // 推荐：显式传递
-        return Zpte::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        return Zpte::outString('user_profile.zpte.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -319,7 +319,7 @@ class UserController {
         $user = $this->getUserById($userId);
         $posts = $this->getUserPosts($userId);
         
-        Zpte::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        Zpte::includeTemplate('user_profile.zpte.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -333,7 +333,7 @@ class UserController {
 <?php
 // 面向过程使用
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars());  // 使用配置模式
 include $cacheFile;
 
@@ -342,12 +342,12 @@ function renderPage() {
     $user = getUser();
     
     // 方式1：使用 includeTemplate()（最推荐）
-    Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
+    Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, [
         'user' => $user
     ]);
     
     // 方式2：使用 getTemplateVars() 辅助函数
-    $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+    $cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
     extract(Zpte::getTemplateVars(['user' => $user]));
     include $cacheFile;
 }
@@ -356,7 +356,7 @@ function renderPage() {
 ### 场景5：使用模板测试（Tests）语法
 
 ```html
-<!-- user_list.htm -->
+<!-- user_list.zpte.htm -->
 <!--{if $users is array and is not empty}-->
     <ul>
         <!--{loop $users as $user}-->
@@ -455,13 +455,13 @@ require_once 'plugins/macros.php';
 
 ```html
 <!-- 页面（消费方）-->
-<!--{component name="alert.htm" type="danger"}-->
+<!--{component name="alert.zpte.htm" type="danger"}-->
     磁盘空间不足！
     <!--{slot name="footer"}-->请清理临时目录<!--{/slot}-->
 <!--{/component}-->
 ```
 
-组件模板 `alert.htm`：
+组件模板 `alert.zpte.htm`：
 
 ```html
 <div class="alert-{$type}">
@@ -628,7 +628,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 **高安全要求**：
 ```php
 // 使用显式传递模式
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -688,7 +688,7 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
 零 IDE 依赖的模板开发入口——静态直出 + 模板渲染 + 热刷新：
 
 ```bash
-php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry index.htm
+php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry index.zpte.htm
 ```
 
 - 模板页自动注入热刷新探针：保存模板后浏览器自动 reload（模板树指纹轮询）；

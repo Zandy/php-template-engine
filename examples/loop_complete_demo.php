@@ -301,5 +301,5 @@ $GLOBALS['itemsWithStatus'] = $itemsWithStatus;
 echo "=== Loop 完整特性演示 ===\n\n";
 
 // 输出模板
-$html = $engine->outString('loop_complete_demo.htm');
+$html = $engine->outString('loop_complete_demo.zpte.htm');
 echo $html;

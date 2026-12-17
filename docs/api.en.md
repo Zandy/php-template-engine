@@ -104,11 +104,11 @@ Returns the HTML string after data has been populated.
 ```php
 // Option 1: use global variables (backward compatible)
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 echo $html;
 
 // Option 2: pass variables explicitly (recommended, safer)
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -118,7 +118,7 @@ echo $html;
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## outCache()
@@ -151,16 +151,16 @@ Returns the path of the compiled cache file, or false on failure.
 
 ```php
 // Option 1: use includeTemplate() (recommended, supports safe mode)
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 
 // Option 2: include manually (variables must be handled manually)
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars(['user' => $user]));
 include $cacheFile;
 
 // Option 3: use global variables (backward compatible, but not recommended)
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract($GLOBALS);  // ⚠️ security risk
 include $cacheFile;
 ```
@@ -198,16 +198,16 @@ No return value; the template content is output directly.
 ```php
 // Option 1: use global variables (backward compatible)
 $GLOBALS['user'] = $user;
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 
 // Option 2: pass variables explicitly (recommended, safer)
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 
 // Option 3: configure whitelist mode
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## includeCompiledWithVars()
@@ -414,7 +414,7 @@ In the current version the deprecated forms **keep working**; they are removed i
 
 ```php
 Zpte::clearDeprecations();
-$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 foreach (Zpte::getDeprecations() as $d) {
     error_log('[deprecated] ' . $d['key'] . ': ' . $d['message']);   // in CI: non-empty means warn
 }
@@ -429,7 +429,7 @@ mode on (v1.18.0), compile-time **structural diagnostics** (ZPTE1xx) throw `Zpte
 ```php
 Zpte::setSiteConfValue('tpl_error_mode', 'exception');   // or define('ZPTE_ERROR_MODE', 'exception')
 try {
-    Zpte::outString('page.htm', $tplDir, $cacheDir);
+    Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 } catch (ZpteError $e) {
     // $e->zpteCode      canonical diagnostic code (ZPTE1xx)
     // $e->legacyCode    legacy code (ZTE1xx; exception payload only — removed from validateDetailed output)
@@ -621,7 +621,7 @@ int|null - template line; null when unmapped (falls back to the nearest earlier 
 
 ```php
 try {
-    Zpte::outString('page.htm', $tplDir, $cacheDir);
+    Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 } catch (Throwable $e) {
     $tplLine = Zpte::mapCompiledLine($e->getLine());
     echo "Template line ", var_export($tplLine, true), ": ", $e->getMessage();
@@ -656,7 +656,7 @@ Returns the extracted variable array.
 
 ```php
 // Option 1: pass variables explicitly (recommended)
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars(['user' => $user]));
 include $cacheFile;
 
@@ -664,7 +664,7 @@ include $cacheFile;
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars());  // uses the configured whitelist
 include $cacheFile;
 ```
@@ -701,13 +701,13 @@ The return value depends on the cache mode (see the cache mode constant descript
 
 ```php
 // Return HTML content
-$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 
 // Return the cache file path
-$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 
 // Return an eval-able string
-$code = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+$code = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
 eval($code);
 ```
 
@@ -745,10 +745,10 @@ Returns the HTML file path or content, depending on the output mode.
 
 ```php
 // Return the HTML file path
-$htmlFile = Zpte::outHTML('template.htm', $tplDir, $cacheDir);
+$htmlFile = Zpte::outHTML('template.zpte.htm', $tplDir, $cacheDir);
 
 // Return HTML content
-$htmlContent = Zpte::outHTML('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$htmlContent = Zpte::outHTML('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 ```
 
 ## outEval()
@@ -773,7 +773,7 @@ Returns an eval-able string, or false on failure.
 ### Usage Example
 
 ```php
-$code = Zpte::outEval('template.htm', $tplDir);
+$code = Zpte::outEval('template.zpte.htm', $tplDir);
 if ($code !== false) {
     ob_start();
     eval($code);
@@ -809,8 +809,8 @@ public static function check_syntax(string $filename, string $tplName = '', bool
 ### Usage Example
 
 ```php
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
-$result = Zpte::check_syntax($cacheFile, 'template.htm');
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
+$result = Zpte::check_syntax($cacheFile, 'template.zpte.htm');
 // Reaching this line means the syntax is valid ($result === true);
 // a syntax error would have halted inside
 ```
@@ -1149,7 +1149,7 @@ public static function fragmentRuntimeUnset(string $key): void
 Returns the path of the compiled PHP file
 
 ```php
-$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 include $cacheFile;
 ```
 
@@ -1158,7 +1158,7 @@ include $cacheFile;
 Returns the HTML file path
 
 ```php
-$htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+$htmlFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
 ```
 
 ### ZANDY_TEMPLATE_CACHE_MOD_EVAL (4)
@@ -1166,7 +1166,7 @@ $htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_
 Returns an eval-able string
 
 ```php
-$code = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+$code = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
 eval($code);
 ```
 
@@ -1175,7 +1175,7 @@ eval($code);
 Returns HTML content
 
 ```php
-$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 echo $html;
 ```
 

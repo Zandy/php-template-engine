@@ -39,7 +39,7 @@
 ```html
 <!--{if $condition}-->
 <!--{loop $items as $item}-->
-<!--{template header.htm}-->
+<!--{template header.zpte.htm}-->
 ```
 
 ### 变量输出
@@ -356,7 +356,7 @@ $engine = Zpte::engine(array(
     'auto_escape' => true,
     'tpl_sandbox' => true,
 ));
-echo $engine->outString('hello.htm', array('name' => 'W'));  // 渲染（vars 显式传递）
+echo $engine->outString('hello.zpte.htm', array('name' => 'W'));  // 渲染（vars 显式传递）
 $code = $engine->parse('{$x}');                              // 编译
 $diags = $engine->validate($tpl);                            // 结构诊断
 ```
@@ -828,14 +828,14 @@ require_once 'plugins/template-inheritance.php';
 声明模板继承关系，必须在模板的第一行（忽略空白和注释）：
 
 ```html
-<!--{extends base.htm}-->
+<!--{extends base.zpte.htm}-->
 ```
 
 **说明**：
 - `extends` 指令必须在模板的第一行（UTF-8 BOM 会被自动剥离，不破坏该判定）
 - `extends` 前存在文本内容时编译期明确报错（历史实现静默失效并丢弃 block 内容）
 - 支持相对路径和绝对路径
-- 支持字符串字面量：`<!--{extends 'base.htm'}-->` 或 `<!--{extends "base.htm"}-->`
+- 支持字符串字面量：`<!--{extends 'base.zpte.htm'}-->` 或 `<!--{extends "base.zpte.htm"}-->`
 
 ### block 指令
 
@@ -883,7 +883,7 @@ require_once 'plugins/template-inheritance.php';
 
 ### 完整示例
 
-**父模板 base.htm**：
+**父模板 base.zpte.htm**：
 ```html
 <!DOCTYPE html>
 <html>
@@ -898,9 +898,9 @@ require_once 'plugins/template-inheritance.php';
 </html>
 ```
 
-**子模板 page.htm**：
+**子模板 page.zpte.htm**：
 ```html
-<!--{extends base.htm}-->
+<!--{extends base.zpte.htm}-->
 
 <!--{block name="title"}-->页面标题<!--{/block}-->
 
@@ -915,21 +915,21 @@ require_once 'plugins/template-inheritance.php';
 支持多层继承（A extends B, B extends C）：
 
 ```html
-<!-- layout.htm -->
+<!-- layout.zpte.htm -->
 <!DOCTYPE html>
 <html>
 <head><!--{block name="head"}--><!--{/block}--></head>
 <body><!--{block name="body"}--><!--{/block}--></body>
 </html>
 
-<!-- base.htm -->
-<!--{extends layout.htm}-->
+<!-- base.zpte.htm -->
+<!--{extends layout.zpte.htm}-->
 <!--{block name="head"}-->
     <title><!--{block name="title"}-->默认标题<!--{/block}--></title>
 <!--{/block}-->
 
-<!-- page.htm -->
-<!--{extends base.htm}-->
+<!-- page.zpte.htm -->
+<!--{extends base.zpte.htm}-->
 <!--{block name="title"}-->页面标题<!--{/block}-->
 ```
 
@@ -1079,8 +1079,8 @@ zpte_reset_fragment_cache_stats();
 ### 基本语法
 
 ```html
-<!--{template header.htm}-->
-<!--{template ../common/footer.htm}-->
+<!--{template header.zpte.htm}-->
+<!--{template ../common/footer.zpte.htm}-->
 ```
 
 ### 路径规则
@@ -1090,18 +1090,18 @@ zpte_reset_fragment_cache_stats();
 例如目录结构：
 ```
 common/
-  ├── header.htm
-  └── footer.htm
+  ├── header.zpte.htm
+  └── footer.zpte.htm
 index/
-  ├── index.htm
-  └── menu.htm
+  ├── index.zpte.htm
+  └── menu.zpte.htm
 ```
 
-在 `index/index.htm` 中：
+在 `index/index.zpte.htm` 中：
 ```html
-<!--{template ../common/header.htm}-->
-<!--{template menu.htm}-->
-<!--{template ../common/footer.htm}-->
+<!--{template ../common/header.zpte.htm}-->
+<!--{template menu.zpte.htm}-->
+<!--{template ../common/footer.zpte.htm}-->
 ```
 
 ## 组件与槽（component / slot / embed）
@@ -1113,7 +1113,7 @@ index/
 ### 消费方语法
 
 ```html
-<!--{component name="alert.htm" type="danger"}-->
+<!--{component name="alert.zpte.htm" type="danger"}-->
     磁盘空间不足！
     <!--{slot name="footer"}-->请清理临时目录<!--{/slot}-->
 <!--{/component}-->
@@ -1127,7 +1127,7 @@ index/
 
 ### 组件模板语法
 
-文件 `alert.htm`（组件模板）：
+文件 `alert.zpte.htm`（组件模板）：
 
 ```html
 <div class="alert-{$type}">
@@ -1160,7 +1160,7 @@ index/
 内层组件的落点读内层注入，外层槽互不串扰。
 
 ```html
-<!--{component name="outer.htm"}-->页面主内容
+<!--{component name="outer.zpte.htm"}-->页面主内容
     <!--{slot name="footer"}-->页面页脚<!--{/slot}-->
 <!--{/component}-->
 ```
@@ -1508,9 +1508,9 @@ v1.15.0 起块级插件指令支持**同名嵌套**（如 `custom-loop` 套 `cus
 ## template 传参（with=）
 
 ```html
-<!--{template child.htm}-->                            <!-- 传统包含：子模板继承当前作用域全部变量 -->
-<!--{template child.htm with=["k"=>"v"]}-->            <!-- with 传参：数组表达式，键值注入子模板 -->
-<!--{template child.htm with=$data}-->                 <!-- 表达式：变量/函数返回的数组均可 -->
+<!--{template child.zpte.htm}-->                            <!-- 传统包含：子模板继承当前作用域全部变量 -->
+<!--{template child.zpte.htm with=["k"=>"v"]}-->            <!-- with 传参：数组表达式，键值注入子模板 -->
+<!--{template child.zpte.htm with=$data}-->                 <!-- 表达式：变量/函数返回的数组均可 -->
 ```
 
 - **上下文继承**：with 之外，子模板仍继承调用方作用域全部变量（与无 with 一致）
@@ -1677,10 +1677,10 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "空白控制·闭合标签双侧", "tpl": "A <!--{if $a}-->X<!--{-/if-}--> B", "vars": {"a": true}, "expect": "A XB"},
   {"name": "空白控制·无空白无副作用", "tpl": "A<!--{-if $a-}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
   {"name": "空白控制·跨行修剪", "tpl": "A\n\n<!--{-if $a}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
-  {"name": "template with 基本传参", "tpl": "<!--{template child.htm with=[\"k\"=>\"v\"]}-->", "files": {"child.htm": "K={$k}"}, "expect": "K=v"},
-  {"name": "template with 覆盖上下文", "tpl": "<!--{template child.htm with=[\"a\"=>\"new\"]}-->", "vars": {"a": "old"}, "files": {"child.htm": "{$a}"}, "expect": "new"},
-  {"name": "template with 继承上下文", "tpl": "<!--{template child.htm with=[\"b\"=>\"B\"]}-->", "vars": {"a": "A"}, "files": {"child.htm": "{$a}-{$b}"}, "expect": "A-B"},
-  {"name": "template with 作用域隔离", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"inner\"]}-->[{$tmp}]", "vars": {"tmp": "outer"}, "files": {"child.htm": "{$tmp}"}, "expect": "inner[outer]"},
+  {"name": "template with 基本传参", "tpl": "<!--{template child.zpte.htm with=[\"k\"=>\"v\"]}-->", "files": {"child.zpte.htm": "K={$k}"}, "expect": "K=v"},
+  {"name": "template with 覆盖上下文", "tpl": "<!--{template child.zpte.htm with=[\"a\"=>\"new\"]}-->", "vars": {"a": "old"}, "files": {"child.zpte.htm": "{$a}"}, "expect": "new"},
+  {"name": "template with 继承上下文", "tpl": "<!--{template child.zpte.htm with=[\"b\"=>\"B\"]}-->", "vars": {"a": "A"}, "files": {"child.zpte.htm": "{$a}-{$b}"}, "expect": "A-B"},
+  {"name": "template with 作用域隔离", "tpl": "<!--{template child.zpte.htm with=[\"tmp\"=>\"inner\"]}-->[{$tmp}]", "vars": {"tmp": "outer"}, "files": {"child.zpte.htm": "{$tmp}"}, "expect": "inner[outer]"},
   {"name": "is int 测试", "tpl": "<!--{if $n is int}-->I<!--{/if}-->", "vars": {"n": 5}, "expect": "I"},
   {"name": "is not int 测试", "tpl": "<!--{if $s is not int}-->NI<!--{/if}-->", "vars": {"s": "x"}, "expect": "NI"},
   {"name": "is string 测试", "tpl": "<!--{if $s is string}-->S<!--{/if}-->", "vars": {"s": "x"}, "expect": "S"},
@@ -1693,14 +1693,14 @@ A   <!--{-if $a}-->X<!--{/if}-->        <!-- 左修剪：移除标签前的空�
   {"name": "is not numeric 测试", "tpl": "<!--{if $s is not numeric}-->NN<!--{/if}-->", "vars": {"s": "abc"}, "expect": "NN"},
   {"name": "is 链式含新类型", "tpl": "<!--{if $a is int and $b is string}-->OK<!--{/if}-->", "vars": {"a": 1, "b": "x"}, "expect": "OK"},
   {"name": "is 省略主语组合含新类型", "tpl": "<!--{if $a is int and is not string}-->OK<!--{/if}-->", "vars": {"a": 1}, "expect": "OK"},
-  {"name": "template with only 隔离", "tpl": "<!--{template child.htm with=[\"a\"=>\"A\"] only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$a}/{$ctx|default:\"无\"}"}, "expect": "A/无"},
-  {"name": "template 裸 only 空上下文", "tpl": "<!--{template child.htm only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$ctx|default:\"无\"}"}, "expect": "无"},
-  {"name": "组件与槽·基础（attrs+默认槽）", "tpl": "<!--{component name=\"card.htm\" tone=\"red\"}-->警告内容<!--{/component}-->", "files": {"card.htm": "<div class=\"c-{$tone}\"><!--{slot}-->（空）<!--{/slot}--></div>"}, "plugins": ["component"], "expect": "<div class=\"c-red\">警告内容</div>"},
-  {"name": "组件与槽·具名槽注入+默认降级", "tpl": "<!--{component name=\"card2.htm\"}-->主文<!--{slot name=\"foot\"}-->脚注<!--{/slot}--><!--{/component}-->", "files": {"card2.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>脚注</f></main>"},
-  {"name": "组件与槽·未注入落点输出默认", "tpl": "<!--{component name=\"card3.htm\"}-->主文<!--{/component}-->", "files": {"card3.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>（无）</f></main>"},
-  {"name": "组件与槽·embed 同义", "tpl": "<!--{embed name=\"card4.htm\"}-->嵌入<!--{/embed}-->", "files": {"card4.htm": "<e><!--{slot}-->（空）<!--{/slot}--></e>"}, "plugins": ["component"], "expect": "<e>嵌入</e>"},
+  {"name": "template with only 隔离", "tpl": "<!--{template child.zpte.htm with=[\"a\"=>\"A\"] only}-->", "vars": {"ctx": "C"}, "files": {"child.zpte.htm": "{$a}/{$ctx|default:\"无\"}"}, "expect": "A/无"},
+  {"name": "template 裸 only 空上下文", "tpl": "<!--{template child.zpte.htm only}-->", "vars": {"ctx": "C"}, "files": {"child.zpte.htm": "{$ctx|default:\"无\"}"}, "expect": "无"},
+  {"name": "组件与槽·基础（attrs+默认槽）", "tpl": "<!--{component name=\"card.zpte.htm\" tone=\"red\"}-->警告内容<!--{/component}-->", "files": {"card.zpte.htm": "<div class=\"c-{$tone}\"><!--{slot}-->（空）<!--{/slot}--></div>"}, "plugins": ["component"], "expect": "<div class=\"c-red\">警告内容</div>"},
+  {"name": "组件与槽·具名槽注入+默认降级", "tpl": "<!--{component name=\"card2.zpte.htm\"}-->主文<!--{slot name=\"foot\"}-->脚注<!--{/slot}--><!--{/component}-->", "files": {"card2.zpte.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>脚注</f></main>"},
+  {"name": "组件与槽·未注入落点输出默认", "tpl": "<!--{component name=\"card3.zpte.htm\"}-->主文<!--{/component}-->", "files": {"card3.zpte.htm": "<main><!--{slot}-->（空）<!--{/slot}--><f><!--{slot name=\"foot\"}-->（无）<!--{/slot}--></f></main>"}, "plugins": ["component"], "expect": "<main>主文<f>（无）</f></main>"},
+  {"name": "组件与槽·embed 同义", "tpl": "<!--{embed name=\"card4.zpte.htm\"}-->嵌入<!--{/embed}-->", "files": {"card4.zpte.htm": "<e><!--{slot}-->（空）<!--{/slot}--></e>"}, "plugins": ["component"], "expect": "<e>嵌入</e>"},
   {"name": "组件与槽·组件外 slot 透传", "tpl": "<!--{slot}-->孤槽<!--{/slot}-->", "plugins": ["component"], "expect": "孤槽"},
-  {"name": "template with only 不影响调用方", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"in\"] only}-->[{$tmp|default:\"外\"}]", "files": {"child.htm": "{$tmp}"}, "expect": "in[外]"},
+  {"name": "template with only 不影响调用方", "tpl": "<!--{template child.zpte.htm with=[\"tmp\"=>\"in\"] only}-->[{$tmp|default:\"外\"}]", "files": {"child.zpte.htm": "{$tmp}"}, "expect": "in[外]"},
   {"name": "插件 page_links 基础", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d}", "vars": {"p": 2, "tp": 3}, "expect": "<a href=\"?page=1\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-current\">2</span><a href=\"?page=3\">3</a><a href=\"?page=3\" class=\"page-next\">&raquo;</a>"},
   {"name": "插件 page_links 省略号", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d,1}", "vars": {"p": 5, "tp": 10}, "expect": "<a href=\"?page=4\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=4\">4</a><span class=\"page-current\">5</span><a href=\"?page=6\">6</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=10\">10</a><a href=\"?page=6\" class=\"page-next\">&raquo;</a>"},
   {"name": "插件 asset 外部 URL 原样", "plugins": ["asset"], "tpl": "{\"http://cdn.example.com/a.css\"|asset}", "expect": "http://cdn.example.com/a.css"},

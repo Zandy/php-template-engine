@@ -27,11 +27,11 @@ $engine = Zpte::engine(array(
 if (!is_dir($tplDir)) {
     mkdir($tplDir, 0777, true);
 }
-file_put_contents($tplDir . 'esc_demo.htm',
+file_put_contents($tplDir . 'esc_demo.zpte.htm',
     '默认转义开启：{$v}' . "\n" .
     '逐输出豁免：{$v|raw}' . "\n"
 );
-file_put_contents($tplDir . 'esc_off.htm',
+file_put_contents($tplDir . 'esc_off.zpte.htm',
     '默认转义关闭：{$v}' . "\n"
 );
 
@@ -39,13 +39,13 @@ $payload = '<script>alert("XSS")</script>';
 
 /* ── 1. 关闭（历史默认行为）── */
 Zpte::setDefaultEscape('');
-$html = $engine->outString('esc_off.htm', array('v' => $payload), true);
+$html = $engine->outString('esc_off.zpte.htm', array('v' => $payload), true);
 echo "=== 转义关闭（历史行为）===\n" . trim($html) . "\n";
 echo "↑ 恶意内容原样直达浏览器（页面会执行脚本）\n\n";
 
 /* ── 2. 开启 html 默认转义（生产推荐）── */
 Zpte::setDefaultEscape('html');
-$html = $engine->outString('esc_demo.htm', array('v' => $payload), true);
+$html = $engine->outString('esc_demo.zpte.htm', array('v' => $payload), true);
 echo "=== 默认转义 html ===\n" . trim($html) . "\n";
 echo "↑ 转义行安全展示；raw 行显式豁免\n\n";
 

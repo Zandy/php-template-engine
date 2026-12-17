@@ -31,21 +31,21 @@ examples/
 ├── map_demo.php                 # 模板使用图谱 CLI 示例（引用边/孤儿/dot 图）
 ├── validate_demo.php            # 结构诊断 CLI 示例（CI 门禁口径）
 ├── templates/                   # 模板文件目录
-│   ├── basic.htm
-│   ├── loops.htm
-│   ├── header.htm
-│   ├── footer.htm
-│   ├── page.htm
-│   ├── sidebar.htm
-│   ├── switch_demo.htm
-│   ├── switch_case_only.htm
-│   ├── switch_default_only.htm
-│   ├── lang_demo.htm
-│   ├── include_once_demo.htm
-│   ├── include_demo.htm
-│   ├── foreach_demo.htm
-│   ├── time_and_constants_demo.htm
-│   ├── template_comment_demo.htm
+│   ├── basic.zpte.htm
+│   ├── loops.zpte.htm
+│   ├── header.zpte.htm
+│   ├── footer.zpte.htm
+│   ├── page.zpte.htm
+│   ├── sidebar.zpte.htm
+│   ├── switch_demo.zpte.htm
+│   ├── switch_case_only.zpte.htm
+│   ├── switch_default_only.zpte.htm
+│   ├── lang_demo.zpte.htm
+│   ├── include_once_demo.zpte.htm
+│   ├── include_demo.zpte.htm
+│   ├── foreach_demo.zpte.htm
+│   ├── time_and_constants_demo.zpte.htm
+│   ├── template_comment_demo.zpte.htm
 │   ├── tools/                    # 模板 include 示例的辅助文件
 │   │   └── helper.php            # include / include_once 目标
 │   └── ...
@@ -54,6 +54,8 @@ examples/
 │   └── helper.php              # 辅助函数示例
 └── cache/                      # 缓存目录（自动生成）
 ```
+
+> **模板后缀约定**：`templates/` 下示例统一使用 `.zpte.htm`（浏览器可直接以 HTML 预览 + 专属文件类型）；`.zpte` 适合纯 IDE 项目；旧 `.htm` 后缀仍完全兼容（`include` / `include_once` 的 `.php` 辅助文件保持 `.php` 后缀）。
 
 ## 关键示例索引（v1.16–v1.17 新增）
 
@@ -323,7 +325,7 @@ php examples/auto_escape_demo.php
 
 ```php
 $engine = Zpte::engine(array('tplDir' => $tplDir, 'cacheDir' => $cacheDir));
-$html = $engine->outString('template.htm', array('name' => 'World')); // 显式变量
+$html = $engine->outString('template.zpte.htm', array('name' => 'World')); // 显式变量
 echo $html;
 ```
 
@@ -332,7 +334,7 @@ echo $html;
 
 ```php
 $engine = Zpte::engine(array('tplDir' => $tplDir, 'cacheDir' => $cacheDir));
-$cacheFile = $engine->outCache('template.htm');
+$cacheFile = $engine->outCache('template.zpte.htm');
 include $cacheFile;
 ```
 
@@ -342,10 +344,10 @@ include $cacheFile;
 ```php
 $engine = Zpte::engine(array('tplDir' => $tplDir, 'cacheDir' => $cacheDir));
 // 返回 HTML 内容
-$html = $engine->out('template.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = $engine->out('template.zpte.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 
 // 返回缓存文件路径
-$cacheFile = $engine->out('template.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = $engine->out('template.zpte.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 ```
 
 ## 模板语法
@@ -393,7 +395,7 @@ $cacheFile = $engine->out('template.htm', null, false, ZANDY_TEMPLATE_CACHE_MOD_
 
 ### 模板包含
 ```html
-<!--{template header.htm}-->
+<!--{template header.zpte.htm}-->
 <!--{include helper.php}-->
 <!--{include_once helper.php}-->
 ```

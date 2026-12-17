@@ -170,7 +170,7 @@ class BasicFeaturesTest extends TestKit
             );
         }
 
-        // loops.htm 模板需要 $users 变量
+        // loops.zpte.htm 模板需要 $users 变量
         $GLOBALS['users'] = array(
             array('name' => '张三', 'age' => 25),
             array('name' => '李四', 'age' => 30)
@@ -180,7 +180,7 @@ class BasicFeaturesTest extends TestKit
         $GLOBALS['categories'] = array();
         $GLOBALS['categoriesWithEmpty'] = array();
 
-        $html = Zpte::outString('loops.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('loops.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '张三') !== false || strpos($html, '李四') !== false, 'loop 循环测试');
         unset($GLOBALS['users'], $GLOBALS['products'], $GLOBALS['emptyArray'], $GLOBALS['categories'], $GLOBALS['categoriesWithEmpty']);
@@ -241,7 +241,7 @@ class BasicFeaturesTest extends TestKit
         }
 
         $GLOBALS['items'] = array('x', 'y', 'z');
-        $html = Zpte::outString('foreach_demo.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('foreach_demo.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, 'x') !== false && strpos($html, 'y') !== false, 'foreach 循环测试');
         unset($GLOBALS['items']);
@@ -281,7 +281,7 @@ class BasicFeaturesTest extends TestKit
         }
 
         $GLOBALS['status'] = 1;
-        $html = Zpte::outString('switch_demo.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_demo.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '状态为 1') !== false, 'Switch 语句测试');
         unset($GLOBALS['status']);
@@ -293,10 +293,55 @@ class BasicFeaturesTest extends TestKit
     public function testTemplateInclude()
     {
         $GLOBALS['pageTitle'] = '测试';
-        $html = Zpte::outString('page.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('page.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, 'header') !== false || strpos($html, 'footer') !== false, '模板包含测试');
         unset($GLOBALS['pageTitle']);
+    }
+
+    /**
+     * 旧 .htm 后缀向后兼容守护：运行期在 sys_get_temp_dir() 创建 .htm 模板，
+     * 验证 outString / template / includeTemplate / extends 均正常（仓库不落盘 .htm 模板）
+     */
+    public function testLegacyHtmSuffixCompatibility()
+    {
+        require_once dirname(__DIR__) . '/plugins/template-inheritance.php';
+
+        $root = sys_get_temp_dir() . '/zpte_legacy_htm_' . uniqid() . '/';
+        $tplDir = $root . 'tpl/';
+        $cacheDir = $root . 'cache/';
+        mkdir($tplDir, 0777, true);
+        mkdir($cacheDir, 0777, true);
+        file_put_contents($tplDir . 'child.htm', '<i>{$v}</i>');
+        file_put_contents($tplDir . 'inc.php', '<?php echo "[PHP]";');
+        file_put_contents($tplDir . 'main.htm', '<!--{template child.htm}--><!--{include inc.php}-->');
+        file_put_contents($tplDir . 'base.htm', '<main><!--{block name="body"}-->BASE<!--{/block}--></main>');
+        file_put_contents($tplDir . 'page.htm', '<!--{extends base.htm}--><!--{block name="body"}-->CHILD-{$v}<!--{/block}-->');
+
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $root,
+            'tplCacheBaseDir' => $cacheDir,
+            'tplDir' => $tplDir,
+        );
+
+        try {
+            $html = Zpte::outString('main.htm', $tplDir, $cacheDir, true, array('v' => 'X'));
+            $this->assertTrue($html === '<i>X</i>[PHP]', '旧 .htm 后缀 outString + template + include .php 兼容', '实际: ' . var_export($html, true));
+
+            ob_start();
+            Zpte::includeTemplate('child.htm', $tplDir, $cacheDir, true, array('v' => 'Y'));
+            $included = ob_get_clean();
+            $this->assertTrue($included === '<i>Y</i>', '旧 .htm 后缀 includeTemplate 兼容', '实际: ' . var_export($included, true));
+
+            $inherited = Zpte::outString('page.htm', $tplDir, $cacheDir, true, array('v' => 'Z'));
+            $this->assertTrue($inherited === '<main>CHILD-Z</main>', '旧 .htm 后缀 extends .htm 兼容', '实际: ' . var_export($inherited, true));
+        } finally {
+            if ($originalSiteConf !== null) {
+                $GLOBALS['siteConf'] = $originalSiteConf;
+            }
+            $this->rmdir($root);
+        }
     }
 
     /**
@@ -413,7 +458,7 @@ class BasicFeaturesTest extends TestKit
     }
 
     /**
-     * 测试语言包（lang_demo.htm）
+     * 测试语言包（lang_demo.zpte.htm）
      */
     public function testLangDemo()
     {
@@ -434,7 +479,7 @@ class BasicFeaturesTest extends TestKit
             'title' => '语言包示例',
         );
 
-        $html = Zpte::outString('lang_demo.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('lang_demo.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '欢迎使用') !== false || strpos($html, '你好') !== false, '语言包测试');
 
@@ -528,7 +573,7 @@ class BasicFeaturesTest extends TestKit
     }
 
     /**
-     * 测试 Switch 支持表达式（switch_demo.htm 场景2）
+     * 测试 Switch 支持表达式（switch_demo.zpte.htm 场景2）
      */
     public function testSwitchWithExpression()
     {
@@ -558,7 +603,7 @@ class BasicFeaturesTest extends TestKit
     }
 
     /**
-     * 测试 Switch break-case fall-through（switch_demo.htm 场景3）
+     * 测试 Switch break-case fall-through（switch_demo.zpte.htm 场景3）
      */
     public function testSwitchBreakCaseFallThrough()
     {
@@ -572,7 +617,7 @@ class BasicFeaturesTest extends TestKit
     }
 
     /**
-     * 测试 Switch break-default fall-through（switch_demo.htm 场景4）
+     * 测试 Switch break-default fall-through（switch_demo.zpte.htm 场景4）
      */
     public function testSwitchBreakDefaultFallThrough()
     {
@@ -594,22 +639,22 @@ class BasicFeaturesTest extends TestKit
     }
 
     /**
-     * 测试 Switch 只有 case（switch_case_only.htm）
+     * 测试 Switch 只有 case（switch_case_only.zpte.htm）
      */
     public function testSwitchCaseOnly()
     {
         $GLOBALS['value'] = 1;
-        $html = Zpte::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_case_only.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '只有 case 1') !== false, 'Switch 只有 case 测试');
 
         $GLOBALS['value'] = 2;
-        $html = Zpte::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_case_only.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '只有 case 2') !== false, 'Switch 只有 case 测试（case 2）');
 
         $GLOBALS['value'] = 999;
-        $html = Zpte::outString('switch_case_only.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_case_only.zpte.htm', $this->tplDir, $this->cacheDir);
 
         // 没有匹配的 case 且没有 default，应该不输出任何内容
         $this->assertTrue(strpos($html, '只有 case') === false, 'Switch 只有 case 测试（无匹配）');
@@ -618,12 +663,12 @@ class BasicFeaturesTest extends TestKit
     }
 
     /**
-     * 测试 Switch 只有 default（switch_default_only.htm）
+     * 测试 Switch 只有 default（switch_default_only.zpte.htm）
      */
     public function testSwitchDefaultOnly()
     {
         $GLOBALS['value'] = 999;
-        $html = Zpte::outString('switch_default_only.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('switch_default_only.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(strpos($html, '只有 default') !== false, 'Switch 只有 default 测试');
 
@@ -631,7 +676,7 @@ class BasicFeaturesTest extends TestKit
     }
 
     /**
-     * 测试 continue 在循环中使用（switch_demo.htm 场景5）
+     * 测试 continue 在循环中使用（switch_demo.zpte.htm 场景5）
      */
     public function testContinueInLoop()
     {
@@ -991,61 +1036,74 @@ class BasicFeaturesTest extends TestKit
      */
     public function testClearCache()
     {
-        // 准备：两个模板各编译出产物
-        file_put_contents($this->tplDir . 'cc_a.htm', 'A{$x}');
-        file_put_contents($this->tplDir . 'cc_b.htm', 'B{$x}');
-        Zpte::outString('cc_a.htm', $this->tplDir, $this->cacheDir, true, array('x' => 1));
-        Zpte::outString('cc_b.htm', $this->tplDir, $this->cacheDir, true, array('x' => 2));
+        // 运行期临时模板目录（不往 examples/templates/ 落盘临时模板）
+        $ccRoot = sys_get_temp_dir() . '/zpte_cc_tpl_' . uniqid() . '/';
+        $ccTplDir = $ccRoot . 'tpl/';
+        mkdir($ccTplDir, 0777, true);
+        $originalSiteConf = isset($GLOBALS['siteConf']) ? $GLOBALS['siteConf'] : null;
+        $GLOBALS['siteConf'] = array(
+            'tplBaseDir' => $ccRoot,
+            'tplCacheBaseDir' => $this->cacheDir,
+            'tplDir' => $ccTplDir,
+        );
 
-        $countArtifacts = function ($prefix) {
-            $n = 0;
-            $root = $this->cacheDir . 'zptec/';
-            if (!is_dir($root)) {
-                return 0;
-            }
-            $rii = new RecursiveIteratorIterator(
-                new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)
-            );
-            foreach ($rii as $f) {
-                if ($f->isFile() && strpos($f->getFilename(), $prefix) === 0) {
-                    $n++;
+        try {
+            // 准备：两个模板各编译出产物
+            file_put_contents($ccTplDir . 'cc_a.zpte.htm', 'A{$x}');
+            file_put_contents($ccTplDir . 'cc_b.zpte.htm', 'B{$x}');
+            Zpte::outString('cc_a.zpte.htm', $ccTplDir, $this->cacheDir, true, array('x' => 1));
+            Zpte::outString('cc_b.zpte.htm', $ccTplDir, $this->cacheDir, true, array('x' => 2));
+
+            $countArtifacts = function ($prefix) {
+                $n = 0;
+                $root = $this->cacheDir . 'zptec/';
+                if (!is_dir($root)) {
+                    return 0;
                 }
+                $rii = new RecursiveIteratorIterator(
+                    new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS)
+                );
+                foreach ($rii as $f) {
+                    if ($f->isFile() && strpos($f->getFilename(), $prefix) === 0) {
+                        $n++;
+                    }
+                }
+                return $n;
+            };
+
+            // 1. 按模板名清：只清 cc_a.zpte.htm 产物，cc_b 保留
+            $beforeA = $countArtifacts('cc_a.zpte.htm.');
+            $beforeB = $countArtifacts('cc_b.zpte.htm.');
+            $n1 = Zpte::clearCache($this->cacheDir, 'cc_a.zpte.htm');
+            $this->assertTrue($beforeA > 0 && $beforeB > 0, 'clearCache 前置：两模板均有产物');
+            $this->assertTrue($n1 > 0, 'clearCache 按名清返回清除数 > 0');
+            $this->assertTrue($countArtifacts('cc_a.zpte.htm.') === 0, 'clearCache 按名清后 cc_a 产物为 0');
+            $this->assertTrue($countArtifacts('cc_b.zpte.htm.') === $beforeB, 'clearCache 按名清后 cc_b 产物保留');
+
+            // 2. 全清
+            $n2 = Zpte::clearCache($this->cacheDir);
+            $this->assertTrue($n2 > 0 && $countArtifacts('cc_') === 0, 'clearCache 全清后 cc_ 产物为 0');
+
+            // 3. 不存在目录返回 0
+            $this->assertTrue(Zpte::clearCache('/nonexistent_zpte_dir_xyz/') === 0, 'clearCache 不存在目录返回 0');
+
+            // 4. cacheDir 空回退 siteConf.tplCacheBaseDir
+            file_put_contents($ccTplDir . 'cc_c.zpte.htm', 'C{$x}');
+            Zpte::outString('cc_c.zpte.htm', $ccTplDir, $this->cacheDir, true, array('x' => 3));
+            $n4 = Zpte::clearCache('');
+            $this->assertTrue($n4 > 0 && $countArtifacts('cc_c.zpte.htm.') === 0, 'clearCache 空 cacheDir 回退 siteConf 清理');
+
+            // 5. 双门面：Zpte::clearCache 同能
+            file_put_contents($ccTplDir . 'cc_d.zpte.htm', 'D{$x}');
+            Zpte::outString('cc_d.zpte.htm', $ccTplDir, $this->cacheDir, true, array('x' => 4));
+            $n5 = Zpte::clearCache($this->cacheDir, 'cc_d.zpte.htm');
+            $this->assertTrue($n5 > 0 && $countArtifacts('cc_d.zpte.htm.') === 0, 'Zpte::clearCache 双门面同能');
+        } finally {
+            if ($originalSiteConf !== null) {
+                $GLOBALS['siteConf'] = $originalSiteConf;
             }
-            return $n;
-        };
-
-        // 1. 按模板名清：只清 cc_a.htm 产物，cc_b 保留
-        $beforeA = $countArtifacts('cc_a.htm.');
-        $beforeB = $countArtifacts('cc_b.htm.');
-        $n1 = Zpte::clearCache($this->cacheDir, 'cc_a.htm');
-        $this->assertTrue($beforeA > 0 && $beforeB > 0, 'clearCache 前置：两模板均有产物');
-        $this->assertTrue($n1 > 0, 'clearCache 按名清返回清除数 > 0');
-        $this->assertTrue($countArtifacts('cc_a.htm.') === 0, 'clearCache 按名清后 cc_a 产物为 0');
-        $this->assertTrue($countArtifacts('cc_b.htm.') === $beforeB, 'clearCache 按名清后 cc_b 产物保留');
-
-        // 2. 全清
-        $n2 = Zpte::clearCache($this->cacheDir);
-        $this->assertTrue($n2 > 0 && $countArtifacts('cc_') === 0, 'clearCache 全清后 cc_ 产物为 0');
-
-        // 3. 不存在目录返回 0
-        $this->assertTrue(Zpte::clearCache('/nonexistent_zpte_dir_xyz/') === 0, 'clearCache 不存在目录返回 0');
-
-        // 4. cacheDir 空回退 siteConf.tplCacheBaseDir
-        file_put_contents($this->tplDir . 'cc_c.htm', 'C{$x}');
-        Zpte::outString('cc_c.htm', $this->tplDir, $this->cacheDir, true, array('x' => 3));
-        $n4 = Zpte::clearCache('');
-        $this->assertTrue($n4 > 0 && $countArtifacts('cc_c.htm.') === 0, 'clearCache 空 cacheDir 回退 siteConf 清理');
-
-        // 5. 双门面：Zpte::clearCache 同能
-        file_put_contents($this->tplDir . 'cc_d.htm', 'D{$x}');
-        Zpte::outString('cc_d.htm', $this->tplDir, $this->cacheDir, true, array('x' => 4));
-        $n5 = Zpte::clearCache($this->cacheDir, 'cc_d.htm');
-        $this->assertTrue($n5 > 0 && $countArtifacts('cc_d.htm.') === 0, 'Zpte::clearCache 双门面同能');
-
-        @unlink($this->tplDir . 'cc_a.htm');
-        @unlink($this->tplDir . 'cc_b.htm');
-        @unlink($this->tplDir . 'cc_c.htm');
-        @unlink($this->tplDir . 'cc_d.htm');
+            $this->rmdir($ccRoot);
+        }
     }
 
     public function testFragmentCacheGenerationInvalidation()
@@ -1526,6 +1584,7 @@ class BasicFeaturesTest extends TestKit
         $this->testSwitch();
         $this->testClearCache();
         $this->testTemplateInclude();
+        $this->testLegacyHtmSuffixCompatibility();
         $this->testTemplateComment();
         $this->testPhpBlock();
         $this->testSetVariable();

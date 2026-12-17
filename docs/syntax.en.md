@@ -37,7 +37,7 @@ Use `<!--{ }-->` (wrapped in an HTML comment, so browser previews keep the page 
 ```html
 <!--{if $condition}-->
 <!--{loop $items as $item}-->
-<!--{template header.htm}-->
+<!--{template header.zpte.htm}-->
 ```
 
 ### Variable Output
@@ -354,7 +354,7 @@ $engine = Zpte::engine(array(
     'auto_escape' => true,
     'tpl_sandbox' => true,
 ));
-echo $engine->outString('hello.htm', array('name' => 'W'));  // render (vars passed explicitly)
+echo $engine->outString('hello.zpte.htm', array('name' => 'W'));  // render (vars passed explicitly)
 $code = $engine->parse('{$x}');                              // compile
 $diags = $engine->validate($tpl);                            // structural diagnostics
 ```
@@ -834,14 +834,14 @@ require_once 'plugins/template-inheritance.php';
 Declares the inheritance relationship; it must be on the first line of the template (whitespace and comments are ignored):
 
 ```html
-<!--{extends base.htm}-->
+<!--{extends base.zpte.htm}-->
 ```
 
 **Notes**:
 - the `extends` directive must be on the first line of the template (a UTF-8 BOM is stripped automatically and does not break this check)
 - text content before `extends` is reported at compile time (the legacy implementation silently ignored inheritance and dropped block content)
 - relative and absolute paths are supported
-- string literals are supported: `<!--{extends 'base.htm'}-->` or `<!--{extends "base.htm"}-->`
+- string literals are supported: `<!--{extends 'base.zpte.htm'}-->` or `<!--{extends "base.zpte.htm"}-->`
 
 ### block Directive
 
@@ -889,7 +889,7 @@ Calls the parent template's block content from inside a child template's block:
 
 ### Complete Example
 
-**Parent template base.htm**:
+**Parent template base.zpte.htm**:
 ```html
 <!DOCTYPE html>
 <html>
@@ -904,9 +904,9 @@ Calls the parent template's block content from inside a child template's block:
 </html>
 ```
 
-**Child template page.htm**:
+**Child template page.zpte.htm**:
 ```html
-<!--{extends base.htm}-->
+<!--{extends base.zpte.htm}-->
 
 <!--{block name="title"}-->页面标题<!--{/block}-->
 
@@ -921,21 +921,21 @@ Calls the parent template's block content from inside a child template's block:
 Multi-level inheritance is supported (A extends B, B extends C):
 
 ```html
-<!-- layout.htm -->
+<!-- layout.zpte.htm -->
 <!DOCTYPE html>
 <html>
 <head><!--{block name="head"}--><!--{/block}--></head>
 <body><!--{block name="body"}--><!--{/block}--></body>
 </html>
 
-<!-- base.htm -->
-<!--{extends layout.htm}-->
+<!-- base.zpte.htm -->
+<!--{extends layout.zpte.htm}-->
 <!--{block name="head"}-->
     <title><!--{block name="title"}-->默认标题<!--{/block}--></title>
 <!--{/block}-->
 
-<!-- page.htm -->
-<!--{extends base.htm}-->
+<!-- page.zpte.htm -->
+<!--{extends base.zpte.htm}-->
 <!--{block name="title"}-->页面标题<!--{/block}-->
 ```
 
@@ -1085,8 +1085,8 @@ zpte_reset_fragment_cache_stats();
 ### Basic Syntax
 
 ```html
-<!--{template header.htm}-->
-<!--{template ../common/footer.htm}-->
+<!--{template header.zpte.htm}-->
+<!--{template ../common/footer.zpte.htm}-->
 ```
 
 ### Path Rules
@@ -1096,18 +1096,18 @@ zpte_reset_fragment_cache_stats();
 For example, with this directory layout:
 ```
 common/
-  ├── header.htm
-  └── footer.htm
+  ├── header.zpte.htm
+  └── footer.zpte.htm
 index/
-  ├── index.htm
-  └── menu.htm
+  ├── index.zpte.htm
+  └── menu.zpte.htm
 ```
 
-Inside `index/index.htm`:
+Inside `index/index.zpte.htm`:
 ```html
-<!--{template ../common/header.htm}-->
-<!--{template menu.htm}-->
-<!--{template ../common/footer.htm}-->
+<!--{template ../common/header.zpte.htm}-->
+<!--{template menu.zpte.htm}-->
+<!--{template ../common/footer.zpte.htm}-->
 ```
 
 ## Components and Slots (component / slot / embed)
@@ -1121,7 +1121,7 @@ Inside `index/index.htm`:
 ### Caller Syntax
 
 ```html
-<!--{component name="alert.htm" type="danger"}-->
+<!--{component name="alert.zpte.htm" type="danger"}-->
     Disk space low!
     <!--{slot name="footer"}-->Please clean the temp directory<!--{/slot}-->
 <!--{/component}-->
@@ -1138,7 +1138,7 @@ Inside `index/index.htm`:
 
 ### Component Template Syntax
 
-File `alert.htm` (the component template):
+File `alert.zpte.htm` (the component template):
 
 ```html
 <div class="alert-{$type}">
@@ -1172,7 +1172,7 @@ routed by the top frame type — inner component outlets read inner injections,
 and outer slots never cross frames.
 
 ```html
-<!--{component name="outer.htm"}-->Page main content
+<!--{component name="outer.zpte.htm"}-->Page main content
     <!--{slot name="footer"}-->Page footer<!--{/slot}-->
 <!--{/component}-->
 ```
@@ -1555,9 +1555,9 @@ Custom directive and function plugins can be registered; see the [Plugin develop
 ## template Parameters (with=)
 
 ```html
-<!--{template child.htm}-->                            <!-- classic include: the child template inherits every variable in the current scope -->
-<!--{template child.htm with=["k"=>"v"]}-->            <!-- with parameters: an array expression whose key/value pairs are injected into the child -->
-<!--{template child.htm with=$data}-->                 <!-- expression: an array returned by a variable/function works too -->
+<!--{template child.zpte.htm}-->                            <!-- classic include: the child template inherits every variable in the current scope -->
+<!--{template child.zpte.htm with=["k"=>"v"]}-->            <!-- with parameters: an array expression whose key/value pairs are injected into the child -->
+<!--{template child.zpte.htm with=$data}-->                 <!-- expression: an array returned by a variable/function works too -->
 ```
 
 - **context inheritance**: aside from with, the child template still inherits every variable in the caller's scope (exactly as it does without with)
@@ -1707,10 +1707,10 @@ silent error)**:
   {"name": "空白控制·闭合标签双侧", "tpl": "A <!--{if $a}-->X<!--{-/if-}--> B", "vars": {"a": true}, "expect": "A XB"},
   {"name": "空白控制·无空白无副作用", "tpl": "A<!--{-if $a-}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
   {"name": "空白控制·跨行修剪", "tpl": "A\n\n<!--{-if $a}-->X<!--{/if}-->", "vars": {"a": true}, "expect": "AX"},
-  {"name": "template with 基本传参", "tpl": "<!--{template child.htm with=[\"k\"=>\"v\"]}-->", "files": {"child.htm": "K={$k}"}, "expect": "K=v"},
-  {"name": "template with 覆盖上下文", "tpl": "<!--{template child.htm with=[\"a\"=>\"new\"]}-->", "vars": {"a": "old"}, "files": {"child.htm": "{$a}"}, "expect": "new"},
-  {"name": "template with 继承上下文", "tpl": "<!--{template child.htm with=[\"b\"=>\"B\"]}-->", "vars": {"a": "A"}, "files": {"child.htm": "{$a}-{$b}"}, "expect": "A-B"},
-  {"name": "template with 作用域隔离", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"inner\"]}-->[{$tmp}]", "vars": {"tmp": "outer"}, "files": {"child.htm": "{$tmp}"}, "expect": "inner[outer]"},
+  {"name": "template with 基本传参", "tpl": "<!--{template child.zpte.htm with=[\"k\"=>\"v\"]}-->", "files": {"child.zpte.htm": "K={$k}"}, "expect": "K=v"},
+  {"name": "template with 覆盖上下文", "tpl": "<!--{template child.zpte.htm with=[\"a\"=>\"new\"]}-->", "vars": {"a": "old"}, "files": {"child.zpte.htm": "{$a}"}, "expect": "new"},
+  {"name": "template with 继承上下文", "tpl": "<!--{template child.zpte.htm with=[\"b\"=>\"B\"]}-->", "vars": {"a": "A"}, "files": {"child.zpte.htm": "{$a}-{$b}"}, "expect": "A-B"},
+  {"name": "template with 作用域隔离", "tpl": "<!--{template child.zpte.htm with=[\"tmp\"=>\"inner\"]}-->[{$tmp}]", "vars": {"tmp": "outer"}, "files": {"child.zpte.htm": "{$tmp}"}, "expect": "inner[outer]"},
   {"name": "is int 测试", "tpl": "<!--{if $n is int}-->I<!--{/if}-->", "vars": {"n": 5}, "expect": "I"},
   {"name": "is not int 测试", "tpl": "<!--{if $s is not int}-->NI<!--{/if}-->", "vars": {"s": "x"}, "expect": "NI"},
   {"name": "is string 测试", "tpl": "<!--{if $s is string}-->S<!--{/if}-->", "vars": {"s": "x"}, "expect": "S"},
@@ -1723,9 +1723,9 @@ silent error)**:
   {"name": "is not numeric 测试", "tpl": "<!--{if $s is not numeric}-->NN<!--{/if}-->", "vars": {"s": "abc"}, "expect": "NN"},
   {"name": "is 链式含新类型", "tpl": "<!--{if $a is int and $b is string}-->OK<!--{/if}-->", "vars": {"a": 1, "b": "x"}, "expect": "OK"},
   {"name": "is 省略主语组合含新类型", "tpl": "<!--{if $a is int and is not string}-->OK<!--{/if}-->", "vars": {"a": 1}, "expect": "OK"},
-  {"name": "template with only 隔离", "tpl": "<!--{template child.htm with=[\"a\"=>\"A\"] only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$a}/{$ctx|default:\"无\"}"}, "expect": "A/无"},
-  {"name": "template 裸 only 空上下文", "tpl": "<!--{template child.htm only}-->", "vars": {"ctx": "C"}, "files": {"child.htm": "{$ctx|default:\"无\"}"}, "expect": "无"},
-  {"name": "template with only 不影响调用方", "tpl": "<!--{template child.htm with=[\"tmp\"=>\"in\"] only}-->[{$tmp|default:\"外\"}]", "files": {"child.htm": "{$tmp}"}, "expect": "in[外]"},
+  {"name": "template with only 隔离", "tpl": "<!--{template child.zpte.htm with=[\"a\"=>\"A\"] only}-->", "vars": {"ctx": "C"}, "files": {"child.zpte.htm": "{$a}/{$ctx|default:\"无\"}"}, "expect": "A/无"},
+  {"name": "template 裸 only 空上下文", "tpl": "<!--{template child.zpte.htm only}-->", "vars": {"ctx": "C"}, "files": {"child.zpte.htm": "{$ctx|default:\"无\"}"}, "expect": "无"},
+  {"name": "template with only 不影响调用方", "tpl": "<!--{template child.zpte.htm with=[\"tmp\"=>\"in\"] only}-->[{$tmp|default:\"外\"}]", "files": {"child.zpte.htm": "{$tmp}"}, "expect": "in[外]"},
   {"name": "插件 page_links 基础", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d}", "vars": {"p": 2, "tp": 3}, "expect": "<a href=\"?page=1\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-current\">2</span><a href=\"?page=3\">3</a><a href=\"?page=3\" class=\"page-next\">&raquo;</a>"},
   {"name": "插件 page_links 省略号", "plugins": ["pagination"], "tpl": "{$p|page_links:$tp,?page=%d,1}", "vars": {"p": 5, "tp": 10}, "expect": "<a href=\"?page=4\" class=\"page-prev\">&laquo;</a><a href=\"?page=1\">1</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=4\">4</a><span class=\"page-current\">5</span><a href=\"?page=6\">6</a><span class=\"page-ellipsis\">&hellip;</span><a href=\"?page=10\">10</a><a href=\"?page=6\" class=\"page-next\">&raquo;</a>"},
   {"name": "插件 asset 外部 URL 原样", "plugins": ["asset"], "tpl": "{\"http://cdn.example.com/a.css\"|asset}", "expect": "http://cdn.example.com/a.css"},

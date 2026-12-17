@@ -32,34 +32,34 @@ foreach ($data as $key => $value) {
 }
 
 echo "=== 方式1: outString() - 返回 HTML 字符串（推荐）===\n";
-$html = $engine->outString('basic.htm');
+$html = $engine->outString('basic.zpte.htm');
 echo $html;
 echo "\n\n";
 
 echo "=== 方式2: outCache() - 返回缓存文件路径，然后 include ===\n";
-$cacheFile = $engine->outCache('basic.htm');
+$cacheFile = $engine->outCache('basic.zpte.htm');
 include $cacheFile;
 echo "\n\n";
 
 echo "=== 方式3: out() - 通用方法，指定缓存模式 ===\n";
 // 返回 HTML 内容
-$html = $engine->out('basic.htm', null, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
+$html = $engine->out('basic.zpte.htm', null, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
 echo $html;
 echo "\n\n";
 
 echo "=== 方式4: outHTML() - 返回 HTML 文件路径或内容 ===\n";
-$htmlFile = $engine->outHTML('basic.htm', null, false);
+$htmlFile = $engine->outHTML('basic.zpte.htm', null, false);
 echo "HTML 文件路径: $htmlFile\n";
 echo "\n";
 
 // 返回 HTML 内容
-$htmlContent = $engine->outHTML('basic.htm', null, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
+$htmlContent = $engine->outHTML('basic.zpte.htm', null, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
 echo "HTML 内容:\n";
 echo $htmlContent;
 echo "\n\n";
 
 echo "=== 方式5: outEval() - 返回可 eval 的字符串 ===\n";
-$code = $engine->outEval('basic.htm');
+$code = $engine->outEval('basic.zpte.htm');
 echo "生成的代码长度: " . strlen($code) . " 字节\n";
 echo "代码预览（前200字符）:\n";
 echo substr($code, 0, 200) . "...\n";

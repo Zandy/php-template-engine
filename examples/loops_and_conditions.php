@@ -71,5 +71,5 @@ $GLOBALS['categories'] = $categories;
 $GLOBALS['categoriesWithEmpty'] = $categoriesWithEmpty;
 
 // 输出模板
-$html = $engine->outString('loops.htm');
+$html = $engine->outString('loops.zpte.htm');
 echo $html;

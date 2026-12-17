@@ -44,6 +44,6 @@ $GLOBALS['currentUser'] = $currentUser;
 $GLOBALS['users'] = $users;
 
 // 渲染模板
-$html = $engine->outString('macros_demo.htm');
+$html = $engine->outString('macros_demo.zpte.htm');
 
 echo $html;

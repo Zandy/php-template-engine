@@ -30,4 +30,4 @@ $GLOBALS['nullVal'] = null;
 $GLOBALS['fnName'] = 'strtoupper';
 
 // 渲染输出
-echo $engine->outString('is_tests_demo.htm');
+echo $engine->outString('is_tests_demo.zpte.htm');

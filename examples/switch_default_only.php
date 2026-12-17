@@ -23,5 +23,5 @@ $value = 999;
 $GLOBALS['value'] = $value;
 
 // 输出模板
-$html = $engine->outString('switch_default_only.htm');
+$html = $engine->outString('switch_default_only.zpte.htm');
 echo $html;

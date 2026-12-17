@@ -24,20 +24,20 @@ $engine = Zpte::engine(array(
 if (!is_dir($tplDir)) {
     mkdir($tplDir, 0777, true);
 }
-file_put_contents($tplDir . 'trans_icu_demo.htm',
+file_put_contents($tplDir . 'trans_icu_demo.zpte.htm',
     '<!--{trans key="apples" locale="ru" count="$n" one="1 яблоко" few="2-4 яблока" many="5+ яблок" other="%d яблок"}-->' . "\n" .
     '<!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->' . "\n"
 );
 
 /* 同一模板，count 从 1 到 6：俄语档位按 CLDR 规则自动切换 */
 foreach (array(1, 2, 3, 5, 11, 21) as $n) {
-    $html = $engine->outString('trans_icu_demo.htm', array('n' => $n), true);
+    $html = $engine->outString('trans_icu_demo.zpte.htm', array('n' => $n), true);
     echo "n={$n} → " . trim($html) . "\n";
 }
 
 /* 对照：不写 locale 属性（传统三档 zero/one/other，count=2 走 other） */
-file_put_contents($tplDir . 'classic.htm',
+file_put_contents($tplDir . 'classic.zpte.htm',
     '<!--{trans key="apples" count="$n" zero="无苹果" one="1 apple" other="%d apples"}-->' . "\n"
 );
-$html = $engine->outString('classic.htm', array('n' => 2), true);
+$html = $engine->outString('classic.zpte.htm', array('n' => 2), true);
 echo "传统三档 n=2 → " . trim($html) . "（zero/one/other，与语言无关）\n";

@@ -25,7 +25,7 @@ A PHP stdIO JSON-RPC 2.0 server (zero Composer dependencies, PHP 5.6+).
 | Diagnostics (push) | Engine `validateDetailed()` — structured code/line/suggestion |
 | Completion | directives (incl. closing) / filters / is-tests, trigger chars `{ \| space / -`; `{\|` function output and ICU two-level completion (0.6.0); ICU `offset:N` clause completion and regex adaptation (0.6.1) |
 | Hover | Markdown docs for directives/filters/is-tests (bilingual) |
-| Definition | include/extends/template → tplDir-relative resolution (auto .htm); `component name="x.htm"` attribute value jumps to component template (0.6.0) |
+| Definition | include/extends/template → tplDir-relative resolution (auto .htm); `component name="x.zpte.htm"` attribute value jumps to component template (0.6.0) |
 | Document symbols | block-directive hierarchy |
 | Folding | block ranges + literal regions |
 | semanticTokens | **delimiter-aware semantic highlighting** (shared implementation of the engine v1.14.0 configurable-delimiters feature); declaration modifier (block/macro definition directive names, 0.5.0); ICU block refinement (expression output / operation & selector keyword / branch body output with string strings) and `{\|` function-name filter (0.6.0); ICU `offset` token coloring (0.6.1) |
@@ -75,6 +75,13 @@ by `check-data.mjs`):
 - New keywords: add them to the syntax layer first (offline out-of-the-box),
   then to semanticTokens (cross-editor consistency). Syntax layers may differ in
   details as long as they do not conflict with the semantic layer.
+
+## Template File Suffix Convention
+
+- **New examples and templates: `.zpte.htm` recommended** — previews directly in the browser as HTML while giving editors a dedicated file type, without polluting ordinary `.htm` files.
+- **`.zpte` for IDE-only projects** — pure template projects that do not preview in a browser work zero-config across all editors.
+- **Legacy `.htm` remains fully compatible** — the engine and framework bridges keep supporting existing `.htm` templates; editor plugins do not take over ordinary `.htm` automatically (map it manually via `files.associations` if needed).
+- **Current support** — the engine, PhpStorm (JetBrains plugin), OpenIDEA, Vim, VSCode, and the view-framework bridge (see the [GitHub organization](https://github.com/Zandy)) all support both `.zpte.htm` and `.zpte`.
 
 ## Editor integration
 

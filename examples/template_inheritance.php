@@ -31,5 +31,5 @@ foreach ($data as $key => $value) {
 }
 
 // 输出模板
-$html = $engine->outString('page.htm');
+$html = $engine->outString('page.zpte.htm');
 echo $html;

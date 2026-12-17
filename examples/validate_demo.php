@@ -12,9 +12,9 @@ $goodDir = sys_get_temp_dir() . '/zte_validate_good_' . uniqid() . '/';
 $badDir = sys_get_temp_dir() . '/zte_validate_bad_' . uniqid() . '/';
 @mkdir($goodDir, 0777, true);
 @mkdir($badDir, 0777, true);
-file_put_contents($goodDir . 'good.htm', '<!--{if $ok}-->OK<!--{/if}-->');
-file_put_contents($badDir . 'broken.htm', "<!--{if \$x}-->未闭合的块");
-file_put_contents($badDir . 'inter.htm', "<!--{if \$a}--><!--{loop \$b}--><!--{/if}--><!--{/loop}-->");
+file_put_contents($goodDir . 'good.zpte.htm', '<!--{if $ok}-->OK<!--{/if}-->');
+file_put_contents($badDir . 'broken.zpte.htm', "<!--{if \$x}-->未闭合的块");
+file_put_contents($badDir . 'inter.zpte.htm', "<!--{if \$a}--><!--{loop \$b}--><!--{/if}--><!--{/loop}-->");
 
 // ① 结构正确：安静通过（exit 0）
 exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/../scripts/validate.php')
@@ -34,7 +34,7 @@ exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/../scripts/va
 echo "③ --quiet：exit={$c3}（quiet 只出缺陷行，配 CI 供机器消费）\n";
 
 // 清理
-foreach ((array)glob($goodDir . '*.htm') as $f) { @unlink($f); }
-foreach ((array)glob($badDir . '*.htm') as $f) { @unlink($f); }
+foreach ((array)glob($goodDir . '*.zpte.htm') as $f) { @unlink($f); }
+foreach ((array)glob($badDir . '*.zpte.htm') as $f) { @unlink($f); }
 @rmdir($goodDir);
 @rmdir($badDir);

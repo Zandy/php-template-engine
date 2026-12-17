@@ -47,7 +47,7 @@ function renderUserProfile($userId)
     $GLOBALS['posts'] = $posts;
     $GLOBALS['title'] = '用户资料';
     $GLOBALS['items'] = array('示例商品A', '示例商品B');
-    $html = $engine->outString('basic.htm');
+    $html = $engine->outString('basic.zpte.htm');
     echo $html;
     echo "\n";
 
@@ -56,7 +56,7 @@ function renderUserProfile($userId)
 
     // 方式2：显式传递（推荐）
     echo "方式2：显式传递（推荐）\n";
-    $html = $engine->outString('basic.htm', [
+    $html = $engine->outString('basic.zpte.htm', [
         'user' => $user,
         'posts' => $posts,
         'title' => '用户资料',
@@ -84,7 +84,7 @@ function renderPageDirect()
 
     // 推荐：使用 includeTemplate()，显式传递变量
     echo "使用 includeTemplate()，显式传递变量（推荐）\n";
-    $engine->includeTemplate('basic.htm', [
+    $engine->includeTemplate('basic.zpte.htm', [
         'title' => $title,
         'content' => $content,
         'user' => array('name' => '示例用户', 'email' => 'demo@example.com', 'age' => 20),
@@ -111,7 +111,7 @@ function renderPageManual()
 
     // 使用 getTemplateVars() 辅助函数
     echo "使用 getTemplateVars() 手动控制\n";
-    $cacheFile = $engine->outCache('basic.htm');
+    $cacheFile = $engine->outCache('basic.zpte.htm');
     extract($engine->getTemplateVars([
         'title' => $title,
         'content' => $content,
@@ -141,7 +141,7 @@ class PageController
 
         // 推荐：显式传递
         echo "类方法：使用 outString()，显式传递变量（推荐）\n";
-        return $engine->outString('basic.htm', [
+        return $engine->outString('basic.zpte.htm', [
             'user' => $user,
             'data' => $data,
             'title' => '类数据',
@@ -159,7 +159,7 @@ class PageController
 
         // 推荐：使用 includeTemplate()
         echo "类方法：使用 includeTemplate()，显式传递变量（推荐）\n";
-        $engine->includeTemplate('basic.htm', [
+        $engine->includeTemplate('basic.zpte.htm', [
             'user' => $user,
             'data' => $data,
             'title' => '类数据',
@@ -201,7 +201,7 @@ echo "面向过程使用（文件顶层）\n";
 $GLOBALS['title'] = '顶层变量';
 $GLOBALS['user'] = array('name' => '顶层用户', 'email' => 'top@example.com', 'age' => 30);
 $GLOBALS['items'] = array('顶层商品A', '顶层商品B');
-$html = $engine->outString('basic.htm');
+$html = $engine->outString('basic.zpte.htm');
 echo $html;
 echo "\n";
 
@@ -217,7 +217,7 @@ function renderInFunction()
     // $GLOBALS['title'] = $title;  // 不推荐：污染全局变量
 
     // 推荐：显式传递
-    $html = $engine->outString('basic.htm', [
+    $html = $engine->outString('basic.zpte.htm', [
         'title' => $title,
         'user' => array('name' => '示例用户', 'email' => 'demo@example.com', 'age' => 20),
         'items' => array('示例1', '示例2'),

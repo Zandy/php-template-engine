@@ -64,7 +64,7 @@ class VariableAccessControlTest extends TestKit
         $GLOBALS['data'] = array('title' => '测试');
         $GLOBALS['secret'] = '这是敏感信息';
 
-        $html = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('basic.zpte.htm', $this->tplDir, $this->cacheDir);
 
         // open 模式应该可以访问所有全局变量
         $vars = Zpte::getTemplateVars();
@@ -188,7 +188,7 @@ class VariableAccessControlTest extends TestKit
         $GLOBALS['api_key'] = 'key456';
 
         // 使用 outString 应该可以访问（open 模式）
-        $html = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('basic.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $vars = Zpte::getTemplateVars();
 
@@ -259,7 +259,7 @@ class VariableAccessControlTest extends TestKit
             'local_var' => '局部变量'
         );
 
-        $html = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
+        $html = Zpte::outString('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
 
         // 验证模板可以访问显式传递的变量
         $this->assertTrue(!empty($html), 'outString() 显式传递变量');
@@ -280,7 +280,7 @@ class VariableAccessControlTest extends TestKit
         );
 
         ob_start();
-        Zpte::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
+        Zpte::includeTemplate('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, $explicitVars);
         $output = ob_get_clean();
 
         $this->assertTrue(!empty($output), 'includeTemplate() 显式传递变量');

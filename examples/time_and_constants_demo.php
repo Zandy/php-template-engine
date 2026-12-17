@@ -29,5 +29,5 @@ foreach ($data as $key => $value) {
 }
 
 // 输出模板
-$html = $engine->outString('time_and_constants_demo.htm');
+$html = $engine->outString('time_and_constants_demo.zpte.htm');
 echo $html;

@@ -49,7 +49,7 @@ foreach ($data as $key => $value) {
 }
 
 // 输出模板
-$html = $engine->outString('chained_test_syntax_demo.htm');
+$html = $engine->outString('chained_test_syntax_demo.zpte.htm');
 echo $html;
 
 // 清理

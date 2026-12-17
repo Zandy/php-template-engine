@@ -16,5 +16,5 @@ $engine = Zpte::engine(array(
 $value = 1;
 $GLOBALS['value'] = $value;
 
-$html = $engine->outString('switch_case_only.htm');
+$html = $engine->outString('switch_case_only.zpte.htm');
 echo $html;

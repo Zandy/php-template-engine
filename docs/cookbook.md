@@ -21,7 +21,7 @@
 
 **场景**：商品列表、搜索结果等长列表的分页条。`page_links` 过滤器（`plugins/pagination.php` 提供，按需引入）生成「上一页 / 页码序列（当前页高亮）/ 省略号 / 下一页」的完整 HTML，页码围绕当前页开窗，首尾页恒在。
 
-**模板** `list.htm`：
+**模板** `list.zpte.htm`：
 
 ```html
 <ul>
@@ -48,7 +48,7 @@ $vars = array(
     'kwEnc' => 'zpte',  // 已编码的搜索词
     'single' => 1,      // 单页场景
 );
-$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**（page=5，totalPages=20，窗口半径 1）：
@@ -68,7 +68,7 @@ $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
 
 **场景**：层级页面的面包屑（首级是链接、末级是当前位置）+ 顶部导航当前路径高亮。`loop` 的 `$_zpte_loop` 对象负责首末判断；`plugins/nav.php` 的 `nav_active` / `query_merge` 负责路径命中与查询参数保留。
 
-**模板** `layout.htm`：
+**模板** `layout.zpte.htm`：
 
 ```html
 <ul class="nav">
@@ -110,7 +110,7 @@ $vars = array(
         array('url' => '/docs/cookbook', 'label' => 'Cookbook'),
     ),
 );
-$html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('layout.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -125,7 +125,7 @@ $html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
 
 **场景**：验证失败后回填表单——文本框/文本域转义回显，select/radio/checkbox 按旧值标记状态，错误字段挂错误样式。
 
-**模板** `form.htm`：
+**模板** `form.zpte.htm`：
 
 ```html
 <form method="post" action="/profile">
@@ -162,7 +162,7 @@ $vars = array(
     'countries' => array('us' => 'United States', 'cn' => 'China', 'jp' => 'Japan'),
     'plans' => array('free', 'pro', 'team'),
 );
-$html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('form.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -176,7 +176,7 @@ $html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
 
 **场景**：一个页面同时用到三类 i18n 能力——语言包键（`{LANG}`）、复数文案（`trans` 变体属性 / ICU `plural` 块）与称谓选择（`select` 块）。俄语等复杂复数语言由 CLDR 规则自动选档。
 
-**模板** `page.htm`：
+**模板** `page.zpte.htm`：
 
 ```html
 <h1>{LANG site_title}</h1>
@@ -203,7 +203,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
             'greet_user' => '你好，{name}！',
         ),
     );
-    $html = Zpte::outString('page.htm', $tplDir, $cacheDir, true, $vars);
+    $html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir, true, $vars);
 }
 ```
 
@@ -229,7 +229,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 
 **场景**：整站页面结构统一时的组合策略——**页面骨架用继承**（`extends`/`block`）、**可复用 UI 单元用组件**（`component`/`slot`）、**参数化小片段用宏**（`macro`/`call`）。三者职责不同，不互相替代。
 
-**布局骨架** `layout.htm`：
+**布局骨架** `layout.zpte.htm`：
 
 ```html
 <!DOCTYPE html>
@@ -243,7 +243,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 </html>
 ```
 
-**组件模板** `card.htm`（attrs 注入 + 槽落点）：
+**组件模板** `card.zpte.htm`（attrs 注入 + 槽落点）：
 
 ```html
 <section class="card card-{$tone}">
@@ -252,10 +252,10 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 </section>
 ```
 
-**页面** `dashboard.htm`（消费三者）：
+**页面** `dashboard.zpte.htm`（消费三者）：
 
 ```html
-<!--{extends layout.htm}-->
+<!--{extends layout.zpte.htm}-->
 
 <!--{block name="title"}-->Dashboard · {$siteName}<!--{/block}-->
 
@@ -264,7 +264,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 <span class="badge badge-{$tone}">{$role}</span>
 <!--{/macro}-->
 <h1><!--{trans key="dash_title" count="$total" zero="Overview" one="1 project" other="%d projects"}--></h1>
-<!--{component name="card.htm" tone="warn"}-->
+<!--{component name="card.zpte.htm" tone="warn"}-->
 Disk usage above 90%.
 <!--{slot name="meta"}-->Reviewed by {$reviewer}<!--{/slot}-->
 <!--{/component}-->
@@ -292,7 +292,7 @@ $vars = array(
         array('name' => 'Bohr', 'role' => 'Editor'),
     ),
 );
-$html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('dashboard.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **输出要点**：
@@ -311,7 +311,7 @@ $html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
 
 **场景**：侧栏热搜、商品列表等渲染成本高的页面区块。`plugins/fragment-cache.php` 的 `cache` 指令在首次渲染（MISS）执行块并落盘，后续渲染（HIT）直接回放冻结输出。失效手段三件套：`depends`（版本号变化自动失效）、`tags`（事件驱动批量清除）、`time`（TTL 兜底）。
 
-**模板** `dash.htm`：
+**模板** `dash.zpte.htm`：
 
 ```html
 <!--{cache key="hot:sidebar" time="300" tags="sidebar"}-->
@@ -331,7 +331,7 @@ define('ZPTE_FRAGMENT_CACHE_DEBUG', true); // 片段缓存统计门禁（旧名 
 require_once 'plugins/fragment-cache.php';
 
 function renderDash($tplDir, $cacheDir, $rev, $items) {
-    return Zpte::outString('dash.htm', $tplDir, $cacheDir, true, array(
+    return Zpte::outString('dash.zpte.htm', $tplDir, $cacheDir, true, array(
         'dataRev' => $rev,
         'listKey' => 'products:list', // 变量缓存键（$ 开头按表达式直通）
         'items' => $items,
@@ -365,7 +365,7 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 
 **场景**：列表页的三种数据形态（有数据 / 加载失败 / 空集合）各自给出合适的呈现；循环空态用 `loop-else` 一行兜底；可选字段用 `default` 过滤器降级。
 
-**模板** `list.htm`：
+**模板** `list.zpte.htm`：
 
 ```html
 <!--{if $items is array and is not empty}-->
@@ -393,16 +393,16 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 **数据与渲染**（三种形态各渲染一次）：
 
 ```php
-$hData = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hData = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => array(array('title' => 'First post'), array('title' => 'Second post')),
     'comments' => array('nice!', '+1'),
     'tagline' => 'Ship fast',
     'n' => 2,
 ));
-$hNull = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hNull = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => null, 'comments' => array(), 'tagline' => '', 'n' => 0,
 ));
-$hEmpty = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hEmpty = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => array(), 'comments' => array(), 'tagline' => 'Ship fast', 'n' => 0,
 ));
 ```
@@ -438,7 +438,7 @@ $GLOBALS['name'] = 'Zandy';
 $GLOBALS['password'] = 'hunter2';  // 敏感键（黑名单子串匹配）
 $GLOBALS['api_key'] = 'sk-123';
 
-$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **输出要点**（实测）：

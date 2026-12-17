@@ -33,5 +33,5 @@ $GLOBALS['products'] = $products;
 $GLOBALS['emptyArray'] = $emptyArray;
 
 // 输出模板
-$html = $engine->outString('foreach_demo.htm');
+$html = $engine->outString('foreach_demo.zpte.htm');
 echo $html;

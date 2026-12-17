@@ -7,6 +7,7 @@ description: Write ZPTE (Zandy PHP Template Engine, static facade `Zpte` / insta
 
 ZPTE (Zandy PHP Template Engine, static facade `Zpte` / instance `ZpteEngine`) is a single-file template engine for PHP 5.6-8.6. Templates are a **pure HTML superset**:
 logic is wrapped in HTML comments (`<!--{...}-->`), output uses braces (`{...}`) — uncompiled templates preview directly in the browser.
+Prefer the `.zpte.htm` suffix for template files (browser preview + dedicated file type); `.zpte` suits IDE-only projects. Legacy `.htm` remains fully compatible.
 
 ## Syntax Rules
 
@@ -45,17 +46,17 @@ Inside loops, the `$_zpte_loop` object: `index/iteration/first/last/length/even/
 {$gender, select, male {Mr.} female {Ms.} other {hidden}}  ICU select block (exact word + other fallback)
 <!--{trans key="welcome" name="$user"}-->               named placeholder {name}
 <!--{set $v = 'x'}-->  <!--{php}-->...<!--{/php}-->
-<!--{template header.htm}-->  <!--{template child.htm with=["k"=>"v"]}--> pass vars (isolated, no leak)
-<!--{template child.htm with=[...] only}-->  with-only: no caller context; bare only = empty context
+<!--{template header.zpte.htm}-->  <!--{template child.zpte.htm with=["k"=>"v"]}--> pass vars (isolated, no leak)
+<!--{template child.zpte.htm with=[...] only}-->  with-only: no caller context; bare only = empty context
 <!--{-if $a-}-->...<!--{-/if-}-->   whitespace control (- trims static whitespace beside the tag)
 <!--{include file.php}-->
-<!--{extends base.htm}--><!--{block name="content"}-->...<!--{/block}-->  inheritance (plugin)
+<!--{extends base.zpte.htm}--><!--{block name="content"}-->...<!--{/block}-->  inheritance (plugin)
 <!--{cache key="k" time="60"}-->...<!--{/cache}-->       fragment cache (plugin)
-<!--{component name="alert.htm" type="danger"}-->...<!--{slot name="footer"}-->...<!--{/component}-->
+<!--{component name="alert.zpte.htm" type="danger"}-->...<!--{slot name="footer"}-->...<!--{/component}-->
           components and slots (plugin): attrs injected into component template scope; slot = capture on caller side, outlet inside component template (outputs default when not injected); embed synonym
-<!--{component name="notice.htm" with=["title" => $title] cache="3600" cache-key="notice" cache-tags="notice,home"}-->Static body<!--{/component}-->
+<!--{component name="notice.zpte.htm" with=["title" => $title] cache="3600" cache-key="notice" cache-tags="notice,home"}-->Static body<!--{/component}-->
           component output cache (v1.22): the consumer body must be static; pass dynamic values to the skeleton via with/props; embed has identical semantics
-<!--{component name="slow.htm" with=["id" => $id] defer}-->Loading…<!--{/component}-->
+<!--{component name="slow.zpte.htm" with=["id" => $id] defer}-->Loading…<!--{/component}-->
           streaming defer (v1.22): bare defer equals defer="append"; defer="script", defer="event" and defer="esi" are also available
 <!--{* template comment, removed at compile time *}-->
 ```

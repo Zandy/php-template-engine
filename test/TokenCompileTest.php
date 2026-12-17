@@ -438,7 +438,7 @@ class TokenCompileTest extends TestKit
     }
 
     /**
-     * corpus 文件全量：examples/templates/*.htm 逐个影子比对
+     * corpus 文件全量：examples/templates/*.zpte.htm 逐个影子比对
      *
      * 含不支持语法的文件（is 测试/过滤器管道/插件指令/继承/宏/片段缓存）
      * 跳过并计数上报；支持类文件必须逐字节一致，出现分歧即真缺陷。
@@ -643,13 +643,13 @@ class TokenCompileTest extends TestKit
         require_once dirname(__DIR__) . '/plugins/when-directive.php';
         require_once dirname(__DIR__) . '/plugins/custom-loop.php';
 
-        // 继承：page.htm extends base.htm（块覆盖）
+        // 继承：page.zpte.htm extends base.zpte.htm（块覆盖）
         $inhDir = dirname(__DIR__) . '/examples/templates/inheritance/';
-        $page = file_get_contents($inhDir . 'page.htm');
+        $page = file_get_contents($inhDir . 'page.zpte.htm');
         $this->shadowCase('继承 extends+block', $page, array(), null, true, $inhDir);
         // 片段缓存：块内容递归旧编译，标记替换为运行时缓存检查
         $this->shadowCase('片段缓存块', 'A<!--{cache key="sc1" time="60"}-->F[{$v}]G<!--{/cache}-->B', array('v' => 'vv'));
-        // 宏：定义 + call 调用（语法取自 macros_demo.htm）
+        // 宏：定义 + call 调用（语法取自 macros_demo.zpte.htm）
         $this->shadowCase('宏定义与调用', '<!--{macro name="formatDate" date="" format="Y-m-d"}--><span>{echo date($format, strtotime($date))}</span><!--{/macro}--><!--{call name="formatDate" date="2026-01-15" format="Y-m-d"}-->');
         // when 条件指令（registerDirective，after 插件在产物上编译）
         $this->shadowCase('when 命中首支', '<!--{when $a > 1}-->W1<!--{else-when $a > 0}-->W2<!--{end-when}-->', array('a' => 2));

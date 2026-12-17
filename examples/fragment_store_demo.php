@@ -27,7 +27,7 @@ $engine = Zpte::engine(array(
 if (!is_dir($tplDir)) {
     mkdir($tplDir, 0777, true);
 }
-file_put_contents($tplDir . 'frag_store_demo.htm',
+file_put_contents($tplDir . 'frag_store_demo.zpte.htm',
     '<!--{cache key="demo1" time="60"}-->本片段生成于 {echo date("H:i:s")}（60 秒内时间戳不变）<!--{/cache}-->' . "\n"
 );
 
@@ -48,13 +48,13 @@ Zpte::setFragmentCacheStore(array(
 ));
 
 /* ── 第一次渲染：miss → 渲染 → 数据写入自定义存储 ── */
-$h1 = $engine->outString('frag_store_demo.htm', null, true);
+$h1 = $engine->outString('frag_store_demo.zpte.htm', null, true);
 echo "第一次渲染: " . trim($h1) . "\n";
 echo "自定义存储条目: " . count($myStore['data']) . " 条（写入 " . $myStore['puts'] . " 次）\n\n";
 
 /* ── 第二次渲染：数据从自定义存储读取（时间戳不变 = 命中）── */
 sleep(1);
-$h2 = $engine->outString('frag_store_demo.htm');
+$h2 = $engine->outString('frag_store_demo.zpte.htm');
 echo "第二次渲染: " . trim($h2) . "\n";
 echo "时间戳不变 = 第二次直接从自定义存储读取\n";
 

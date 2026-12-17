@@ -43,13 +43,13 @@ Zpte 是一个**编译型模板引擎**，具有以下性能特性：
 ```php
 // ✅ 推荐：充分利用缓存
 // 首次编译（较慢，约 30-50ms）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // 后续使用（很快，约 0.5-2ms，性能提升 90%+）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // 模板修改后，强制刷新（开发环境）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, true);
 ```
 
 ### 缓存目录优化
@@ -175,17 +175,17 @@ headline 矛盾，属失效测量，不应引用。开关值纳入缓存键签�
 ```php
 // ✅ 推荐：将大模板拆分为多个小模板
 // 大模板（不推荐）
-// template.htm (5000+ 行)
+// template.zpte.htm (5000+ 行)
 
 // 小模板（推荐）
-// header.htm
-// content.htm
-// footer.htm
+// header.zpte.htm
+// content.zpte.htm
+// footer.zpte.htm
 
 // 使用模板包含
-<!--{template header.htm}-->
-<!--{template content.htm}-->
-<!--{template footer.htm}-->
+<!--{template header.zpte.htm}-->
+<!--{template content.zpte.htm}-->
+<!--{template footer.zpte.htm}-->
 ```
 
 **原因**：
@@ -222,13 +222,13 @@ headline 矛盾，属失效测量，不应引用。开关值纳入缓存键签�
 
 ```php
 // ✅ 推荐：只传递需要的变量
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,      // 只传递模板需要的变量
     'data' => $data
 ]);
 
 // ❌ 不推荐：传递大量不需要的变量
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'unused1' => $large_array,  // 模板不需要，浪费内存
@@ -288,14 +288,14 @@ $large_array = [/* 10000+ 项 */];
 $chunk_size = 100;
 for ($i = 0; $i < count($large_array); $i += $chunk_size) {
     $chunk = array_slice($large_array, $i, $chunk_size);
-    $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
+    $html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, [
         'items' => $chunk
     ]);
     echo $html;
 }
 
 // ❌ 不推荐：一次性处理大数组
-$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, [
     'items' => $large_array  // 可能导致内存溢出
 ]);
 ```
@@ -305,7 +305,7 @@ $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
 ```php
 // ✅ 推荐：使用输出缓冲控制内存
 ob_start();
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 $html = ob_get_clean();
 
 // 对于大模板，可以设置输出缓冲大小
@@ -321,14 +321,14 @@ ini_set('output_buffering', '4096');
 ```php
 // 测试编译性能
 $start = microtime(true);
-Zpte::outCache('template.htm', $tplDir, $cacheDir, true);
+Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir, true);
 $compile_time = (microtime(true) - $start) * 1000;  // 毫秒
 
 // 测试运行时性能
 $iterations = 100;
 $start = microtime(true);
 for ($i = 0; $i < $iterations; $i++) {
-    Zpte::outString('template.htm', $tplDir, $cacheDir);
+    Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 }
 $runtime_time = ((microtime(true) - $start) / $iterations) * 1000;  // 毫秒/次
 

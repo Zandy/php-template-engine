@@ -59,7 +59,7 @@ class ApiMethodsTest extends TestKit
     {
         $GLOBALS['test_var'] = '测试变量';
 
-        $html = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir);
+        $html = Zpte::outString('basic.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(!empty($html) && is_string($html), 'outString() 基本用法');
         unset($GLOBALS['test_var']);
@@ -75,7 +75,7 @@ class ApiMethodsTest extends TestKit
             'data' => array('title' => '测试标题')
         );
 
-        $html = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir, false, $vars);
+        $html = Zpte::outString('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, $vars);
 
         $this->assertTrue(!empty($html) && is_string($html), 'outString() 显式传递变量');
     }
@@ -86,10 +86,10 @@ class ApiMethodsTest extends TestKit
     public function testOutStringForceRefresh()
     {
         $GLOBALS['test_var'] = '第一次';
-        $html1 = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir);
+        $html1 = Zpte::outString('basic.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $GLOBALS['test_var'] = '第二次';
-        $html2 = Zpte::outString('basic.htm', $this->tplDir, $this->cacheDir, true);
+        $html2 = Zpte::outString('basic.zpte.htm', $this->tplDir, $this->cacheDir, true);
 
         $this->assertTrue(!empty($html2), 'outString() 强制刷新缓存');
         unset($GLOBALS['test_var']);
@@ -1254,7 +1254,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutCacheBasic()
     {
-        $cacheFile = Zpte::outCache('basic.htm', $this->tplDir, $this->cacheDir);
+        $cacheFile = Zpte::outCache('basic.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue(!empty($cacheFile) && file_exists($cacheFile), 'outCache() 基本用法');
         $this->assertTrue(strpos($cacheFile, '.php') !== false, 'outCache() 返回 PHP 文件');
@@ -1265,8 +1265,8 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutCacheFileExists()
     {
-        $cacheFile1 = Zpte::outCache('basic.htm', $this->tplDir, $this->cacheDir);
-        $cacheFile2 = Zpte::outCache('basic.htm', $this->tplDir, $this->cacheDir);
+        $cacheFile1 = Zpte::outCache('basic.zpte.htm', $this->tplDir, $this->cacheDir);
+        $cacheFile2 = Zpte::outCache('basic.zpte.htm', $this->tplDir, $this->cacheDir);
 
         $this->assertTrue($cacheFile1 === $cacheFile2, 'outCache() 缓存文件一致性');
     }
@@ -1279,7 +1279,7 @@ echo "ACCEPTED:" . var_export($r, true);
         $GLOBALS['test_var'] = 'includeTemplate 测试';
 
         ob_start();
-        Zpte::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir);
+        Zpte::includeTemplate('basic.zpte.htm', $this->tplDir, $this->cacheDir);
         $output = ob_get_clean();
 
         $this->assertTrue(!empty($output), 'includeTemplate() 基本用法');
@@ -1296,7 +1296,7 @@ echo "ACCEPTED:" . var_export($r, true);
         );
 
         ob_start();
-        Zpte::includeTemplate('basic.htm', $this->tplDir, $this->cacheDir, false, $vars);
+        Zpte::includeTemplate('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, $vars);
         $output = ob_get_clean();
 
         $this->assertTrue(!empty($output), 'includeTemplate() 显式传递变量');
@@ -1342,7 +1342,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutPhpcMode()
     {
-        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_PHPC);
+        $result = Zpte::out('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_PHPC);
 
         $this->assertTrue(!empty($result) && file_exists($result), 'out() PHPC 模式');
         $this->assertTrue(strpos($result, '.php') !== false, 'out() PHPC 模式返回 PHP 文件');
@@ -1355,7 +1355,7 @@ echo "ACCEPTED:" . var_export($r, true);
     {
         $GLOBALS['test_var'] = 'HTML 模式测试';
 
-        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
+        $result = Zpte::out('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
 
         $this->assertTrue(!empty($result), 'out() HTML 模式');
         unset($GLOBALS['test_var']);
@@ -1366,7 +1366,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutEvalMode()
     {
-        $result = Zpte::out('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_EVAL);
+        $result = Zpte::out('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_EVAL);
 
         $this->assertTrue(!empty($result) && is_string($result), 'out() EVAL 模式');
         $this->assertTrue(strpos($result, '<?php') !== false || strpos($result, 'echo') !== false, 'out() EVAL 模式返回 PHP 代码');
@@ -1379,7 +1379,7 @@ echo "ACCEPTED:" . var_export($r, true);
     {
         $GLOBALS['test_var'] = 'outHTML 测试';
 
-        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
+        $result = Zpte::outHTML('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML);
 
         $this->assertTrue(!empty($result), 'outHTML() 返回文件路径');
         unset($GLOBALS['test_var']);
@@ -1392,7 +1392,7 @@ echo "ACCEPTED:" . var_export($r, true);
     {
         $GLOBALS['test_var'] = 'outHTML 内容测试';
 
-        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
+        $result = Zpte::outHTML('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS);
 
         $this->assertTrue(!empty($result) && is_string($result), 'outHTML() 返回内容');
         unset($GLOBALS['test_var']);
@@ -1407,7 +1407,7 @@ echo "ACCEPTED:" . var_export($r, true);
             'user' => array('name' => '赵六')
         );
 
-        $result = Zpte::outHTML('basic.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS, $vars);
+        $result = Zpte::outHTML('basic.zpte.htm', $this->tplDir, $this->cacheDir, false, ZPTE_CACHE_MOD_HTML_CONTENTS, $vars);
 
         $this->assertTrue(!empty($result) && is_string($result), 'outHTML() 显式传递变量');
     }
@@ -1735,7 +1735,7 @@ echo "ACCEPTED:" . var_export($r, true);
      */
     public function testOutEvalBasic()
     {
-        $code = Zpte::outEval('basic.htm', $this->tplDir);
+        $code = Zpte::outEval('basic.zpte.htm', $this->tplDir);
 
         $this->assertTrue(!empty($code) && is_string($code), 'outEval() 基本用法');
         $this->assertTrue(strpos($code, '<?php') !== false || strpos($code, 'echo') !== false, 'outEval() 返回 PHP 代码');
@@ -1748,7 +1748,7 @@ echo "ACCEPTED:" . var_export($r, true);
     {
         $GLOBALS['test_var'] = 'outEval 执行测试';
 
-        $code = Zpte::outEval('basic.htm', $this->tplDir);
+        $code = Zpte::outEval('basic.zpte.htm', $this->tplDir);
 
         ob_start();
         eval(Zpte::productSyntaxMode() === 'native' ? '?>' . $code : $code);

@@ -30,5 +30,5 @@ $GLOBALS['day'] = $day;
 $GLOBALS['items'] = array('项目0', '项目1', '项目2');
 
 // 输出模板
-$html = $engine->outString('switch_demo.htm');
+$html = $engine->outString('switch_demo.zpte.htm');
 echo $html;

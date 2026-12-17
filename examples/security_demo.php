@@ -43,7 +43,7 @@ $GLOBALS['user'] = $demoUser;
 $GLOBALS['data'] = $demoData;
 $GLOBALS['title'] = $demoData['title'];
 $GLOBALS['items'] = $demoData['items'];
-$html = $engine->outString('basic.htm');
+$html = $engine->outString('basic.zpte.htm');
 echo $html;
 echo "\n\n";
 
@@ -66,7 +66,7 @@ $GLOBALS['items'] = $demoData['items'];
 // 这个变量不会被模板访问（不在白名单中）
 $GLOBALS['secret'] = '这是敏感信息，不会被模板访问';
 
-$html = $engine->outString('basic.htm');
+$html = $engine->outString('basic.zpte.htm');
 echo $html;
 echo "\n\n";
 
@@ -79,7 +79,7 @@ echo "特点：完全控制变量访问，不依赖全局变量\n";
 echo "适用：高安全要求的场景\n\n";
 
 // 显式传递变量，完全控制变量访问
-$html = $engine->outString('basic.htm', [
+$html = $engine->outString('basic.zpte.htm', [
     'user' => $demoUser,
     'data' => $demoData,
     'title' => $demoData['title'],
@@ -95,7 +95,7 @@ echo "特点：安全地 include 模板，支持显式传递变量\n";
 echo "适用：需要直接 include 模板的场景\n\n";
 
 // 使用 includeTemplate()，内部处理变量提取和 include
-$engine->includeTemplate('basic.htm', [
+$engine->includeTemplate('basic.zpte.htm', [
     'user' => $demoUser,
     'data' => $demoData,
     'title' => $demoData['title'],
@@ -108,7 +108,7 @@ echo "特点：手动控制 extract 和 include\n";
 echo "适用：需要更精细控制的场景\n\n";
 
 // 使用 getTemplateVars() 辅助函数
-$cacheFile = $engine->outCache('basic.htm');
+$cacheFile = $engine->outCache('basic.zpte.htm');
 extract($engine->getTemplateVars([
     'user' => $demoUser,
     'data' => $demoData,

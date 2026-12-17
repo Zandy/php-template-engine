@@ -36,7 +36,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // 使用方式不变
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **优点**：
@@ -48,7 +48,7 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 ```php
 // 显式传递变量，完全控制变量访问
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -474,7 +474,7 @@ htmlspecialchars($var, ENT_QUOTES, 'UTF-8')
 ```php
 // 可以使用完全开放模式（默认），方便调试
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ### 生产环境
@@ -484,14 +484,14 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ### 高安全要求
 
 ```php
 // 推荐：显式传递模式
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -503,7 +503,7 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
 
 1. **使用显式传递模式**：
    ```php
-   $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+   $html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
        'user' => $user
    ]);
    ```

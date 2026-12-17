@@ -46,13 +46,13 @@ Zpte is a **compiled template engine** with the following performance characteri
 ```php
 // ✅ Recommended: make full use of the cache
 // First compile (slower, about 30-50ms)
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // Subsequent use (very fast, about 0.5-2ms, 90%+ performance gain)
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // Force a refresh after the template changes (development environment)
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, true);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, true);
 ```
 
 ### Cache Directory Optimization
@@ -199,17 +199,17 @@ duplicate compilation and write races on the artifact. No configuration needed.
 ```php
 // ✅ Recommended: split large templates into multiple small templates
 // Large template (not recommended)
-// template.htm (5000+ lines)
+// template.zpte.htm (5000+ lines)
 
 // Small templates (recommended)
-// header.htm
-// content.htm
-// footer.htm
+// header.zpte.htm
+// content.zpte.htm
+// footer.zpte.htm
 
 // Use template includes
-<!--{template header.htm}-->
-<!--{template content.htm}-->
-<!--{template footer.htm}-->
+<!--{template header.zpte.htm}-->
+<!--{template content.zpte.htm}-->
+<!--{template footer.zpte.htm}-->
 ```
 
 **Reasons**:
@@ -246,13 +246,13 @@ duplicate compilation and write races on the artifact. No configuration needed.
 
 ```php
 // ✅ Recommended: pass only the variables that are needed
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,      // pass only the variables the template needs
     'data' => $data
 ]);
 
 // ❌ Not recommended: pass a large number of unneeded variables
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'unused1' => $large_array,  // not needed by the template, wastes memory
@@ -312,14 +312,14 @@ $large_array = [/* 10000+ items */];
 $chunk_size = 100;
 for ($i = 0; $i < count($large_array); $i += $chunk_size) {
     $chunk = array_slice($large_array, $i, $chunk_size);
-    $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
+    $html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, [
         'items' => $chunk
     ]);
     echo $html;
 }
 
 // ❌ Not recommended: process a large array all at once
-$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, [
     'items' => $large_array  // may cause memory exhaustion
 ]);
 ```
@@ -329,7 +329,7 @@ $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, [
 ```php
 // ✅ Recommended: use output buffering to control memory
 ob_start();
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 $html = ob_get_clean();
 
 // For large templates, you can set the output buffer size
@@ -345,14 +345,14 @@ ini_set('output_buffering', '4096');
 ```php
 // Test compile performance
 $start = microtime(true);
-Zpte::outCache('template.htm', $tplDir, $cacheDir, true);
+Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir, true);
 $compile_time = (microtime(true) - $start) * 1000;  // milliseconds
 
 // Test runtime performance
 $iterations = 100;
 $start = microtime(true);
 for ($i = 0; $i < $iterations; $i++) {
-    Zpte::outString('template.htm', $tplDir, $cacheDir);
+    Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 }
 $runtime_time = ((microtime(true) - $start) / $iterations) * 1000;  // milliseconds per run
 

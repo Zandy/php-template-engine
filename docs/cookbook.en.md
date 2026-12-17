@@ -19,7 +19,7 @@ For syntax semantics, see [syntax.en.md](syntax.en.md); this document is about h
 
 **Scenario**: a pager for product lists, search results, and any long listing. The `page_links` filter (provided by `plugins/pagination.php`, loaded on demand) renders the complete strip — previous link, page sequence with the current page highlighted, ellipsis gaps, next link. Page numbers open a window around the current page; the first and last pages are always visible.
 
-**Template** `list.htm`:
+**Template** `list.zpte.htm`:
 
 ```html
 <ul>
@@ -46,7 +46,7 @@ $vars = array(
     'kwEnc' => 'zpte',  // pre-encoded search term
     'single' => 1,      // single-page case
 );
-$html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **Key output** (page=5, totalPages=20, window radius 1):
@@ -66,7 +66,7 @@ $html = Zpte::outString('list.htm', $tplDir, $cacheDir, false, $vars);
 
 **Scenario**: breadcrumbs for hierarchical pages (ancestors as links, the last crumb as the current location) plus an active-state highlight for the top navigation. The `loop` object `$_zpte_loop` handles first/last detection; `nav_active` / `query_merge` from `plugins/nav.php` handle path matching and query preservation.
 
-**Template** `layout.htm`:
+**Template** `layout.zpte.htm`:
 
 ```html
 <ul class="nav">
@@ -108,7 +108,7 @@ $vars = array(
         array('url' => '/docs/cookbook', 'label' => 'Cookbook'),
     ),
 );
-$html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('layout.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **Key output**:
@@ -123,7 +123,7 @@ $html = Zpte::outString('layout.htm', $tplDir, $cacheDir, false, $vars);
 
 **Scenario**: re-filling a form after failed validation — escaped values in inputs and textareas, `selected`/`checked` state from the old values, and an error style on the failing field.
 
-**Template** `form.htm`:
+**Template** `form.zpte.htm`:
 
 ```html
 <form method="post" action="/profile">
@@ -160,7 +160,7 @@ $vars = array(
     'countries' => array('us' => 'United States', 'cn' => 'China', 'jp' => 'Japan'),
     'plans' => array('free', 'pro', 'team'),
 );
-$html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('form.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **Key output**:
@@ -174,7 +174,7 @@ $html = Zpte::outString('form.htm', $tplDir, $cacheDir, false, $vars);
 
 **Scenario**: a page that uses all three i18n facilities at once — language-pack keys (`{LANG}`), pluralized copy (`trans` variant attributes / the ICU `plural` block), and salutation selection (the `select` block). Complex plural languages such as Russian are picked automatically by the CLDR rules.
 
-**Template** `page.htm`:
+**Template** `page.zpte.htm`:
 
 ```html
 <h1>{LANG site_title}</h1>
@@ -202,7 +202,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
             'greet_user' => 'Hello, {name}!',
         ),
     );
-    $html = Zpte::outString('page.htm', $tplDir, $cacheDir, true, $vars);
+    $html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir, true, $vars);
 }
 ```
 
@@ -230,7 +230,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 
 **Scenario**: when the whole site shares one page structure, split responsibilities this way — **page skeleton via inheritance** (`extends`/`block`), **reusable UI units via components** (`component`/`slot`), **parameterized inline snippets via macros** (`macro`/`call`). The three mechanisms have distinct jobs and do not replace each other.
 
-**Layout skeleton** `layout.htm`:
+**Layout skeleton** `layout.zpte.htm`:
 
 ```html
 <!DOCTYPE html>
@@ -244,7 +244,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 </html>
 ```
 
-**Component template** `card.htm` (attrs injection + slot landing points):
+**Component template** `card.zpte.htm` (attrs injection + slot landing points):
 
 ```html
 <section class="card card-{$tone}">
@@ -253,10 +253,10 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 </section>
 ```
 
-**Page** `dashboard.htm` (consuming all three):
+**Page** `dashboard.zpte.htm` (consuming all three):
 
 ```html
-<!--{extends layout.htm}-->
+<!--{extends layout.zpte.htm}-->
 
 <!--{block name="title"}-->Dashboard · {$siteName}<!--{/block}-->
 
@@ -265,7 +265,7 @@ foreach (array(0, 1, 3, 5, 11, 21) as $n) {
 <span class="badge badge-{$tone}">{$role}</span>
 <!--{/macro}-->
 <h1><!--{trans key="dash_title" count="$total" zero="Overview" one="1 project" other="%d projects"}--></h1>
-<!--{component name="card.htm" tone="warn"}-->
+<!--{component name="card.zpte.htm" tone="warn"}-->
 Disk usage above 90%.
 <!--{slot name="meta"}-->Reviewed by {$reviewer}<!--{/slot}-->
 <!--{/component}-->
@@ -293,7 +293,7 @@ $vars = array(
         array('name' => 'Bohr', 'role' => 'Editor'),
     ),
 );
-$html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
+$html = Zpte::outString('dashboard.zpte.htm', $tplDir, $cacheDir, false, $vars);
 ```
 
 **Key output**:
@@ -312,7 +312,7 @@ $html = Zpte::outString('dashboard.htm', $tplDir, $cacheDir, false, $vars);
 
 **Scenario**: expensive page regions such as a hot-items sidebar or a product listing. The `cache` directive from `plugins/fragment-cache.php` executes the block and persists it on the first render (MISS), then replays the frozen output on later renders (HIT). Three invalidation levers: `depends` (auto-expire when a version value changes), `tags` (event-driven bulk purge), and `time` (TTL backstop).
 
-**Template** `dash.htm`:
+**Template** `dash.zpte.htm`:
 
 ```html
 <!--{cache key="hot:sidebar" time="300" tags="sidebar"}-->
@@ -334,7 +334,7 @@ define('ZPTE_FRAGMENT_CACHE_DEBUG', true);  // canonical name (legacy ZTE_FRAGME
 require_once 'plugins/fragment-cache.php';
 
 function renderDash($tplDir, $cacheDir, $rev, $items) {
-    return Zpte::outString('dash.htm', $tplDir, $cacheDir, true, array(
+    return Zpte::outString('dash.zpte.htm', $tplDir, $cacheDir, true, array(
         'dataRev' => $rev,
         'listKey' => 'products:list', // variable cache key ($ passes through as an expression)
         'items' => $items,
@@ -368,7 +368,7 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 
 **Scenario**: a listing page that presents all three data shapes properly (data / load failure / empty collection); one-line loop empty states; `default` filter for optional fields.
 
-**Template** `list.htm`:
+**Template** `list.zpte.htm`:
 
 ```html
 <!--{if $items is array and is not empty}-->
@@ -396,16 +396,16 @@ $stats = zpte_get_fragment_cache_stats(); // ['hit'=>4, 'miss'=>4, 'keys'=>['hot
 **Data and rendering** (one render per shape):
 
 ```php
-$hData = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hData = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => array(array('title' => 'First post'), array('title' => 'Second post')),
     'comments' => array('nice!', '+1'),
     'tagline' => 'Ship fast',
     'n' => 2,
 ));
-$hNull = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hNull = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => null, 'comments' => array(), 'tagline' => '', 'n' => 0,
 ));
-$hEmpty = Zpte::outString('list.htm', $tplDir, $cacheDir, true, array(
+$hEmpty = Zpte::outString('list.zpte.htm', $tplDir, $cacheDir, true, array(
     'items' => array(), 'comments' => array(), 'tagline' => 'Ship fast', 'n' => 0,
 ));
 ```
@@ -441,7 +441,7 @@ $GLOBALS['name'] = 'Zandy';
 $GLOBALS['password'] = 'hunter2';  // sensitive key (blacklist substring match)
 $GLOBALS['api_key'] = 'sk-123';
 
-$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **Key output** (verified):

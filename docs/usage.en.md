@@ -151,11 +151,11 @@ $GLOBALS['siteConf'] = array(
 );
 
 // Option 1: return an HTML string (recommended)
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 echo $html;
 
 // Option 2: include directly (displays the result immediately)
-include Zpte::outCache('template.htm', $tplDir, $cacheDir);
+include Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## Variable Passing Methods
@@ -168,7 +168,7 @@ The template engine supports three variable passing methods, which you can choos
 // Use global variables (simplest, backward compatible)
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **Characteristics**:
@@ -186,7 +186,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // Usage stays the same
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **Characteristics**:
@@ -197,9 +197,9 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 ### Method 3: Explicit passing mode (most secure)
 
 > **Passing arguments between templates (v1.12.0)**: the template directive supports with= argument passing and only isolation—
-> `<!--{template child.htm with=["k"=>$v]}-->` (inherited context + with overrides),
-> `<!--{template child.htm with=[...] only}-->` (pass only with, no inheritance),
-> `<!--{template child.htm only}-->` (empty-context isolated inclusion).
+> `<!--{template child.zpte.htm with=["k"=>$v]}-->` (inherited context + with overrides),
+> `<!--{template child.zpte.htm with=[...] only}-->` (pass only with, no inheritance),
+> `<!--{template child.zpte.htm only}-->` (empty-context isolated inclusion).
 > See "template argument passing" in syntax.md.
 
 ### Method 3.1: On-demand plugins (v1.12.0)
@@ -219,7 +219,7 @@ require_once 'plugins/seo.php';         // seo_meta/seo_og/seo_jsonld
 
 ```php
 // Pass variables explicitly for full control over variable access
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data,
     'items' => $items
@@ -257,10 +257,10 @@ $cacheDir = '/path/to/cache/';
 
 // Option 1: use global variables (backward compatible)
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 
 // Option 2: pass explicitly (recommended, safer)
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 ```
 
 ### Scenario 2: Usage inside a function
@@ -278,7 +278,7 @@ function renderUserProfile($userId) {
     $stats = getUserStats($userId);
     
     // Recommended: pass explicitly (avoids polluting global variables)
-    return Zpte::outString('user_profile.htm', $tplDir, $cacheDir, false, [
+    return Zpte::outString('user_profile.zpte.htm', $tplDir, $cacheDir, false, [
         'user' => $user,
         'posts' => $posts,
         'stats' => $stats
@@ -301,7 +301,7 @@ class UserController {
         $posts = $this->getUserPosts($userId);
         
         // Recommended: pass explicitly
-        return Zpte::outString('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        return Zpte::outString('user_profile.zpte.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -312,7 +312,7 @@ class UserController {
         $user = $this->getUserById($userId);
         $posts = $this->getUserPosts($userId);
         
-        Zpte::includeTemplate('user_profile.htm', $this->tplDir, $this->cacheDir, false, [
+        Zpte::includeTemplate('user_profile.zpte.htm', $this->tplDir, $this->cacheDir, false, [
             'user' => $user,
             'posts' => $posts
         ]);
@@ -326,7 +326,7 @@ class UserController {
 <?php
 // Procedural usage
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars());  // uses the configured mode
 include $cacheFile;
 
@@ -335,12 +335,12 @@ function renderPage() {
     $user = getUser();
     
     // Option 1: use includeTemplate() (most recommended)
-    Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, [
+    Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, [
         'user' => $user
     ]);
     
     // Option 2: use the getTemplateVars() helper
-    $cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+    $cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
     extract(Zpte::getTemplateVars(['user' => $user]));
     include $cacheFile;
 }
@@ -349,7 +349,7 @@ function renderPage() {
 ### Scenario 5: Using template test (Tests) syntax
 
 ```html
-<!-- user_list.htm -->
+<!-- user_list.zpte.htm -->
 <!--{if $users is array and is not empty}-->
     <ul>
         <!--{loop $users as $user}-->
@@ -449,13 +449,13 @@ require_once 'plugins/macros.php';
 
 ```html
 <!-- page (caller) -->
-<!--{component name="alert.htm" type="danger"}-->
+<!--{component name="alert.zpte.htm" type="danger"}-->
     Disk space is running low!
     <!--{slot name="footer"}-->Please clean the temp directory<!--{/slot}-->
 <!--{/component}-->
 ```
 
-The component template `alert.htm`:
+The component template `alert.zpte.htm`:
 
 ```html
 <div class="alert-{$type}">
@@ -623,7 +623,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 **High security requirements**:
 ```php
 // Use explicit passing mode
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -683,7 +683,7 @@ If the template source is untrusted, you must:
 Template development without an IDE — static files + template rendering + hot reload:
 
 ```bash
-php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry index.htm
+php scripts/dev-server.php --tpl-dir ./templates --doc-root ./public --entry index.zpte.htm
 ```
 
 - Template pages get a hot-reload probe injected automatically: the browser reloads

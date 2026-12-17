@@ -16,29 +16,29 @@ require_once __DIR__ . '/../scripts/dev-server.php';
 $tplDir = sys_get_temp_dir() . '/zte_dsv_demo_' . uniqid() . '/tpl/';
 @mkdir($tplDir, 0777, true);
 @mkdir($tplDir . 'partials', 0777, true);
-file_put_contents($tplDir . 'index.htm', '<html><body><h1>DevServer Demo</h1><!--{include partials/nav.htm}--><p><!--{$name|default:"dev"}--></p></body></html>');
-file_put_contents($tplDir . 'partials/nav.htm', 'NAV');
+file_put_contents($tplDir . 'index.zpte.htm', '<html><body><h1>DevServer Demo</h1><!--{include partials/nav.zpte.htm}--><p><!--{$name|default:"dev"}--></p></body></html>');
+file_put_contents($tplDir . 'partials/nav.zpte.htm', 'NAV');
 
 // ① 模板树指纹（热刷新依据：内容/mtime 变化 → 指纹变化）
 $h1 = zpte_devserver_tpl_hash($tplDir);
 sleep(1);
-file_put_contents($tplDir . 'partials/nav.htm', 'NAV-V2'); // 新增模板文件
+file_put_contents($tplDir . 'partials/nav.zpte.htm', 'NAV-V2'); // 新增模板文件
 $h2 = zpte_devserver_tpl_hash($tplDir);
 echo "① 模板树指纹：", $h1 === $h2 ? "未变（异常）" : "已变化（触发浏览器自动 reload）", "\n";
 
 // ② 渲染 + 热刷新探针注入（</body> 前 data-zpte-hot 轮询脚本）
-$conf = array('tplDir' => $tplDir, 'docRoot' => $tplDir, 'entry' => 'index.htm');
-$out = zpte_devserver_render($conf, 'index.htm');
-echo "② 渲染 index.htm：HTTP ", $out['status'], "，探针注入：", (strpos($out['body'], 'data-zpte-hot') !== false ? '是' : '否'), "\n";
-echo "   include 链：", (strpos($out['body'], 'NAV-V2') !== false ? 'partials/nav.htm 已生效' : '未生效'), "\n";
+$conf = array('tplDir' => $tplDir, 'docRoot' => $tplDir, 'entry' => 'index.zpte.htm');
+$out = zpte_devserver_render($conf, 'index.zpte.htm');
+echo "② 渲染 index.zpte.htm：HTTP ", $out['status'], "，探针注入：", (strpos($out['body'], 'data-zpte-hot') !== false ? '是' : '否'), "\n";
+echo "   include 链：", (strpos($out['body'], 'NAV-V2') !== false ? 'partials/nav.zpte.htm 已生效' : '未生效'), "\n";
 
 // ③ 模板名白名单（穿越拒绝 / 404）
-echo "③ 白名单：../ 穿越返回 ", zpte_devserver_render($conf, '../x.htm')['status'],
-    "；不存在模板返回 ", zpte_devserver_render($conf, 'nope.htm')['status'], "\n";
+echo "③ 白名单：../ 穿越返回 ", zpte_devserver_render($conf, '../x.zpte.htm')['status'],
+    "；不存在模板返回 ", zpte_devserver_render($conf, 'nope.zpte.htm')['status'], "\n";
 
 // 清理
-foreach ((array)glob($tplDir . '*.htm') as $f) { @unlink($f); }
-@unlink($tplDir . 'partials/nav.htm');
+foreach ((array)glob($tplDir . '*.zpte.htm') as $f) { @unlink($f); }
+@unlink($tplDir . 'partials/nav.zpte.htm');
 @rmdir($tplDir . 'partials');
 @rmdir(dirname($tplDir));
 

@@ -24,4 +24,4 @@ $GLOBALS['show'] = true;
 $GLOBALS['items'] = array('苹果', '香蕉', '橙子');
 
 // 渲染输出
-echo $engine->outString('whitespace_control_demo.htm');
+echo $engine->outString('whitespace_control_demo.zpte.htm');

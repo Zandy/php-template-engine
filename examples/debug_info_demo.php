@@ -45,7 +45,7 @@ echo "=== debug-info 插件使用示例 ===\n\n";
 // 示例 1: 基础调试信息
 echo "1. 基础调试信息（<!--{debug-info}-->）\n";
 echo "----------------------------------------\n";
-$html1 = $engine->outString('debug_info_demo.htm', null, true);
+$html1 = $engine->outString('debug_info_demo.zpte.htm', null, true);
 echo $html1;
 echo "\n\n";
 
@@ -53,21 +53,21 @@ echo "\n\n";
 echo "2. 完整调试信息（<!--{debug-info full}-->）\n";
 echo "----------------------------------------\n";
 $GLOBALS['siteConf']['tpl_debug_full'] = true;
-$html2 = $engine->outString('debug_info_demo_full.htm', null, true);
+$html2 = $engine->outString('debug_info_demo_full.zpte.htm', null, true);
 echo $html2;
 echo "\n\n";
 
 // 示例 3: 只显示变量信息
 echo "3. 只显示变量信息（<!--{debug-info vars}-->）\n";
 echo "----------------------------------------\n";
-$html3 = $engine->outString('debug_info_demo_vars.htm', null, true);
+$html3 = $engine->outString('debug_info_demo_vars.zpte.htm', null, true);
 echo $html3;
 echo "\n\n";
 
 // 示例 4: 只显示错误堆栈
 echo "4. 只显示错误堆栈（<!--{debug-info stack}-->）\n";
 echo "----------------------------------------\n";
-$html4 = $engine->outString('debug_info_demo_stack.htm', null, true);
+$html4 = $engine->outString('debug_info_demo_stack.zpte.htm', null, true);
 echo $html4;
 echo "\n\n";
 

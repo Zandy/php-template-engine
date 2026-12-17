@@ -34,7 +34,7 @@ $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 // Usage stays the same
 $GLOBALS['user'] = $user;
 $GLOBALS['data'] = $data;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 **Advantages**:
@@ -46,7 +46,7 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 
 ```php
 // Pass variables explicitly for full control over variable access
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -494,7 +494,7 @@ Title: {$systemTitle}
 ```php
 // The fully open mode (default) may be used for convenient debugging
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ### Production Environment
@@ -504,14 +504,14 @@ $html = Zpte::outString('template.htm', $tplDir, $cacheDir);
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data', 'items'];
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ### High Security Requirements
 
 ```php
 // Recommended: explicit passing mode
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -523,7 +523,7 @@ If the template source is untrusted, you must:
 
 1. **Use explicit passing mode**:
    ```php
-   $html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+   $html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
        'user' => $user
    ]);
    ```

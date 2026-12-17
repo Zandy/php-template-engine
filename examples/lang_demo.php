@@ -30,5 +30,5 @@ $_LANG = array(
 $GLOBALS['_LANG'] = $_LANG;
 
 // 输出模板
-$html = $engine->outString('lang_demo.htm');
+$html = $engine->outString('lang_demo.zpte.htm');
 echo $html;

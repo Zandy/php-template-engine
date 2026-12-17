@@ -24,7 +24,7 @@ PHP 实现的 stdIO JSON-RPC 2.0 server（零 Composer 依赖，PHP 5.6+ 兼容�
 | 诊断（push） | 引擎 `validateDetailed()` 直传——错误码/行号/建议结构化输出 |
 | 补全 | 指令（含闭合）/过滤器/is 测试三上下文，触发字符 `{ \| 空格 / -`；**v1.19 新语法（0.6.0）**：`{\|` 触发函数名补全（高频子集，链段衔接过滤器补全）、ICU 两级补全（`{$expr, ` → plural/select 操作关键字；操作段后 → 分支类别 =0/one/…/other，other 兜底置顶）；ICU `offset:N` 子句补全与正则适配（0.6.1） |
 | 悬停 | 指令/过滤器/is 类型 Markdown 文档（中英） |
-| 定义跳转 | include/extends/template → tplDir 相对路径解析（自动补 .htm）；`component name="x.htm"` 属性值跳转到组件模板（0.6.0） |
+| 定义跳转 | include/extends/template → tplDir 相对路径解析（自动补 .htm）；`component name="x.zpte.htm"` 属性值跳转到组件模板（0.6.0） |
 | 文档大纲 | 块指令层级符号 |
 | 代码折叠 | 块区间 + literal 保护区 |
 | semanticTokens | **定界符感知语义着色**（引擎 v1.14.0 定界符任意可配置特性的全 IDE 共享实现）；declaration 修饰符（块/宏定义指令名，0.5.0）；ICU 块细分（表达式 output / 操作与分支类别 keyword / 分支体 output 且字符串 string）与 `{\|` 函数名 filter（0.6.0）；ICU `offset` 词元着色（0.6.1） |
@@ -83,6 +83,13 @@ v1.19 语法面；指令 55 / 过滤器 39 / is 测试 11，与引擎 `check-dat
   不单独着色，开启 `"semantic_tokens": "combined"` 后由 LSP `keyword` token 补齐。
 - 新增关键字：先补语法层（保证离线开箱），再补 semanticTokens（保证跨端一致）；
   语法层允许存在不影响语义的细节差异，但不得与语义层冲突。
+
+## 模板文件后缀约定
+
+- **新增示例与模板推荐 `.zpte.htm`**：浏览器可直接以 HTML 预览未编译模板，同时作为专属文件类型被各端插件识别，不污染普通 `.htm`。
+- **`.zpte` 适合纯 IDE 项目**：不面向浏览器直接预览、仅在编辑器内开发的纯模板项目可全端零配置使用。
+- **旧 `.htm` 后缀仍完全兼容**：引擎与框架桥继续支持既有 `.htm` 模板；编辑器插件不主动接管普通 `.htm`（需要时可在编辑器 `files.associations` 中手动关联）。
+- **各端支持现状**：引擎 / PhpStorm（JetBrains 插件）/ OpenIDEA / Vim / VSCode / 视图框架桥（见 [GitHub 组织仓库](https://github.com/Zandy)）均已支持 `.zpte.htm` 与 `.zpte`。
 
 ## 编辑器接入
 

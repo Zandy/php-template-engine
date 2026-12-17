@@ -52,7 +52,7 @@ Zpte::registerDirective('block', function ($content, $params, $context) {
 }, 'after');
 
 $template1 = <<<'TPL'
-<!--{extends base.htm}-->
+<!--{extends base.zpte.htm}-->
 <!--{block content}-->
     <h1>页面标题</h1>
     <p>这是页面内容</p>

@@ -37,4 +37,4 @@ $GLOBALS['desc'] = '这是页面描述';
 $GLOBALS['ldData'] = array('@context' => 'https://schema.org', '@type' => 'Article', 'headline' => $GLOBALS['title']);
 
 // 渲染输出
-echo $engine->outString('ondemand_plugins_demo.htm');
+echo $engine->outString('ondemand_plugins_demo.zpte.htm');

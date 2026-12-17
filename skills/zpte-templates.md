@@ -7,6 +7,7 @@ description: 编写 ZPTE（Zandy PHP Template Engine，门面 Zpte / 实例 Zpte
 
 ZPTE（Zandy PHP Template Engine，静态门面 `Zpte` / 实例 `ZpteEngine`）是 PHP 5.6-8.6 单文件模板引擎。模板是**纯 HTML 超集**：
 逻辑用 HTML 注释包裹（`<!--{...}-->`），输出用花括号（`{...}`）——浏览器可直接预览未编译模板。
+模板文件推荐 `.zpte.htm` 后缀（浏览器预览 + 专属文件类型），纯 IDE 项目可用 `.zpte`；旧 `.htm` 后缀仍完全兼容。
 
 ## 语法规则
 
@@ -45,17 +46,17 @@ ZPTE（Zandy PHP Template Engine，静态门面 `Zpte` / 实例 `ZpteEngine`）�
 <!--{trans key="k" count="$n" zero="无" one="1个" other="%d个"}-->  i18n 复数化
 <!--{trans key="welcome" name="$user"}-->               命名占位符 {name}
 <!--{set $v = 'x'}-->  <!--{php}-->...<!--{/php}-->
-<!--{template header.htm}-->  <!--{template child.htm with=["k"=>"v"]}--> 传参（隔离不泄漏）
-<!--{template child.htm with=[...] only}-->  只传 with 不继承上下文；裸 only=空上下文
+<!--{template header.zpte.htm}-->  <!--{template child.zpte.htm with=["k"=>"v"]}--> 传参（隔离不泄漏）
+<!--{template child.zpte.htm with=[...] only}-->  只传 with 不继承上下文；裸 only=空上下文
 <!--{-if $a-}-->...<!--{-/if-}-->   空白控制（- 裁标签旁静态空白）
 <!--{include file.php}-->
-<!--{extends base.htm}--><!--{block name="content"}-->...<!--{/block}-->  继承（插件）
+<!--{extends base.zpte.htm}--><!--{block name="content"}-->...<!--{/block}-->  继承（插件）
 <!--{cache key="k" time="60"}-->...<!--{/cache}-->       片段缓存（插件）
-<!--{component name="alert.htm" type="danger"}-->...<!--{slot name="footer"}-->...<!--{/component}-->
+<!--{component name="alert.zpte.htm" type="danger"}-->...<!--{slot name="footer"}-->...<!--{/component}-->
           组件与槽（插件）：attrs 注入组件模板作用域；slot 在消费方=捕获、组件模板=落点（未注入输出默认值）；embed 同义
-<!--{component name="notice.htm" with=["title" => $title] cache="3600" cache-key="notice" cache-tags="notice,home"}-->静态内容<!--{/component}-->
+<!--{component name="notice.zpte.htm" with=["title" => $title] cache="3600" cache-key="notice" cache-tags="notice,home"}-->静态内容<!--{/component}-->
           组件级输出缓存（v1.22）：消费方体内只能写静态内容；动态值经 with/props 传给骨架，embed 同权
-<!--{component name="slow.htm" with=["id" => $id] defer}-->加载中…<!--{/component}-->
+<!--{component name="slow.zpte.htm" with=["id" => $id] defer}-->加载中…<!--{/component}-->
           流式延迟（v1.22）：裸 defer 等同 defer="append"；也可 defer="script"、defer="event"、defer="esi"
 <!--{* 模板注释，编译时移除 *}-->
 ```

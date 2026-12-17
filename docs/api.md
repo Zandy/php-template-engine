@@ -104,11 +104,11 @@ public static function outString(
 ```php
 // 方式1：使用全局变量（向后兼容）
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 echo $html;
 
 // 方式2：显式传递变量（推荐，更安全）
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir, false, [
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir, false, [
     'user' => $user,
     'data' => $data
 ]);
@@ -118,7 +118,7 @@ echo $html;
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-$html = Zpte::outString('template.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## outCache()
@@ -151,16 +151,16 @@ public static function outCache(
 
 ```php
 // 方式1：使用 includeTemplate()（推荐，支持安全模式）
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 
 // 方式2：手动 include（需要手动处理变量）
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars(['user' => $user]));
 include $cacheFile;
 
 // 方式3：使用全局变量（向后兼容，但不推荐）
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract($GLOBALS);  // ⚠️ 安全问题
 include $cacheFile;
 ```
@@ -198,16 +198,16 @@ public static function includeTemplate(
 ```php
 // 方式1：使用全局变量（向后兼容）
 $GLOBALS['user'] = $user;
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 
 // 方式2：显式传递变量（推荐，更安全）
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir, false, ['user' => $user]);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' => $user]);
 
 // 方式3：配置白名单模式
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-Zpte::includeTemplate('template.htm', $tplDir, $cacheDir);
+Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir);
 ```
 
 ## includeCompiledWithVars()
@@ -412,7 +412,7 @@ public static function clearDeprecations(): void
 
 ```php
 Zpte::clearDeprecations();
-$html = Zpte::outString('page.htm', $tplDir, $cacheDir);
+$html = Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 foreach (Zpte::getDeprecations() as $d) {
     error_log('[弃用] ' . $d['key'] . '：' . $d['message']);   // CI 中非空即告警
 }
@@ -427,7 +427,7 @@ foreach (Zpte::getDeprecations() as $d) {
 ```php
 Zpte::setSiteConfValue('tpl_error_mode', 'exception');   // 或 define('ZPTE_ERROR_MODE', 'exception')
 try {
-    Zpte::outString('page.htm', $tplDir, $cacheDir);
+    Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 } catch (ZpteError $e) {
     // $e->zpteCode      规范诊断码（ZPTE1xx）
     // $e->legacyCode    历史码（ZTE1xx；仅异常载荷保留，validateDetailed 输出已移除）
@@ -615,7 +615,7 @@ int|null - 模板行号；无映射返回 null（精确未命中时向前找最�
 
 ```php
 try {
-    Zpte::outString('page.htm', $tplDir, $cacheDir);
+    Zpte::outString('page.zpte.htm', $tplDir, $cacheDir);
 } catch (Throwable $e) {
     $tplLine = Zpte::mapCompiledLine($e->getLine());
     echo "模板第 ", var_export($tplLine, true), " 行出错: ", $e->getMessage();
@@ -649,7 +649,7 @@ public static function getTemplateVars(array|null $explicitVars = null): array
 
 ```php
 // 方式1：显式传递变量（推荐）
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars(['user' => $user]));
 include $cacheFile;
 
@@ -657,7 +657,7 @@ include $cacheFile;
 $GLOBALS['siteConf']['template_vars_mode'] = 'whitelist';
 $GLOBALS['siteConf']['template_vars_whitelist'] = ['user', 'data'];
 $GLOBALS['user'] = $user;
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 extract(Zpte::getTemplateVars());  // 使用配置的白名单
 include $cacheFile;
 ```
@@ -694,13 +694,13 @@ public static function out(
 
 ```php
 // 返回 HTML 内容
-$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 
 // 返回缓存文件路径
-$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 
 // 返回可 eval 的字符串
-$code = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+$code = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
 eval($code);
 ```
 
@@ -738,10 +738,10 @@ public static function outHTML(
 
 ```php
 // 返回 HTML 文件路径
-$htmlFile = Zpte::outHTML('template.htm', $tplDir, $cacheDir);
+$htmlFile = Zpte::outHTML('template.zpte.htm', $tplDir, $cacheDir);
 
 // 返回 HTML 内容
-$htmlContent = Zpte::outHTML('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$htmlContent = Zpte::outHTML('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 ```
 
 ## outEval()
@@ -766,7 +766,7 @@ public static function outEval(string $tplFileName, string $tplDir = ''): string
 ### 使用示例
 
 ```php
-$code = Zpte::outEval('template.htm', $tplDir);
+$code = Zpte::outEval('template.zpte.htm', $tplDir);
 if ($code !== false) {
     ob_start();
     eval($code);
@@ -801,8 +801,8 @@ public static function check_syntax(string $filename, string $tplName = '', bool
 ### 使用示例
 
 ```php
-$cacheFile = Zpte::outCache('template.htm', $tplDir, $cacheDir);
-$result = Zpte::check_syntax($cacheFile, 'template.htm');
+$cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
+$result = Zpte::check_syntax($cacheFile, 'template.zpte.htm');
 // 能执行到这里即语法正确（$result === true）；语法错误已在内部 halt
 ```
 
@@ -896,7 +896,7 @@ public static function clearCache(string $cacheDir = '', string $tplFileName = '
 ```php
 Zpte::clearCache();                  // 全清（回退 siteConf.tplCacheBaseDir）
 Zpte::clearCache('/path/cache/');    // 全清指定目录
-Zpte::clearCache('', 'index.htm');   // 只清 index.htm 的产物
+Zpte::clearCache('', 'index.zpte.htm');   // 只清 index.zpte.htm 的产物
 ```
 
 > 只清编译产物（zptec 子树），不触碰片段缓存——片段缓存清理用
@@ -1170,7 +1170,7 @@ public static function fragmentRuntimeUnset(string $key): void
 返回编译后的 PHP 文件路径
 
 ```php
-$cacheFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
+$cacheFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_PHPC);
 include $cacheFile;
 ```
 
@@ -1179,7 +1179,7 @@ include $cacheFile;
 返回 HTML 文件路径
 
 ```php
-$htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
+$htmlFile = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML);
 ```
 
 ### ZANDY_TEMPLATE_CACHE_MOD_EVAL (4)
@@ -1187,7 +1187,7 @@ $htmlFile = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_
 返回可 eval 的字符串
 
 ```php
-$code = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
+$code = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_EVAL);
 eval($code);
 ```
 
@@ -1196,7 +1196,7 @@ eval($code);
 返回 HTML 内容
 
 ```php
-$html = Zpte::out('template.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
+$html = Zpte::out('template.zpte.htm', $tplDir, $cacheDir, false, ZANDY_TEMPLATE_CACHE_MOD_HTML_CONTENTS);
 echo $html;
 ```
 

@@ -25,4 +25,4 @@ $GLOBALS['siteName'] = 'ZPTE 站点';
 $GLOBALS['user'] = 'Zandy';
 
 // 渲染输出
-echo $engine->outString('template_with_demo.htm');
+echo $engine->outString('template_with_demo.zpte.htm');
