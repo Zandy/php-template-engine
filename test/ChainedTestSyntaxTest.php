@@ -26,7 +26,8 @@ class ChainedTestSyntaxTest extends TestKit
     public function __construct()
     {
         $this->tplDir = realpath(__DIR__ . '/../examples/templates/') . '/';
-        $this->cacheDir = realpath(__DIR__ . '/../examples/cachezptec/') . '/';
+        // 编译缓存放系统临时目录（TestKit 统一清理），避免干净检出 realpath=false 或只读检出失败
+        $this->cacheDir = self::makeRoot('zpte_chained_cache_') . 'cache/';
 
         $tplBaseDir = dirname($this->tplDir);
         $GLOBALS['siteConf'] = array(
@@ -610,6 +611,7 @@ class ChainedTestSyntaxTest extends TestKit
         $this->testComplexChainedSyntax();
         $this->testArrayAccessChainedSyntax();
 
+        TestKit::cleanupRoots();
         echo "\n========================================\n";
         echo "测试结果汇总\n";
         echo "========================================\n";

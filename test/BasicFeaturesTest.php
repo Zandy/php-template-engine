@@ -36,12 +36,8 @@ class BasicFeaturesTest extends TestKit
     {
         // 使用 realpath 规范化路径，避免相对路径问题
         $this->tplDir = realpath(__DIR__ . '/../examples/templates/') . '/';
-        // 缓存目录被 git 忽略：干净检出时不存在，realpath 会返回 false 导致缓存写到 '/'
-        $cacheDirRaw = __DIR__ . '/../examples/cachezptec/';
-        if (!is_dir($cacheDirRaw)) {
-            mkdir($cacheDirRaw, 0777, true);
-        }
-        $this->cacheDir = realpath($cacheDirRaw) . '/';
+        // 编译缓存放系统临时目录（TestKit 统一清理），避免污染源码目录或在只读检出下失败
+        $this->cacheDir = self::makeRoot('zpte_basic_cache_') . 'cache/';
 
         // 设置必要的配置
         $tplBaseDir = dirname($this->tplDir);
@@ -1724,6 +1720,7 @@ class BasicFeaturesTest extends TestKit
         $this->testFragmentCacheContentWithUppercaseZ();
         $this->testFragmentCacheWithDirectiveInside();
 
+        TestKit::cleanupRoots();
         echo "\n========================================\n";
         echo "测试结果汇总\n";
         echo "========================================\n";
