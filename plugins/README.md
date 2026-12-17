@@ -8,18 +8,21 @@
 plugins/
 ├── README.md              # 本文件
 ├── builtin.php            # 内置插件集合（require 即全量加载）
-├── filters.php            # 过滤器集合（22 个）
+├── filters.php            # 过滤器集合（29 个）
 ├── template-inheritance.php  # 模板继承（extends/block/parent）
 ├── macros.php             # 宏定义（macro/call）
 ├── fragment-cache.php     # 片段缓存（cache）
+├── component.php          # 组件与槽（component/slot/embed，含组件输出缓存 cache/cache-key/cache-tags）
 ├── custom-loop.php        # 自定义循环指令插件示例
 ├── when-directive.php     # when/else-when/end-when 指令插件示例
 ├── date-format.php        # 日期格式化指令插件示例
 ├── debug-info.php         # 调试信息指令插件
 ├── skeleton.php           # 插件开发骨架（三扩展点示例）
 │
-│   ── 按需插件（v1.12.0 新增，不进 builtin 自动加载链，
+│   ── 按需插件（不进 builtin 自动加载链，
 │      需显式 require_once 'plugins/<名>.php'）──
+├── component-defer.php    # 组件延迟交付（defer，配合 Zpte::stream / outStream）
+├── debug-bar.php          # 可视化调试栏插件（fail-closed 门禁）
 ├── pagination.php         # 分页链接 HTML（page_links 过滤器）
 ├── asset.php              # 资源版本号指纹（asset 过滤器）
 ├── text.php               # 文本增强（slug/excerpt/mask 过滤器）
@@ -74,6 +77,9 @@ Zpte::loadBuiltinPlugins();  // 自动加载内置插件
    - 支持参数传递（字符串字面量和变量）
    - 支持默认参数值
 6. **debug-info** - 调试信息指令（示例）
+7. **component** - 组件与槽（`component` / `slot` / `embed`）
+   - `props` 契约：默认值、类型白名单、必填校验
+   - `with=[...]` 表达式传参；组件输出缓存 `cache="秒数"` / `cache-key` / `cache-tags`（纯静态组件体约束）
 
 ### 函数插件（过滤器）
 
@@ -93,6 +99,14 @@ Zpte::loadBuiltinPlugins();  // 自动加载内置插件
   - ✅ **用户输入必须转义**：`{$userInput|escape}`
   - ✅ **系统内容可不转义**：`{$systemContent}`
 - 📖 更多安全建议请参考 [安全指南](../docs/security.md#html-转义和-xss-防护)
+
+## 按需插件
+
+以下插件不进入 `builtin.php` 自动加载链，需显式 `require_once 'plugins/<名>.php'`：
+
+- **component-defer** - 组件延迟交付（`defer` / `defer="append|script|event|esi"`），配合静态入口 `Zpte::stream()` / `Zpte::outStream()` 先产出首屏骨架、再按序产出分块
+- **debug-bar** - 可视化调试栏（fail-closed 门禁）
+- **pagination / asset / text / number / nav / seo** - 六件按需功能插件（见 [按需插件示例](../examples/ondemand_plugins_demo.php)）
 
 ## 开发自定义插件
 

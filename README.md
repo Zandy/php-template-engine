@@ -104,6 +104,8 @@ $GLOBALS['siteConf'] = array(
 - ✅ **Template inheritance** — extends / block / parent
 - ✅ **Macros** — reusable template blocks
 - ✅ **Fragment cache** — per-block caching for performance (storage delegable via `setFragmentCacheStore` to any backend)
+- ✅ **Component output cache** — `cache` / `cache-key` / `cache-tags` on `component` / `embed` (pure static component bodies, multi-dimensional keys, cache hits skip skeleton execution)
+- ✅ **Streaming & deferred rendering** — `Zpte::stream()` / `Zpte::outStream()` yield the first-screen skeleton before streaming `defer` component chunks via the opt-in `plugins/component-defer.php` (`append` / `script` / `event` SSE / `esi`)
 - ✅ **is-test syntax** (11 types: empty/null/array/object/int/string/bool/float/numeric/callable/scalar) and 29 built-in filters, with and/or chains and interleaved combinations
 - ✅ **Display context** (line-leading ``` / ~~~ code fences: directives inside fences are output verbatim without executing — embed syntax examples in documentation-style templates without literal wrapping)
 - ✅ **i18n pluralization** (trans directive + named placeholders; the `locale` attribute switches to ICU six-category plurals zero/one/two/few/many/other)
@@ -196,6 +198,36 @@ $cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 include $cacheFile;
 ```
 
+### stream() / outStream()
+
+Stream first-screen HTML immediately, then emit `defer` component chunks (requires `plugins/component.php` and `plugins/component-defer.php`; static-only API):
+
+```php
+require_once 'plugins/component.php';
+require_once 'plugins/component-defer.php';
+
+if (!is_dir($cacheDir)) {
+    mkdir($cacheDir, 0777, true);
+}
+Zpte::setSiteConf([
+    'tplDir' => $tplDir,
+    'tplBaseDir' => dirname(rtrim($tplDir, '/')) . '/',
+    'tplCacheBaseDir' => $cacheDir,
+]);
+
+// Lazy Generator: first yield is the skeleton, later yields are deferred chunks
+foreach (Zpte::stream('page.zpte.htm', $tplDir, $cacheDir) as $chunk) {
+    echo $chunk;
+    flush();
+}
+
+// Or consume via callback ($onChunk is the 5th parameter)
+Zpte::outStream('page.zpte.htm', $tplDir, $cacheDir, null, function ($chunk) {
+    echo $chunk;
+    flush();
+});
+```
+
 **Full API documentation**: see the [API Reference](docs/api.md)
 
 ## Security Notes
@@ -274,6 +306,7 @@ See the `examples/` directory:
 - `examples/display_fence_demo.php` — display-context code fences
 - `examples/trans_icu_demo.php` — ICU six-category pluralization
 - `examples/fragment_store_demo.php` — fragment cache storage delegation
+- `examples/stream_defer_demo.php` — `Zpte::stream()` / `Zpte::outStream()`, `defer` components and component output cache
 
 **Full example list**: see [examples/README.md](examples/README.md)
 
@@ -412,6 +445,8 @@ php scripts/validate.php ./templates --audit
 - ✅ **模板继承**，支持 extends、block、parent 等语法
 - ✅ **宏定义**，支持定义可重复使用的代码块
 - ✅ **片段缓存**，支持模板片段缓存，提高性能（存储可外置委托：`setFragmentCacheStore` 接任意后端）
+- ✅ **组件级输出缓存**，`component` / `embed` 支持 `cache` / `cache-key` / `cache-tags`（纯静态组件体约束，多维缓存键，命中零骨架执行）
+- ✅ **流式渲染与延迟交付**，`Zpte::stream()` / `Zpte::outStream()` 先产出首屏骨架，再按序产出 `defer` 组件分块（按需加载 `plugins/component-defer.php`，支持 `append` / `script` / `event` SSE / `esi`）
 - ✅ **is 测试语法**（11 类型：empty/null/array/object/int/string/bool/float/numeric/callable/scalar）与 29 个内置过滤器，支持 and/or 链式与交错组合
 - ✅ **展示上下文**（行首 ``` / ~~~ 代码栅栏：栅栏内指令逐字输出不执行——文档类模板内嵌语法示例免 literal 包裹）
 - ✅ **i18n 复数化**（trans 指令 + 命名占位符；`locale` 属性启用 ICU 六档复数 zero/one/two/few/many/other）
@@ -503,6 +538,36 @@ Zpte::includeTemplate('template.zpte.htm', $tplDir, $cacheDir, false, ['user' =>
 ```php
 $cacheFile = Zpte::outCache('template.zpte.htm', $tplDir, $cacheDir);
 include $cacheFile;
+```
+
+### stream() / outStream()
+
+流式输出：先产出首屏骨架，再按序产出 `defer` 组件分块（需加载 `plugins/component.php` 与 `plugins/component-defer.php`；静态专属 API）：
+
+```php
+require_once 'plugins/component.php';
+require_once 'plugins/component-defer.php';
+
+if (!is_dir($cacheDir)) {
+    mkdir($cacheDir, 0777, true);
+}
+Zpte::setSiteConf([
+    'tplDir' => $tplDir,
+    'tplBaseDir' => dirname(rtrim($tplDir, '/')) . '/',
+    'tplCacheBaseDir' => $cacheDir,
+]);
+
+// 惰性生成器：首帧为首屏骨架，后续帧为延迟组件分块
+foreach (Zpte::stream('page.zpte.htm', $tplDir, $cacheDir) as $chunk) {
+    echo $chunk;
+    flush();
+}
+
+// 或回调式消费（$onChunk 为第 5 个参数）
+Zpte::outStream('page.zpte.htm', $tplDir, $cacheDir, null, function ($chunk) {
+    echo $chunk;
+    flush();
+});
 ```
 
 **完整 API 文档**：查看 [API 参考](docs/api.md)
@@ -664,6 +729,7 @@ v1.19 新增 `{|函数[:参数]|过滤器}` 函数输出语法——`{` 后紧�
 - `examples/loops_and_conditions.php` - 循环和条件语法示例
 - `examples/loop_complete_demo.php` - Loop 完整特性演示（包含所有格式和特性）
 - `examples/switch_demo.php` - Switch 语句示例
+- `examples/stream_defer_demo.php` - `Zpte::stream()` / `Zpte::outStream()` 流式渲染、`defer` 延迟组件与组件输出缓存
 
 **完整示例列表**：查看 [examples/README.md](examples/README.md)
 

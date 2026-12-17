@@ -23,6 +23,7 @@ examples/
 ├── time_and_constants_demo.php  # 时间函数和 PHP 常量示例
 ├── template_comment_demo.php    # 模板注释示例
 ├── api_methods_demo.php         # API 方法示例
+├── stream_defer_demo.php        # 流式渲染、defer 延迟组件与组件输出缓存示例
 ├── macros_demo.php              # 宏定义功能示例
 ├── fragment_cache_demo.php      # 模板片段缓存功能示例
 ├── debug_info_demo.php          # debug-info 调试信息插件示例
@@ -57,7 +58,7 @@ examples/
 
 > **模板后缀约定**：`templates/` 下示例统一使用 `.zpte.htm`（浏览器可直接以 HTML 预览 + 专属文件类型）；`.zpte` 适合纯 IDE 项目；旧 `.htm` 后缀仍完全兼容（`include` / `include_once` 的 `.php` 辅助文件保持 `.php` 后缀）。
 
-## 关键示例索引（v1.16–v1.17 新增）
+## 关键示例索引
 
 > 实时清单以 `ls examples/*.php` 为准；以下为新增能力对应示例。
 
@@ -72,6 +73,7 @@ examples/
 | `chained_test_syntax_demo.php` | 链式/双测试/单式语法矩阵 |
 | `whitespace_control_demo.php` | `<!--{- -}-->` 空白控制 |
 | `ondemand_plugins_demo.php` | 按需插件六件（pagination/asset/text/number/nav/seo） |
+| `stream_defer_demo.php` | `Zpte::stream()` / `Zpte::outStream()`、`defer` 延迟组件与组件输出缓存（`cache`） |
 
 ## 快速开始
 
@@ -208,6 +210,8 @@ php examples/api_methods_demo.php
 - `outHTML()` - 返回 HTML 文件路径或内容
 - `outEval()` - 返回可 eval 的字符串
 
+> 提示：流式入口 `Zpte::stream()` / `Zpte::outStream()`（静态专属，需加载 `component.php` 与 `component-defer.php`）的实际演示见下文第 22 节 `stream_defer_demo.php`。
+
 ### 14. 安全使用示例
 
 ```bash
@@ -318,6 +322,19 @@ php examples/auto_escape_demo.php
 - `raw` 过滤器禁用自动转义（`{$var|raw}`）
 - 过滤器链与自动转义（`{$var|upper|escape}`、`{$var|upper|raw}`）
 
+### 22. 流式渲染与组件延迟交付示例
+
+```bash
+php examples/stream_defer_demo.php
+```
+
+展示：
+- `Zpte::stream()` 惰性生成器：首帧产出首屏骨架（含 `<!--zpte-defer:d...-->` 占位），后续帧产出 `defer` 组件 HTML
+- `Zpte::outStream()` 回调式消费分块（`$onChunk` 为第 5 个参数）
+- `component` 的 `cache="60"` 输出缓存：通过存储委托读写计数验证首次写入 1 次、再次渲染读命中且不再写入
+
+> 注意：`stream()` / `outStream()` 为 `Zpte::` 静态专属方法（`ZpteEngine` 实例不提供），且需显式加载 `plugins/component.php` 与 `plugins/component-defer.php`。
+
 ## 主要 API
 
 ### outString()
@@ -336,6 +353,23 @@ echo $html;
 $engine = Zpte::engine(array('tplDir' => $tplDir, 'cacheDir' => $cacheDir));
 $cacheFile = $engine->outCache('template.zpte.htm');
 include $cacheFile;
+```
+
+### stream() / outStream()
+流式输出首屏骨架与 `defer` 组件分块（静态专属，需加载 `plugins/component.php` 与 `plugins/component-defer.php`）
+
+```php
+require_once 'plugins/component.php';
+require_once 'plugins/component-defer.php';
+
+if (!is_dir($cacheDir)) {
+    mkdir($cacheDir, 0777, true);
+}
+Zpte::setSiteConf(array('tplDir' => $tplDir, 'tplBaseDir' => dirname(rtrim($tplDir, '/')) . '/', 'tplCacheBaseDir' => $cacheDir));
+foreach (Zpte::stream('page.zpte.htm') as $chunk) {
+    echo $chunk;
+    flush();
+}
 ```
 
 ### out()

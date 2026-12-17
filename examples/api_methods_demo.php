@@ -2,7 +2,8 @@
 /**
  * API 方法示例
  *
- * 展示所有 API 方法的使用：outString(), outCache(), out(), outHTML(), outEval()
+ * 展示基础渲染 API 方法的使用：outString(), outCache(), out(), outHTML(), outEval()
+ * （流式入口 Zpte::stream() / Zpte::outStream() 与 defer 组件见 stream_defer_demo.php）
  */
 
 require_once __DIR__ . '/../Template.php';
@@ -72,3 +73,4 @@ $result = ob_get_clean();
 echo "执行结果:\n";
 echo $result;
 echo "\n";
+echo "提示：流式入口 Zpte::stream() / Zpte::outStream() 与 defer 组件见 stream_defer_demo.php\n";
