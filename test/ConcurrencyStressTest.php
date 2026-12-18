@@ -3,7 +3,7 @@
 /**
  * 渲染热路径并发压测（G1 路径串 memo + G2 tpl_freshness_mode 回归防线）
  *
- * 设计稿：docs/specs/2026-12-08-render-hotpath-perf-design.md
+ * 批次：v1.20.0 渲染热路径优化（G1 路径串 memo + G2 非 tie 分支元数据快路径）
  *
  * 形态：6 个渲染 worker 进程（proc_open，模拟 FPM worker）+ 部署改写扰动
  * （原子 rename + mtime 保持——rsync -a/touch -r 的部署工具形态）+ 清缓存

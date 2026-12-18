@@ -2485,7 +2485,7 @@ private static function escapeHaltHtml($value)
      */
     private static function buildCacheArtifactPath($tplFileName, $tplDir2, $cacheDir2, $tplCacheBaseDir, $tplBaseDir, $hostTag, $configSig)
     {
-        // G1 路径串 memo（docs/specs/2026-12-08-render-hotpath-perf-design.md）：
+        // G1 路径串 memo（v1.20.0 渲染热路径优化）：
         // host 段拼接/normalize/前缀校验/validatePathInBase/字符净化/缓存键
         // md5 均为键 → 输出确定性计算，memo 未命中才执行；每渲染保留：
         //   - mkdir(dirExistMemo)+is_dir 自愈（15173d2 回归锁，红线）；
@@ -3267,8 +3267,7 @@ private static function escapeHaltHtml($value)
         // 重新验证。保守方向不变：memo 未命中仍执行完整比对
         // M5 复核修复：键加模板 ctime（同 M16——降低保留 mtime 部署风险）
         // 内容指纹修复（同 M16 tieKey——D-02 键不含 size/mtime，碰撞面更大）
-        // tpl_freshness_mode=fast（opt-in，默认 strict；设计稿
-        // docs/specs/2026-12-08-render-hotpath-perf-design.md）：
+        // tpl_freshness_mode=fast（opt-in，默认 strict，v1.20.0 引入）：
         // 非 tie 分支 fpMemoKey 去掉 4KB 头部 md5（省每渲染读头+md5
         // ~7-15µs）——键改 cacheRealFilename|cacheMtime|ctime|size 纯元数据。
         // 检出能力：mtime 保持型改写（rsync -a）ctime 必变 → 键变 →
@@ -3657,7 +3656,7 @@ private static function escapeHaltHtml($value)
     /**
      * 模板头部 4KB 指纹（带 1s 固定窗 TTL + 元数据快路径）
      *
-     * v1.20.0 并发批次（docs/specs/2026-12-08-concurrent-codegen-design.md）：
+     * v1.20.0 并发批次（模板头指纹 1s TTL 缓存）：
      * M16/D-02 的 memo 键含头部内容指纹——指纹必须在查表前算出，故每渲染
      * 一次「读模板头 4KB + md5」（实测 ~12.6µs，全链占比 ~21%；6 worker
      * 并发争用下放大为 +37~67% 吞吐损失）。本方法将该计算缓存：
@@ -5733,7 +5732,7 @@ private static function escapeHaltHtml($value)
         // 单 worker 渲染快 2.2×（0.401ms → 0.178ms），渲染输出逐字节不变。
         // 产物字节变化由编译器世代戳 bump 承担（升级全量重编译一次，预期
         // 语义非回归）。heredoc/nowdoc/native 保留为可选形态
-        // （docs/specs/2026-12-08-concurrent-codegen-design.md）。
+        // （v1.20.0 并发批次实测：通用 echo 合并为负收益，未采用）。
         return 'quote';
     }
 

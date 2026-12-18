@@ -3,7 +3,7 @@
 /**
  * 渲染热路径性能批次回归测试（G1 路径串 memo + G2 tpl_freshness_mode）
  *
- * 设计稿：docs/specs/2026-12-08-render-hotpath-perf-design.md
+ * 批次：v1.20.0 渲染热路径优化（G1 路径串 memo + G2 非 tie 分支元数据快路径）
  *
  * 锁定契约：
  *  1. strict（默认）模式语义逐字不变——aged（非 tie）渲染不重编译、

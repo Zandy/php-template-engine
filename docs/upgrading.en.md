@@ -1,5 +1,35 @@
 # Upgrading ZPTE
 
+[中文](upgrading.md)
+
+## From v1.20.3 to v1.22.1
+
+v1.21–v1.22 focus on **internal class inversion and additive capabilities**, with no
+breaking changes to template syntax.
+
+### 1. v1.21.0: Class-name inversion (`Zpte` canonical)
+
+- `Zpte` is now the real static entry class, with `ZpteEngine` / `ZpteError` as the
+  canonical implementation classes; legacy names (`Zandy_Template` /
+  `Zandy_Template_Engine` / `Zandy_Template_Error`, etc.) remain available via
+  `class_alias` with **zero deprecation notices**.
+- **Note: the `Engine` short alias was removed** (no `class_alias` is kept). If your code
+  uses `new Engine(...)` or `Engine::`, switch to `Zpte::engine(...)` or `new ZpteEngine(...)`;
+  code using `Zandy_Template*` or `Zpte*` needs no changes.
+- Compiler generation-stamp bump (v1.21.0 `1797167716` → v1.22.0 `1797382140`):
+  the first request after upgrading recompiles caches once automatically (expected).
+
+### 2. v1.22.0 / v1.22.1: Component cache, streaming, and `.zpte` suffix
+
+- v1.22.0 adds component-level output caching (`cache` / `cache-key` / `cache-tags` on
+  pure static component bodies) and deferred streaming via `Zpte::stream()` /
+  `Zpte::outStream()` (requires explicitly loading `plugins/component.php` and
+  `plugins/component-defer.php`). Both are opt-in; templates not using them are unchanged.
+- v1.22.1 natively resolves the pure `.zpte` template suffix (no longer appends `.htm`
+  to `.zpte`; extensionless template names still get `.htm`), and the `validate` /
+  `precompile` / `watch` CLIs scan `.zpte` as well.
+- The Composer constraint `^1.22.0` already accepts `1.22.1`; run `composer update`.
+
 ## From v1.20.2 to v1.20.3
 
 v1.20.3 adds **one compile-time diagnostic** (rendered output is unchanged):
@@ -44,7 +74,7 @@ text-page rendering -50% vs heredoc, concurrent throughput +96%).
 - **Rollback**: to keep heredoc artifacts, set
   `siteConf['tpl_product_syntax'] = 'heredoc'` (all four shapes remain
   switchable at any time with identical output).
-- See the four-shape section in [performance.md](performance.md).
+- See the four-shape section in [performance.en.md](performance.en.md).
 
 ### 2. Dot-syntax compile-time diagnostic: {$x.y} halts
 

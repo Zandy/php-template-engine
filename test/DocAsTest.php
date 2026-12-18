@@ -129,6 +129,7 @@ class DocAsTest extends TestKit
 
         $this->testLlmsFullSync();
         $this->testSkillBilingualSync();
+        $this->testDocsBilingualPairing();
 
         return $this->summary('文档即测试');
     }
@@ -189,6 +190,49 @@ class DocAsTest extends TestKit
         $zhFilters = $extractFilters($zh);
         $enFilters = $extractFilters($en);
         $this->assertTrue(count($zhFilters) === 29 && $zhFilters === $enFilters, 'skill 双语版 29 个内置过滤器清单逐一相同（实际 ' . count($zhFilters) . '/' . count($enFilters) . '）');
+    }
+
+    /**
+     * docs/ 顶层用户文档中英配对守卫：每个 *.md 必有 *.en.md，反之亦然；
+     * 索引（README）与升级指南（upgrading）额外校验 ## / ### 章节数一致。
+     */
+    private function testDocsBilingualPairing()
+    {
+        $dir = dirname(__DIR__) . '/docs';
+        $files = array();
+        foreach (scandir($dir) as $f) {
+            if (is_file($dir . '/' . $f) && substr($f, -3) === '.md') {
+                $files[] = $f;
+            }
+        }
+        sort($files);
+        $this->assertTrue(count($files) > 0, 'docs/ 顶层存在 Markdown 用户文档');
+        foreach ($files as $f) {
+            if (substr($f, -6) === '.en.md') {
+                $zh = substr($f, 0, -6) . '.md';
+                $this->assertTrue(in_array($zh, $files, true), "docs/{$f} 应有对应中文版 docs/{$zh}");
+            } else {
+                $en = substr($f, 0, -3) . '.en.md';
+                $this->assertTrue(in_array($en, $files, true), "docs/{$f} 应有对应英文版 docs/{$en}");
+            }
+        }
+        foreach (array('README', 'upgrading') as $base) {
+            $zhPath = $dir . '/' . $base . '.md';
+            $enPath = $dir . '/' . $base . '.en.md';
+            if (!is_file($zhPath) || !is_file($enPath)) {
+                continue;
+            }
+            $zh = str_replace("\r\n", "\n", file_get_contents($zhPath));
+            $en = str_replace("\r\n", "\n", file_get_contents($enPath));
+            $this->assertTrue(
+                preg_match_all('/^## /m', $zh) === preg_match_all('/^## /m', $en),
+                "docs/{$base} 中英二级章节数一致"
+            );
+            $this->assertTrue(
+                preg_match_all('/^### /m', $zh) === preg_match_all('/^### /m', $en),
+                "docs/{$base} 中英三级章节数一致"
+            );
+        }
     }
 }
 
